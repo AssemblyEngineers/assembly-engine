@@ -154,7 +154,7 @@ public final class SharedRollback {
   private final Map<String, Change> changes = new TreeMap<>();
   private final Map<String, Set<Position>> retained = new TreeMap<>();
   private final Map<String, Set<Position>> refreshes = new TreeMap<>();
-  private final List<Blocker> accepted = new ArrayList<>();
+  private final TreeMap<Long, List<Blocker>> accepted = new TreeMap<>();
 
   private SharedRollback(ReceiptStore store, StoredReceipt target, String dimension) {
     this.store = store;
@@ -372,11 +372,21 @@ public final class SharedRollback {
       if (pointer < target.number()
           || pointer >= inverse
           || !acceptance.dimension().equals(dimension)) continue;
+      var positions = new TreeMap<Position, Blocker>();
       for (var record : acceptance.records()) {
         var at = Coordinates.fromSync(record.at());
         if (affected.contains(at))
-          accepted.add(new Blocker(id, assembly(target), dimension, at, Cause.ACCEPTANCE, true));
+          positions.put(
+              at,
+              new Blocker(
+                  id,
+                  ClaimComposition.assembly(record.element()),
+                  dimension,
+                  at,
+                  Cause.ACCEPTANCE,
+                  true));
       }
+      accepted.computeIfAbsent(pointer, _ -> new ArrayList<>()).addAll(positions.values());
     }
   }
 
@@ -388,6 +398,9 @@ public final class SharedRollback {
     for (var change : changes.values()) {
       var receipt = change.receipt();
       if (receipt.number() <= target.number()) continue;
+      var earlier = accepted.headMap(receipt.number(), false);
+      earlier.values().forEach(blockers::addAll);
+      earlier.clear();
       var causes = causes(change);
       if (stages.stream().anyMatch(first -> laterStage(first, receipt))) {
         for (var row : surviving(change)) add(causes, row.at(), Cause.LATER_STAGE);
@@ -406,7 +419,7 @@ public final class SharedRollback {
                       cause,
                       retained.containsKey(receipt.id())))));
     }
-    blockers.addAll(accepted);
+    accepted.values().forEach(blockers::addAll);
     if (!blockers.isEmpty()) return new Blocked(blockers);
     var change = changes.get(target.id());
     if (change == null) throw refusal(target.id(), "missing shared inverse evidence");

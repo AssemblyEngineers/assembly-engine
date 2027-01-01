@@ -333,12 +333,19 @@ public final class DriftJudge {
         if (earlySource.isPresent()) {
           yield drift(Cause.EARLY_SNAPSHOT, earlySource.get().id());
         }
+        var inherited = new TreeMap<Long, StoredReceipt>();
         var adoptionMasks =
             RecordedContent.confirmationMasks(
                 store::walk,
                 byNumber,
                 RecordedContent.confirmationPositions(expected),
-                snapshot.dimension());
+                snapshot.dimension(),
+                source -> {
+                  if (shared != null && finishedBy(source, snapshot.tick()))
+                    inherited.put(source.number(), source);
+                });
+        if (!inherited.isEmpty())
+          yield drift(Cause.EARLY_SNAPSHOT, inherited.firstEntry().getValue().id());
         yield new Outcome.Done<>(
             new Judged(
                 receipts,

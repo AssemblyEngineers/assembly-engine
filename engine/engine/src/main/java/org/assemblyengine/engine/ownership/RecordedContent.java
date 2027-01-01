@@ -337,6 +337,17 @@ public final class RecordedContent {
       Map<Long, Set<Position>> confirmations,
       String dimension)
       throws EngineIoException {
+    return confirmationMasks(walk, byNumber, confirmations, dimension, _ -> {});
+  }
+
+  /// Report the exact source of each inherited mask so a handover keeps the write's time boundary.
+  public static Map<Long, Map<Position, Equality>> confirmationMasks(
+      Walk walk,
+      NavigableMap<Long, StoredReceipt> byNumber,
+      Map<Long, Set<Position>> confirmations,
+      String dimension,
+      Consumer<StoredReceipt> source)
+      throws EngineIoException {
     if (confirmations.isEmpty()) {
       return Map.of();
     }
@@ -369,6 +380,7 @@ public final class RecordedContent {
         continue;
       }
 
+      if (!hit.isEmpty()) source.accept(receipt);
       var equality = new Equality(walked.masks());
       for (var entry : later.entrySet()) {
         var matched = new LinkedHashSet<>(entry.getValue());

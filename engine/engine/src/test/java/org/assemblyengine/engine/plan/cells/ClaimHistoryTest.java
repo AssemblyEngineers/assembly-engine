@@ -27,6 +27,8 @@ import org.assemblyengine.engine.apply.DriftJudge;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
@@ -88,6 +90,8 @@ class ClaimHistoryTest {
   private Path entries;
   private State visible;
   private State hidden;
+  private Map<String, Role> declarations = ROLES;
+  private Map<String, Integer> elements = Map.of("gone.b", 1, "amber.a", 2);
 
   /// The first owner's design is gone. The second assembly contributes a hidden ownerless clear.
   @BeforeEach
@@ -124,7 +128,7 @@ class ClaimHistoryTest {
   private void receipt(String id, String assembly, String status, HistoryRow row)
       throws IOException {
     var directory = Files.createDirectories(entries.resolve(id));
-    var claims = ClaimFiles.writeReceipt(IDENTITY, assembly, ROLES, List.of(row));
+    var claims = ClaimFiles.writeReceipt(IDENTITY, assembly, declarations, List.of(row));
     Files.write(directory.resolve("claims.json"), claims);
     var fields = new TreeMap<String, JsonValue>();
     fields.put("format", new JsonInteger(2));
@@ -189,15 +193,19 @@ class ClaimHistoryTest {
     }
     var manifest =
         new IndexManifest(
-            new TreeMap<>(Map.of("gone.b", 1, "amber.a", 2)),
-            new TreeMap<>(Map.of("test:body", new IndexManifest.Role("body", 1, false))),
-            3,
+            new TreeMap<>(elements),
+            new TreeMap<>(
+                Map.of(
+                    BODY.name(),
+                    new IndexManifest.Role(
+                        declarations.get(BODY.name()).spatialClass(), 1, false))),
+            elements.size() + 1,
             2,
             files,
             latest);
     var fields = fields(manifest.bytes(world));
     fields.put("features", FEATURES);
-    var claims = ClaimFiles.writeChunk(IDENTITY, ROLES, rows);
+    var claims = ClaimFiles.writeChunk(IDENTITY, declarations, rows);
     Files.write(ownership.resolve(CHUNK.claimsPath()), claims);
     fields.put(
         "claims",
@@ -543,17 +551,175 @@ class ClaimHistoryTest {
 
   /// A stored capture covers the entire chunk, including cells claimed by a missing assembly.
   private SharedDrift.Decision accept(FileDurability durability) throws IOException {
+    var result = acceptAt(10, durability);
+    if (result instanceof Outcome.Refused<?> refused)
+      throw new ClaimDesign.Refusal(refused.findings().getFirst().message());
+    return ((Outcome.Done<SharedDrift.Decision>) result).value();
+  }
+
+  /// The selected capture can predate the write that established a later owner's content.
+  private Outcome<SharedDrift.Decision> acceptAt(long tick, FileDurability durability)
+      throws IOException {
     var air = PlanData.airChunk();
-    var bytes = new Snapshot(DIMENSION, 10, 0, 16, air.box(), air.chunks()).toBytes();
+    var bytes = new Snapshot(DIMENSION, tick, 0, 16, air.box(), air.chunks()).toBytes();
     var digest = StoreReader.digest(bytes);
     var directory = Files.createDirectories(root.resolve(StoredKind.SNAPSHOT.directory(world)));
     Files.write(directory.resolve(digest + ".json"), bytes);
     try (var lock = IndexFiles.sharedLock(world, durability)) {
-      var result = DriftJudge.acceptShared(lock, new DigestPrefix(digest));
-      if (result instanceof Outcome.Refused<?> refused)
-        throw new ClaimDesign.Refusal(refused.findings().getFirst().message());
-      return ((Outcome.Done<SharedDrift.Decision>) result).value();
+      return DriftJudge.acceptShared(lock, new DigestPrefix(digest));
     }
+  }
+
+  /// A write precedes an equal index-only handover. The new owner inherits its time boundary.
+  private State writtenHandover() throws IOException {
+    var written =
+        new State(
+            PlanData.AIR, visible.claims(), visible.result(), Optional.empty(), Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(written)));
+    sent(FIRST, PlanData.AIR, PlanData.STONE);
+    var owner = new Owner("amber.a", BODY);
+    var setter =
+        new Setter(owner.element(), PlanData.STONE, Optional.of(owner), Standing.STRUCTURE);
+    var claim =
+        new Contribution(setter, List.of(P), List.of(), Optional.of(SECOND), Optional.empty());
+    var handed =
+        new State(
+            PlanData.AIR,
+            List.of(claim, visible.claims().getFirst()),
+            new Result(PlanData.STONE, Optional.of(owner), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    receipt(SECOND, "amber", "done", new HistoryRow(P, Optional.of(written), Optional.of(handed)));
+    var released =
+        new State(
+            PlanData.AIR, List.of(claim), handed.result(), Optional.empty(), Optional.empty());
+    receipt(THIRD, "gone", "done", new HistoryRow(P, Optional.of(handed), Optional.of(released)));
+    install(
+        THIRD,
+        released,
+        List.of(
+            IndexRecord.live(Coordinates.toSync(P), 1, 1, 1).withUntil(2),
+            IndexRecord.live(Coordinates.toSync(P), 1, 2, 2)));
+    return released;
+  }
+
+  @Test
+  void refusesAStaleCaptureAcrossAnIndexOnlyHandover() throws IOException {
+    var handed = writtenHandover();
+    var bytes = Files.readAllBytes(ownership.resolve("manifest.json"));
+    for (long tick : List.of(2L, 3L)) {
+      var refused = (Outcome.Refused<SharedDrift.Decision>) acceptAt(tick, FileDurability.SYSTEM);
+      var finding = (Finding.Named) refused.findings().getFirst();
+      assertEquals(Cause.EARLY_SNAPSHOT, finding.cause());
+      assertEquals(FIRST, finding.name());
+      assertArrayEquals(bytes, Files.readAllBytes(ownership.resolve("manifest.json")));
+      assertFalse(Files.exists(ownership.resolve("accepted")));
+      assertFalse(Files.exists(ownership.resolve("pending.json")));
+      assertEquals(Map.of(P, handed), read());
+    }
+    var fresh = (Outcome.Done<SharedDrift.Decision>) acceptAt(4, FileDurability.SYSTEM);
+    assertEquals(1, fresh.value().accepted().accepted());
+  }
+
+  @Test
+  void ordersAcceptanceBetweenAppliesAndNamesTheRetiredOwner() throws IOException {
+    writtenHandover();
+    assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
+    var replacement =
+        new State(
+            PlanData.STONE,
+            List.of(
+                new Contribution(
+                    visible.claims().getFirst().setter(),
+                    List.of(P),
+                    List.of(),
+                    Optional.of(FOURTH),
+                    Optional.empty())),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(FOURTH, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(replacement)));
+    install(
+        FOURTH,
+        replacement,
+        List.of(
+            IndexRecord.live(Coordinates.toSync(P), 1, 1, 1).withUntil(2),
+            IndexRecord.live(Coordinates.toSync(P), 1, 1, 4)));
+    var blocked = (SharedRollback.Blocked) rollback(FIRST);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                SECOND, "amber", DIMENSION, P, SharedRollback.Cause.CLAIM, false),
+            new SharedRollback.Blocker(
+                THIRD, "gone", DIMENSION, P, SharedRollback.Cause.CLAIM, false),
+            new SharedRollback.Blocker(
+                IndexAcceptance.id(1),
+                "amber",
+                DIMENSION,
+                P,
+                SharedRollback.Cause.ACCEPTANCE,
+                true),
+            new SharedRollback.Blocker(
+                FOURTH, "gone", DIMENSION, P, SharedRollback.Cause.CLAIM, false)),
+        blocked.blockers());
+    assertEquals(Optional.of(FOURTH), blocked.firstToUndo());
+  }
+
+  /// The companion sorts names while the acceptance must preserve the numerical ID order.
+  @Test
+  void rejectsReorderedSameAssemblySharesInAnAcceptance() throws IOException {
+    var role = new Role(BODY.name(), "overlay", false);
+    declarations = Map.of(role.name(), role);
+    elements = Map.of("gone.b", 1, "amber.a", 2, "gone.d", 3, "gone.c", 4);
+    var content = new Content.Plain("test:tile", Map.of("lit", "false"));
+    var claims =
+        List.of("gone.b", "gone.c", "gone.d").stream()
+            .map(name ->
+                new Contribution(
+                    new Setter(
+                        name, content, Optional.of(new Owner(name, role)), Standing.STRUCTURE),
+                    List.of(P),
+                    List.of(),
+                    Optional.of(FIRST),
+                    Optional.empty()))
+            .toList();
+    var state =
+        new State(
+            content,
+            claims,
+            new Result(content, claims.getFirst().setter().owner(), List.of("gone.c", "gone.d")),
+            Optional.empty(),
+            Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(state)));
+    receipt(
+        SECOND,
+        "amber",
+        "failed",
+        new HistoryRow(
+            P,
+            Optional.of(state),
+            Optional.of(
+                new State(
+                    content,
+                    List.of(
+                        hidden.claims().getFirst(), claims.get(0), claims.get(1), claims.get(2)),
+                    state.result(),
+                    Optional.empty(),
+                    Optional.empty()))));
+    install(FIRST, state, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1, List.of(3, 4))));
+    assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
+    assertEquals(Map.of(), read());
+    var file = ownership.resolve(IndexAcceptance.path(1));
+    var evidence = fields(Files.readAllBytes(file));
+    var record =
+        new TreeMap<>(
+            ((JsonObject) ((JsonArray) evidence.get("records")).elements().getFirst()).members());
+    var names = (JsonArray) record.get("co_owners");
+    assertEquals(List.of(new JsonString("gone.d"), new JsonString("gone.c")), names.elements());
+    record.put("co_owners", new JsonArray(names.elements().reversed()));
+    evidence.put("records", new JsonArray(List.of(new JsonObject(record))));
+    Files.write(file, CanonicalJson.write(new JsonObject(evidence)));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
   }
 
   @Test

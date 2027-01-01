@@ -176,10 +176,17 @@ public final class SharedDrift {
     var manifest = index.manifest();
     var role = manifest.roles().get(entry.role());
     var owner = manifest.elements().get(entry.element());
-    Map<String, Integer> elements = manifest.elements();
-    var shares = entry.coOwners().stream().map(elements::get).toList();
-    if (role == null || owner == null || shares.stream().anyMatch(java.util.Objects::isNull)) {
+    if (role == null || owner == null) {
       throw refusal("accepted", "unknown owner or role at " + entry.at());
+    }
+    var shares = new ArrayList<Integer>();
+    int previous = 0;
+    for (var name : entry.coOwners()) {
+      var id = manifest.elements().get(name);
+      if (id == null || id <= previous || id.equals(owner))
+        throw refusal("accepted", "invalid co-owner order at " + entry.at());
+      shares.add(id);
+      previous = id;
     }
     return IndexRecord.live(
         entry.at(), role.id(), owner, Long.parseLong(entry.since().substring(2)), shares);
