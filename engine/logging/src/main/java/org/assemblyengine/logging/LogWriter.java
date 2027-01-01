@@ -114,9 +114,12 @@ final class LogWriter {
   /// The entry as it stands in the file. Lines after the first are indented, so that only the start
   /// of an entry looks like one.
   private String format(LogLine line, Masking masking) {
-    String rest =
-        "[" + process + " " + line.thread() + "] " + line.logger() + ": " + line.text().strip();
-    String masked = masking.mask(rest.replace("\r\n", "\n").replace('\r', '\n'));
+    String text = line.text().strip().replace("\r\n", "\n").replace('\r', '\n');
+    // The logger is the name of a class. Masked together with the text, one that is called
+    // TokenReader would make the first word look like a secret.
+    String masked =
+        ("[" + process + " " + masking.mask(line.thread()) + "] ")
+            + (line.logger() + ": " + masking.mask(text));
     var entry = new StringBuilder(masked.length() + 64);
     TIME.formatTo(line.time().atZone(zone), entry);
     entry.append(' ').append(line.level()).append(' ');

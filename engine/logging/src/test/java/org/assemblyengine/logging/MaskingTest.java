@@ -43,6 +43,12 @@ final class MaskingTest {
         "at fe80::1%en0 | at [server]",
         "java.net.UnknownHostException: play.example.com | java.net.UnknownHostException: [server]",
         "server play.example.com:25565 | server [server]",
+        "java.net.ConnectException: play.example.com:25565: Connection refused"
+            + " | java.net.ConnectException: [server]: Connection refused",
+        "server play.example.ae:25565 | server [server]",
+        "server survival:25565: refused | server [server]: refused",
+        "ssh ada@play.example.com -p 22 | ssh [server] -p 22",
+        "git@play.example.com:org/repo.git | [server]:org/repo.git",
       })
   void hidesServers(String line, String masked) {
     assertEquals(masked, mask(line));
@@ -60,13 +66,36 @@ final class MaskingTest {
         "Authorization: Basic YWRhOnB3 | Authorization: [removed]",
         "sent Bearer abc.def== | sent Bearer [removed]",
         "pushed with ghp_0123456789abcdef | pushed with [removed]",
+        "arguments [apply, --token, hunter2] | arguments [apply, --token, [removed]]",
+        "[--password, a b,c]d, --json] | [--password, [removed], --json]",
+        "[\"--password\", \"a, b\", \"--json\"] | [\"--password\", [removed], \"--json\"]",
+        "--password \"a b\" --json | --password [removed] --json",
+        "passphrase: correct horse battery staple | passphrase: [removed]",
+        "password=ab,cd;ef, n=1 | password=[removed], n=1",
+        "{\"password\":\"ab\\\"cd\"} | {\"password\":[removed]}",
+        "token: 0123456789abcdef | token: [removed]",
       })
   void hidesSecrets(String line, String masked) {
     assertEquals(masked, mask(line));
   }
 
   @Test
+  void hidesPrivateKeys() {
+    // Put together here, so that no search for leaked keys takes this file for one.
+    String start = "-----BEGIN RSA PRIVATE" + " KEY-----\nabc\n";
+    assertEquals("a [removed] b", mask("a " + start + "-----END RSA PRIVATE" + " KEY----- b"));
+    assertEquals("a [removed]", mask("a " + start + "cut off"));
+  }
+
+  @Test
+  void findsNoHomeFolderWhereThereIsNone() {
+    assertEquals("plan a.ae", new Masking(Path.of("")).mask("plan a.ae"));
+  }
+
+  @Test
   void hidesTheNamesOfOtherUsers() {
+    assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\Grace Hopper\\x"));
+    assertEquals("/Users/[user] was read", mask("/Users/grace was read"));
     assertEquals("/Users/[user]/x", mask("/Users/grace/x"));
     assertEquals("/home/[user]/x", mask("/home/grace/x"));
     assertEquals("C:\\Users\\[user]\\x", mask("C:\\Users\\grace\\x"));
@@ -81,6 +110,11 @@ final class MaskingTest {
         "took 12:34:56 for Foo::add at 10, 64, -20",
         "minecraft:stone_bricks[half=top]",
         "jar:file:///opt/ae/lib/cli.jar!/a",
+        "build.gradle.kts:64: unresolved reference",
+        "unexpected token: foo in bridge.ae",
+        "org.example.TokenException: unexpected element",
+        "  at java.base@25.0.5/java.lang.Thread.run(Thread.java:1474)",
+        "org.example.Plan@1f2e3d.",
       })
   void keepsWhatExplainsAFault(String line) {
     assertEquals(line, mask(line));
@@ -89,7 +123,28 @@ final class MaskingTest {
   @Test
   void staysFastOnLongLines() {
     for (String part :
-        List.of("a", "a.", "a-", "1.", "a:", "::", "--", "token", "/home/", "\"", "[", "a/", " ")) {
+        List.of(
+            "a",
+            "a.",
+            "a-",
+            "1.",
+            "a:",
+            "::",
+            "--",
+            "token",
+            "/home/",
+            "\"",
+            "[",
+            "a/",
+            " ",
+            "a@",
+            "password",
+            "\\",
+            "token: ",
+            "--token, ",
+            "/home/a ",
+            "-----BEGIN PRIVATE" + " KEY-----",
+            "password=\"")) {
       String line = part.repeat(LogLine.TEXT_LENGTH / part.length());
       assertTimeoutPreemptively(Duration.ofSeconds(5), () -> mask(line), part);
     }

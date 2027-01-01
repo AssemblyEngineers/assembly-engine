@@ -27,8 +27,22 @@ final class Masking {
   private static final String SECRET_WORD =
       "(?:password|passwd|passphrase|secret|token|api[-_]?key|private[-_]?key|access[-_]?key"
           + "|credential)";
+  private static final String PASSWORD = "pass(?:word|wd|phrase)";
+  // A text in quotes, in which a backslash protects the next character.
+  private static final String QUOTED = "\"(?:[^\"\\\\\\n]|\\\\.)*+\"?|'(?:[^'\\\\\\n]|\\\\.)*+'?";
+  // A text up to a space. A separator before the space is not part of it.
+  private static final String WORD = "(?:[^\\s,;&]|[,;&](?!\\s|$))++";
+  // An element of a list as Java prints it, up to the next comma and space or the closing bracket.
+  private static final String ELEMENT = "(?:[^,\\]\\r\\n]|,(?!\\s)|\\](?!\\s|[\\]),.;:]|$))++";
+  private static final String SECRET_OPTION = "--[\\w-]{0,30}" + SECRET_WORD + "[\\w-]{0,20}";
+  // What a compiler calls a token, as in "unexpected token: foo". Those that open doors are longer.
+  private static final String SYNTAX = "(?<![\\w\"'.-])tokens?:\\s{1,3}\\S{1,15}(?:\\s|$)";
+  private static final String FAULT = "[\\w-]{0,40}(?:exception|error):";
+
   private static final String NUMBER = "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)";
   private static final String PORT = "(?::\\d{1,5})?";
+  private static final String FILE =
+      "\\.(?:java|kts?|ae|json|toml|py|md|log|txt|xml|ya?ml|gradle|properties)";
 
   private static final List<Rule> RULES =
       List.of(
@@ -37,11 +51,23 @@ final class Masking {
           rule("(?i)\\b(bearer\\s{1,3})[\\w.~+/=-]++", "$1" + REMOVED),
           rule("\\b(?:gh[pousr]_|github_pat_|sk-)[\\w-]{10,}+", REMOVED),
           rule(
-              "(?i)("
-                  + SECRET_WORD
-                  + "[\\w-]{0,20}[\"']?\\s{0,3}[:=]\\s{0,3})(?:\"[^\"\\n]*+\"?|'[^'\\n]*+'?|[^\\s,;&]++)",
+              "(?s)-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----.*?"
+                  + "(?:-----END [A-Z ]{0,30}PRIVATE KEY-----|\\z)",
+              REMOVED),
+          // A password may consist of several words, so without quotes the whole line goes.
+          rule(
+              ("(?i)(" + PASSWORD + "(?!" + FAULT + ")[\\w-]{0,20}:\\s{1,3})")
+                  + "(?![\"'])[^\\r\\n]++",
               "$1" + REMOVED),
-          rule("(?i)(--[\\w-]{0,30}" + SECRET_WORD + "[\\w-]{0,20}\\s{1,3})\\S++", "$1" + REMOVED),
+          rule(
+              ("(?i)((?!" + SYNTAX + ")" + SECRET_WORD + "(?!" + FAULT + ")")
+                  + ("[\\w-]{0,20}\\\\?[\"']?\\s{0,3}[:=]\\s{0,3})(?:" + QUOTED + "|" + WORD + ")"),
+              "$1" + REMOVED),
+          rule(
+              ("(?i)(" + SECRET_OPTION + "[\"']?\\s{0,3},\\s{0,3})")
+                  + ("(?:" + QUOTED + "|" + ELEMENT + ")"),
+              "$1" + REMOVED),
+          rule("(?i)(" + SECRET_OPTION + "\\s{1,3})(?:" + QUOTED + "|\\S++)", "$1" + REMOVED),
           // Servers.
           rule("(?i)\\b([a-z][a-z0-9+.-]{0,15}://)[^/\\s\"'<>]++", "$1" + SERVER),
           // A version such as 25.0.5.1+1 has the shape of an address, except for what follows it.
@@ -49,20 +75,33 @@ final class Masking {
           rule("\\[?" + ipv6() + "(?:%\\w{1,20})?(?:\\]" + PORT + ")?", SERVER),
           rule("(?<![\\w.-])[\\w.-]++/(?:<unresolved>" + PORT + "|\\[server\\])", SERVER),
           rule("(UnknownHostException: )[^\\s:]++", "$1" + SERVER),
-          // A name with a dot and a port, unless it is a source file and a line in it.
+          // A user at a host. What follows the @ of a module or an object starts with a digit or
+          // has
+          // no dot.
+          rule("(?<![\\w.+-])[\\w.+-]++@[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)++" + PORT, SERVER),
+          // A name with a dot and a port, unless it is a file with a line, or a line and a column.
           rule(
-              "(?<![\\w.-])[\\w-]++(?:\\.[\\w-]++)++"
-                  + "(?<!\\.(?:java|kt|ae|json|toml|py|md|log|txt)):\\d{2,5}(?![\\w:])",
+              ("(?<![\\w.-])[\\w-]++(?:\\.[\\w-]++)++(?<!" + FILE + ")") + ":\\d{2,5}(?!\\w|:\\d)",
               SERVER),
-          // Home folders of other users.
-          rule("((?:/Users/|/home/|\\\\Users\\\\{1,2}))[^/\\\\\\s:\"']++", "$1[user]"));
+          // Any name with five digits, like the usual ports of a game server. Few files have that
+          // many lines.
+          rule(
+              "(?<![\\w.:-])[a-zA-Z][\\w-]*+(?:\\.[\\w-]++)*+(?<!\\.(?:java|kt))"
+                  + ":\\d{5}(?!\\w|:\\d)",
+              SERVER),
+          // Home folders of other users. A name with spaces shows only when the path goes on.
+          rule(
+              "(/Users/|/home/|\\\\Users\\\\{1,2})(?:[^/\\\\\\s:\"']++"
+                  + "(?: [^/\\\\\\s:\"']++){1,2}(?=[/\\\\])|[^/\\\\\\s:\"']++)",
+              "$1[user]"));
 
   private final List<Rule> rules = new ArrayList<>();
 
   /// Masks for the user with this home folder.
   Masking(Path home) {
-    // The root of the file system is the home folder of some service accounts.
-    if (home.getNameCount() > 0) {
+    // Some service accounts have the root of the file system as their home folder, or none at all.
+    // Either would be found everywhere.
+    if (home.isAbsolute() && home.getNameCount() > 0) {
       String path = home.toString();
       String uri = home.toUri().getRawPath();
       var forms = new ArrayList<String>();

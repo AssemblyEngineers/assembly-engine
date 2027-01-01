@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -53,7 +54,8 @@ final class LogFiles implements LogOutput {
     this.folder = folder;
     this.prefix = prefix;
     this.limits = limits;
-    name = Pattern.compile(Pattern.quote(prefix) + "-(\\d{4}-\\d{2}-\\d{2})\\.(\\d{1,6})\\.log");
+    name =
+        Pattern.compile(Pattern.quote(prefix) + "-(\\d{4}-\\d{2}-\\d{2})\\.([1-9]\\d{0,5})\\.log");
   }
 
   @Override
@@ -81,6 +83,9 @@ final class LogFiles implements LogOutput {
       for (Path entry : entries) {
         parse(entry).ifPresent(files::add);
       }
+    } catch (DirectoryIteratorException failed) {
+      // The loop cannot throw a checked exception, so a read error arrives wrapped.
+      throw failed.getCause();
     }
     files.sort(Comparator.comparing(LogFile::day).thenComparingInt(LogFile::number));
     return files;
@@ -106,15 +111,15 @@ final class LogFiles implements LogOutput {
 
   /// Whether a file can take more. One that another user made, or a folder under its name, counts
   /// as full, so the program goes on with the next number.
-  private boolean hasRoom(Path path, int bytes) throws IOException {
+  private boolean hasRoom(Path path, int bytes) {
     return Files.isRegularFile(path)
         && Files.isReadable(path)
         && Files.isWritable(path)
-        && Files.size(path) + bytes <= limits.fileBytes();
+        && size(path) + bytes <= limits.fileBytes();
   }
 
   /// Deletes files that are too old, and the oldest ones until the rest leaves room for a new file.
-  private void makeRoom(List<LogFile> files, LocalDate day) throws IOException {
+  private void makeRoom(List<LogFile> files, LocalDate day) {
     LocalDate oldest = day.minusDays(limits.days());
     long total = 0;
     for (LogFile file : files) total += size(file.path());
@@ -128,9 +133,10 @@ final class LogFiles implements LogOutput {
     }
   }
 
-  /// A file's size, or nothing when another process has just deleted it.
-  private static long size(Path path) throws IOException {
-    return Files.isRegularFile(path) ? Files.size(path) : 0;
+  /// A file's size, or nothing when there is none. [java.io.File#length()] does not fail when
+  /// another process deletes the file at this moment, as [Files#size(Path)] would.
+  private static long size(Path path) {
+    return Files.isRegularFile(path) ? path.toFile().length() : 0;
   }
 
   /// Deletes a file and says whether it is gone. Another process may have been faster, and one that
@@ -147,7 +153,7 @@ final class LogFiles implements LogOutput {
   /// Adds the lines in one piece, and starts on a new line if a write before was cut off. A process
   /// that looks while another one writes can take that for a cut, which leaves an empty line.
   private static void write(Path path, byte[] lines) throws IOException {
-    boolean unfinished = Files.exists(path) && endsInsideALine(path);
+    boolean unfinished = endsInsideALine(path);
     var bytes = new ByteArrayOutputStream(lines.length + 1);
     if (unfinished) bytes.write('\n');
     bytes.write(lines);
@@ -159,7 +165,11 @@ final class LogFiles implements LogOutput {
 
   /// Whether the last write to a file did not get to its end, as on a full disk or in a kill.
   private static boolean endsInsideALine(Path path) throws IOException {
-    try (var file = FileChannel.open(path, StandardOpenOption.READ)) {
+    // Makes the file if need be. To look first whether there is one would leave a moment in which
+    // another process can delete it.
+    try (var file =
+        FileChannel.open(
+            path, StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.CREATE)) {
       var last = ByteBuffer.allocate(1);
       return file.size() > 0 && file.read(last, file.size() - 1) == 1 && last.get(0) != '\n';
     }
