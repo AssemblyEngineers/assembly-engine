@@ -72,17 +72,32 @@ public final class SceneCache {
         && input.integer() <= max;
   }
 
-  /// Read the arrays in writer order without allocating a JSON value for each vertex.
+  /// Check the header before using its count to read the quad arrays.
   private boolean tile() throws NotCanonical {
-    if (!field("assets")) return false;
-    Token assets = input.next();
-    if (assets != Token.NULL
-        && !(assets == Token.STRING && input.string().matches("sha256:[0-9a-f]{64}"))) return false;
-    if (!number("count", 0, SceneTiles.MOST_QUADS)) return false;
+    if (!assets() || !number("count", 0, SceneTiles.MOST_QUADS)) return false;
     int count = (int) input.integer();
     if (!number("detail", 0, 1) || !field("layer") || input.next() != Token.STRING) return false;
     String layer = input.string();
     if (!layer.equals("design") && !layer.equals("world")) return false;
+    return quads(count)
+        && field("textures")
+        && strings(SceneStore.Folder.TILES, textures.length())
+        && number("tx", -468750, 468750)
+        && number("tz", -468750, 468750)
+        && number("unit", 64, 64)
+        && number("unknown", 0, layer.equals("design") ? 0 : Long.MAX_VALUE);
+  }
+
+  /// A tile built without an asset archive records null in place of its fingerprint.
+  private boolean assets() throws NotCanonical {
+    if (!field("assets")) return false;
+    Token assets = input.next();
+    return assets == Token.NULL
+        || (assets == Token.STRING && input.string().matches("sha256:[0-9a-f]{64}"));
+  }
+
+  /// Read the arrays in writer order without allocating a JSON value for each vertex.
+  private boolean quads(int count) throws NotCanonical {
     if (!field("quads")
         || input.next() != Token.START_OBJECT
         || !array("marks", count, 0, 5)
@@ -93,13 +108,7 @@ public final class SceneCache {
     return array("tints", count, -1, 0xffffff)
         && array("translucent", count, 0, 1)
         && array("vertices", count * SceneQuad.NUMBERS, Integer.MIN_VALUE, Integer.MAX_VALUE)
-        && input.next() == Token.END_OBJECT
-        && field("textures")
-        && strings(SceneStore.Folder.TILES, textures.length())
-        && number("tx", -468750, 468750)
-        && number("tz", -468750, 468750)
-        && number("unit", 64, 64)
-        && number("unknown", 0, layer.equals("design") ? 0 : Long.MAX_VALUE);
+        && input.next() == Token.END_OBJECT;
   }
 
   /// Track the distinct texture references for the table that follows the quad arrays.
@@ -161,11 +170,11 @@ public final class SceneCache {
     long length = input.integer();
     String role = conflict ? "conflict" : clear ? "clear" : "write";
     if (!conflict && !owner(role)) return false;
-    return field("role")
-        && input.next() == Token.STRING
-        && input.string().equals(role)
-        && position(box, length)
-        && input.next() == Token.END_OBJECT;
+    return role(role) && position(box, length) && input.next() == Token.END_OBJECT;
+  }
+
+  private boolean role(String expected) throws NotCanonical {
+    return field("role") && input.next() == Token.STRING && input.string().equals(expected);
   }
 
   /// Runs are disjoint and ordered by y, z and then x.
