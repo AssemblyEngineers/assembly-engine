@@ -37,6 +37,14 @@ The provider must have a valid release if it declares `compatibleSince` or any c
 
 ## Opening a world
 
+ASS-963 supplies the Engine's verdict and diagnostic for Studio. ASS-1034
+implements the Studio side of this contract. Studio accepts both new members,
+asks the Engine about the same lock before starting any extension part and
+shows its finding and advice. It compares no versions itself. It starts no
+parts on a compatibility refusal or when the Engine cannot answer, and
+retries after a repair without reopening the world. Existing handling of
+an individual missing or broken jar stays in place.
+
 After checking the locked archives and their declarations, check each direct requirement throughout the graph. Keep the existing missing requirement and broken archive findings when the required jar cannot be read. Check the entire set before loading any component class, constructing an entry or starting an authoring or Studio part. A refusal registers nothing. Apply the same check to a proposed lock before committing it.
 
 Use AE8006 with distinct causes for an unverifiable release, an invalid provider floor, a provider below the consumer's minimum and a consumer that falls short of the provider's floor. Identify a bad declaration at the declaring jar. Report failing requirements in code point order by consumer ID and then provider ID.
