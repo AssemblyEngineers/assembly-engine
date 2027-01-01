@@ -1,0 +1,87 @@
+# Compatibility between required components
+
+Contract for ASS-963. A consumer can require a minimum release of a direct dependency. A provider can require consumers to have been built for a particular release of it or later. Both checks apply to the engine, authoring and Studio parts. They use the exact jars the world locks and work offline.
+
+## Declaration
+
+In the outer jar's `component.json`, add the optional object `minimumVersions`. For example, a component that uses a new class from `sample.pulse` can declare
+
+```json
+{
+  "id": "sample.chime",
+  "api": "0.5.28",
+  "requires": ["sample.pulse", "sample.clock"],
+  "minimumVersions": {"sample.pulse": "1.10.0"},
+  "exports": [],
+  "entry": "sample.chime.Entry"
+}
+```
+
+Every key must be an ID in this component's own `requires` array. The array still defines the dependency graph and access to exports. Here `sample.clock` needs only to be present. An absent or empty object gives the same behavior as today. A component that uses a class from a transitive dependency and needs a particular release must list that dependency directly.
+
+The provider can declare its own compatibility floor in its outer `component.json`. For example, after a breaking change, `sample.pulse` can add
+
+```json
+{"compatibleSince": "2.0.0"}
+```
+
+Every component that lists `sample.pulse` in `requires` must then declare a minimum for it of at least `2.0.0`. The provider names no consumers. Without `compatibleSince`, the provider accepts all consumers. The Engine uses the declarations alone and never infers compatibility from class names.
+
+Both fields use the distribution index's version syntax. Each of the three decimal numbers has one to nine digits and no leading zero except for zero itself. Compare major, minor and patch numerically in that order. Equality passes. There is no upper limit. Reject duplicate keys, unknown IDs, nulls, nonstrings, malformed versions and ranges as invalid declarations. Name the offending member in the finding. Keep the descriptor closed to other fields.
+
+## Version evidence
+
+Read `Implementation-Version` from the main attributes of the required component's outer `META-INF/MANIFEST.MF`. This is the release of the whole jar. The `api` members describe API levels. The lock holds fingerprints, and the signed index may be unavailable on opening. The manifest is already part of the verified jar bytes, so the lock format and plan evidence stay unchanged.
+
+The provider must have a valid release if it declares `compatibleSince` or any consumer declares a minimum for it. Refuse a missing or malformed release and say which is wrong. Reject a `compatibleSince` higher than the provider's own release even when it has no consumers. Where neither field applies, accept a legacy jar without a release as before. When choosing a versioned dependency from the signed index, verify that the selected jar's release agrees with the index entry. A disagreement is a publication error. Never substitute a filename, an API level or the index label for missing evidence.
+
+## Opening a world
+
+After checking the locked archives and their declarations, check each direct requirement throughout the graph. Keep the existing missing requirement and broken archive findings when the required jar cannot be read. Check the entire set before loading any component class, constructing an entry or starting an authoring or Studio part. A refusal registers nothing. Apply the same check to a proposed lock before committing it.
+
+Use AE8006 with distinct causes for an unverifiable release, an invalid provider floor, a provider below the consumer's minimum and a consumer that falls short of the provider's floor. Identify a bad declaration at the declaring jar. Report failing requirements in code point order by consumer ID and then provider ID.
+
+If the provider's release is below the consumer's minimum, name the provider as the one to update.
+
+> sample.chime requires sample.pulse 1.10.0 or later, but the world locks sample.pulse 1.9.0. Update sample.pulse.
+
+If the provider declares `compatibleSince` and the consumer's minimum is missing or lower, name the consumer as the one to update. State its declared minimum if present, or say that it declares none.
+
+> sample.chime was made for an older sample.pulse. The world locks sample.pulse 2.0.0, which works only with components made for 2.0.0 or later. Update sample.chime.
+
+For a missing release, say that the locked jar gives no version and request a build with a valid `Implementation-Version`. For an invalid release, show the safely escaped value. Keep the same reason and action in the terminal, the JSON message and the diagnostic sent to Studio. Preserve existing JSON members and refusal exit codes. Studio displays the Engine's finding without a second version check.
+
+## Adding and updating
+
+Use one explicit `--replace` flag on either form of `ae component add`. Without it, keep the lock's pins. With it, accept one or more distinct IDs from a single signed index, or one or more files from disk. Permit replacement only for the named IDs or the IDs of the supplied jars. Resolve and check the entire batch together. Preserve the existing protection for locked libraries and authored files. Explain any library conflict before writing a new lock.
+
+The help gives one command with all IDs that must move together, including affected locked consumers and providers. For example, when both need updating, give
+
+```text
+ae component add sample.chime sample.pulse --distribution <file> --replace
+```
+
+Give the disk alternative with one `--file` per jar in the same invocation. Use the actual IDs in the diagnostic and mark paths the user must supply. When the available releases cannot form a compatible set, explain the conflict instead of promising that a retry will work.
+
+For an index request, keep `--version` as an exact pin for a single ID. Reject it with several IDs because it would be ambiguous. Otherwise prefer the highest compatible releases, visiting requested IDs in code point order first and then newly needed IDs in code point order. Check both directions together, including the requirements of already locked consumers. A later requirement can invalidate an earlier choice. Reconsider unpinned choices, including their dependencies, until a compatible set is found or the finite choices are exhausted. Cycles terminate and each ID has one selected jar. Keep the existing selection for requests with no version constraints. Preserve signature, size and fingerprint checks. A failed integrity check stops the request.
+
+For disk requests, use exactly the supplied jars and the other locked jars. Refuse conflicting files for the same ID. If no set fits, name the blocking requirement and the pinned or highest available release, or say that no release is available. Give the applicable command for changing a pin or supplying the missing jars together. A new or worsened conflict must refuse the operation even when another requirement of the same component was already unmet. Keep the existing repair behavior for unrelated preexisting findings. Never publish a partial lock.
+
+## Compatibility and proof
+
+After 0.6.0 and before implementation, run a synthetic pair on the release Engine. Compile the consumer against a provider with a new exported class and install the provider without that class. Exercise the call and record the actual failure and stage. Separately try each new descriptor field on the release Engine. The current reader rejects extra members as AE8006 `invalid_members`. Its advice lists allowed fields and asks the reader to fix the descriptor. Verify the terminal and JSON behavior on the release binary.
+
+The release notes and extension page must name the minimum Engine release and tell users to update `ae` first. In the new Engine, improve AE8006 advice for unknown members to say that the component may need a newer `ae`. Keep specific advice for malformed known members.
+
+After implementation, use the same pair with the minimum declared. Prove that a lower release fails before any entry runs, including an unrelated entry. Assert both IDs, both releases and the update command in the terminal, JSON and Studio. Run the suggested update and reopen the world offline. Check equal and higher releases, numeric ordering, missing and malformed manifest values, malformed declarations, a missing dependency, multiple minima, a cycle, a pinned conflict, a compatible alternative and a simultaneous disk update. Check that a refused update preserves the lock and libraries.
+
+Test a missing minimum, one below the floor, equality and a higher minimum. Test a floor above the provider's release and a provider with no consumers. Check that a single replacement can fail in either direction and that both the multi-ID index command and the disk batch succeed together. Exercise a shared provider with several consumers and verify the help names every ID that must move. Check that the same command works with the IDs in a different order.
+
+Load published jars without either field unchanged. Compare existing lock, plan and payload bytes for unchanged inputs. The ASS-962 trial covers all four pairings. Use an old provider at `1.9.0`, a new provider at `2.0.0` with `compatibleSince` set to `2.0.0`, an old consumer without a minimum and a new consumer requiring `2.0.0`.
+
+| Consumer | Provider | Expected result |
+| --- | --- | --- |
+| Old | Old | Loads as before |
+| Old | New | Refuses before code runs and names the consumer to update |
+| New | Old | Refuses before code runs and names the provider to update |
+| New | New | Loads and solves the existing design to the same blocks |
