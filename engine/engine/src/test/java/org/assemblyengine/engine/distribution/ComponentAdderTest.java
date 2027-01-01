@@ -179,6 +179,28 @@ class ComponentAdderTest {
     assertTrue(cut > 10, "forces cut: " + cut);
   }
 
+  @Test
+  void replacementPreservesAnEditedLibraryAndItsLockOnConflict() throws IOException {
+    give("kit.jar", KIT);
+    give("other.jar", KIT2);
+    assertInstanceOf(Outcome.Done.class, add("kit.jar"));
+    byte[] before = Files.readAllBytes(site.resolve("ae.lock"));
+    Path library = site.resolve(".ae/libraries/" + kitLibrary().fingerprint().digits());
+    Path edited = library.resolve("posts.ae");
+    Files.writeString(edited, "authored");
+    var replacement = new ComponentSource.Files(List.of("other.jar"), true);
+    var refused =
+        assertInstanceOf(
+            Outcome.Refused.class,
+            new ComponentAdder(site, Duration.ofSeconds(1)).add(replacement));
+    var finding = (Finding) refused.findings().getFirst();
+    assertEquals(Code.DISTRIBUTION_COMPONENT, finding.code());
+    assertEquals(Cause.LIBRARY_LOCKED, finding.cause());
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
+    assertEquals("authored", Files.readString(edited));
+    assertFalse(Files.exists(site.resolve(".ae/components/" + KIT2 + ".jar")));
+  }
+
   private static CarriedLibrary kitLibrary() throws IOException {
     return CarriedLibrary.of(Files.readAllBytes(JARS.resolve(KIT + ".jar"))).orElseThrow();
   }

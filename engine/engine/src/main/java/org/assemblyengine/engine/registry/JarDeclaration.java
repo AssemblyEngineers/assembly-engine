@@ -2,14 +2,19 @@ package org.assemblyengine.engine.registry;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.reader.Refusal;
 import org.jspecify.annotations.Nullable;
 
 /// What a jar's `component.json` says about it, read before the registry checks the jar: the id it
@@ -19,11 +24,13 @@ import org.jspecify.annotations.Nullable;
 /// @param id the `id` member
 /// @param requires the ids of the `requires` member in its order, none when the member is missing
 ///   or is not an array of strings
-/// @param constrained whether release constraints can affect selection
-public record JarDeclaration(String id, List<String> requires, boolean constrained) {
+/// @param minimumVersions the declared string minima, subject to the registry's full checks
+/// @param floor whether a provider floor is present
+public record JarDeclaration(
+    String id, List<String> requires, Map<String, String> minimumVersions, boolean floor) {
   /// A declaration without release constraints.
   public JarDeclaration(String id, List<String> requires) {
-    this(id, requires, false);
+    this(id, requires, Map.of(), false);
   }
 
   private static final String COMPONENT_FILE = "component.json";
@@ -31,25 +38,74 @@ public record JarDeclaration(String id, List<String> requires, boolean constrain
   /// The declaration of a jar, or nothing when the bytes are no zip file, the zip file has no
   /// `component.json`, or its value is not an object with a string `id`.
   public static Optional<JarDeclaration> read(byte[] jar) {
+    return switch (inspect(jar)) {
+      case Reading.Accepted<JarDeclaration> accepted -> Optional.of(accepted.value());
+      case Reading.Refused<JarDeclaration> ignored -> Optional.empty();
+    };
+  }
+
+  /// Preserve a member-specific refusal even when the descriptor cannot supply a component id.
+  public static Reading<JarDeclaration> inspect(byte[] jar) {
     if (!(Zip.steps(jar) instanceof Reading.Accepted<Zip.Entries> entries)) {
-      return Optional.empty();
+      return notAComponent();
     }
 
     byte[] file = entries.value().data().get(COMPONENT_FILE);
-    if (file == null || !(CanonicalJson.readValue(file) instanceof ReadResult.Accepted read)) {
-      return Optional.empty();
+    ReadResult result;
+    try {
+      if (file == null) return notAComponent();
+      result = descriptor(file);
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
     }
 
-    if (!(read.value() instanceof JsonObject object)
+    if (!(result instanceof ReadResult.Accepted read)
+        || !(read.value() instanceof JsonObject object)
         || !(object.members().get("id") instanceof JsonString id)) {
-      return Optional.empty();
+      return notAComponent();
     }
-    boolean constrained =
-        object.members().containsKey("compatibleSince")
-            || (object.members().get("minimumVersions") instanceof JsonObject minima
-                && !minima.members().isEmpty());
-    return Optional.of(
-        new JarDeclaration(id.value(), requires(object.members().get("requires")), constrained));
+    var versions = new TreeMap<String, String>();
+    if (object.members().get("minimumVersions") instanceof JsonObject minima) {
+      minima
+          .members()
+          .forEach((key, value) -> {
+            if (value instanceof JsonString text
+                && ComponentVersion.parse(text.value()).isPresent()) {
+              versions.put(key, text.value());
+            }
+          });
+    }
+    return new Reading.Accepted<>(
+        new JarDeclaration(
+            id.value(),
+            requires(object.members().get("requires")),
+            Map.copyOf(versions),
+            object.members().containsKey("compatibleSince")));
+  }
+
+  private static Reading<JarDeclaration> notAComponent() {
+    return new Reading.Refused<>(new Refusal(Cause.NOT_A_COMPONENT));
+  }
+
+  /// The full reader and the initial add pass use the same duplicate-key check.
+  static ReadResult descriptor(byte[] file) {
+    return CanonicalJson.readValue(
+        file,
+        member -> {
+          if (member.equals("minimumVersions") || member.equals("compatibleSince")) {
+            throw new Abort(
+                new Refusal(
+                    Cause.INVALID_MEMBERS,
+                    "component.json /"
+                        + member
+                        + " contains a duplicate key. Declare each key once."));
+          }
+        });
+  }
+
+  /// Whether selection must account for a release constraint.
+  public boolean constrained() {
+    return floor || !minimumVersions.isEmpty();
   }
 
   /// The strings of the `requires` member, or none when it is not an array of strings.

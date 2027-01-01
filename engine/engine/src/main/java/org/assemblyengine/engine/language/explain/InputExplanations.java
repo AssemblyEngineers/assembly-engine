@@ -185,7 +185,7 @@ final class InputExplanations {
   private static void descriptor(Draft draft) {
     if (draft.finding() instanceof Finding.Named named && !named.reason().isEmpty()) {
       draft.summary(named.reason());
-      if (named.reason().endsWith("is not a member of its object")) {
+      if (named.reason().contains("This component may need a newer ae.")) {
         draft.step(
             "This component may need a newer `ae`. Update `ae` first or fix `component.json`.");
         return;

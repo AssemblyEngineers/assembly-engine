@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /// The writer and the reader of canonical JSON.
 ///
@@ -100,6 +101,12 @@ public final class CanonicalJson {
   /// fraction or exponent. It does not ask for canonical bytes, so whitespace, key order and a
   /// final newline are free.
   public static ReadResult readValue(byte[] bytes) {
+    return readValue(bytes, ignored -> {});
+  }
+
+  /// Also reports the enclosing top-level member when a duplicate key prevents reading an object. A
+  /// format can identify its own fields without interpreting the wording of a refusal.
+  public static ReadResult readValue(byte[] bytes, Consumer<String> duplicateMember) {
     String text;
     try {
       text = Utf8.decode(bytes);
@@ -108,7 +115,7 @@ public final class CanonicalJson {
     }
 
     try {
-      return new ReadResult.Accepted(new Parser(text).document());
+      return new ReadResult.Accepted(new Parser(text, duplicateMember).document());
     } catch (Parser.Refusal e) {
       return new ReadResult.Refused(e.reason());
     }

@@ -170,13 +170,18 @@ final class ComponentArchives {
   /// Preserve the failing member or requirement when the reader identified it.
   static Finding refusal(Refusal refusal, String path, String id) {
     if (refusal.cause() == Cause.UNKNOWN_REQUIREMENT || refusal.cause() == Cause.INVALID_MEMBERS) {
+      String reason = refusal.reason();
+      if (refusal.cause() == Cause.INVALID_MEMBERS
+          && reason.endsWith("is not a member of its object")) {
+        reason += ". This component may need a newer ae. Update ae first or fix component.json.";
+      }
       return new Finding.Named(
           Code.LOCK_COMPONENT,
           refusal.cause(),
           new Place.WholeFile(path),
           id,
           FindingCells.NONE,
-          refusal.reason());
+          reason);
     }
     return ComponentRegistry.refusal(refusal.cause(), path, id);
   }

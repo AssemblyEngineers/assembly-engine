@@ -2,6 +2,7 @@ package org.assemblyengine.canonical.json;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.function.Consumer;
 
 /// A parser for the JSON text of a value in any layout (RFC 8259), applying the rules a [JsonValue]
 /// keeps as it goes. It knows nothing of canonical form: the reader compares bytes afterwards.
@@ -35,10 +36,13 @@ final class Parser {
   }
 
   private final String text;
+  private final Consumer<String> duplicateMember;
+  private String rootMember = "";
   private int at;
 
-  Parser(String text) {
+  Parser(String text, Consumer<String> duplicateMember) {
     this.text = text;
+    this.duplicateMember = duplicateMember;
   }
 
   /// Parses the whole text as one value with only whitespace around it.
@@ -88,11 +92,13 @@ final class Parser {
         throw refusal("a key is missing");
       }
       String key = string();
+      if (level == 1) rootMember = key;
 
       skipWhitespace();
       expect(':');
       skipWhitespace();
       if (members.put(key, value(level)) != null) {
+        duplicateMember.accept(rootMember);
         throw new Refusal("the key at index " + keyAt + " appears twice in one object");
       }
       skipWhitespace();
