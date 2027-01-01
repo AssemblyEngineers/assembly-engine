@@ -84,7 +84,7 @@ public final class Explainer {
     if (finding.place() instanceof Place.Position point
         && finding.cause() != Cause.INVALID_ENCODING) {
       if (at.document().isPresent()) {
-        draft.primary(primary(finding, at));
+        draft.primary(primary(finding, at.document().orElseThrow(), at.offset(), at.token()));
       } else if (result.kits().containsKey(point.path())) {
         var document =
             kits.computeIfAbsent(
@@ -93,8 +93,7 @@ public final class Explainer {
                     EditorSyntax.read(
                         path, Objects.requireNonNull(result.kits().get(path)).bytes()));
         int offset = EditorQueries.offset(document, point);
-        int end = EditorQueries.tokenAt(document, offset).map(Token::end).orElse(offset);
-        draft.primary(range(point.path(), offset, end));
+        draft.primary(primary(finding, document, offset, EditorQueries.tokenAt(document, offset)));
       }
     }
     explainInContext(draft, at);
@@ -105,18 +104,23 @@ public final class Explainer {
 
   /// Prefer the written value when a value check identifies the whole member. Otherwise keep the
   /// token extent from the reported point, including a zero-width point between tokens.
-  private static EditorQuery.Range primary(Finding finding, Located at) {
-    int end = at.token().map(Token::end).orElse(at.offset());
-    if (finding.code() == Code.VALUE && at.token().isPresent()) {
-      String spelling = at.token().orElseThrow().spelling();
+  private static EditorQuery.Range primary(
+      Finding finding, Document document, int offset, Optional<Token> token) {
+    int end = token.map(Token::end).orElse(offset);
+    boolean value =
+        finding.code() == Code.VALUE
+            || finding.code() == Code.OWNS && finding.cause() == Cause.NO_ROLES
+            || finding.code() == Code.PROTECTION && finding.cause() == Cause.NO_NAMES;
+    if (value && token.isPresent()) {
+      String spelling = token.orElseThrow().spelling();
       if (spelling.equals("[") || spelling.equals("{")) {
-        var tokens = at.document().orElseThrow().tokens();
-        int open = EditorSyntax.firstIndex(tokens, token -> token.start() >= at.offset());
+        var tokens = document.tokens();
+        int open = EditorSyntax.firstIndex(tokens, item -> item.start() >= offset);
         int close = EditorSyntax.closing(tokens, open, tokens.size());
         if (close >= 0) end = tokens.get(close).end();
       }
     }
-    return range(at.path(), at.offset(), end);
+    return range(document.source().path(), offset, end);
   }
 
   /// Only findings with advice specific to the captured compile need a handler. All findings
@@ -611,8 +615,10 @@ public final class Explainer {
     return byName;
   }
 
-  /// Views and protections share the binder's namespace but cannot be element references.
-  List<EditorQueries.Declaration> designNames(String name) {
+  /// The reported name can be qualified for display. Use the declaration at the finding to
+  /// distinguish a qualified element from an invalid dotted local name.
+  List<EditorQueries.Declaration> designNames(Located at) {
+    if (at.block().isEmpty()) return List.of();
     var groups = designNames;
     if (groups == null) {
       groups = new LinkedHashMap<>();
@@ -624,7 +630,7 @@ public final class Explainer {
           if (queries.element(path, block).isEmpty()
               && !kind.equals("view")
               && !kind.equals("protection")) continue;
-          String identity = queries.identity(block.name().spelling());
+          String identity = queries.designName(block);
           groups
               .computeIfAbsent(identity, _ -> new ArrayList<>())
               .add(new EditorQueries.Declaration(path, block));
@@ -632,7 +638,7 @@ public final class Explainer {
       }
       designNames = groups;
     }
-    return groups.getOrDefault(queries.identity(name), List.of());
+    return groups.getOrDefault(queries.designName(at.block().orElseThrow()), List.of());
   }
 
   /// A suggested spelling can have several declarations, even when it is the sole nearby name.

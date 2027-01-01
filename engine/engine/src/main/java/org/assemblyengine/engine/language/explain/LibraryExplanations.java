@@ -184,7 +184,7 @@ final class LibraryExplanations {
   /// edit such a file, into one its reader can act on. Any other explanation is left as it is.
   static void apply(Explainer explainer, Draft draft, Located at) {
     boolean withheld = draft.withholdFixes(edit -> library(explainer, edit.range().path()));
-    var duplicates = duplicatePaths(explainer, draft.finding());
+    var duplicates = duplicatePaths(explainer, draft.finding(), at);
     if (!withheld
         && !library(explainer, subject(draft.finding(), at))
         && duplicates.stream().noneMatch(path -> library(explainer, path))) return;
@@ -273,13 +273,11 @@ final class LibraryExplanations {
   }
 
   /// A duplicate name has one finding for every declaration taken together.
-  private static List<String> duplicatePaths(Explainer explainer, Finding finding) {
-    if (finding.code() != Code.DUPLICATE_ELEMENT || !(finding instanceof Finding.Named named)) {
+  private static List<String> duplicatePaths(Explainer explainer, Finding finding, Located at) {
+    if (finding.code() != Code.DUPLICATE_ELEMENT) {
       return List.of();
     }
-    return explainer.designNames(named.name()).stream()
-        .map(declaration -> declaration.path())
-        .toList();
+    return explainer.designNames(at).stream().map(declaration -> declaration.path()).toList();
   }
 
   /// Adds the step for the site's side of a clash, when the other side is in the site's own files.

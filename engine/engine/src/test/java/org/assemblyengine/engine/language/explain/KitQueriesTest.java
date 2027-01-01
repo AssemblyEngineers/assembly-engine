@@ -47,6 +47,15 @@ class KitQueriesTest {
       """;
 
   @Test
+  void aWrongTypeInAKitMarksTheWholeValue() {
+    String kit = "kit a { version = [1] roles = {} legend = {} }";
+    var finding =
+        new Finding.Named(Code.VALUE, Cause.WRONG_TYPE, new Place.Position(PATH, 1, 19), "version");
+    var explanation = new Explainer(result(kit, metadata())).explain(finding);
+    assertEquals(new EditorQuery.Range(PATH, 18, 21), explanation.primary().orElseThrow().range());
+  }
+
+  @Test
   void offersTheEntryTypesBetweenEntriesWithoutKitWhenTheFileHasOne() {
     assertEquals(List.of("brace", "kit", "part", "section"), labels("|"));
     assertEquals(List.of("brace", "part", "section"), labels(KIT + "|"));

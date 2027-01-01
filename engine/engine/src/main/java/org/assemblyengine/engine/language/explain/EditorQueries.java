@@ -83,6 +83,16 @@ public final class EditorQueries {
     return name.contains(".") ? name : elementPrefix() + name;
   }
 
+  /// The binder strips the selected qualifier only from element declarations. A dotted view or
+  /// protection name is invalid and keeps its spelling in the shared namespace.
+  String designName(Block block) {
+    String name = block.name().spelling();
+    String kind = block.kind().spelling();
+    if (kind.equals("view") || kind.equals("protection")) return name;
+    String prefix = elementPrefix();
+    return name.startsWith(prefix) ? name.substring(prefix.length()) : name;
+  }
+
   private String elementPrefix() {
     return assembly.isEmpty() ? "" : assembly + ".";
   }
