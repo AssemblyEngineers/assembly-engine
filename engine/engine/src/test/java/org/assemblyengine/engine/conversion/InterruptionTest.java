@@ -52,6 +52,13 @@ class InterruptionTest {
         var target = Baseline.entries(proposal.target(), original, proposal.archive());
         if (direction == Journal.Direction.UNDO) {
           Conversion.convert(root, "bay", Fingerprint.of(proposal.preview()).text());
+          Files.createDirectory(root.resolve(".ae-world/jobs"));
+          Path cells = Files.createDirectories(root.resolve(".ae-world/scene/cells"));
+          byte[] bytes =
+              "{\"region\":{\"max\":[0,0,0],\"min\":[0,0,0]},\"runs\":[]}"
+                  .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+          Files.write(cells.resolve(Fingerprint.of(bytes).digits() + ".json"), bytes);
+          target = Undo.prepare(root).before();
         }
         var journal =
             new Journal(

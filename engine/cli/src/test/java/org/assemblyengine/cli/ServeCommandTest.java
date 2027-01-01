@@ -47,6 +47,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
+import org.assemblyengine.engine.world.WorldConversion;
 import org.assemblyengine.lsp.CompileChannel.Resynchronization;
 import org.assemblyengine.serve.ChildChannel;
 import org.assemblyengine.serve.CompileDeadlineFixture;
@@ -356,6 +357,57 @@ class ServeCommandTest {
       assertTrue(reply.contains("\"result\""), reply);
       assertTrue(Files.notExists(scratch));
     }
+  }
+
+  @Test
+  void undoRestoresTheSiteAfterOpeningAndDrawingIt() throws Exception {
+    copy(FIXTURE, site);
+    var preview = WorldConversion.preview(site, "bay");
+    var converted = WorldConversion.convert(site, "bay", confirmation(preview));
+    assertEquals(new JsonString("converted"), converted.members().get("status"));
+    Path floor = site.resolve("bay/floor.ae");
+    try (var session =
+        new Session(site, List.of("serve", "--snapshot", "bda5", "--registry", "0fd2"))) {
+      session.send(initialize());
+      session.until("\"id\":1");
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send(open(floor, 1, Files.readString(floor)));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      var match =
+          java.util.regex.Pattern.compile("\"snapshot\":\"([0-9a-f]{64})\"").matcher(elements);
+      assertTrue(match.find(), elements);
+      String params =
+          "\"compile\":\"" + match.group(1) + "\",\"region\":{\"min\":[0,0,0],\"max\":[15,15,15]}";
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/scene/designCells\",\"params\":{"
+              + params
+              + "}}");
+      String cells = session.until("\"id\":3").getLast();
+      assertTrue(cells.contains("\"built\":true"), cells);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/scene/tiles\",\"params\":{"
+              + params
+              + ",\"assets\":null,\"detail\":0,\"layers\":[\"design\",\"world\"],\"registry\":null,\"snapshot\":\"bda553f\"}}");
+      String tiles = session.until("\"id\":4").getLast();
+      assertTrue(tiles.contains("\"built\":true"), tiles);
+      assertTrue(tiles.contains("\"layer\":\"world\""), tiles);
+    }
+    assertTrue(Files.isDirectory(site.resolve(".ae-world/jobs")));
+    var undo = WorldConversion.undoPreview(site);
+    var restored = WorldConversion.undo(site, confirmation(undo));
+    assertEquals(new JsonString("restored"), restored.members().get("status"), undo.toString());
+    assertFalse(Files.exists(site.resolve(".ae-world")));
+    try (var paths = Files.walk(FIXTURE)) {
+      for (Path path : paths.filter(Files::isRegularFile).toList()) {
+        assertEquals(
+            -1, Files.mismatch(path, site.resolve(FIXTURE.relativize(path))), path.toString());
+      }
+    }
+  }
+
+  private static String confirmation(JsonObject preview) {
+    return ((JsonString) preview.members().get("fingerprint")).value();
   }
 
   @Test

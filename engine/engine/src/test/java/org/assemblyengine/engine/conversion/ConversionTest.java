@@ -601,6 +601,122 @@ class ConversionTest {
     assertFalse(Files.exists(root.resolve("data/assembly.ae")));
   }
 
+  /// Each unexpected input must prevent undo even alongside disposable files.
+  @Test
+  void onlyOpeningAndDrawingMayAddEntriesToTheConvertedTree() throws IOException {
+    doorway();
+    Files.createDirectories(root.resolve(".ae/components"));
+    Files.createDirectories(root.resolve(".ae/settings"));
+    Files.createDirectories(root.resolve("data/solved"));
+    Conversion.convert(root, "bay", fingerprint(Conversion.preview(root, "bay")));
+    Path store = root.resolve(".ae-world");
+    Files.createDirectory(store.resolve("jobs"));
+    Files.createDirectories(store.resolve("scene/tiles"));
+    Files.createDirectory(store.resolve("scene/cells"));
+    var preview = Conversion.undoPreview(root);
+    assertEquals(new JsonArray(List.of()), Undo.prepare(root).preview().members().get("refusals"));
+    for (String path :
+        List.of(
+            "bay/doorway.ae",
+            ".ae-world/snapshots/7bdb73a4d4731ae73fdd025c938f2224f870a0823f3b7478e9482dad787a9d99.json",
+            ".ae-world/history/legacy/plans/p-992437b4bcb6525f/order.json",
+            ".ae-world/history/entries/r-000000000001/receipt.json")) {
+      Path file = root.resolve(path);
+      byte[] original = Files.readAllBytes(file);
+      Files.writeString(file, "{}");
+      assertRefused(preview, path);
+      Files.write(file, original);
+    }
+    String digest = "a".repeat(64);
+    for (String path :
+        List.of(
+            "jobs/last-stale.json",
+            "jobs/serve-1",
+            "bindings",
+            "studio/bay/settings/options.json",
+            "studio/bay/settings/notes.txt",
+            "components/kit.jar",
+            "history/entries/new.json",
+            "snapshots/new.json",
+            "plans",
+            "scene/scratch.tmp",
+            "scene/tiles/" + digest.toUpperCase(java.util.Locale.ROOT) + ".json",
+            "scene/tiles/" + digest + ".json",
+            "scene/cells/" + digest + ".json",
+            "scene/cells/" + digest + ".json.extra")) {
+      Path file = store.resolve(path);
+      Files.writeString(file, "{}");
+      assertRefused(preview, path);
+      Files.delete(file);
+    }
+    Path solve = Files.writeString(root.resolve("bay/data/solved/new.solved"), "{}");
+    assertRefused(preview, "bay/data/solved/new.solved");
+    Files.delete(solve);
+    Path link =
+        Files.createSymbolicLink(
+            store.resolve("scene/tiles/" + digest + ".json"), root.resolve("world.ae"));
+    assertThrows(IOException.class, () -> Undo.prepare(root));
+    Files.delete(link);
+    Files.createLink(link, root.resolve("world.ae"));
+    assertThrows(IOException.class, () -> Undo.prepare(root));
+  }
+
+  /// Both preview and confirmation must reject the new path.
+  private void assertRefused(JsonObject preview, String path) throws IOException {
+    var refusal = Undo.prepare(root).preview().members().get("refusals");
+    assertTrue(refusal.toString().contains(path), refusal.toString());
+    assertEquals(
+        new JsonString("refused"),
+        Conversion.undo(root, fingerprint(preview)).members().get("status"));
+    assertTrue(Files.exists(root.resolve("world.ae")));
+  }
+
+  @Test
+  void verifiesSceneContentAndIncludesItInConfirmation() throws IOException {
+    doorway();
+    Conversion.convert(root, "bay", fingerprint(Conversion.preview(root, "bay")));
+    var preview = Conversion.undoPreview(root);
+    Path cells = Files.createDirectories(root.resolve(".ae-world/scene/cells"));
+    String content = "{\"region\":{\"max\":[0,0,0],\"min\":[0,0,0]},\"runs\":[]}";
+    Path file =
+        cells.resolve(Fingerprint.of(content.getBytes(StandardCharsets.UTF_8)).digits() + ".json");
+    Files.writeString(file, content);
+    assertEquals(
+        new JsonString("refused"),
+        Conversion.undo(root, fingerprint(preview)).members().get("status"));
+    var current = Conversion.undoPreview(root);
+    Files.writeString(file, content.replace("[]", "[{}]"));
+    assertRefused(current, file.getFileName().toString());
+    Files.delete(file);
+    String invalid = content.replace("[]", "[{}]");
+    file =
+        cells.resolve(Fingerprint.of(invalid.getBytes(StandardCharsets.UTF_8)).digits() + ".json");
+    Files.writeString(file, invalid);
+    assertRefused(current, file.getFileName().toString());
+    Files.delete(file);
+    Path tile =
+        Files.createDirectories(root.resolve(".ae-world/scene/tiles"))
+            .resolve("a".repeat(64) + ".json");
+    String valid =
+        Files.readString(
+            Path.of(
+                System.getProperty("assembly.fixtureRoot"),
+                "scene-tiles/no-archive/expected/.ae/scene/tiles",
+                "14fa5f88b585880fc3f6c32b74ce8a69d8b9dcb06e1673b5765089fdea07317d.json"));
+    Files.writeString(tile, valid);
+    assertEquals(new JsonArray(List.of()), Undo.prepare(root).preview().members().get("refusals"));
+    var withTile = Conversion.undoPreview(root);
+    for (String changed :
+        List.of(
+            valid.replace("\"count\":6", "\"count\":7"),
+            valid + " ",
+            valid.substring(0, valid.length() - 1),
+            content)) {
+      Files.writeString(tile, changed);
+      assertRefused(withTile, tile.getFileName().toString());
+    }
+  }
+
   /// Empty read locks may create their own parents, but no additional inputs are incidental.
   @Test
   void acceptsOnlyKnownEmptyLocksAndTheirParents() throws IOException {

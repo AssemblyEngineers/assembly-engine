@@ -687,7 +687,7 @@ does not prevent confirmation. Recheck space and client refusals before
 proceeding. Insufficient space blocks conversion. Studio must withhold
 confirmation while any client refusal remains.
 
-Undo ends at the first change, including a design edit. Say this in the
+Undo ends at the first change to authoritative inputs, including a design edit. Say this in the
 preview and in Studio before the first save. Studio checks its external
 records for unfinished applies. Mark old checkpoints and window state
 as belonging to the old site. Never restore a checkpoint with old paths
@@ -910,7 +910,22 @@ expose both headers or discard an unclassified file.
 
 `ae world undo-conversion --confirm <fingerprint>` restores files only. Require the
 checked archive, the exact conversion inventory and unchanged authoritative
-inputs. Refuse later applies, including index-only changes, rollbacks,
+inputs. The only additions allowed for opening and drawing a world are
+
+- An empty `.ae-world/jobs` directory.
+- The directories `.ae-world/scene`, `.ae-world/scene/tiles` and
+  `.ae-world/scene/cells`, with only the scene files below.
+- Canonical scene tiles in `.ae-world/scene/tiles` and canonical design cells
+  in `.ae-world/scene/cells`. Require the corresponding file format, including
+  array lengths, and a name of 64 lowercase hexadecimal digits followed by
+  `.json`. For cells the digits must match the file digest. For tiles they
+  name the request key.
+
+These additions must be ordinary directories and single regular files.
+Include them in the preview, confirmation and recovery inventory. Remove
+them on undo. Every entry present at conversion must still match exactly.
+
+Refuse later applies, including index-only changes, rollbacks,
 drift acceptance, pending work, changed plans, designs, data, locks or
 history, even if the visible blocks match. Report the first differing path
 or receipt. Refuse any collision with stray legacy files. Explain that undo

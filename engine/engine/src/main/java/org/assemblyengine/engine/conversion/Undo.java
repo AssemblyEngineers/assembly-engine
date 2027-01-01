@@ -31,6 +31,7 @@ import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.render.scene.SceneCache;
 
 /// Undo is allowed only while the complete authoritative tree is the original published target.
 final class Undo {
@@ -67,7 +68,7 @@ final class Undo {
     if (inventory.isEmpty()) {
       findings.refuse(Baseline.PATH, "Missing or inconsistent conversion inventory.");
     } else {
-      check(layout.assembly(), inventory.orElseThrow(), before, findings);
+      check(layout, inventory.orElseThrow(), before, findings);
     }
     var moves = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     if (archive.isPresent()) {
@@ -231,34 +232,58 @@ final class Undo {
 
   /// A changed file, missing directory or added record must prevent even a file-only undo.
   private static void check(
-      String assembly,
+      WorldLayout layout,
       ConversionInventory inventory,
       List<ArchiveEntry> before,
-      Findings findings) {
-    var actual = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+      Findings findings)
+      throws IOException {
+    var actual = new TreeMap<String, ArchiveEntry>(CodePointOrder.INSTANCE);
     var expected = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     expected.putAll(inventory.files());
     for (var directory : inventory.directories()) expected.put(directory, "");
-    boolean hasAssemblyLockPath = SiteInventory.hasAssemblyLockPath(assembly, before);
+    boolean hasAssemblyLockPath = SiteInventory.hasAssemblyLockPath(layout.assembly(), before);
     for (var entry : before) {
       if (entry.path().equals(Baseline.PATH)) continue;
       if (!expected.containsKey(entry.path())
-          && ((hasAssemblyLockPath && SiteInventory.assemblyLock(assembly, entry))
+          && ((hasAssemblyLockPath && SiteInventory.assemblyLock(layout.assembly(), entry))
               || SiteInventory.worldLock(entry)
               || SiteInventory.lockParent(entry, before))) {
         continue;
       }
-      actual.put(entry.path(), entry.fingerprint().map(digest -> digest.text()).orElse(""));
+      actual.put(entry.path(), entry);
     }
     var paths = new java.util.TreeSet<String>(CodePointOrder.INSTANCE);
     paths.addAll(expected.keySet());
     paths.addAll(actual.keySet());
     for (String path : paths) {
-      if (!java.util.Objects.equals(expected.get(path), actual.get(path))) {
-        findings.refuse(path, "Changed since conversion.");
-        break;
-      }
+      var entry = actual.get(path);
+      if (entry != null && matches(layout, expected, entry)) continue;
+      findings.refuse(path, "Changed since conversion.");
+      break;
     }
+  }
+
+  /// Only additions can be incidental. Keep them in the full inventory so a changed cache
+  /// invalidates confirmation and interrupted undo restores even the derived bytes.
+  private static boolean matches(
+      WorldLayout layout, Map<String, String> expected, ArchiveEntry entry) throws IOException {
+    String path = entry.path();
+    String original = expected.get(path);
+    if (original != null) {
+      return original.equals(entry.fingerprint().map(digest -> digest.text()).orElse(""));
+    }
+    if (entry.fingerprint().isEmpty()) {
+      // Every child is checked separately. No child of jobs qualifies.
+      return switch (path) {
+        case ".ae-world/jobs",
+            ".ae-world/scene",
+            ".ae-world/scene/tiles",
+            ".ae-world/scene/cells" ->
+            true;
+        default -> false;
+      };
+    }
+    return SceneCache.valid(layout.root(), path, entry.size(), entry.fingerprint().orElseThrow());
   }
 
   /// Report each restored, removed and retained path. The archive itself is removed on undo.
