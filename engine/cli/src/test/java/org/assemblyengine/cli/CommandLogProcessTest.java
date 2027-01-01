@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -135,8 +136,49 @@ class CommandLogProcessTest {
 
     String log = log(Path.of(logs()));
     assertEquals(4, outcome.status(), outcome.err() + log);
-    assertTrue(log.contains("failed\n    "), log);
+    String failure =
+        "failed: org\\.assemblyengine\\.engine\\.core\\.EngineIoException: "
+            + "[a-z ]+ failed: [A-Za-z]+: \\.ae-world/plans[^ \n]*\n    at ";
+    assertTrue(log.matches("(?s).*" + failure + ".*"), log);
     assertTrue(log.contains("at org.assemblyengine.engine.plan.PlanPublisher.publish("), log);
+  }
+
+  /// A fault can quote what it found in a damaged file.
+  @Test
+  void keepsTheContentOfADamagedPlanOut() throws IOException, InterruptedException {
+    Path site = world("site");
+    String[] plan = PLAN.split(" ", -1);
+    assertEquals(0, runIn(site, logs(), EARLY, plan).status(), this::logged);
+    Path manifest = site.resolve(".ae-world/plans/" + PlanHashTest.PLAN_ID + "/manifest.json");
+    // The member comes first, so that the file stays in canonical order.
+    String content = PRIVATE.replace('p', 'a');
+    String valid = Files.readString(manifest);
+    String damaged = valid.replaceFirst("\"info\":\\{", "\"info\":{\"" + content + "\":1,");
+    assertNotEquals(valid, damaged);
+    Files.writeString(manifest, damaged);
+    Outcome outcome = runIn(site, logs(), EARLY, plan);
+
+    assertEquals(3, outcome.status(), outcome.out() + outcome.err());
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("EngineFault: published-plan-is-its-id\n    at "), log);
+    assertFalse(log.contains(content), log);
+  }
+
+  @Test
+  void explainsARefusedSolveReviewWithoutQuotingIt() throws IOException, InterruptedException {
+    Path site = world("site");
+    var review = new Input("{\"" + PRIVATE + "\":1}\n", "");
+    String line = "--json check-solve" + INPUTS;
+    Outcome outcome = runWith(review, site, logs(), EARLY, line.split(" ", -1));
+
+    assertEquals(1, outcome.status(), outcome.out() + outcome.err());
+    String log = log(Path.of(logs()));
+    assertTrue(
+        log.contains(
+            "refused: the solve review was refused: java.lang.IllegalArgumentException\n    at "),
+        log);
+    assertTrue(log.contains("SolveReviewRequest."), log);
+    assertFalse(log.contains(PRIVATE), log);
   }
 
   @ParameterizedTest
@@ -147,8 +189,17 @@ class CommandLogProcessTest {
 
     assertEquals(3, without.status(), without.err());
     String log = log(Path.of(logs()));
-    assertTrue(log.contains("nothing caught this error, so the process ends\n"), log);
+    assertTrue(log.contains("nothing caught this error, so the process ends: java.lang."), log);
     assertTrue(log.contains("LoggedRun.main(LoggedRun.java:"), log);
+  }
+
+  @Test
+  void endsAChainOfCausesThatLeadsBackToItsStart() throws IOException, InterruptedException {
+    assertEquals(3, run("site", logs(), EARLY, "throw").status());
+
+    String log = log(Path.of(logs()));
+    assertEquals(9, log.split("Caused by: ", -1).length - 1, log);
+    assertFalse(log.contains(LoggedRun.MESSAGE), log);
   }
 
   @Test
@@ -340,6 +391,48 @@ class CommandLogProcessTest {
     String log = log(Path.of(logs()));
     assertTrue(log.contains("command: ae " + command + "\n"), log);
     assertEquals(command.equals("serve"), log.contains("started the compile process "), log);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "lsp, '\"bay\"', 'the client has another world, assembly or format'",
+    "serve, '\"bay\"', 'The selected world or assembly differs from the inspection.'",
+    "lsp, '\"rootUri\"', 'the parameters are not valid'",
+    "serve, '\"rootUri\"', 'the parameters are not valid'"
+  })
+  void explainsASessionThatWasRefused(String command, String replaced, String reason)
+      throws IOException, InterruptedException {
+    Path site = world("session").toRealPath();
+    String initialize =
+        WorkerListFixtures.initialize(site, "").replace(replaced, "\"" + PRIVATE + "\"");
+    String early = "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"" + PRIVATE + "\"}";
+    String exit = "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}";
+    var input =
+        new Input(
+            frame("{" + PRIVATE) + frame(early) + frame(initialize) + frame(exit), "\"id\":1");
+    Outcome without = runWith(input, site, "off", EARLY, command);
+    Outcome logged = runWith(input, site, logs(), EARLY, command);
+
+    assertEquals(1, without.status(), without.toString());
+    assertEquals(without, logged);
+    String log = log(Path.of(logs()));
+    assertTrue(log.contains("refused a message that is not JSON\n"), log);
+    assertTrue(log.contains("refused a request that came before the session started\n"), log);
+    assertTrue(log.contains("refused to start the session: " + reason), log);
+    assertFalse(log.contains(PRIVATE), log);
+  }
+
+  /// The language server opens the world itself, so it can refuse a broken one.
+  @Test
+  void explainsASessionThatABrokenWorldRefused() throws IOException, InterruptedException {
+    Path site = world("session").toRealPath();
+    Files.writeString(site.resolve("world.ae"), "world " + PRIVATE + " {\n");
+    var input = new Input(frame(WorkerListFixtures.initialize(site, "")), "\"id\":1");
+    Outcome outcome = runWith(input, site, logs(), EARLY, "lsp");
+
+    String log = log(Path.of(logs()));
+    assertTrue(log.matches("(?s).*refused[a-z :]*AE\\d{4}.*"), outcome + log);
+    assertFalse(log.contains(PRIVATE), log);
   }
 
   private static String frame(String body) {

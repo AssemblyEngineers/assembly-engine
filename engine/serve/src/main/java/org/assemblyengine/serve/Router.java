@@ -339,6 +339,7 @@ final class Router implements Child.Listener {
 
   /// Answers a body that is not JSON and tells the compile process to wait for fresh buffer text.
   private void unreadable(byte[] body) {
+    LOG.warn("refused a message that is not JSON");
     send(Messages.error(JsonNull.NULL, -32700, "Parse error"));
     send(Messages.notification("ae/resync"));
     if (phase == Phase.ENDED) return;
@@ -356,6 +357,7 @@ final class Router implements Child.Listener {
     } else if (request.method().equals("initialize")) {
       initialize(id, new Params(request.params()));
     } else if (phase == Phase.NEW) {
+      LOG.warn("refused a request that came before the session started");
       send(Messages.error(id, -32002, "Server not initialized"));
     } else if (request.method().equals("shutdown")) {
       if (requests.find(id) != null) {
@@ -400,6 +402,7 @@ final class Router implements Child.Listener {
     if (handshake != null) {
       Optional<String> refusal = handshake.refusal(params);
       if (refusal.isPresent()) {
+        LOG.warn("refused to start the session: {}", refusal.orElseThrow());
         send(Messages.error(id, -32602, refusal.orElseThrow()));
         return;
       }
@@ -407,6 +410,7 @@ final class Router implements Child.Listener {
     Optional<ServeOptions> serve = params.value().flatMap(ServeOptions::read);
     Optional<JsonObject> result = params.value().flatMap(protocol::initialize);
     if (serve.isEmpty() || result.isEmpty()) {
+      LOG.warn("refused to start the session: the parameters are not valid");
       send(Messages.error(id, -32602, "Invalid params"));
       return;
     }
@@ -763,7 +767,8 @@ final class Router implements Child.Listener {
     try {
       report = Controls.report(control);
     } catch (IOException failure) {
-      LOG.warn("a child process wrote a control it cannot: {}", failure.getMessage());
+      // The message can quote the control, which an extension in the child can have written.
+      LOG.warn("a child process wrote a control it cannot: {}", failure.getClass().getName());
       error.println("ae serve: a child process wrote a control it cannot: " + failure.getMessage());
       stop(destination, Reason.EXITED);
       return;

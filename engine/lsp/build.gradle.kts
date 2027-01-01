@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":workspace"))
     implementation(project(":engine"))
     implementation(project(":canonical-json"))
+    implementation(libs.slf4j.api)
 }
 
 val replayClasspath = rootProject.layout.projectDirectory.dir("build-logic/build/lsp-replay-classpath")
