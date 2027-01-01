@@ -31,7 +31,7 @@ final class Masking {
   // A text in quotes, in which a backslash protects the next character. The quotes may have
   // backslashes themselves, as in JSON that stands in a string.
   private static final String QUOTED =
-      "\\\\\"(?:[^\"\\\\\\n]|\\\\(?!\"))*+(?:\\\\\")?|\"(?:[^\"\\\\\\n]|\\\\.)*+\"?|'(?:[^'\\\\\\n]|\\\\.)*+'?";
+      "\\\\\"(?:[^\"\\\\\\n]|\\\\{3}\"|\\\\(?!\"))*+(?:\\\\\")?|\"(?:[^\"\\\\\\n]|\\\\.)*+\"?|'(?:[^'\\\\\\n]|\\\\.)*+'?";
   // A text up to a space. A separator before the space is not part of it.
   private static final String WORD = "(?:[^\\s,;&]|[,;&](?!\\s|$))++";
   // An element of a list as Java prints it, up to the next comma and space or the closing bracket.
@@ -93,10 +93,11 @@ final class Masking {
                   + ":\\d{5}(?!\\w|:\\d)",
               SERVER),
           // Home folders of other users. Words after a space belong to the name only when the path
-          // goes on after them and the last one has no small first letter, unlike "and a/b".
+          // goes on after them and the last one starts with a letter that is not small, unlike "and
+          // a/b".
           rule(
               ("(/Users/|/home/|\\\\Users\\\\{1,2})" + NAME)
-                  + ("(?:(?: " + NAME + ")? (?!\\p{Ll})" + NAME + "(?=[/\\\\]))?"),
+                  + ("(?:(?: " + NAME + ")? (?!\\p{Ll})(?=\\p{L})" + NAME + "(?=[/\\\\]))?"),
               "$1[user]"));
 
   private final List<Rule> rules = new ArrayList<>();
