@@ -25,6 +25,25 @@ class DiagnosticRangesTest {
 
   @ParameterizedTest
   @EnumSource(Encoding.class)
+  void aKitRequestProjectsBothEndsOfACompoundValue(Encoding encoding) {
+    String text = "kit k { version = [\r\n  \"😀\"] roles = {} legend = {} }";
+    var engine = new Engine(site);
+    var result = Engine.readKit(text).findings();
+    var ranges =
+        new DiagnosticRanges(result, encoding, path -> engine.editorTokenRanges(result, path));
+    var findings = KitRequests.findings(result, engine.editorExplanations(result), ranges);
+    var finding = (JsonObject) findings.elements().getFirst();
+    int[] last = text.lines().toList().getLast().codePoints().toArray();
+    assertEquals(
+        new JsonObject(
+            Map.of(
+                "start", position(text.codePoints().toArray(), 1, 18, encoding),
+                "end", position(last, 2, 6, encoding))),
+        finding.members().get("range"));
+  }
+
+  @ParameterizedTest
+  @EnumSource(Encoding.class)
   void aRequestScansItsFileOnceAndPlacesEveryFinding(Encoding encoding) {
     String text = kit();
     var engine = new Engine(site);

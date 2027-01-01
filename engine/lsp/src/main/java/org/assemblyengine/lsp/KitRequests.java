@@ -194,6 +194,7 @@ final class KitRequests {
     var findings = new ArrayList<JsonValue>();
     for (int i = 0; i < explanations.size(); i++) {
       Finding finding = result.findings().get(i).finding();
+      Explanation explanation = explanations.get(i);
       findings.add(
           new JsonObject(
               Map.of(
@@ -206,9 +207,9 @@ final class KitRequests {
                       ? new JsonString(named.name())
                       : JsonNull.NULL,
                   "message",
-                  new JsonString(DiagnosticProjection.message(explanations.get(i))),
+                  new JsonString(DiagnosticProjection.message(explanation)),
                   "range",
-                  ranges.range((Place.Position) finding.place()))));
+                  ranges.range(explanation))));
     }
 
     return new JsonArray(findings);
