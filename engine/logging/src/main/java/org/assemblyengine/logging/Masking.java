@@ -46,9 +46,8 @@ final class Masking {
   private static final String SYNTAX = "(?<=\\bunexpected )token:\\s{1,3}\\S{1,15}(?:\\s|$)";
   private static final String FAULT = "[\\w-]{0,40}(?:exception|error):";
   // The name of a server's key in servers.json and in the settings of the sync mod, alone or at the
-  // end of a longer name such as serverKey, but not in a word such as monkey. Before it there may
-  // be
-  // an escaped line break or tab.
+  // end of a longer name such as serverKey, but not in a word such as monkey. An escaped line break
+  // or tab may stand before it.
   private static final String KEY_NAME =
       "(?:(?:(?<![A-Za-z])|(?<=\\\\[nrt]))(?i:key)|(?<=[a-z])Key|(?i:serverkey)|(?<=-D)key)";
   // A word that is long enough for a key. With a dot or a slash in it, it needs a digit as well, or
@@ -61,11 +60,22 @@ final class Masking {
   // Between the name of a key and the key. Only a key in quotes may stand on the next line, because
   // a message that ends in "key:" may have a stack trace there.
   private static final String KEY_SEPARATOR = "\\s*+[:=](?:\\h*+|\\s*+(?=\\\\*+[\"']))";
+  // Around the separator of a secret. Settings may be aligned with any number of blanks.
+  private static final String BLANKS = "(?:\\h*+|\\s{0,3})";
+  // A message such as "unknown key: serverKey = ..." names a setting where the secret would be.
+  private static final String SETTING =
+      ("[\\[{(]*+[\"'\\\\]*+[\\w.-]{0,40}(?:(?i:" + SECRET_WORD + ")[\\w-]{0,20}|(?-i:" + KEY_NAME)
+          + ("))[\"'\\\\]*+(?:\\h*+[:=]\\h*+|\\h++(?=" + LONG_KEY + "))")
+          + ("|[\\[(\"']*+(?i:" + SECRET_OPTION + ")[\"']?,?\\s{1,3}");
+  // A secret after its name. A setting that stands there goes together with its value.
+  private static final String VALUE =
+      ("(?:(?:" + QUOTED + ")(?![\"'\\\\]*+\\h*+[:=])")
+          + ("|(?:" + SETTING + ")?(?:" + QUOTED + "|" + WORD + "))");
 
   // A word in the name of a home folder.
   private static final String NAME = "[^/\\\\\\s:\"',;=?]++";
   // What follows is an option or announces a key, so it is not a word of such a name.
-  private static final String NO_KEY = "(?!--|(?i:key)\\b)";
+  private static final String NO_KEY = "(?!--|[\\w-]{0,20}" + KEY_NAME + "\\b)";
   private static final String NUMBER = "(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)";
   private static final String PORT = "(?::\\d{1,5})?";
   private static final String FILE =
@@ -74,7 +84,7 @@ final class Masking {
   private static final List<Rule> RULES =
       List.of(
           // Secrets, before anything takes their lines apart.
-          rule("(?i)(authorization[\"']?\\s{0,3}[:=]\\s{0,3})[^\\r\\n]++", "$1" + REMOVED),
+          rule("(?i)(authorization[\"']?" + BLANKS + "[:=]\\s{0,3})[^\\r\\n]++", "$1" + REMOVED),
           rule("(?i)\\b(bearer\\s{1,3})[\\w.~+/=-]++", "$1" + REMOVED),
           // A server's key may start like one of these tokens and go on after its end.
           rule("\\b(?:gh[pousr]_|github_pat_|sk-)[\\w-]{10,}+(?:[.~+/=-]++\\w++)*+=*+", REMOVED),
@@ -89,14 +99,20 @@ final class Masking {
               "$1" + REMOVED),
           rule(
               ("(?i)((?!" + SYNTAX + ")" + SECRET_WORD + "(?!" + FAULT + ")")
-                  + ("[\\w-]{0,20}" + QUOTE + "\\s{0,3}[:=]\\s{0,3})")
-                  + ("(?:" + QUOTED + "|" + WORD + ")"),
+                  + ("[\\w-]{0,20}" + QUOTE + BLANKS + "[:=]" + BLANKS + ")" + VALUE),
               "$1" + REMOVED),
           rule(
               ("(?i)(" + SECRET_OPTION + "[\"']?\\s{0,3},\\s{0,3})")
                   + ("(?:" + QUOTED + "|" + ELEMENT + ")"),
               "$1" + REMOVED),
           rule("(?i)(" + SECRET_OPTION + "\\s{1,3})(?:" + QUOTED + "|\\S++)", "$1" + REMOVED),
+          // A server's key that is joined to an address or a path, before their rules take its
+          // name.
+          rule(
+              ("([?&,;|/][\\[{\"'\\\\]*+[\\w.-]{0,20}" + KEY_NAME + QUOTE)
+                  + ("(?:" + KEY_SEPARATOR + "|\\h++(?=" + LONG_KEY + ")))")
+                  + ("(?!\\s|" + OTHER_KEY + ")" + VALUE),
+              "$1" + REMOVED),
           // Servers.
           rule("(?i)\\b([a-z][a-z0-9+.-]{0,15}://)[^/\\s\"'<>]++", "$1" + SERVER),
           // A version such as 25.0.5.1+1 has the shape of an address, except for what follows it.
@@ -133,7 +149,7 @@ final class Masking {
           // else.
           rule(
               ("(" + KEY_NAME + QUOTE + "(?:" + KEY_SEPARATOR + "|\\h++(?=" + LONG_KEY + ")))")
-                  + ("(?!\\s|" + OTHER_KEY + ")(?:" + QUOTED + "|" + WORD + ")"),
+                  + ("(?!\\s|" + OTHER_KEY + ")" + VALUE),
               "$1" + REMOVED),
           rule(
               "(?m)(^\\h*+(?i:key)\\h++)(?![:=]|" + OTHER_KEY + ")\\S++(?=\\h*+$)",
