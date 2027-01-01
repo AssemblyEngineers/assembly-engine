@@ -95,7 +95,9 @@ A plain file, or a link whose target is not there, can also be at the directory'
 
 > Something that is not a directory is at <directory>, where the library sample.chime is stored. Move it away, then repeat this command.
 
-In every other case a library that differs from the one the jar carries is refused with AE8020 `library_locked`, and nothing changes. This protects a library somebody locked under the ID themselves, a library left behind by a component that is gone, and the libraries of components the run may not replace. A run without `--replace` never changes a locked library. An index search applies the same rule to each release it considers, always against the lock it started from. The first release whose library the run may not change ends the search with that refusal alone. Going back to an older release would hide from the user that their library keeps the component from updating. An exact `--version` still selects a release whose library fits.
+In every other case a library that differs from the one the jar carries is refused with AE8020 `library_locked`, and nothing changes. This protects a library somebody locked under the ID themselves, a library left behind by a component that is gone, and the libraries of components the run may not replace. A run without `--replace` never changes a locked library. An index search applies the same rule to each release it considers, always against the lock it started from. The first release whose library the run may not change ends the search with that refusal alone. Going back to an older release would hide from the user that their library keeps the component from updating. With `--replace`, and when the release was not pinned with `--version`, the reason ends by naming the release, so the user can ask for an older one on purpose.
+
+> The search stopped at sample.chime 3.0.0. To choose another release, name it with --version.
 
 When `--replace` is given, the refusal says which condition failed, and what to do.
 
