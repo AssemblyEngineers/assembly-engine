@@ -317,7 +317,7 @@ final class Recorder implements Registry {
             Optional.empty(),
             Optional.empty(),
             List.of(),
-            ValueDeclarations.NONE));
+            ValueDeclarations.none()));
   }
 
   /// Keeps the choices of a kind's members, which a take-out names one of.

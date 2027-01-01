@@ -41,7 +41,7 @@ public record ElementKind(
       Lowerer lowerer,
       MemberPresentation.Kind presentation,
       List<Aspect.Id> aspects) {
-    this(name, members, features, reads, lowerer, presentation, aspects, ValueDeclarations.NONE);
+    this(name, members, features, reads, lowerer, presentation, aspects, ValueDeclarations.none());
   }
 
   // What lowers an element of a kind registered by its name alone. A component cannot write this

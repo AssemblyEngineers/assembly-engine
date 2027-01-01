@@ -27,7 +27,7 @@ final class ClientHandshake {
         new JsonArray(selected.features().stream().<JsonValue>map(JsonString::new).toList());
     if ((!selected.features().isEmpty() || ae.member("features").isPresent())
         && !ae.member("features").equals(Optional.of(features))) {
-      return Optional.of("This world needs a newer Studio. Your files are unchanged.");
+      return Optional.of("This world needs a newer client. Your files are unchanged.");
     }
     if (!ae.member("worldFormat").equals(Optional.of(new JsonInteger(2)))
         || !ae.string("world")

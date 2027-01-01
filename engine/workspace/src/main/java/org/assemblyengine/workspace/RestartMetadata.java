@@ -245,7 +245,7 @@ final class RestartMetadata {
       result.put("peerAreas", new JsonObject(areas));
     }
     kind.peerPlace().ifPresent(place -> result.put("peerPlace", peerPlace(kind, place)));
-    if (!kind.values().equals(ValueDeclarations.NONE)) {
+    if (!kind.values().equals(ValueDeclarations.none())) {
       result.put("values", ValueCodec.declarations(kind.values()));
     }
     kind.referencePlace()
@@ -653,7 +653,7 @@ final class RestartMetadata {
         shape.rules(),
         Optional.ofNullable(kind.members().get("values"))
             .map(ValueCodec::readDeclarations)
-            .orElse(ValueDeclarations.NONE));
+            .orElse(ValueDeclarations.none()));
   }
 
   /// A recovered spelling must still identify one records member of the captured kind.

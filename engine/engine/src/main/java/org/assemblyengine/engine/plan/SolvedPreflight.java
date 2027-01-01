@@ -282,7 +282,7 @@ final class SolvedPreflight {
     var kind = SolvedContext.kindOf(binding, element.component(), element.kind());
     var evidence = envelope.values();
     if (evidence.isPresent() && valueScope == null) return SolveState.INVALID;
-    if (evidence.isEmpty() && !kind.values().equals(ValueDeclarations.NONE))
+    if (evidence.isEmpty() && !kind.values().equals(ValueDeclarations.none()))
       return SolveState.STALE;
     if (staleBindings.contains(path)
         || !SolvedContext.matches(binding, element.name(), member, envelope)

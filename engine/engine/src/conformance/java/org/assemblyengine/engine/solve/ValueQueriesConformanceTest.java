@@ -189,7 +189,11 @@ class ValueQueriesConformanceTest {
   void distinguishesAbsentOversizeAndStale() {
     var absent =
         new ValueQueries(
-            binding(ValueDeclarations.NONE), SCOPE, "b", "test.spark", (_, _) -> Optional.empty());
+            binding(ValueDeclarations.none()),
+            SCOPE,
+            "b",
+            "test.spark",
+            (_, _) -> Optional.empty());
     assertTrue(
         absent.ask(absent.reference(SOURCES, 1), MARKS, ValueQueries.Mode.OPTIONAL).isEmpty());
     var large = producer(16, POSITIONS);

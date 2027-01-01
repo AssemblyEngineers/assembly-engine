@@ -60,10 +60,10 @@ class WorkerValuesTest {
     publisher.publish(RESULT, LEVEL, number);
     assertThrows(IllegalArgumentException.class, () -> publisher.publish(RESULT, LEVEL, number));
     assertThrows(IllegalArgumentException.class, () -> publisher.check(solution()));
-    var legacy = worker(null, ValueDeclarations.NONE);
+    var legacy = worker(null, ValueDeclarations.none());
     assertThrows(IllegalArgumentException.class, () -> legacy.reference(MEMBER, 0));
     assertThrows(IllegalArgumentException.class, () -> legacy.check(solution()));
-    var undeclared = worker(world, ValueDeclarations.NONE);
+    var undeclared = worker(world, ValueDeclarations.none());
     assertThrows(IllegalArgumentException.class, () -> undeclared.members(new Name("plain")));
     assertThrows(IllegalArgumentException.class, () -> undeclared.check(solution()));
   }

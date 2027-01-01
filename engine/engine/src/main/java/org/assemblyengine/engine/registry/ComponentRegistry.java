@@ -435,7 +435,7 @@ public final class ComponentRegistry {
     if (outcome instanceof Outcome.Done<Loaded> loaded
         && !files.features().contains(WorldFormat.PUBLISHED_VALUES)) {
       for (var registration : loaded.value().registrations()) {
-        if (!registration.values().equals(ValueDeclarations.NONE)) {
+        if (!registration.values().equals(ValueDeclarations.none())) {
           var path = known(checked.held(), registration.component()).path();
           findings.add(
               new Finding.Named(

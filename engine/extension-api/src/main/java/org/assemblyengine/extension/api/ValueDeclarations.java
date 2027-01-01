@@ -6,10 +6,13 @@ import java.util.Objects;
 /// Values a kind publishes and the exact identities its solvers can ask for.
 public record ValueDeclarations(
     List<Publication> publications, List<ValueKey> reads, List<Name> valuesOnly) {
-  public static final ValueDeclarations NONE =
-      new ValueDeclarations(List.of(), List.of(), List.of());
   private static final int MAX_NAMES = 64;
   private static final int MAX_BYTES = 4_194_304;
+
+  /// A kind that neither publishes nor reads solved values.
+  public static ValueDeclarations none() {
+    return new ValueDeclarations(List.of(), List.of(), List.of());
+  }
 
   /// The owning solved member and its inclusive canonical value size limit.
   public record Publication(Name member, ValueKey key, int limit) {

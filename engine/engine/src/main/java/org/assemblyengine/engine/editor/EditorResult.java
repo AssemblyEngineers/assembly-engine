@@ -669,7 +669,7 @@ public record EditorResult(
           referencePlace,
           nestedBlocks,
           rules,
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind without additional name requirements.
@@ -710,7 +710,7 @@ public record EditorResult(
           referencePlace,
           nestedBlocks,
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind without alternate record spellings or published values.
@@ -750,7 +750,7 @@ public record EditorResult(
           referencePlace,
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind without a reference place.
@@ -789,7 +789,7 @@ public record EditorResult(
           Optional.empty(),
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind with no declared peer place.
@@ -827,7 +827,7 @@ public record EditorResult(
           Optional.empty(),
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind with no member that names a kit.
@@ -864,7 +864,7 @@ public record EditorResult(
           Optional.empty(),
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind with no member of type `NAME` and none that names a kit.
@@ -900,7 +900,7 @@ public record EditorResult(
           Optional.empty(),
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind with no member presentation.
@@ -935,7 +935,7 @@ public record EditorResult(
           Optional.empty(),
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// The element's name or the library's file string that an element or data file member stands
@@ -997,7 +997,7 @@ public record EditorResult(
           Optional.empty(),
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
 
     /// A kind whose solved-data declarations were not captured.
@@ -1030,7 +1030,7 @@ public record EditorResult(
           Optional.empty(),
           List.of(),
           Map.of(),
-          ValueDeclarations.NONE);
+          ValueDeclarations.none());
     }
   }
 

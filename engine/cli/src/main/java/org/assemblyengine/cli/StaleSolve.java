@@ -701,6 +701,7 @@ final class StaleSolve {
   /// The run ends with the cancellation of a job. The ledger removes every directory of the run.
   private ExitCode cancelled(Run run, WorkerPipe pipe, StaleSchedule.Step step) throws IOException {
     if (pipe.cancel() == WorkerPipe.Cancellation.TIMED_OUT) {
+      CommandLog.failed("the worker did not end after cancellation");
       run.events()
           .emit(
               new Event.Failed(
@@ -719,6 +720,7 @@ final class StaleSolve {
     try {
       results = offers(done, waiting);
     } catch (IllegalArgumentException invalid) {
+      CommandLog.refused("the solved results cannot be offered for review", invalid);
       var last = done.getLast();
       var refusal =
           SolveAcceptance.failed(

@@ -425,7 +425,7 @@ final class EditorProjection {
                             Optional.empty(),
                             Optional.empty(),
                             kinds.nestedBlocks(component, name),
-                            ValueDeclarations.NONE)))));
+                            ValueDeclarations.none())))));
     var groups = new ArrayList<EditorResult.Group>();
     kinds
         .groups()

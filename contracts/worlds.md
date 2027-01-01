@@ -1008,7 +1008,7 @@ For a world with required features, also require the exact sorted list in
 `[]`. If the required list is omitted or the supplied list differs, refuse
 before recovery, jobs or edits with this message.
 
-> This world needs a newer Studio. Your files are unchanged.
+> This world needs a newer client. Your files are unchanged.
 
 Check these before recovery, job ledger creation or edits. If the client
 omits the handshake or sends an unsupported format, return this message.

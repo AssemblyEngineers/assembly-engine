@@ -102,3 +102,7 @@ biome `String biome(int x, int y, int z)`
 ### Stop subjects
 | `Stop` | record | `String reason`, `Box box`, `Optional<StopSubject> subject`; overloads `Stop(String reason, Box box)` and `Stop(String reason, Box box, StopSubject subject)` |
 | `StopSubject` | record | `Name element`, `Name member`, `OptionalInt row`, `Optional<Name> field`; overloads `StopSubject(Name element, Name member)`, `StopSubject(Name element, Name member, int row)` and `StopSubject(Name element, Name member, int row, Name field)` |
+
+### Published values
+| `Problem` | interface | `ValueSource reference(Name member, int index)`, `List<ValueSource> valueSources(Name kind)`, `List<ValueSource> valueSourcesNear(Name kind, List<Box> boxes)`, `ValueAnswer value(ValueSource source, ValueKey key, ValueMode mode)`, `void publish(Name member, ValueKey key, ValueAnswer value)` |
+| `ValueAnswer` | sealed interface | permits `IntegerValue`, `Positions`, `Absent`, `Unavailable`, `Stale` |

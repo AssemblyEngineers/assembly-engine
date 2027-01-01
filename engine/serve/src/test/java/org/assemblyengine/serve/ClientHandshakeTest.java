@@ -66,7 +66,7 @@ class ClientHandshakeTest {
     String legacy = Files.readString(format);
     Files.writeString(format, legacy.replace("[]", "[\"published_values\"]"));
     var handshake = new ClientHandshake(WorldLayout.open(root));
-    String refusal = "This world needs a newer Studio. Your files are unchanged.";
+    String refusal = "This world needs a newer client. Your files are unchanged.";
     assertRefused(MATCH, refusal);
     assertRefused(MATCH.replace("{", "{\"features\":[],"), refusal);
     String echo = MATCH.replace("{", "{\"features\":[\"published_values\"],");

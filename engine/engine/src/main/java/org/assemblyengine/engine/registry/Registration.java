@@ -100,7 +100,7 @@ public record Registration(
         referencePlace,
         nestedBlocks,
         List.of(),
-        ValueDeclarations.NONE);
+        ValueDeclarations.none());
   }
 
   /// A registration without alternate record spellings or published values.
@@ -128,7 +128,7 @@ public record Registration(
         referencePlace,
         List.of(),
         List.of(),
-        ValueDeclarations.NONE);
+        ValueDeclarations.none());
   }
 
   /// A registration with an ordinary peer place.
@@ -155,7 +155,7 @@ public record Registration(
         Optional.empty(),
         List.of(),
         List.of(),
-        ValueDeclarations.NONE);
+        ValueDeclarations.none());
   }
 
   /// A registration without a declared peer place.

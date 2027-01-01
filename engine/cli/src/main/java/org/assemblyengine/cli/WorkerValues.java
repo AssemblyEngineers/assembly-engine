@@ -61,7 +61,7 @@ final class WorkerValues {
             ? new ValueQueries(
                 binding, layout.scope(), WorkerBinding.local(target.name()), solver, this::current)
             : null;
-    if (queries == null && !kind.values().equals(ValueDeclarations.NONE)) throw refuseFeature();
+    if (queries == null && !kind.values().equals(ValueDeclarations.none())) throw refuseFeature();
   }
 
   /// The committed or staged slot must be current in the captured compile.
@@ -184,7 +184,7 @@ final class WorkerValues {
 
   /// Preserve version 1 for unrelated solvers, including those in an opted-in world.
   byte[] envelope(Name member, byte[] context, byte[] payload) {
-    if (kind.values().equals(ValueDeclarations.NONE))
+    if (kind.values().equals(ValueDeclarations.none()))
       return Engine.solvedEnvelope(context, payload);
     var publications =
         outputs.values().stream()
