@@ -5,14 +5,20 @@
   "type": "object",
   "required": ["after", "files"],
   "additionalProperties": false,
+  "dependentRequired": {"rolls_back": ["prepared"]},
   "if": {"required": ["prepared"]},
   "then": {
     "required": ["receipt"],
     "properties": {
       "files": {
         "minProperties": 2,
-        "propertyNames": {"pattern": "^(manifest\\.json|.+\\.(own|claims\\.json))$"},
-        "patternProperties": {"\\.own$": {"$ref": "#/$defs/Fingerprint"}}
+        "propertyNames": {"pattern": "^(manifest\\.json|.+\\.(own|claims\\.json))$"}
+      }
+    },
+    "if": {"not": {"required": ["rolls_back"]}},
+    "then": {
+      "properties": {
+        "files": {"patternProperties": {"\\.own$": {"$ref": "#/$defs/Fingerprint"}}}
       }
     }
   },
@@ -22,6 +28,11 @@
     }
   },
   "properties": {
+    "rolls_back": {
+      "description": "Only for a shared offline inverse. The target apply receipt named by the rollback.",
+      "type": "string",
+      "pattern": "^r-[0-9]{12}$"
+    },
     "prepared": {
       "description": "For a shared change, the fingerprint of the canonical prepared receipt.json without the informational ae_version label. Reconstruct it by setting state to prepared and omitting index and result.",
       "$ref": "#/$defs/Fingerprint"

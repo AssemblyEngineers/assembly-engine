@@ -680,6 +680,40 @@ public final class ReceiptStore {
         claims);
   }
 
+  /// An offline inverse belongs to the recorded apply, even when a sibling opens the world.
+  public StoredReceipt prepareSharedInverse(StoredReceipt target, byte[] claims)
+      throws EngineIoException {
+    if (!(layout instanceof OpenedWorld world)
+        || !(target.kind() instanceof StoredReceipt.Kind.Apply)
+        || !(target.status() instanceof StoredReceipt.Status.Done)
+        || !target.indexOnly()
+        || target.indexAfter().isEmpty()
+        || target.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isEmpty()) {
+      throw new IllegalArgumentException("Expected an indexed shared apply without a request.");
+    }
+    OpenedWorld.requireSharedPublication(world);
+    var entry = target.claimEntry().orElseThrow();
+    var receipt =
+        new StoredReceipt(
+            nextId(),
+            new StoredReceipt.Kind.Rollback(target.id(), List.of()),
+            target.planId(),
+            target.server(),
+            target.request(),
+            new StoredReceipt.Status.Prepared(),
+            Optional.empty(),
+            Optional.of(
+                new StoredReceipt.ClaimEntry(
+                    entry.assembly(), Optional.of(Fingerprint.of(claims).text()))));
+    return storeShared(
+        world,
+        receipt,
+        new ReceiptFiles.RequestBytes(Optional.empty()),
+        ReceiptFiles.Unkept.NONE,
+        new Review(Optional.empty()),
+        claims);
+  }
+
   /// Only the acting assembly can prepare evidence in its own dimension.
   private OpenedWorld sharedWorld(String dimension) throws EngineIoException {
     if (!(layout instanceof OpenedWorld world) || !world.dimension().equals(dimension))

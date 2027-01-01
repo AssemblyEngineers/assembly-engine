@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.ChunkFile;
+import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -104,6 +106,53 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
       Map<String, Role> roles,
       StoredReceipt prepared,
       List<HistoryRow> rows) {
+    var companions = companions(identity, index, states, roles, rows);
+    var ownership = new SharedOwnership(index, identity.dimension(), prepared, rows, roles);
+    var manifest = ownership.manifest(companions.chunks(), companions.removed());
+    companions.chunks().putAll(ownership.files());
+    return new IndexFiles.SharedChange(
+        prepared, manifest, companions.chunks(), companions.removed());
+  }
+
+  /// Undo the numerical merge while retaining ids, counters and every unrelated span.
+  static IndexFiles.SharedChange inverse(
+      Identity identity,
+      IndexView index,
+      Map<Position, State> states,
+      StoredReceipt target,
+      StoredReceipt receipt,
+      ClaimFiles.Receipt claims) {
+    var rows = claims.rows();
+    var companions = companions(identity, index, states, claims.roles(), rows);
+    var touched =
+        rows.stream()
+            .filter(HistoryRow::changesOwnership)
+            .map(row -> Chunk.of(identity.dimension(), Coordinates.toSync(row.at())))
+            .distinct()
+            .toList();
+    var undo = IndexChange.unmerge(index, target, receipt, touched);
+    var manifest =
+        SharedOwnership.withCompanions(
+            undo.manifest(), index.manifest(), companions.chunks(), companions.removed());
+    undo.chunks()
+        .forEach((path, records) -> {
+          if (records.isEmpty()) companions.removed().add(path);
+          else companions.chunks().put(path, ChunkFile.write(records));
+        });
+    return new IndexFiles.SharedChange(
+        receipt, manifest, companions.chunks(), companions.removed());
+  }
+
+  /// The changed companions and the paths whose last state disappeared.
+  private record Companions(Map<String, byte[]> chunks, Set<String> removed) {}
+
+  /// A companion is independent of the numerical chunk, including on reversal.
+  private static Companions companions(
+      Identity identity,
+      IndexView index,
+      Map<Position, State> states,
+      Map<String, Role> roles,
+      List<HistoryRow> rows) {
     var current = new TreeMap<>(states);
     var touched = new TreeSet<String>();
     for (var row : rows) {
@@ -120,10 +169,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
                 name, new Role(name, role.spatialClass(), role.scoped(), role.runningWater())));
     var chunks = chunks(identity, current, touched, allRoles);
     touched.removeAll(chunks.keySet());
-    var ownership = new SharedOwnership(index, identity.dimension(), prepared, rows, roles);
-    var manifest = ownership.manifest(chunks, touched);
-    chunks.putAll(ownership.files());
-    return new IndexFiles.SharedChange(prepared, manifest, chunks, touched);
+    return new Companions(chunks, touched);
   }
 
   /// Use the same chunk coordinates as the numerical index.
@@ -153,6 +199,18 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
   @Override
   public void verifyHistory(OpenedWorld world, IndexView index, List<StoredReceipt> history)
       throws IOException {
+    if (!history.isEmpty()
+        && history.getLast().kind() instanceof StoredReceipt.Kind.Rollback
+        && history.getLast().indexOnly()
+        && history.getLast().status() instanceof StoredReceipt.Status.FailedUnanswered
+        && history
+            .getLast()
+            .claimEntry()
+            .flatMap(StoredReceipt.ClaimEntry::fingerprint)
+            .isPresent()) {
+      SharedRollback.verifyInverse(world, index, history, Map.of());
+      return;
+    }
     ClaimHistory.read(world, index, history);
   }
 
@@ -189,14 +247,11 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
       Set<String> removed)
       throws IOException {
     var receipt = history.getLast();
-    var assembly = receipt.claimEntry().orElseThrow().assembly();
-    var verified = ClaimHistory.verify(world, index, history, receipt.planId(), assembly, staged);
-    var commits = verified.commits();
-    if (commits.isEmpty() || !commits.getLast().receipt().equals(receipt)) {
-      throw new Refusal(receipt.id(), "Missing committed claim evidence.");
-    }
     var dimension = new ReceiptStore(world).walk(receipt, _ -> {}).dimension();
-    var rows = commits.getLast().claims().rows();
+    var rows =
+        receipt.kind() instanceof StoredReceipt.Kind.Rollback
+            ? SharedRollback.verifyInverse(world, index, history, staged)
+            : verifyApply(world, index, history, staged, dimension);
     var touched = new TreeSet<String>();
     for (var row : rows) {
       var chunk = Chunk.of(dimension, Coordinates.toSync(row.at()));
@@ -208,6 +263,26 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     if (!touched.equals(named)) {
       throw new Refusal(receipt.id(), "Pending files differ from the receipt.");
     }
+  }
+
+  /// A surviving apply opens new spans. An inverse instead reopens its predecessor's spans, checked
+  /// against the entire claim chain during replay.
+  private static List<HistoryRow> verifyApply(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> history,
+      Map<String, byte[]> staged,
+      String dimension)
+      throws IOException {
+    var receipt = history.getLast();
+    var assembly = receipt.claimEntry().orElseThrow().assembly();
+    var verified = ClaimHistory.verify(world, index, history, receipt.planId(), assembly, staged);
+    var commits = verified.commits();
+    if (commits.isEmpty() || !commits.getLast().receipt().equals(receipt)) {
+      throw new Refusal(receipt.id(), "Missing committed claim evidence.");
+    }
+    var rows = commits.getLast().claims().rows();
     SharedOwnership.verify(index, dimension, receipt, rows);
+    return rows;
   }
 }

@@ -112,18 +112,35 @@ final class SharedOwnership {
 
   /// Keep every untouched fingerprint and remove companions whose last state has left.
   IndexManifest manifest(Map<String, byte[]> companions, Set<String> removed) {
+    var numerical = new TreeMap<>(before.files());
+    files.forEach((path, bytes) -> numerical.put(path, Fingerprint.of(bytes).text()));
+    var merged =
+        new IndexManifest(
+            elements,
+            roles,
+            before.nextElement() + elements.size() - before.elements().size(),
+            before.nextRole() + roles.size() - before.roles().size(),
+            numerical,
+            Optional.of(receipt.id()));
+    return withCompanions(merged, before, companions, removed);
+  }
+
+  /// The numerical change supplies its own receipt pointer and file set.
+  static IndexManifest withCompanions(
+      IndexManifest numerical,
+      IndexManifest before,
+      Map<String, byte[]> companions,
+      Set<String> removed) {
     var claims = new TreeMap<>(before.claims().orElseGet(TreeMap::new));
     removed.forEach(claims::remove);
     companions.forEach((path, bytes) -> claims.put(path, Fingerprint.of(bytes).text()));
-    var numerical = new TreeMap<>(before.files());
-    files.forEach((path, bytes) -> numerical.put(path, Fingerprint.of(bytes).text()));
     return new IndexManifest(
-        elements,
-        roles,
-        before.nextElement() + elements.size() - before.elements().size(),
-        before.nextRole() + roles.size() - before.roles().size(),
-        numerical,
-        Optional.of(receipt.id()),
+        numerical.elements(),
+        numerical.roles(),
+        numerical.nextElement(),
+        numerical.nextRole(),
+        numerical.files(),
+        numerical.writtenBy(),
         Optional.of(claims));
   }
 

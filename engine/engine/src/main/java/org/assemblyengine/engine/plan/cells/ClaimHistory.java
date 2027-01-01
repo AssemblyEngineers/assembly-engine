@@ -96,11 +96,17 @@ final class ClaimHistory {
   }
 
   /// Inspect the same checked transitions as recovery, including inverses and other assemblies.
-  static void checkRollback(
-      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, SharedRollback rollback)
+  static Map<Position, State> checkRollback(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> receipts,
+      SharedRollback rollback,
+      String dimension,
+      Map<String, byte[]> staged)
       throws IOException {
-    new ClaimHistory(world, index, rollback)
-        .verify(receipts, "", world.assembly(), world.dimension(), Map.of());
+    return new ClaimHistory(world, index, rollback)
+        .verify(receipts, "", world.assembly(), dimension, staged)
+        .current();
   }
 
   /// Keep the requested plan projection separate from the complete world replay.

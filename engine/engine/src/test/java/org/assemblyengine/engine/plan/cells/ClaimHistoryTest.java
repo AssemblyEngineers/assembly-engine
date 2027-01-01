@@ -1,6 +1,8 @@
 package org.assemblyengine.engine.plan.cells;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +48,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
@@ -222,6 +225,24 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world)) {
       return SharedRollback.check(world, id);
     }
+  }
+
+  /// An inverse of an ownerless clear preserves the entire numerical chunk and the original
+  /// declaration, including the contribution that survived under a different assembly.
+  @Test
+  void publishesTheCheckedHiddenInverseWithoutChangingTheSpan() throws IOException {
+    var path = ownership.resolve(CHUNK.path());
+    var before = Files.readAllBytes(path);
+    var expected = ((SharedRollback.Ready) rollback(SECOND)).inverse(Set.of());
+    var undo = SharedRollback.offline(world, SECOND, FileDurability.SYSTEM);
+    assertEquals(THIRD, undo.id());
+    assertArrayEquals(expected, Files.readAllBytes(entries.resolve(THIRD).resolve("claims.json")));
+    assertArrayEquals(before, Files.readAllBytes(path));
+    assertEquals(Map.of(P, visible), read());
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> SharedRollback.offline(world, THIRD, FileDurability.SYSTEM));
+    assertEquals(Map.of(P, visible), read());
   }
 
   /// Neither the visible block nor the numerical record changes with the hidden clear.
@@ -927,6 +948,12 @@ class ClaimHistoryTest {
             Optional.empty(),
             Optional.empty());
     var ready = twoUnits(q, atQ);
+    var refused =
+        assertThrows(
+            ClaimDesign.Refusal.class,
+            () -> SharedRollback.offline(world, FIRST, FileDurability.SYSTEM));
+    assertTrue(refused.getMessage().contains("index-only"));
+    assertFalse(Files.exists(entries.resolve(SECOND)));
     var reversed = new HistoryRow(q, Optional.of(atQ), Optional.empty());
     assertEquals(
         List.of(reversed),

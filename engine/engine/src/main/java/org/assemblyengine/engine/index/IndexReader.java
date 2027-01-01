@@ -232,6 +232,7 @@ public final class IndexReader {
       listing.chunks().forEach(chunk -> numerical.add(chunk.path()));
       var present = new TreeSet<>(listing.claims());
       if (proposed != null) {
+        numerical.removeAll(proposed.removed());
         present.removeAll(proposed.removed());
         for (var path : proposed.files().keySet()) {
           if (path.equals(IndexManifest.NAME)) continue;
@@ -270,6 +271,11 @@ public final class IndexReader {
     var before = emptyOrPrevious(path, prior, acceptances, change);
     if (before.isEmpty()) return;
     var previous = before.orElseThrow();
+    if (receipts.getLast().kind() instanceof StoredReceipt.Kind.Rollback
+        && (!proposed.elements().equals(previous.elements())
+            || !proposed.roles().equals(previous.roles()))) {
+      throw breaks(Cause.INCONSISTENT, manifestPath, "inverse changed the numerical tables");
+    }
     if (!proposed.elements().entrySet().containsAll(previous.elements().entrySet())
         || proposed.nextElement() - previous.nextElement()
             != proposed.elements().size() - previous.elements().size()
@@ -282,7 +288,7 @@ public final class IndexReader {
     expected.putAll(previous.claims().orElseGet(TreeMap::new));
     for (var removed : change.removed()) {
       if (expected.remove(removed) == null)
-        throw breaks(Cause.INCONSISTENT, removed, "missing earlier companion");
+        throw breaks(Cause.INCONSISTENT, removed, "missing earlier chunk");
     }
     change.files().forEach((name, bytes) -> expected.put(name, Fingerprint.of(bytes).text()));
     expected.remove(IndexManifest.NAME);
@@ -309,7 +315,7 @@ public final class IndexReader {
     }
     for (var removed : change.removed()) {
       if (!Files.notExists(site.resolve(indexPath).resolve(removed), LinkOption.NOFOLLOW_LINKS))
-        throw breaks(Cause.INCONSISTENT, removed, "removed companion is still present");
+        throw breaks(Cause.INCONSISTENT, removed, "removed chunk is still present");
     }
     return Optional.empty();
   }

@@ -56,6 +56,7 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.cells.SharedCells;
+import org.assemblyengine.engine.plan.cells.SharedRollback;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
@@ -2360,6 +2361,188 @@ class SharedPlanningTest {
         Planner.refreshShared(acting, repeated, "sandbox", FileDurability.SYSTEM));
     assertEquals(3, receipts().size());
     assertFalse(Files.exists(root.resolve(IndexReader.pending(acting))));
+  }
+
+  /// A missing plan and a missing assembly cannot change the identity of an offline inverse.
+  @ParameterizedTest
+  @ValueSource(strings = {"direct", "staged", "prepared", "target", "chunk", "manifest", "indexed"})
+  void reversesTheFirstClaimOnceWithoutThePlanOrDesign(String boundary) throws IOException {
+    captureStone();
+    var target = applyOffline();
+    var directory = root.resolve(IndexReader.directory(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var manifest = directory.resolve("manifest.json");
+    var before = fields(manifest);
+    var entries = root.resolve(new ReceiptStore(acting).directory());
+    var original = entries.resolve(target.id());
+    var claims = Files.readAllBytes(original.resolve("claims.json"));
+    var marker = directory.resolve("pending.json");
+    Files.move(
+        root.resolve(PlanPaths.directory(acting, target.planId())), root.resolve("old-plan"));
+    Files.delete(root.resolve("amber/assembly.ae"));
+    Files.delete(root.resolve("amber/dabs.ae"));
+    header("blue", 0, 0);
+    selectAssembly("blue");
+    if (!boundary.equals("direct")) {
+      interruptInverse(boundary, target, chunk, original);
+      assertEquals(!boundary.equals("staged"), Files.exists(marker));
+      Planner.recoverSharedRefresh(acting);
+      Planner.recoverSharedRefresh(acting);
+      assertFalse(Files.exists(marker));
+      assertEquals(2, receipts().size());
+      if (boundary.equals("staged")) {
+        assertEquals(target, receipts().getFirst());
+        assertInstanceOf(
+            StoredReceipt.Status.FailedUnanswered.class, receipts().getLast().status());
+        assertEquals(before, fields(manifest));
+        assertTrue(Files.exists(directory.resolve(chunk.path())));
+        assertTrue(Files.exists(directory.resolve(chunk.claimsPath())));
+      }
+    }
+    if (boundary.equals("staged") || boundary.equals("direct")) undo(target);
+    var history = receipts();
+    assertEquals(boundary.equals("staged") ? 3 : 2, history.size());
+    var inverse = history.getLast();
+    assertEquals(new StoredReceipt.Kind.Rollback(target.id(), List.of()), inverse.kind());
+    assertEquals(target.request(), inverse.request());
+    assertEquals(target.planId(), inverse.planId());
+    assertEquals(target.server(), inverse.server());
+    assertEquals("amber", inverse.claimEntry().orElseThrow().assembly());
+    assertInstanceOf(StoredReceipt.Status.Done.class, inverse.status());
+    assertInstanceOf(StoredReceipt.Status.RolledBack.class, history.getFirst().status());
+    assertArrayEquals(claims, Files.readAllBytes(original.resolve("claims.json")));
+    assertFalse(Files.exists(entries.resolve(inverse.id()).resolve("request.json")));
+    assertEquals(Optional.of(fingerprint(manifest).value()), inverse.indexAfter());
+    assertFalse(Files.exists(directory.resolve(chunk.path())));
+    assertFalse(Files.exists(directory.resolve(chunk.claimsPath())));
+    for (var key : List.of("elements", "roles", "next_element", "next_role")) {
+      assertEquals(before.get(key), fields(manifest).get(key));
+    }
+    assertThrows(ClaimDesign.Refusal.class, () -> undo(target));
+    assertEquals(history, receipts());
+  }
+
+  /// Force each durable boundary, including the target update before the first chunk removal.
+  private void interruptInverse(String boundary, StoredReceipt target, Chunk chunk, Path original)
+      throws IOException {
+    var directory = root.resolve(IndexReader.directory(acting));
+    var marker = directory.resolve("pending.json");
+    var manifest = directory.resolve("manifest.json");
+    var before = Files.readAllBytes(manifest);
+    var entry = original.resolveSibling(ReceiptStore.idOf(receipts().size() + 1));
+    FileDurability stop =
+        (path, channel) -> {
+          channel.force(true);
+          boolean interrupt =
+              switch (boundary) {
+                case "staged" -> path.equals(directory.resolve("staged"));
+                case "prepared" -> Files.exists(marker);
+                case "target" -> path.equals(original);
+                case "chunk" -> !Files.exists(directory.resolve(chunk.path()));
+                case "manifest" -> !Arrays.equals(before, Files.readAllBytes(manifest));
+                case "indexed" -> path.equals(entry);
+                default -> throw new IllegalArgumentException(boundary);
+              };
+          if (interrupt) throw new IOException("Interrupted at " + boundary);
+        };
+    assertThrows(EngineIoException.class, () -> SharedRollback.offline(acting, target.id(), stop));
+  }
+
+  /// A damaged decision or an altered inverse cannot publish even the first removal.
+  @ParameterizedTest
+  @ValueSource(strings = {"target", "claims", "server", "missing-removal"})
+  void refusesInconsistentInverseRecovery(String damage) throws IOException {
+    captureStone();
+    var target = applyOffline();
+    var directory = root.resolve(IndexReader.directory(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var entries = root.resolve(new ReceiptStore(acting).directory());
+    var original = entries.resolve(target.id());
+    interruptInverse("prepared", target, chunk, original);
+    var marker = directory.resolve("pending.json");
+    var pending = fields(marker);
+    assertEquals(new JsonString(target.id()), pending.get("rolls_back"));
+    var inverse = entries.resolve(receipts().getLast().id());
+    switch (damage) {
+      case "target" -> pending.remove("rolls_back");
+      case "claims" -> Files.writeString(inverse.resolve("claims.json"), "{}");
+      case "server" -> {
+        var file = inverse.resolve("receipt.json");
+        var metadata = fields(file);
+        metadata.put("server", new JsonString("other"));
+        Files.write(file, CanonicalJson.write(new JsonObject(metadata)));
+      }
+      case "missing-removal" -> {
+        var files = new TreeMap<>(((JsonObject) pending.get("files")).members());
+        files.remove(chunk.path());
+        pending.put("files", new JsonObject(files));
+      }
+      default -> throw new IllegalArgumentException(damage);
+    }
+    var bytes = CanonicalJson.write(new JsonObject(pending));
+    Files.write(marker, bytes);
+    assertThrows(IOException.class, () -> Planner.recoverSharedRefresh(acting));
+    assertArrayEquals(bytes, Files.readAllBytes(marker));
+    assertTrue(Files.exists(directory.resolve(chunk.path())));
+    assertTrue(Files.exists(directory.resolve(chunk.claimsPath())));
+    assertEquals(new JsonString("done"), fields(original.resolve("receipt.json")).get("state"));
+    assertEquals(new JsonString("prepared"), fields(inverse.resolve("receipt.json")).get("state"));
+  }
+
+  /// Refuse a later claim-only blocker, then restore the preceding numerical and companion bytes.
+  @Test
+  void restoresTheExactPriorSpanAndHiddenSourceAfterHandover() throws IOException {
+    captureStone();
+    var first = applyOffline();
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "stone");
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    selectAssembly("blue");
+    var hidden = applyOffline();
+    var directory = root.resolve(IndexReader.directory(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
+    var prior = Files.readAllBytes(directory.resolve(chunk.path()));
+    var states = Files.readAllBytes(directory.resolve(chunk.claimsPath()));
+    selectAssembly("amber");
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var handover = applyOffline();
+    var blocked = assertThrows(ClaimDesign.Refusal.class, () -> undo(hidden));
+    assertTrue(blocked.getMessage().contains("Undo " + handover.id() + " first."));
+    assertEquals(3, receipts().size());
+    undo(handover);
+    assertArrayEquals(prior, Files.readAllBytes(directory.resolve(chunk.path())));
+    assertArrayEquals(states, Files.readAllBytes(directory.resolve(chunk.claimsPath())));
+    undo(hidden);
+    assertArrayEquals(prior, Files.readAllBytes(directory.resolve(chunk.path())));
+    undo(first);
+    assertFalse(Files.exists(directory.resolve(chunk.path())));
+  }
+
+  /// Refreshing an earlier share changes a span. Undo restores the old evidence but preserves the
+  /// immutable boundary for earlier rollbacks.
+  @Test
+  void restoresAnEarlierShareAndPreservesTheRefreshBoundary() throws IOException {
+    installEarlierUnit();
+    header("amber", 0, 0);
+    dab("amber", 1, 2, "stone");
+    captureStone();
+    var directory = root.resolve(IndexReader.directory(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(R));
+    var prior = Files.readAllBytes(directory.resolve(chunk.path()));
+    var states = Files.readAllBytes(directory.resolve(chunk.claimsPath()));
+    var refresh = applyOffline();
+    undo(refresh);
+    assertArrayEquals(prior, Files.readAllBytes(directory.resolve(chunk.path())));
+    assertArrayEquals(states, Files.readAllBytes(directory.resolve(chunk.claimsPath())));
+    var blocked = assertThrows(ClaimDesign.Refusal.class, () -> undo(receipts().getFirst()));
+    assertTrue(blocked.getMessage().contains(refresh.id()));
+    assertTrue(blocked.getMessage().contains("REFRESH"));
+    assertEquals(4, receipts().size());
+  }
+
+  /// Use the internal offline entry without a server or a plan.
+  private StoredReceipt undo(StoredReceipt target) throws IOException {
+    return SharedRollback.offline(acting, target.id(), FileDurability.SYSTEM);
   }
 
   /// Releasing the primary owner promotes a hidden contribution without replacing its source.

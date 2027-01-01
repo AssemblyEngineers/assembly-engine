@@ -576,6 +576,21 @@ missing or ambiguous evidence and leave the root unsettled. Never derive
 missing claims from a design, issue another apply or silently drop a
 hidden contribution. Apply the same rules to rollback.
 
+For an index-only inverse, check the whole history under the world lock.
+Use the target's assembly, dimension, plan ID and server, even when a
+sibling opens the world. Record a rollback naming the apply in
+`rolls_back`, with no request, skipped cells or stage. Restore the
+preceding spans by removing the target's starts and reopening its
+retirements. Keep the numerical tables and counters. Include removal of
+an emptied numerical chunk in the same decision as the companion changes.
+Only an offline inverse adds `rolls_back` to the marker. It must match the
+receipt's target and is required for any removal of a numerical chunk.
+Before that decision a failed inverse leaves the target done. After it,
+complete the inverse, mark the target rolled back and record the new
+index before clearing the marker. On replay, check the original target,
+the exact inverse and the intervening dependencies again. A repeated
+rollback of the same apply is refused.
+
 ## Drift acceptance
 
 Before changing any record, classify each selected cell under the lock

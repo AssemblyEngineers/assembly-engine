@@ -358,7 +358,8 @@ public final class IndexFiles {
       String after,
       Map<String, Entry> files,
       Optional<String> receipt,
-      Optional<String> prepared) {}
+      Optional<String> prepared,
+      Optional<String> rollsBack) {}
 
   /// The receipt and additional files that accompany an index change.
   private record ChangeFiles(Optional<String> receipt, Map<String, byte[]> others) {}
@@ -474,7 +475,11 @@ public final class IndexFiles {
     syncJournal(site);
     var pending =
         new Pending(
-            Fingerprint.of(manifest).text(), files, changeFiles.receipt(), Optional.empty());
+            Fingerprint.of(manifest).text(),
+            files,
+            changeFiles.receipt(),
+            Optional.empty(),
+            Optional.empty());
     Path journal = site.resolve(directory);
     place(site, journal, "pending.json", pendingBytes(pending), pendingPath);
     return complete(site, store, receipts, pending);
@@ -513,7 +518,8 @@ public final class IndexFiles {
             Fingerprint.of(manifest).text(),
             files,
             Optional.of(change.receipt().id()),
-            Optional.of(store.preparedFingerprint(change.receipt())));
+            Optional.of(store.preparedFingerprint(change.receipt())),
+            target(change.receipt()));
     verifyShared(world, store, receipts, pending, history);
     OpenedWorld.requireSharedPublication(world);
     place(site, site.resolve(directory), "pending.json", pendingBytes(pending), pendingPath);
@@ -613,13 +619,23 @@ public final class IndexFiles {
     };
   }
 
-  /// Only a checked shared apply can be settled by this journal.
+  /// A rollback can use this journal only for an offline inverse.
   private static void checkShared(StoredReceipt receipt) throws Refusal {
-    if (!(receipt.kind() instanceof StoredReceipt.Kind.Apply apply)
-        || (receipt.indexOnly() && apply.stage().isPresent())
+    boolean supported =
+        switch (receipt.kind()) {
+          case StoredReceipt.Kind.Apply apply -> !receipt.indexOnly() || apply.stage().isEmpty();
+          case StoredReceipt.Kind.Rollback undo -> receipt.indexOnly() && undo.left().isEmpty();
+        };
+    if (!supported
         || receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isEmpty()) {
-      throw new Refusal(receipt.id(), "Expected a shared apply.");
+      throw new Refusal(receipt.id(), "Expected a shared apply or offline inverse.");
     }
+  }
+
+  private static Optional<String> target(StoredReceipt receipt) {
+    return receipt.kind() instanceof StoredReceipt.Kind.Rollback undo
+        ? Optional.of(undo.rollsBack())
+        : Optional.empty();
   }
 
   /// A write must have a durable server answer. Only an offline marker can complete a prepared
@@ -634,6 +650,7 @@ public final class IndexFiles {
     boolean offline = receipt.indexOnly();
     if (!(receipt.status() instanceof StoredReceipt.Status.Done
             || (offline && receipt.status() instanceof StoredReceipt.Status.Prepared))
+        || !target(receipt).equals(pending.rollsBack())
         || !store.preparedFingerprint(receipt).equals(pending.prepared().orElseThrow())
         || receipt.indexAfter().filter(after -> !after.equals(pending.after())).isPresent()) {
       throw new Refusal(pendingPath, "Receipt differs from the pending change.");
@@ -663,7 +680,10 @@ public final class IndexFiles {
       if (entry.getValue() instanceof Entry.Put put
           && (path.equals(IndexManifest.NAME) || companion || Chunk.parse(path).isPresent())) {
         files.put(path, checkedPut(world.root(), path, put));
-      } else if (companion && entry.getValue() instanceof Entry.Remove) {
+      } else if (entry.getValue() instanceof Entry.Remove
+          && (companion
+              || (receipt.kind() instanceof StoredReceipt.Kind.Rollback
+                  && Chunk.parse(path).isPresent()))) {
         WorldView.checkManagedParent(world.root(), world.root().resolve(index).resolve(path));
         removed.add(path);
       } else {
@@ -702,7 +722,28 @@ public final class IndexFiles {
       current.removeLast();
       current.add(store.complete(receipt, new StoredReceipt.Status.Done(Optional.empty())));
     }
+    if (receipt.kind() instanceof StoredReceipt.Kind.Rollback undo) {
+      markTarget(site, store, current, undo);
+    }
     return complete(site, store, current, pending).getLast();
+  }
+
+  /// A crash may leave the inverse done and the target already marked. Force the target directory
+  /// on replay too, before publishing the index and clearing the decision.
+  private void markTarget(
+      Path site, ReceiptStore store, List<StoredReceipt> receipts, StoredReceipt.Kind.Rollback undo)
+      throws EngineIoException {
+    for (int i = 0; i < receipts.size(); i++) {
+      var target = receipts.get(i);
+      if (!target.id().equals(undo.rollsBack())) continue;
+      if (target.status() instanceof StoredReceipt.Status.Done) {
+        receipts.set(i, store.markRolledBack(target, receipts.getLast()));
+      }
+      var path = store.directory() + "/" + target.id();
+      sync(site.resolve(path), path);
+      return;
+    }
+    throw new EngineFault("index-rollback-names-a-stored-receipt", undo.rollsBack());
   }
 
   /// Anchors the staged directory before a pending marker can refer to it. On replay this also
@@ -924,6 +965,7 @@ public final class IndexFiles {
     members.put("files", new JsonObject(files));
     pending.receipt().ifPresent(receipt -> members.put("receipt", new JsonString(receipt)));
     pending.prepared().ifPresent(print -> members.put("prepared", new JsonString(print)));
+    pending.rollsBack().ifPresent(id -> members.put("rolls_back", new JsonString(id)));
     return CanonicalJson.write(new JsonObject(members));
   }
 
@@ -945,7 +987,7 @@ public final class IndexFiles {
                   shared
                       ? List.of("after", "files", "prepared", "receipt")
                       : List.of("after", "files"),
-                  shared ? List.of() : List.of("receipt"));
+                  shared ? List.of("rolls_back") : List.of("receipt"));
       String after = root.member("after").string(FINGERPRINT, "must be a fingerprint");
 
       Map<String, Entry> files = files(root);
@@ -958,7 +1000,9 @@ public final class IndexFiles {
           root.optional("receipt").map(tree -> tree.string(RECEIPT, "must be a receipt id"));
       var prepared =
           root.optional("prepared").map(tree -> tree.string(FINGERPRINT, "must be a fingerprint"));
-      return new Pending(after, files, receipt, prepared);
+      var rollsBack =
+          root.optional("rolls_back").map(tree -> tree.string(RECEIPT, "must be a receipt id"));
+      return new Pending(after, files, receipt, prepared, rollsBack);
     } catch (Abort abort) {
       throw new EngineFault("index-pending-is-valid", abort.refusal().reason());
     }

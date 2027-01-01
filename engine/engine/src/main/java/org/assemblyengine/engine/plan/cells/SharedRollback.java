@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -23,10 +24,11 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 
-/// Read-only eligibility and inverse evidence under the caller's world lock.
+/// Eligibility, inverse evidence and offline reversal under the world lock.
 public final class SharedRollback {
   /// Only a clear history can supply evidence for an inverse.
   public sealed interface Result permits Blocked, Ready {}
@@ -115,11 +117,14 @@ public final class SharedRollback {
       }
       if (!remaining.isEmpty()) throw refusal("claims.json", "unknown skipped cells " + remaining);
       try {
-        var inverse = claims.inverse(left);
-        return ClaimFiles.writeReceipt(identity, assembly, inverse.roles(), inverse.rows());
+        return serialize(claims.inverse(left));
       } catch (IllegalArgumentException e) {
         throw refusal("claims.json", String.valueOf(e.getMessage()));
       }
+    }
+
+    private byte[] serialize(ClaimFiles.Receipt inverse) {
+      return ClaimFiles.writeReceipt(identity, assembly, inverse.roles(), inverse.rows());
     }
   }
 
@@ -143,6 +148,33 @@ public final class SharedRollback {
 
   /// Require settlement and the entire checked world, including siblings with missing headers.
   public static Result check(OpenedWorld world, String id) throws IOException {
+    return inspect(world, id).result();
+  }
+
+  /// Keep the exact checked index and states for publication under the same lock.
+  private record Checked(
+      Result result, StoredReceipt target, IndexView index, Map<Position, State> current) {}
+
+  /// Restore a shared index-only apply without reading a plan, a design or a server.
+  public static StoredReceipt offline(OpenedWorld world, String id, FileDurability durability)
+      throws IOException {
+    try (var lock = IndexFiles.sharedLock(world, durability)) {
+      var checked = inspect(world, id);
+      if (checked.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
+      var target = checked.target();
+      if (!target.indexOnly()) throw refusal(id, "expected an index-only apply");
+      var ready = (Ready) checked.result();
+      var inverse = ready.claims.inverse(Set.of());
+      var receipt = new ReceiptStore(world).prepareSharedInverse(target, ready.serialize(inverse));
+      var change =
+          SharedRefresh.inverse(
+              ready.identity, checked.index(), checked.current(), target, receipt, inverse);
+      return lock.commit(change, new SharedRefresh());
+    }
+  }
+
+  /// Check settlement before loading the index and identifying the unreversed target.
+  private static Checked inspect(OpenedWorld world, String id) throws IOException {
     try {
       var pending = PendingOperation.read(world);
       if (pending.isPresent()) throw refusal(pending.orElseThrow().path(), "unsettled world");
@@ -155,11 +187,7 @@ public final class SharedRollback {
     var store = new ReceiptStore(world);
     var receipts = checked(store.read(), store.directory());
     var index = checked(IndexReader.whole(world, receipts), IndexReader.directory(world));
-    var target =
-        receipts.stream()
-            .filter(r -> r.id().equals(id))
-            .findFirst()
-            .orElseThrow(() -> refusal(store.directory(), "missing apply " + id));
+    var target = target(store, receipts, id);
     if (!(target.kind() instanceof StoredReceipt.Kind.Apply)
         || !(target.status() instanceof StoredReceipt.Status.Done)
         || receipts.stream()
@@ -172,8 +200,41 @@ public final class SharedRollback {
     var scan = new SharedRollback(store, target, store.walk(target, _ -> {}).dimension());
     if (target.claimEntry().isEmpty()) throw refusal(id, "missing checked shared receipt");
     if (target.claimEntry().orElseThrow().fingerprint().isEmpty()) scan.earlier(index);
-    ClaimHistory.checkRollback(world, index, receipts, scan);
-    return scan.result(world);
+    var current =
+        ClaimHistory.checkRollback(world, index, receipts, scan, scan.dimension, Map.of());
+    return new Checked(scan.result(world), target, index, current);
+  }
+
+  /// A missing target cannot be inferred from the current ownership.
+  private static StoredReceipt target(ReceiptStore store, List<StoredReceipt> receipts, String id)
+      throws Refusal {
+    return receipts.stream()
+        .filter(r -> r.id().equals(id))
+        .findFirst()
+        .orElseThrow(() -> refusal(store.directory(), "missing apply " + id));
+  }
+
+  /// Replay the proposed index including the inverse. For eligibility, inspect the surviving
+  /// changes immediately before that last inverse, even if the target is already marked undone.
+  static List<HistoryRow> verifyInverse(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, Map<String, byte[]> staged)
+      throws IOException {
+    var inverse = receipts.getLast();
+    var undo = (StoredReceipt.Kind.Rollback) inverse.kind();
+    var store = new ReceiptStore(world);
+    var target = target(store, receipts, undo.rollsBack());
+    if (!target.indexOnly() || !inverse.indexOnly() || !undo.left().isEmpty()) {
+      throw refusal(inverse.id(), "expected an offline inverse");
+    }
+    if (target.status() instanceof StoredReceipt.Status.RolledBack
+        && inverse.status() instanceof StoredReceipt.Status.FailedUnanswered) {
+      throw refusal(target.id(), "uncommitted inverse cannot have reversed its target");
+    }
+    var scan = new SharedRollback(store, target, store.walk(target, _ -> {}).dimension());
+    ClaimHistory.checkRollback(world, index, receipts, scan, scan.dimension, staged);
+    var result = scan.result(world);
+    if (result instanceof Blocked blocked) throw new Refusal(blocked.message());
+    return ((Ready) result).claims.inverse(Set.of()).rows();
   }
 
   /// Preserve the source of a failed comparison in the shared history finding.
@@ -205,6 +266,7 @@ public final class SharedRollback {
       Set<Position> writes) {
     if (!dimension.equals(recordedDimension) || receipt.number() < target.number()) return;
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback undo) {
+      if (undo.rollsBack().equals(target.id())) return;
       var left = new TreeSet<Position>();
       for (var cell : undo.left()) left.add(new Position(cell.x(), cell.y(), cell.z()));
       if (left.isEmpty() && !refreshes.containsKey(undo.rollsBack())) {
