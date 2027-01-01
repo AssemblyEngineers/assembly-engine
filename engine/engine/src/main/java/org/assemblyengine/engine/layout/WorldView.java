@@ -23,7 +23,7 @@ public abstract class WorldView {
   private final String dimension;
   private final Box bounds;
   private final WorldFormat format;
-  private final @org.jspecify.annotations.Nullable Origin origin;
+  private final @Nullable Origin origin;
 
   /// The converted identity remains part of world history even after its assembly is removed.
   public record Origin(ElementScope scope, WorldFormat declaration) {}
@@ -57,12 +57,17 @@ public abstract class WorldView {
     this.dimension = dimension;
     this.bounds = bounds;
     this.format = java.util.Objects.requireNonNull(formats.get(assembly));
-    this.origin =
-        formats.entrySet().stream()
-            .filter(entry -> entry.getValue().legacyHistory().isPresent())
-            .map(entry -> new Origin(ElementScope.of(entry.getKey()), entry.getValue()))
-            .findFirst()
-            .orElse(null);
+    this.origin = convertedOrigin(formats);
+  }
+
+  /// The converted assembly may be absent from the current design.
+  private static @Nullable Origin convertedOrigin(Map<String, WorldFormat> formats) {
+    for (var entry : formats.entrySet()) {
+      if (entry.getValue().legacyHistory().isPresent()) {
+        return new Origin(ElementScope.of(entry.getKey()), entry.getValue());
+      }
+    }
+    return null;
   }
 
   /// Publish an already opened view without rereading the headers.
