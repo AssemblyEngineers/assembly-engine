@@ -1106,10 +1106,11 @@ final class SourceExplanations {
       return;
     }
     draft.step(
-        "Lock the component: add `\""
+        "Lock the component: run `ae component add --file <"
             + id
-            + "\": \"sha256:<jar digest>\"` under `components` in `world.lock` and put its jar in"
-            + " `.ae-world/components/`. If you did not mean to use it, remove it from `uses`.");
+            + ".jar>` with its jar, or `ae component add "
+            + id
+            + " --distribution <file>`. If you did not mean to use it, remove it from `uses`.");
   }
 
   /// `AE2490`: a name in `allows` that no element has. It may be misspelled or its element gone,

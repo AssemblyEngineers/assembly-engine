@@ -87,8 +87,10 @@ public sealed interface Finding {
                 .replace("{member}", named.name())
                 .replace("{type}", named.name())
                 .replace("{name}", named.name());
-        yield named.reason().isEmpty()
-            ? message
+        if (named.reason().isEmpty()) yield message;
+        // The reason of a refused component says in full what the cause names.
+        yield named.code() == Code.DISTRIBUTION_COMPONENT
+            ? message.replace(": " + named.cause().text() + ".", ". ") + named.reason()
             : message.substring(0, message.length() - 1) + ": " + named.reason();
       }
     };

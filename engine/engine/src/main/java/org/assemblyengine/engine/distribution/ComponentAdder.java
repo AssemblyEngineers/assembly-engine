@@ -564,7 +564,8 @@ public final class ComponentAdder {
       Set<String> requested)
       throws EngineIoException {
     var locked = additions.locked(id);
-    boolean changing = locked.isPresent() && !locked.get().equals(fingerprint);
+    Fingerprint before = locked.orElse(fingerprint);
+    boolean changing = !before.equals(fingerprint);
     if (changing && (!source.replace() || additions.met(id))) {
       if (additions.met(id)) throw new Ended(component(Cause.LOCKED, id));
       throw new Ended(
@@ -581,6 +582,8 @@ public final class ComponentAdder {
             || (SiteStore.held(files, fingerprint).isPresent()
                 && library.stream().noneMatch(files -> lacks(id, files, additions))))) {
       additions.keep(id);
+    } else if (changing) {
+      additions.replace(id, held(before), fingerprint, jar);
     } else {
       additions.add(id, fingerprint, jar);
     }
@@ -589,6 +592,12 @@ public final class ComponentAdder {
     } else if (changing) {
       additions.drop(id);
     }
+  }
+
+  /// A jar the lock names, with its release when the site holds the jar.
+  private ComponentsAdded.LockedJar held(Fingerprint fingerprint) throws EngineIoException {
+    return new ComponentsAdded.LockedJar(
+        SiteStore.held(files, fingerprint).flatMap(JarDeclaration::release), fingerprint.text());
   }
 
   // Carried libraries
@@ -854,11 +863,11 @@ public final class ComponentAdder {
         Place.NONE,
         id,
         FindingCells.NONE,
-        "The world pins "
+        "The world locks "
             + id
             + " "
             + locked.get()
-            + " and the request selects "
+            + ", and only --replace changes that to "
             + wanted
             + ". "
             + ComponentRegistry.replacementCommands(ids));

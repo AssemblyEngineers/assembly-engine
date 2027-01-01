@@ -44,6 +44,23 @@ class WorldExplanationsTest {
   }
 
   @Test
+  void aComponentUsedButNotLockedIsAddedByCommand() {
+    String header = WORLD.replace("uses = []", "uses = [\"sample.chime\"]");
+    int column = header.indexOf("\"sample.chime\"") + 1;
+    var finding =
+        new Finding.Named(
+            Code.USES, Cause.NOT_LOCKED, new Place.Position("world.ae", 1, column), "sample.chime");
+
+    var explanation = world(header, "", List.of(), List.of()).explain(finding);
+
+    assertEquals(
+        "Lock the component: run `ae component add --file <sample.chime.jar>` with its jar, or"
+            + " `ae component add sample.chime --distribution <file>`. If you did not mean to use"
+            + " it, remove it from `uses`.",
+        explanation.steps().getFirst().text());
+  }
+
+  @Test
   void boundsAdviceNamesTheAssemblyHeaderAndTheOutsideAxis() {
     var finding =
         new Finding.Plain(

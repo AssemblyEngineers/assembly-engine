@@ -275,6 +275,35 @@ class ComponentVersionsTest {
   }
 
   @Test
+  void aReplacementSaysWhichReleaseFollowsWhich() throws Exception {
+    Path old = jar("pulse", "1.9.0", "", null, false);
+    Path fresh = jar("pulse", "2.0.0", "", null, true);
+    String from = Fingerprint.of(Files.readAllBytes(old)).text();
+    String to = Fingerprint.of(Files.readAllBytes(fresh)).text();
+    Path site = site("releases");
+    add(site, false, 0, old);
+    Result refused = run(site, false, List.of("component", "add", "--file", fresh.toString()));
+    assertEquals(1, refused.exit(), refused.output());
+    assertTrue(
+        refused
+            .output()
+            .startsWith(
+                "AE8020 locked: The component sample.pulse cannot be added. The world locks"
+                    + " sample.pulse 1.9.0, and only --replace changes that to 2.0.0. For"
+                    + " compatible releases, run ae component add sample.pulse "),
+        refused.output());
+
+    assertEquals(
+        "replaced: sample.pulse 1.9.0 " + from + " -> 2.0.0 " + to + "\n",
+        add(site, false, 0, fresh).output());
+
+    Files.delete(archive(site, fresh));
+    assertEquals(
+        "replaced: sample.pulse " + to + " -> 1.9.0 " + from + "\n",
+        add(site, false, 0, old).output());
+  }
+
+  @Test
   void allPairingsAndAnOfflineBatch() throws Exception {
     Path old = jar("pulse", "1.9.0", "", null, false);
     Path fresh = jar("pulse", "2.0.0", FLOOR, null, true);

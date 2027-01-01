@@ -107,10 +107,12 @@ When `--replace` is given, the refusal says which condition failed, and what to 
 
 > The world does not hold the locked jar of sample.chime, so its library cannot be checked. Add the locked release of sample.chime again with --replace, then repeat this command.
 
+In the terminal, a component whose locked jar changed is a `replaced` line with the release and fingerprint of the old and the new jar. A release is left out when its jar gives no valid one, or when the world does not hold the old jar. With `--json`, a replaced component stays a member of `added`, as its ID and new fingerprint.
+
 The result names each library that changed, after the components, in code point order by ID. In the terminal that is one line each:
 
 ```text
-added: sample.chime sha256:<new jar>
+replaced: sample.chime 2.0.0 sha256:<old jar> -> 3.0.0 sha256:<new jar>
 library replaced: sample.chime sha256:<old> -> sha256:<new>
 ```
 
