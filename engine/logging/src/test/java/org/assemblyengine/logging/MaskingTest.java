@@ -371,7 +371,7 @@ final class MaskingTest {
             "\\\\\\\"",
             "-----BEGIN PRIVATE" + " KEY-----",
             "password=\"")) {
-      String line = part.repeat(LogLine.TEXT_LENGTH / part.length());
+      String line = part.repeat(LogLine.LONGEST_TEXT / part.length());
       assertTimeoutPreemptively(Duration.ofSeconds(5), () -> mask(line), part);
     }
   }

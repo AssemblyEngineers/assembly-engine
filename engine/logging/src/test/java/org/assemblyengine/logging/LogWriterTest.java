@@ -1,6 +1,7 @@
 package org.assemblyengine.logging;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,6 +48,48 @@ final class LogWriterTest {
     writer.awaitWritten(Duration.ofSeconds(20));
 
     assertTrue(written.toString().endsWith("org.x.TokenReader: unexpected element\n"));
+  }
+
+  @Test
+  void leavesOutTheMiddleOfALongEntry() throws InterruptedException {
+    log(started(this::append), "first\n" + "a frame\n".repeat(10_000) + "last");
+
+    String entry = written.toString();
+    assertTrue(entry.contains("first\n"), entry);
+    assertTrue(entry.contains("\n    (some of this entry was left out here)\n    a frame"), entry);
+    assertTrue(entry.endsWith("    last\n"), entry);
+    assertTrue(entry.length() < 60_000, () -> "length " + entry.length());
+  }
+
+  @Test
+  void masksASecretWhoseNameIsLeftOut() throws InterruptedException {
+    // The name ends just before the part of the end that is kept, and the key starts that part.
+    String end = "\n" + "b".repeat(7_980);
+    log(started(this::append), "a\n".repeat(20_000) + "serverKey:\n\"made-up-word\"" + end);
+
+    assertTrue(written.toString().endsWith(end.replace("\n", "\n    ") + "\n"));
+    assertFalse(written.toString().contains("made-up-word"));
+  }
+
+  @Test
+  void masksAServerWhosePortIsLeftOut() throws InterruptedException {
+    String server = "host.example:2556";
+    String start = "a".repeat(23_987) + " ";
+    log(started(this::append), start + server + "\nb".repeat(20_000));
+
+    assertTrue(written.toString().contains("a [server]"));
+    assertFalse(written.toString().contains("host.example"));
+  }
+
+  @Test
+  void leavesOutTheEndOfATextThatIsTooLongToMask() throws InterruptedException {
+    // The limit divides the name of the server from its port.
+    String server = "host.example";
+    String start = "a\n".repeat((LogLine.LONGEST_TEXT - server.length()) / 2);
+    log(started(this::append), start + server + ":2556 and more");
+
+    assertTrue(written.toString().endsWith("(some of this entry was left out here)\n"));
+    assertFalse(written.toString().contains("host.example"));
   }
 
   @Test
