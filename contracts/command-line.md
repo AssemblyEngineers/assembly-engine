@@ -21,14 +21,14 @@ error[AE1003]: `ae` has no command `plna`.
   = help: Did you mean `ae plan`?
 ```
 
-With `--short` only the heading is printed. Escape what was typed as that contract escapes untrusted text, and cut a word after 80 columns with an ASCII ellipsis.
+With `--short` only the heading is printed. Escape what was typed as that contract escapes untrusted text, and cut a word in the heading after 80 columns with an ASCII ellipsis. A word in a line to write is never cut.
 
 The heading names the command and the word, option or value it is about. The help gives the line to write, or the help page that lists the choices. It never prints a cause such as `missing_option`.
 
 | What is wrong | Heading | Help |
 | --- | --- | --- |
 | A word that names no command | `` `ae` has no command `plna`. `` | The suggestion, or `` Run `ae --help` for the commands. `` |
-| A group with no command after it | `` `ae world` needs a command after it. `` | The commands of the group, in the order of its help |
+| A group with no command after it | `` `ae world` needs a command after it. `` | The commands of the group, in the order of its help. For a group with one command, its help page: `` Run `ae kit heights --help` to see how to write it. `` |
 | An option the command does not take | `` `ae plan` has no option `--asembly`. `` | The suggestion, or `` Run `ae plan --help` for its options. `` |
 | `--json` or `--short` after the command word | `` `--json` goes before the command. `` | `` Write `ae --json plan`. `` A group with nothing after it ends with `<command>` |
 | `--short` and `--json` together, before a command with a short form | `` `--short` does not go with `--json`. `` | `Give one of them.` |
@@ -43,7 +43,9 @@ The heading names the command and the word, option or value it is about. The hel
 
 A line that leaves something out lists all of it at once: the id, the required options, options that are only given together and, where a command has several forms, the choice between them. The canonical line for `--json` keeps the shorter list it has today.
 
-A whole line that the help says to write is accepted once its placeholders are filled in, and keeps every word that was typed, so `--stage` stays in every such line of `ae rollback`. A word that a shell would not read as it is written is quoted, including one that starts with `=`.
+A whole line that the help says to write is accepted once its placeholders are filled in, and keeps every word that was typed, so `--stage` stays in every such line of `ae rollback`. A word that a shell would not read as it is written is quoted, including one that starts with `=`. A word with a character that has to be escaped cannot be shown as it was typed, so the help then gives the usage line of the command instead of a line to write.
+
+A usage line is the whole usage of the command, on one line, however its help page wraps it.
 
 Every value form has one sentence that says what it accepts and one example that the form itself accepts, and the build checks both. A rule that several values break together, such as a lowest corner above the highest one, names those options.
 
@@ -58,7 +60,7 @@ Without `--json` these print the same help as `--help`, on standard output, with
 - `-h` wherever `--help` asks for help. As the value of an option it stays that value.
 - `ae help`, and `ae help` followed by the words of a command, such as `ae help world create`. A word after `help` that names no command is refused as above.
 
-Help has no JSON or short form. An option after the words of `help` is refused, as in `` `--json` does not go with `help`. ``, with the line to write, here `` Write `ae help plan`. `` Every refused `ae help` line has the cause `unknown_command`.
+Help has no JSON or short form. An option after `help` is refused, as in `` `--json` does not go with `help`. ``, with the line to write, here `` Write `ae help plan`. `` That line leaves out the options and keeps the other words if they name a command. If they don't, it is `` Write `ae help`. `` Every refused `ae help` line has the cause `unknown_command`.
 
 With `--json` anywhere on the line all of them are refused. `--help` is read as today: refused after a `--json` that stands before the command word, and still asking for help beside one that stands later. A `-h` refused beside a later `--json` reads `` `-h` does not go with `--json`. `` with `Give one of them.`, since a line with `--json` moved would be refused too. `help` is not a command of a group, so `ae world help` is refused, with `ae world --help` as the help.
 
