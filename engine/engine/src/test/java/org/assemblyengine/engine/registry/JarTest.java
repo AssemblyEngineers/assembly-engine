@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.zip.CRC32;
@@ -289,6 +290,18 @@ class JarTest {
   }
 
   @Test
+  void acceptsTheNestedBlockLevelAndRefusesTheNextPatch() throws IOException {
+    for (String api : List.of("0.5.30", "0.5.31")) {
+      assertInstanceOf(
+          Reading.Accepted.class,
+          inspect(
+              descriptor("example.part", api, "[]", "[]", "a.Entry"),
+              entry("a/Entry.class", "class")));
+    }
+    assertCause(Cause.UNSUPPORTED_API, descriptor("example.part", "0.5.32", "[]", "[]", "a.Entry"));
+  }
+
+  @Test
   void apiLevelPrecedesRequirements() throws IOException {
     assertCause(
         Cause.UNSUPPORTED_API,
@@ -310,16 +323,17 @@ class JarTest {
   }
 
   private void assertCause(Cause expected, Entry... entries) throws IOException {
+    var refused = assertInstanceOf(Reading.Refused.class, inspect(entries));
+    assertEquals(expected, refused.refusal().cause());
+  }
+
+  private Reading<Jar.Captured> inspect(Entry... entries) throws IOException {
     byte[] bytes = archive(entries);
     Fingerprint fingerprint = Fingerprint.of(bytes);
     Path components = Files.createDirectories(site.resolve(".ae/components"));
     Files.write(components.resolve(fingerprint.digits() + ".jar"), bytes);
 
-    Reading<Jar.Captured> result =
-        Jar.inspect(site, "example.part", fingerprint, Set.of()).result();
-
-    var refused = assertInstanceOf(Reading.Refused.class, result);
-    assertEquals(expected, refused.refusal().cause());
+    return Jar.inspect(site, "example.part", fingerprint, Set.of()).result();
   }
 
   private static byte[] archive(Entry... entries) throws IOException {

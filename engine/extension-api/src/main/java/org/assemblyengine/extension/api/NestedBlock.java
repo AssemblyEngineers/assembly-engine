@@ -7,6 +7,8 @@ import java.util.Objects;
 /// row, before its children. Its name is the enclosing path and the written name joined with an
 /// underscore. The outermost path starts with the element name.
 ///
+/// Requires extension API 0.5.31.
+///
 /// @param kind the kind that owns the member
 /// @param member the records member to fill
 /// @param word the word that introduces a block, unique within this kind. The language reserves
