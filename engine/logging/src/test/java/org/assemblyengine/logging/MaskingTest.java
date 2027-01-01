@@ -156,6 +156,10 @@ final class MaskingTest {
             "at play.example.com:25565 ",
             "at 192.0.2.7 ",
             "ssh ada@play.example.com ",
+            "/home/grace serverKey ",
+            "unknown key: ",
+            "unknown token: ",
+            "bad key: {",
             "[--root, /home/grace, ");
     var secrets =
         List.of(
@@ -168,12 +172,43 @@ final class MaskingTest {
             "--server-key %s",
             "--token, %s]",
             "SERVER_KEY=%s",
+            "API_TOKEN      = %s",
+            "secret:        %s",
+            "\"token\":     \"%s\"",
+            "serverKey = %s",
             "key %s",
             "\"key\": \"%s\"");
+    assertNoSecretIsLeft(before, secrets);
+  }
+
+  @Test
+  void hidesSecretsThatAreJoinedToAnAddressOrAPath() {
+    var before =
+        List.of(
+            "GET https://play.example.com?",
+            "ws://play.example.com:25565?v=2&",
+            "{url=https://play.example.com;",
+            "[url=https://play.example.com,",
+            "root=/home/grace&");
+    assertNoSecretIsLeft(
+        before,
+        List.of(
+            "key=%s",
+            "serverKey=%s",
+            "SERVER_KEY = %s",
+            "token=%s",
+            "key=\"%s\"",
+            "server.key: %s",
+            "key %s",
+            "{\"key\": \"%s\"}"));
+  }
+
+  private void assertNoSecretIsLeft(List<String> before, List<String> secrets) {
     String value = "Ab1c/Qz9+Wm4xT7vR2nK8sL5pD3gH6jF0bY/Ue";
     for (String start : before) {
       for (String secret : secrets) {
-        for (String end : List.of("", " PATH=/bin", " at /home/grace/x", " to monkey:25565")) {
+        for (String end :
+            List.of("", "&v=2", " PATH=/bin", " at /home/grace/x", " to monkey:25565")) {
           String line = start + secret.replace("%s", value) + end;
           String masked = mask(line);
           for (String part : List.of("Ab1c", "Qz9", "F0bY", "/Ue")) {
@@ -182,6 +217,14 @@ final class MaskingTest {
         }
       }
     }
+  }
+
+  /// The word after such a secret goes as well, since it may be the value of the setting.
+  @Test
+  void hidesASecretThatLooksLikeTheNameOfASetting() {
+    assertEquals("rejected key: [removed] access", mask("rejected key: live-key: no access"));
+    assertEquals("password=[removed] rest", mask("password=\"my token= x y\" rest"));
+    assertEquals("token=[removed]", mask("token=live-key="));
   }
 
   @Test
@@ -293,6 +336,11 @@ final class MaskingTest {
             "\\",
             "token: ",
             "--token, ",
+            "key: key=",
+            "key: \"key\": ",
+            "token          ",
+            ",key",
+            "?a-key=",
             "/home/a ",
             "/home/a B C",
             "password:\\\"",
