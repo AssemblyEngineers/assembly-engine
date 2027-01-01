@@ -110,7 +110,8 @@ class TiledFetchCommandConformanceTest {
 
       assertEquals(2, run.status(), "exit status of " + line(group));
       assertEquals("", run.out());
-      assertTrue(run.err().startsWith("AE1003 " + cause + ":"), run.err());
+      assertTrue(run.err().startsWith("error[AE1003]: "), run.err());
+      assertEquals("AE1003 " + cause, usage(line(group)));
     } finally {
       CaseFiles.delete(site);
     }
@@ -236,12 +237,15 @@ class TiledFetchCommandConformanceTest {
     assertEquals("AE1003 missing_option", usage(line));
   }
 
-  /// The code and cause of the usage error a command line ends with, which sends no request.
+  /// The code and cause of the usage error a command line ends with, which sends no request. The
+  /// line `--json` prints is the one that states the cause.
   private String usage(List<String> line) throws Exception {
     Path site = Files.createTempDirectory("tiled-usage");
     try (var closed = new ClosedPort()) {
       Files.writeString(site.resolve("servers.json"), servers(site, closed.port()));
-      CaseFiles.Run run = CaseFiles.run(line, site);
+      var json = new ArrayList<>(line);
+      json.addFirst("--json");
+      CaseFiles.Run run = CaseFiles.run(json, site);
 
       assertEquals(2, run.status());
       return run.err().substring(0, run.err().indexOf(':'));

@@ -236,6 +236,60 @@ public final class DistributionFixtures {
       return this;
     }
 
+    /// What a person reads in place of the line `--json` prints: a heading and its help lines.
+    Case reads(String heading, String... help) {
+      var out = new StringBuilder("error[AE1003]: ").append(heading).append('\n');
+      for (String line : help) {
+        out.append("  = help: ").append(line).append('\n');
+      }
+      stderr = out.toString();
+      return this;
+    }
+
+    /// An option or an argument the command takes no second time.
+    Case givenTwice(String option) {
+      return reads("`" + option + "` is given twice.", "Give it once.");
+    }
+
+    Case needsValue(String option, String value) {
+      return reads("`" + option + "` needs a value.", "Write `" + option + " " + value + "`.");
+    }
+
+    Case noOption(String option) {
+      return reads(
+          "`ae component add` has no option `" + option + "`.",
+          "Run `ae component add --help` for its options.");
+    }
+
+    /// A refusal that is answered with both forms of the command.
+    Case bothForms(String heading) {
+      return reads(
+          heading,
+          "Usage: ae component add <id> [<id> ...] --distribution <file> [--version <version>]"
+              + " [--replace] [--help]",
+          "Usage: ae component add --file <jar> [--file <jar> ...] [--replace] [--help]");
+    }
+
+    Case badId(String word) {
+      return reads(
+          "`" + word + "` is not accepted for `<id>`.",
+          "A component id is one or more lowercase names joined by `.`. For example, `acme.lamps`.");
+    }
+
+    Case badVersion(String word) {
+      return reads(
+          "`" + word + "` is not accepted for `--version`.",
+          "A version is three numbers joined by `.`, each with no leading zero and at most nine"
+              + " digits. For example, `1.4.0`.");
+    }
+
+    Case nothingToAdd() {
+      return reads(
+          "`ae component add` needs `<id>` and `--distribution <file>`, or `--file <jar>`.",
+          "Write `ae component add <id> --distribution <file>`.",
+          "Or write `ae component add --file <jar>`.");
+    }
+
     Case ioFailure(String path, String message) {
       stderr = "io failure " + path + ": " + message + "\n";
       exit = 4;
@@ -1459,14 +1513,16 @@ public final class DistributionFixtures {
   private static void optionSyntaxCases(String bedrock, String dist) {
     new Case("usage-second-id", "A repeated id is an unexpected argument.", "R-DIST-7", "R-DIST-10")
         .run("component", "add", bedrock, bedrock, "--distribution", dist)
-        .usage("unexpected_argument");
+        .usage("unexpected_argument")
+        .reads("`" + bedrock + "` is given twice.", "Give it once.");
     new Case(
             "usage-distribution-twice",
             "--distribution twice is an unexpected argument.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--distribution", dist)
-        .usage("unexpected_argument");
+        .usage("unexpected_argument")
+        .givenTwice("--distribution");
     new Case(
             "usage-version-twice",
             "--version twice is an unexpected argument.",
@@ -1482,39 +1538,45 @@ public final class DistributionFixtures {
             "1.0.0",
             "--version",
             "1.0.0")
-        .usage("unexpected_argument");
+        .usage("unexpected_argument")
+        .givenTwice("--version");
     new Case(
             "usage-version-twice-without-value",
             "A second --version with no word after it is an unexpected argument, not a missing option.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--version", "1.0.0", "--version")
-        .usage("unexpected_argument");
+        .usage("unexpected_argument")
+        .givenTwice("--version");
     new Case(
             "usage-distribution-without-value",
             "--distribution with no word after it is a missing option.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "--distribution")
-        .missing("add <file> after --distribution");
+        .missing("add <file> after --distribution")
+        .needsValue("--distribution", "<file>");
     new Case(
             "usage-version-without-value",
             "--version with no word after it is a missing option.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--version")
-        .missing("add <version> after --version");
+        .missing("add <version> after --version")
+        .needsValue("--version", "<version>");
     new Case(
             "usage-file-without-value",
             "--file with no word after it is a missing option.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", "--file")
-        .missing("add <jar> after --file");
+        .missing("add <jar> after --file")
+        .needsValue("--file", "<jar>");
     new Case(
             "usage-unknown-option", "An option the command does not take.", "R-DIST-7", "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--force")
-        .usage("unknown_option");
+        .usage("unknown_option")
+        .noOption("--force");
   }
 
   private static void argumentCombinationCases(String bedrock, String dist) {
@@ -1524,45 +1586,55 @@ public final class DistributionFixtures {
             "R-DIST-8",
             "R-DIST-10")
         .run("component", "add", bedrock, "--file", "bedrock.jar")
-        .usage("unexpected_argument");
+        .usage("unexpected_argument")
+        .bothForms("`" + bedrock + "` does not go with `--file`.");
     new Case(
             "usage-file-and-distribution",
             "--file with --distribution is an unexpected argument.",
             "R-DIST-8",
             "R-DIST-10")
         .run("component", "add", "--file", "bedrock.jar", "--distribution", dist)
-        .usage("unexpected_argument");
+        .usage("unexpected_argument")
+        .bothForms("`--distribution` does not go with `--file`.");
     new Case(
             "usage-file-and-version",
             "--file with --version is an unexpected argument.",
             "R-DIST-8",
             "R-DIST-10")
         .run("component", "add", "--file", "bedrock.jar", "--version", "1.0.0")
-        .usage("unexpected_argument");
+        .usage("unexpected_argument")
+        .bothForms("`--version` does not go with `--file`.");
     new Case(
             "usage-nothing-to-add",
             "Neither an id nor --file is a missing option.",
             "R-DIST-8",
             "R-DIST-10")
         .run("component", "add")
-        .missing("add a component id or --file <jar>");
+        .missing("add a component id or --file <jar>")
+        .nothingToAdd();
     new Case(
             "usage-id-without-distribution",
             "An id with no --distribution is a missing option.",
             "R-DIST-8",
             "R-DIST-10")
         .run("component", "add", bedrock)
-        .missing("add --distribution <file>");
+        .missing("add --distribution <file>")
+        .reads(
+            "`ae component add` needs `--distribution <file>`.",
+            "Write `ae component add " + bedrock + " --distribution <file>`.");
     new Case("usage-invalid-id", "A word that is not a component id.", "R-DIST-9", "R-DIST-10")
         .run("component", "add", "Fixture.Bedrock", "--distribution", dist)
-        .usage("invalid_value");
+        .usage("invalid_value")
+        .badId("Fixture.Bedrock");
     new Case("usage-invalid-version", "A version with two numbers.", "R-DIST-9", "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--version", "1.0")
-        .usage("invalid_value");
+        .usage("invalid_value")
+        .badVersion("1.0");
     new Case(
             "usage-version-leading-zero", "A version with a leading zero.", "R-DIST-9", "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--version", "01.0.0")
-        .usage("invalid_value");
+        .usage("invalid_value")
+        .badVersion("01.0.0");
     new Case(
             "usage-option-as-value",
             "--version takes the next word as its value, whatever it is, so --distribution here is a bad version and not an option.",
@@ -1570,14 +1642,16 @@ public final class DistributionFixtures {
             "R-DIST-9",
             "R-DIST-10")
         .run("component", "add", bedrock, "--version", "--distribution", dist)
-        .usage("invalid_value");
+        .usage("invalid_value")
+        .badVersion("--distribution");
     new Case(
             "usage-help-as-value",
             "--version takes --help as its value, so the line is a bad version and not a request for help.",
             "R-DIST-9",
             "R-DIST-10")
         .run("component", "add", bedrock, "--distribution", dist, "--version", "--help")
-        .usage("invalid_value");
+        .usage("invalid_value")
+        .badVersion("--help");
   }
 
   private static void usagePrecedenceCases(String bedrock, String dist) {
@@ -1588,7 +1662,8 @@ public final class DistributionFixtures {
             "R-DIST-9",
             "R-DIST-10")
         .run("component", "add", "Bad.Id", "--force")
-        .usage("invalid_value");
+        .usage("invalid_value")
+        .badId("Bad.Id");
     new Case(
             "usage-earliest-word-option",
             "An unknown option before a bad id: the earliest word decides.",
@@ -1596,14 +1671,16 @@ public final class DistributionFixtures {
             "R-DIST-9",
             "R-DIST-10")
         .run("component", "add", "--force", "Bad.Id")
-        .usage("unknown_option");
+        .usage("unknown_option")
+        .noOption("--force");
     new Case(
             "usage-second-id-invalid",
             "A second id outside the component id form is an invalid value.",
             "R-DIST-7",
             "R-DIST-10")
         .run("component", "add", bedrock, "Bad.Id", "--distribution", dist)
-        .usage("invalid_value");
+        .usage("invalid_value")
+        .badId("Bad.Id");
     new Case(
             "usage-json",
             "A usage error with --json prints the line on standard error and no event.",
@@ -1617,16 +1694,23 @@ public final class DistributionFixtures {
             "R-DIST-13")
         .site("ae.lock", "[\n")
         .run("component", "add")
-        .missing("add a component id or --file <jar>");
+        .missing("add a component id or --file <jar>")
+        .nothingToAdd();
     new Case("usage-component-alone", "ae component with no word after it.", "R-DIST-11")
         .run("component")
-        .usage("missing_command");
+        .usage("missing_command")
+        .reads(
+            "`ae component` needs a command after it.",
+            "Run `ae component add --help` to see how to write it.");
     new Case(
             "usage-component-unknown",
             "ae component followed by a word that is not add.",
             "R-DIST-11")
         .run("component", "remove", bedrock)
-        .usage("unknown_command");
+        .usage("unknown_command")
+        .reads(
+            "`ae component` has no command `remove`.",
+            "Run `ae component --help` for the commands.");
   }
 
   private static void helpCases() {

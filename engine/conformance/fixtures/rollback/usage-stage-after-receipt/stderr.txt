@@ -1,1 +1,2 @@
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `--stage` goes right after `ae rollback`.
+  = help: Write `ae rollback --stage r-000000000001 --servers servers.json --server sandbox`.

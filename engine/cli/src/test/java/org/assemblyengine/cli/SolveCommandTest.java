@@ -70,7 +70,7 @@ class SolveCommandTest {
     assertEquals(
         2,
         Ae.run(
-            List.of("solve", "track", "--component", "--bad"),
+            List.of("--json", "solve", "track", "--component", "--bad"),
             site,
             new PrintStream(out),
             new PrintStream(err)));

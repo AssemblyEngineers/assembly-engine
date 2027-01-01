@@ -220,7 +220,7 @@ class SceneTilesConformanceTest {
   /// stream, and the findings of a `refused` event.
   private static List<String> printedFindings(List<String> arguments, CaseFiles.Run run)
       throws IOException {
-    var found = new ArrayList<>(CaseFiles.printedFindings(run.printed()));
+    var found = new ArrayList<>(CaseFiles.printedFindings(run.stated()));
     if (!arguments.contains("--json")) {
       return found;
     }

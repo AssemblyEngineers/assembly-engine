@@ -1,1 +1,2 @@
-AE1003 missing_option: The command line is not accepted: missing_option: add <duration> after --time-limit.
+error[AE1003]: `--time-limit` needs a value.
+  = help: Write `--time-limit <duration>`.

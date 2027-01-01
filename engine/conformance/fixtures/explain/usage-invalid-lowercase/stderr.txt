@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `ae8002` is not accepted for `<code>`.
+  = help: A finding code is `AE`, a digit from 1 to 8 and three more digits. For example, `AE1003`.

@@ -7,4 +7,5 @@ frob
 == exit
 2
 == stderr
-AE1003 unknown_command: The command line is not accepted: unknown_command.
+error[AE1003]: `ae assets` has no command `frob`.
+  = help: Run `ae assets --help` for the commands.

@@ -1,1 +1,2 @@
-AE1003 missing_option: The command line is not accepted: missing_option: add <file> after --distribution.
+error[AE1003]: `--distribution` needs a value.
+  = help: Write `--distribution <file>`.

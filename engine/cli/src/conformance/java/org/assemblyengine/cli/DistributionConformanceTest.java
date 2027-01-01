@@ -228,7 +228,7 @@ class DistributionConformanceTest {
       for (String line : CaseFiles.lines(findings)) {
         expected.add(expand(worldPath(line), placeholders));
       }
-      assertEquals(expected, CaseFiles.printedFindings(run.printed()), "findings");
+      assertEquals(expected, CaseFiles.printedFindings(run.stated()), "findings");
     }
   }
 

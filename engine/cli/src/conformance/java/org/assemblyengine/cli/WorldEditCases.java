@@ -90,6 +90,8 @@ final class WorldEditCases {
                 """)
             .replace(" at ae.lock", " at world.lock")
             .replace("ae.lock is not accepted", "The lock file is not accepted")
+            // The refusal quotes the argument as it is typed here, from the world root.
+            .replaceFirst("`(?=[^`\n]*` is not accepted for `<file>`)", "`bay/")
             .replace(" ae.lock -", " world.lock -")
             .replaceAll("(?<= |\")([a-z_]+[.]ae|data/[^\" :]+[.]aekit)(?=[: \"\n])", "bay/$1");
     if (!Files.isDirectory(directory.resolve("site"))

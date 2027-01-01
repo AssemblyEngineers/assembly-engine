@@ -82,8 +82,9 @@ as that of any open document is.
 The `help-` cases pin help, which every command shares (`R-HELP-1` to
 `R-HELP-5`). A line without `--json` that asks for help prints the help of the command its words
 reached on standard output, in the plain form that a run whose standard output is no terminal
-prints, and exits 0 with no event. With `--json`, and for `-h` and `help`, the line is a usage error
-as before.
+prints, and exits 0 with no event. `-h` asks for help wherever `--help` does, and `ae help`
+followed by command words prints the help of the command they name (`R-HELP-5`). With `--json`,
+each of these lines is a usage error.
 
 ## Version
 

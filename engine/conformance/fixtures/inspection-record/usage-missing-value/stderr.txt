@@ -1,1 +1,2 @@
-AE1003 missing_option: The command line is not accepted: missing_option: add <path> after --render.
+error[AE1003]: `--render` needs a value.
+  = help: Write `--render <path>`.

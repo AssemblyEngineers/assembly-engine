@@ -50,9 +50,11 @@ site. A verify that finishes ends with exit status 0 and a refusal with 1. After
 holds exactly the files it started with and an empty `.ae/index/lock`, except that a case with a
 pending change holds the `index/` of its `index.from` and the `receipts/` of its `receipts.from`
 and no `pending.json` or staged file. Each line of `usage.txt` ends with exit status 2, nothing on
-standard output, the line `AE1003 <cause>: The command line is not accepted: <cause>.` on
-standard error, and the site as it was. A line with a bar has `: ` and the text after the bar
-before the final period.
+standard output, and the site as it was. With `--json` before the command, which the test adds to a
+line that does not start with it, standard error is the line
+`AE1003 <cause>: The command line is not accepted: <cause>.`; a line with a bar has `: ` and the
+text after the bar before the final period. Without `--json`, a line that holds no `--json` prints
+the readable refusal instead, which starts with `error[AE1003]: `.
 
 For a case with a `snapshot.txt`, the test also runs `ae index diff` and `ae --json index diff` in
 a copy of the site laid out with the stored snapshots and the plans of `plans.base`. A diff ends

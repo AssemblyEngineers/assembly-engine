@@ -38,6 +38,20 @@ final class TerminalColumns {
     return contains(WIDE, point) ? 2 : 1;
   }
 
+  /// The text with its controls escaped and with what lies past the given columns written as an
+  /// ellipsis, for untrusted text inside a sentence.
+  static String cut(String text, int columns) {
+    var shown = new StringBuilder();
+    int used = 0;
+    for (int point : text.codePoints().toArray()) {
+      String written = Lines.printable(Character.toString(point));
+      used += Lines.escaped(point) ? written.length() : width(point);
+      if (used > columns) return shown.append(ELLIPSIS).toString();
+      shown.append(written);
+    }
+    return shown.toString();
+  }
+
   /// The displayed source and the offset and width of its mark in display columns.
   record Window(String text, int offset, int width) {}
 

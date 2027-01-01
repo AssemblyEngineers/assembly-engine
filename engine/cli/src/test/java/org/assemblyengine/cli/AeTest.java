@@ -9,6 +9,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -153,26 +154,23 @@ class AeTest {
             "",
             "AE1003 missing_option: The command line is not accepted: missing_option: "
                 + "add --assembly <name>.\n");
-    assertEquals(missing, run(site, "plan", "--registry", "ab", "--snapshot", "cd"));
-    assertEquals(missing, run(site, "--json", "plan", "--registry", "ab", "--snapshot", "cd"));
-    assertEquals(missing, run(site, "solve", "--stale"));
-    assertEquals(missing, run(site, "--json", "solve", "--stale"));
+    assertRefused(missing, "plan", "--registry", "ab", "--snapshot", "cd");
+    assertRefused(missing, "solve", "--stale");
     Result invalid =
         new Result(
             2, "", "AE1003 invalid_value: The command line is not accepted: invalid_value.\n");
-    assertEquals(
-        invalid, run(site, "solve", "pulse", "--component", "fixture.parts", "--solver", "sample"));
-    assertEquals(
-        invalid,
-        run(
-            site,
-            "--json",
-            "solve",
-            "pulse",
-            "--component",
-            "fixture.parts",
-            "--solver",
-            "sample"));
+    assertRefused(invalid, "solve", "pulse", "--component", "fixture.parts", "--solver", "sample");
+  }
+
+  // The line `--json` prints states the cause; without it the refusal is written for a person.
+  private void assertRefused(Result canonical, String... arguments) {
+    var json = new ArrayList<>(List.of(arguments));
+    json.addFirst("--json");
+    assertEquals(canonical, run(site, json.toArray(String[]::new)));
+    Result plain = run(site, arguments);
+    assertEquals(canonical.status(), plain.status());
+    assertEquals("", plain.out());
+    assertTrue(plain.err().startsWith("error[AE1003]: "), plain.err());
   }
 
   @Test

@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
@@ -23,7 +24,7 @@ import picocli.CommandLine.Parameters;
       "                      [--role <name> --height <number>] [--help]"
     },
     preprocessor = ArgumentOrder.Arguments.class)
-final class KitHeightsCommand implements SiteCommand {
+final class KitHeightsCommand implements SiteCommand, ArgumentOrder.OptionsTogether {
   @Parameters(
       arity = "1",
       paramLabel = "<path>",
@@ -54,10 +55,21 @@ final class KitHeightsCommand implements SiteCommand {
   String height;
 
   @Override
-  public Optional<UsageCause> usage() {
-    return (role == null) == (height == null)
-        ? Optional.empty()
-        : Optional.of(UsageCause.INVALID_VALUE);
+  public List<String> together() {
+    return List.of("--role", "--height");
+  }
+
+  @Override
+  public Optional<Refusal> usage(UsageText.Typed line) {
+    if ((role == null) == (height == null)) {
+      return Optional.empty();
+    }
+    String left = role == null ? "--role <name>" : "--height <number>";
+    return Optional.of(
+        Refusal.of(
+            UsageCause.INVALID_VALUE,
+            UsageText.needs(
+                line.command(), List.of(UsageText.code(left)), List.of(line.with(List.of(left))))));
   }
 
   @Override

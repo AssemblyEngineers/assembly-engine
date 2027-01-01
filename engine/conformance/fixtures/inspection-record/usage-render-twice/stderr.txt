@@ -1,1 +1,2 @@
-AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.
+error[AE1003]: `.ae/plans/p-fa33de085ac59a25/renders/iso.change.png` is given to `--render` twice.
+  = help: Give each render once.

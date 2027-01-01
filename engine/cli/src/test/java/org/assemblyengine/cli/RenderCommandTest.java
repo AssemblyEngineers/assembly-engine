@@ -246,7 +246,9 @@ class RenderCommandTest {
       assertEquals(0, render(withOption(base, option)).status(), String.join(" ", option));
     }
     for (String[] option : refused) {
-      Result result = render(withOption(base, option));
+      var json = new ArrayList<>(List.of("--json", "render", PlanHashTest.PLAN_ID));
+      json.addAll(List.of(withOption(base, option)));
+      Result result = run(json.toArray(String[]::new));
       assertEquals(2, result.status(), String.join(" ", option));
       assertEquals(
           "AE1003 invalid_value: The command line is not accepted: invalid_value.\n",

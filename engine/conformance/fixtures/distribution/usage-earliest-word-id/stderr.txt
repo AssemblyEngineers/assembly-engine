@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `Bad.Id` is not accepted for `<id>`.
+  = help: A component id is one or more lowercase names joined by `.`. For example, `acme.lamps`.

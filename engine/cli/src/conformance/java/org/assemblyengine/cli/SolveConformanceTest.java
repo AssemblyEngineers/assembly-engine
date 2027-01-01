@@ -75,9 +75,12 @@ class SolveConformanceTest {
     if (fields[0].startsWith("route3,")) args.addAll(List.of("--assembly", "bay"));
     if (!fields[0].equals("-")) args.addAll(List.of(fields[0].split(",")));
     var run = CaseFiles.run(args, site);
+    args.addFirst("--json");
+    var canonical = CaseFiles.run(args, site);
     assertEquals(2, run.status());
     assertEquals("", run.out());
-    assertTrue(run.err().contains("AE1003 " + fields[1] + ":"), run.err());
+    assertTrue(run.err().startsWith("error[AE1003]: "), run.err());
+    assertTrue(canonical.err().contains("AE1003 " + fields[1] + ":"), canonical.err());
     try (var entries = Files.list(site)) {
       assertEquals(0, entries.count());
     }

@@ -91,9 +91,12 @@ class SolveStaleConformanceTest {
     }
     Path site = Files.createDirectories(temp.resolve("usage"));
     var run = CaseFiles.run(arguments, site);
+    arguments.addFirst("--json");
+    var canonical = CaseFiles.run(arguments, site);
     assertEquals(2, run.status());
     assertEquals("", run.out());
-    assertTrue(run.err().contains("AE1003 " + fields[1] + ":"), run.err());
+    assertTrue(run.err().startsWith("error[AE1003]: "), run.err());
+    assertTrue(canonical.err().contains("AE1003 " + fields[1] + ":"), canonical.err());
     try (var entries = Files.list(site)) {
       assertEquals(0, entries.count());
     }

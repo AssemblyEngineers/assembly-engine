@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -58,14 +59,38 @@ final class ReceiptNoteCommand implements SiteCommand {
   /// The cause of a usage error that only the whole command line shows: a name or a render path
   /// outside its form, then a render given twice.
   @Override
-  public Optional<UsageCause> usage() {
-    if (!Engine.isNoteName(by) || !renders.stream().allMatch(this::belongsToPlan)) {
-      return Optional.of(UsageCause.INVALID_VALUE);
+  public Optional<Refusal> usage(UsageText.Typed line) {
+    if (!Engine.isNoteName(by)) {
+      return Optional.of(
+          Refusal.of(
+              UsageCause.INVALID_VALUE, UsageText.notAccepted(by, "--by", new Form.NoteName())));
     }
-    if (renders.stream().distinct().count() != renders.size()) {
-      return Optional.of(UsageCause.UNEXPECTED_ARGUMENT);
+    Optional<Refusal> elsewhere = refusedRender(this::belongsToPlan);
+    if (elsewhere.isPresent()) {
+      return elsewhere;
     }
-    return Optional.empty();
+    var given = new LinkedHashSet<String>();
+    return renders.stream()
+        .filter(render -> !given.add(render))
+        .findFirst()
+        .map(render ->
+            Refusal.of(
+                UsageCause.UNEXPECTED_ARGUMENT,
+                UsageText.of(
+                    UsageText.code(UsageText.typed(render)) + " is given to `--render` twice.",
+                    "Give each render once.")));
+  }
+
+  /// The refusal of the first render that is not accepted, if there is one.
+  private Optional<Refusal> refusedRender(Predicate<String> accepted) {
+    return renders.stream()
+        .filter(accepted.negate())
+        .findFirst()
+        .map(render ->
+            Refusal.of(
+                UsageCause.INVALID_VALUE,
+                UsageText.notAccepted(
+                    render, "--render", new Form.NoteRender(plan, rollback, accepted))));
   }
 
   /// Reject a path naming another plan before selecting the store that owns this one.
@@ -77,16 +102,14 @@ final class ReceiptNoteCommand implements SiteCommand {
 
   /// Only the selected world's checked history tells us which namespace owns the render.
   @Override
-  public Optional<UsageCause> siteUsage(Path site) {
+  public Optional<Refusal> siteUsage(Path site) {
     try {
       var layout = WorldLayout.discover(site);
       Predicate<String> render =
           rollback
               ? path -> Engine.isRollbackNoteRender(layout, plan, path)
               : path -> Engine.isNoteRender(layout, plan, path);
-      return renders.stream().allMatch(render)
-          ? Optional.empty()
-          : Optional.of(UsageCause.INVALID_VALUE);
+      return refusedRender(render);
     } catch (IOException _) {
       // Let the command report the root failure with the offending path.
       return Optional.empty();

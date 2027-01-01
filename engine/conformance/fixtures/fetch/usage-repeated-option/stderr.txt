@@ -1,1 +1,2 @@
-AE1003 unexpected_argument: The command line is not accepted: unexpected_argument.
+error[AE1003]: `--server` is given twice.
+  = help: Give it once.

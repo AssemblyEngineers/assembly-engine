@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `p-E4747F74A8AE269A` is not accepted for `<plan>`.
+  = help: A plan id is `p-` and 1 to 16 lowercase hexadecimal digits. For example, `p-1a2b3c4d`.

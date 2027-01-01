@@ -14,7 +14,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 /// Finds names close to one a design misspelled, among names the engine knows exist. A suggestion
 /// is only ever one of the given names, so it is checked by construction; it is offered as the fix
 /// only when it is the single closest one.
-final class Near {
+public final class Near {
   private Near() {}
 
   /// The known names within a small edit distance of the written one, closest first, then in code
@@ -24,7 +24,7 @@ final class Near {
   }
 
   /// The one closest known name, when no other is as close.
-  static Optional<String> single(String written, Collection<String> known) {
+  public static Optional<String> single(String written, Collection<String> known) {
     return new Names(known).single(written);
   }
 

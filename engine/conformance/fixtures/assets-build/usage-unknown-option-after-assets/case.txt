@@ -6,4 +6,5 @@ assets
 == exit
 2
 == stderr
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `ae assets` has no option `--frob`.
+  = help: Run `ae assets --help` for its options.

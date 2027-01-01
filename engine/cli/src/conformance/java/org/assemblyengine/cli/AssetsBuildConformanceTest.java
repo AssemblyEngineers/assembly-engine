@@ -130,7 +130,7 @@ class AssetsBuildConformanceTest {
       assertFalse(
           arguments.getFirst().equals("--json"), "a --json case states its findings in its stdout");
       assertEquals(
-          lines(sections.get("findings")), CaseFiles.printedFindings(run.printed()), "findings");
+          lines(sections.get("findings")), CaseFiles.printedFindings(run.stated()), "findings");
     }
   }
 

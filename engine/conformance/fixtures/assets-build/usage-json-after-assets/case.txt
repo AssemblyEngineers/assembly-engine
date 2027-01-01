@@ -3,7 +3,8 @@
 == exit
 2
 == stderr
-AE1003 unknown_option: The command line is not accepted: unknown_option.
+error[AE1003]: `--json` goes before the command.
+  = help: Write `ae --json assets build`.
 == command
 assets
 build

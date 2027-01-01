@@ -7,4 +7,5 @@ servers.json
 == exit
 2
 == stderr
-AE1003 missing_option: The command line is not accepted: missing_option: add --server <name>.
+error[AE1003]: `ae info` needs `--server <name>`.
+  = help: Write `ae info --servers servers.json --server <name>`.

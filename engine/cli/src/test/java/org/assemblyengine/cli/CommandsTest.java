@@ -290,9 +290,12 @@ class CommandsTest {
     assertRefused(
         List.of("check", "r-000000000001", "--snapshot", "--help"), UsageCause.INVALID_VALUE);
     assertRefused(List.of("frobnicate", "--help"), UsageCause.UNKNOWN_COMMAND);
-    assertRefused(List.of("-h"), UsageCause.UNKNOWN_OPTION);
-    assertRefused(List.of("help"), UsageCause.UNKNOWN_COMMAND);
-    assertRefused(List.of("index", "-h"), UsageCause.UNKNOWN_OPTION);
+    assertRefused(List.of("--json", "-h"), UsageCause.UNKNOWN_OPTION);
+    assertRefused(List.of("--json", "help"), UsageCause.UNKNOWN_COMMAND);
+    assertRefused(List.of("--json", "index", "-h"), UsageCause.UNKNOWN_OPTION);
+    assertEquals(run(List.of("--help")), run(List.of("-h")));
+    assertEquals(run(List.of("--help")), run(List.of("help")));
+    assertEquals(run(List.of("index", "--help")), run(List.of("index", "-h")));
   }
 
   @Test
@@ -432,7 +435,15 @@ class CommandsTest {
   }
 
   private void assertRefused(List<String> line, UsageCause cause) {
-    Printed printed = run(line);
+    // The line `--json` prints is the one that states the cause.
+    var json = new ArrayList<>(line);
+    if (line.isEmpty() || !line.getFirst().equals("--json")) {
+      Printed plain = run(line);
+      assertEquals(ExitCode.USAGE.status(), plain.status(), line::toString);
+      assertTrue(plain.err().startsWith("error[AE1003]: "), plain::err);
+      json.addFirst("--json");
+    }
+    Printed printed = run(json);
 
     String said = "AE1003 " + cause.text() + ": The command line is not accepted: " + cause.text();
     // A line that leaves something out is also told what to add, which differs between lines.

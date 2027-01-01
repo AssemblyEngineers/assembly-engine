@@ -1,1 +1,2 @@
-AE1003 invalid_value: The command line is not accepted: invalid_value.
+error[AE1003]: `05` is not accepted for `--stage`.
+  = help: A stage is a whole number of cells from 1 to 2000000, with no sign and no leading zero. For example, `100000`.

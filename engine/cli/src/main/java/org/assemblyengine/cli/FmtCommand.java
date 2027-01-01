@@ -34,18 +34,35 @@ final class FmtCommand implements SiteCommand {
 
   /// A file that a run with no file argument would not format is a value the command does not take.
   @Override
-  public Optional<UsageCause> siteUsage(Path site) {
+  public Optional<Refusal> siteUsage(Path site) {
     if (files.isEmpty()) {
       return Optional.empty();
     }
     try {
-      return new Engine(WorldLayout.discover(site)).formats(files)
-          ? Optional.empty()
-          : Optional.of(UsageCause.INVALID_VALUE);
+      var engine = new Engine(WorldLayout.discover(site));
+      if (engine.formats(files)) {
+        return Optional.empty();
+      }
+      for (String file : files) {
+        if (!engine.formats(List.of(file))) {
+          return Optional.of(refused(file));
+        }
+      }
+      return Optional.empty();
     } catch (IOException _) {
       // The run lists the site again, reports the failure, and reads nothing the listing lacks.
       return Optional.empty();
     }
+  }
+
+  /// The refusal of a file argument that names nothing the command formats.
+  private static Refusal refused(String file) {
+    return Refusal.of(
+        UsageCause.INVALID_VALUE,
+        UsageText.of(
+            UsageText.refusedValue(file, "<file>"),
+            "`ae fmt` takes the paths of this world's `.ae` and `.aekit` files, relative to the"
+                + " world root with no `./`, such as `house/assembly.ae`."));
   }
 
   /// Runs the command and returns how it ended, after emitting the event that says so. Progress

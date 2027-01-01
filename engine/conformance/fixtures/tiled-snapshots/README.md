@@ -122,7 +122,7 @@ check the named locks and which stored files the retained manifests still refere
 | `region-refused-overlap` | `R-TILE-2`, `R-TILE-3` | Regions that share a chunk are refused, also a first and a third region with one between them, and regions that share an edge are not |
 | `region-refused-bound` | `R-TILE-3`, `R-TILE-45` | One tile more than the bound of 4,096 is refused, and so is a region of 117,188 by 117,188 cells of the grid, which is counted and not cut, and a region of 2,048 by 2,048 chunks off the grid, which crosses 65 by 65 cells |
 | `tile-bound` | `R-TILE-45` | A region of exactly 4,096 tiles is allowed |
-| `region-refused-mixed` | `R-TILE-48` | A box option of the single-box form beside --region is AE1003 unknown_option, which names no option, and found before any region value is read |
+| `region-refused-mixed` | `R-TILE-48` | A box option of the single-box form beside --region is AE1003 unknown_option, whose `--json` line names no option, and found before any region value is read |
 | `fetch-complete` | `R-TILE-6`, `R-TILE-7`, `R-TILE-15` | The stream of three boxes ends complete: frame i is the tile of box i, and the manifest lists them in key order with the least tick |
 | `fetch-interrupted` | `R-TILE-7`, `R-TILE-11`, `R-TILE-12` | A stream the mod closed with no end frame, as after a stalled write, leaves the tiles and a journal and no manifest |
 | `fetch-failed` | `R-TILE-12` | An end frame with a fault leaves the tiles and a journal, and AE6017 fault |

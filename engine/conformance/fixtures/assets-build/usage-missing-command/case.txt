@@ -5,4 +5,5 @@ assets
 == exit
 2
 == stderr
-AE1003 missing_command: The command line is not accepted: missing_command.
+error[AE1003]: `ae assets` needs a command after it.
+  = help: Run `ae assets build --help` to see how to write it.

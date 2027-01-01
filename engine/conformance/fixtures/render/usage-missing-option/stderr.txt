@@ -1,1 +1,2 @@
-AE1003 missing_option: The command line is not accepted: missing_option: add --image <kind>.
+error[AE1003]: `ae render` needs `--image <kind>`.
+  = help: Write `ae render p-fa33de085ac59a25 --assets assets.zip --view top --image <kind>`.

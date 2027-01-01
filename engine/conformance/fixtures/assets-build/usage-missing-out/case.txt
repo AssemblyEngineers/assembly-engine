@@ -10,4 +10,5 @@ c.jar
 == exit
 2
 == stderr
-AE1003 missing_option: The command line is not accepted: missing_option: add --out <file>.
+error[AE1003]: `ae assets build` needs `--out <file>`.
+  = help: Write `ae assets build --game 1.20.1 --client c.jar --out <file>`.

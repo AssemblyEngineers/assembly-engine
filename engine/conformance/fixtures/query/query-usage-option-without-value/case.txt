@@ -8,4 +8,5 @@ a04f
 == exit
 2
 == stderr
-AE1003 missing_option: The command line is not accepted: missing_option: add <x,y,z> after --min.
+error[AE1003]: `--min` needs a value.
+  = help: Write `--min <x,y,z>`.
