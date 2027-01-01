@@ -24,6 +24,7 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.world.Coordinates;
+import org.jspecify.annotations.Nullable;
 
 /// Read the exact files vouched for by the checked index and receipt sequence. The planner holds
 /// the world lock throughout. Keep dimensions separate until the entire comparison succeeds.
@@ -31,6 +32,7 @@ final class ClaimHistory {
   private final OpenedWorld world;
   private final IndexView index;
   private final ReceiptStore store;
+  private final @Nullable SharedRollback scan;
   private final Map<String, Role> roles = new TreeMap<>();
   private final Map<String, Map<Position, State>> states = new TreeMap<>();
 
@@ -41,9 +43,10 @@ final class ClaimHistory {
   record Verified(Map<Position, State> current, List<Commit> commits, List<Commit> proposals) {}
 
   /// The numerical role table supplies declarations even for hidden contributions.
-  private ClaimHistory(OpenedWorld world, IndexView index) {
+  private ClaimHistory(OpenedWorld world, IndexView index, @Nullable SharedRollback scan) {
     this.world = world;
     this.index = index;
+    this.scan = scan;
     store = new ReceiptStore(world);
     index
         .manifest()
@@ -88,15 +91,34 @@ final class ClaimHistory {
       String dimension,
       Map<String, byte[]> staged)
       throws IOException {
-    var history = new ClaimHistory(world, index);
-    var prefix = history.earlier(receipts);
-    history.readChunks(staged);
+    return new ClaimHistory(world, index, null)
+        .verify(receipts, planId, assembly, dimension, staged);
+  }
+
+  /// Inspect the same checked transitions as recovery, including inverses and other assemblies.
+  static void checkRollback(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, SharedRollback rollback)
+      throws IOException {
+    new ClaimHistory(world, index, rollback)
+        .verify(receipts, "", world.assembly(), world.dimension(), Map.of());
+  }
+
+  /// Keep the requested plan projection separate from the complete world replay.
+  private Verified verify(
+      List<StoredReceipt> receipts,
+      String planId,
+      String assembly,
+      String dimension,
+      Map<String, byte[]> staged)
+      throws IOException {
+    var prefix = earlier(receipts);
+    readChunks(staged);
     var shared = receipts.subList(prefix.size(), receipts.size());
-    var replay = new ClaimReplay(world, index, history.store, history.roles, prefix, shared);
+    var replay = new ClaimReplay(world, index, store, roles, prefix, shared);
     var commits = new TreeMap<String, Commit>();
     var proposals = new ArrayList<Commit>();
     for (var receipt : shared) {
-      var claims = history.readReceipt(replay, receipt);
+      var claims = readReceipt(replay, receipt);
       boolean selected =
           receipt.kind() instanceof StoredReceipt.Kind.Apply
               && planId.equals(receipt.planId())
@@ -111,9 +133,9 @@ final class ClaimHistory {
         commits.put(receipt.id(), new Commit(receipt, claims));
       }
     }
-    replay.check(history.states);
+    replay.check(states);
     return new Verified(
-        history.states.getOrDefault(dimension, Map.of()),
+        states.getOrDefault(dimension, Map.of()),
         List.copyOf(commits.values()),
         List.copyOf(proposals));
   }
@@ -201,6 +223,10 @@ final class ClaimHistory {
       if (receipt.indexAfter().isPresent()
           && !roles.keySet().containsAll(claims.roles().keySet())) {
         throw refusal(path, "missing indexed role declaration");
+      }
+      var rollback = scan;
+      if (rollback != null && receipt.indexAfter().isPresent()) {
+        rollback.record(receipt, request.dimension(), claims, writes.keySet());
       }
       replay.accept(path, receipt, request.dimension(), claims, writes);
       return claims;

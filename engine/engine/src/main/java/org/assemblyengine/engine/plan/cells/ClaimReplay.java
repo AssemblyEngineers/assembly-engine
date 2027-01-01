@@ -65,8 +65,8 @@ final class ClaimReplay {
       throws Refusal {
     String assembly = receipt.claimEntry().orElseThrow().assembly();
     var change = new Change(assembly, dimension, claims);
-    if (claims.rows().isEmpty()) throw refusal(path, "missing changed rows");
     boolean inverse = receipt.kind() instanceof StoredReceipt.Kind.Rollback;
+    if (!inverse && claims.rows().isEmpty()) throw refusal(path, "missing changed rows");
     var cells = current.computeIfAbsent(dimension, _ -> new TreeMap<>());
     if (!inverse) {
       SharedOwnership.checkChunks(dimension, receipt, claims.rows(), writes.keySet(), cells);
@@ -126,13 +126,7 @@ final class ClaimReplay {
             rollback.left().stream()
                 .map(cell -> new Position(cell.x(), cell.y(), cell.z()))
                 .toList());
-    var rows =
-        target.claims().rows().stream()
-            .filter(row -> !left.contains(row.at()))
-            .map(row -> new HistoryRow(row.at(), row.after(), row.before()))
-            .toList();
-    if (!rows.equals(inverse.claims().rows())
-        || !target.claims().roles().equals(inverse.claims().roles())) {
+    if (!target.claims().inverse(left).equals(inverse.claims())) {
       throw refusal(path, "changes differ from the inverse of " + rollback.rollsBack());
     }
   }

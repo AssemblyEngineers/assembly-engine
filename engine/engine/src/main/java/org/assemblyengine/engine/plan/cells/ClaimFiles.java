@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -119,6 +121,39 @@ final class ClaimFiles {
     Receipt {
       roles = Map.copyOf(roles);
       rows = List.copyOf(rows);
+    }
+
+    /// Exchange whole states. A partial undo retains only declarations cited by reversed rows.
+    Receipt inverse(Set<Position> left) {
+      var reversed =
+          rows.stream()
+              .filter(row -> !left.contains(row.at()))
+              .map(row -> new HistoryRow(row.at(), row.after(), row.before()))
+              .toList();
+      if (left.isEmpty()) return new Receipt(roles, reversed);
+      checkUnits(left);
+      var json = new ClaimJson(roles);
+      reversed.forEach(json::history);
+      return new Receipt(json.usedRoles(), reversed);
+    }
+
+    /// An unchanged contender need not be reversed with the cells that displaced it.
+    private void checkUnits(Set<Position> left) {
+      var changed = new TreeSet<Position>();
+      rows.forEach(row -> changed.add(row.at()));
+      for (var row : rows) {
+        var before = row.before().map(State::claims).orElse(List.of());
+        var after = row.after().map(State::claims).orElse(List.of());
+        for (var side : List.of(before, after)) {
+          for (var claim : side) {
+            if (before.contains(claim) && after.contains(claim)) continue;
+            for (var member : claim.unit()) {
+              if (changed.contains(member) && left.contains(member) != left.contains(row.at()))
+                throw new IllegalArgumentException("Split claim unit at " + member);
+            }
+          }
+        }
+      }
     }
   }
 

@@ -231,6 +231,15 @@ foreign receipts even if the visible state matches. Report the blocking
 receipts, assemblies, cells and causes in history order and identify the
 one to undo first. A refusal creates no receipt or transaction.
 
+Order blockers by receipt, then position and cause. Distinguish writes,
+claim-only changes, support and unit dependencies, later stages and refresh
+boundaries. Include higher surviving stages of a blocking apply on the same
+plan and server. Name the latest blocker to undo first. If it already left
+cells behind or is an undone refresh, identify the obstacle without suggesting
+another undo. Use the recorded assembly and dimension even if the header is
+gone. A partial reversal retains only its skipped changes. Keep receipt-wide
+supports when their assignment to individual surviving units is unknown.
+
 Keep existing settlement, reversal order and partial reversal rules. Require
 complete evidence for the affected units. A later failed or fully undone
 apply does not block. A rollback never recompiles or edits either design.
@@ -456,7 +465,7 @@ retains its proposed rows but contributes nothing. The receipt file's
 states, using the plan manifest's role declarations, including class,
 scope and any running water permission. Copy declarations into the
 fingerprinted file before sending. For an inverse use the target's
-declarations. Validate them against the index and use them to complete
+declarations referenced by the reversed rows. Validate them against the index and use them to complete
 recovery without the plan. Missing or inconsistent declarations are
 AE4407. Only a format 2 receipt with `shared_claims` and its checked
 claim file may record a failed index-only change.

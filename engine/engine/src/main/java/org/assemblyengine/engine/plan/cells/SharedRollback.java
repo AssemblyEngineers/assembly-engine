@@ -1,0 +1,317 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static org.assemblyengine.engine.plan.cells.ClaimHistory.refusal;
+
+import java.io.IOException;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.world.Coordinates;
+
+/// Read-only eligibility and inverse evidence under the caller's world lock.
+public final class SharedRollback {
+  /// Only a clear history can supply evidence for an inverse.
+  public sealed interface Result permits Blocked, Ready {}
+
+  /// The last tie breaker for distinct causes at one position in a receipt.
+  public enum Cause {
+    WRITE,
+    CLAIM,
+    SUPPORT,
+    UNIT,
+    LATER_STAGE,
+    REFRESH
+  }
+
+  /// Retained marks evidence that survives the receipt's own reversal.
+  public record Blocker(
+      String receiptId,
+      String assembly,
+      String dimension,
+      Position at,
+      Cause cause,
+      boolean retained) {}
+
+  /// A partial reversal or an undone refresh cannot be undone again.
+  public record Blocked(List<Blocker> blockers) implements Result {
+    public Blocked {
+      blockers = List.copyOf(blockers);
+    }
+
+    /// Undo the latest surviving apply before its predecessors.
+    public Optional<String> firstToUndo() {
+      var last = blockers.getLast();
+      return last.retained() ? Optional.empty() : Optional.of(last.receiptId());
+    }
+
+    /// Include the recorded identity even for an assembly with no remaining design.
+    public String message() {
+      var message = new StringBuilder("AE4408 Rollback blocked.");
+      for (var blocker : blockers) {
+        message
+            .append(" ")
+            .append(blocker.receiptId())
+            .append(" ")
+            .append(blocker.assembly())
+            .append(" ")
+            .append(blocker.dimension())
+            .append(" ")
+            .append(blocker.at())
+            .append(" ")
+            .append(blocker.cause())
+            .append(".");
+      }
+      firstToUndo().ifPresent(id -> message.append(" Undo ").append(id).append(" first."));
+      return message.toString();
+    }
+  }
+
+  /// Retain only checked evidence. A live selection can omit complete transaction units.
+  public static final class Ready implements Result {
+    private final ClaimFiles.Identity identity;
+    private final String assembly;
+    private final ClaimFiles.Receipt claims;
+    private final List<List<Position>> units;
+
+    /// Capture the original unit partition before the caller chooses the skipped cells.
+    private Ready(OpenedWorld world, ReceiptStore store, Change target, String dimension)
+        throws IOException {
+      identity = new ClaimFiles.Identity(world.world(), dimension, world.features());
+      assembly = assembly(target.receipt());
+      claims = target.claims();
+      units =
+          target.receipt().indexOnly()
+              ? List.of()
+              : store.request(target.receipt()).units().stream()
+                  .map(unit -> unit.stream().map(cell -> Coordinates.fromSync(cell.at())).toList())
+                  .toList();
+    }
+
+    /// Omit only complete units left by the live reversal.
+    public byte[] inverse(Set<Position> left) throws Refusal {
+      var remaining = new TreeSet<>(left);
+      for (var unit : units) {
+        if (unit.stream().noneMatch(left::contains)) continue;
+        if (!left.containsAll(unit)) throw refusal("claims.json", "split request unit " + unit);
+        remaining.removeAll(unit);
+      }
+      if (!remaining.isEmpty()) throw refusal("claims.json", "unknown skipped cells " + remaining);
+      try {
+        var inverse = claims.inverse(left);
+        return ClaimFiles.writeReceipt(identity, assembly, inverse.roles(), inverse.rows());
+      } catch (IllegalArgumentException e) {
+        throw refusal("claims.json", String.valueOf(e.getMessage()));
+      }
+    }
+  }
+
+  /// Request positions distinguish block writes from changes confined to the claim file.
+  private record Change(StoredReceipt receipt, ClaimFiles.Receipt claims, Set<Position> writes) {}
+
+  private final ReceiptStore store;
+  private final StoredReceipt target;
+  private final String dimension;
+  private final Set<Position> affected = new TreeSet<>();
+  private final Map<String, Change> changes = new TreeMap<>();
+  private final Map<String, Set<Position>> retained = new TreeMap<>();
+  private final Map<String, Set<Position>> refreshes = new TreeMap<>();
+
+  private SharedRollback(ReceiptStore store, StoredReceipt target, String dimension) {
+    this.store = store;
+    this.target = target;
+    this.dimension = dimension;
+  }
+
+  /// Require settlement and the entire checked world, including siblings with missing headers.
+  public static Result check(OpenedWorld world, String id) throws IOException {
+    try {
+      var pending = PendingOperation.read(world);
+      if (pending.isPresent()) throw refusal(pending.orElseThrow().path(), "unsettled world");
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      throw refusal(invalid.path(), invalid.reason());
+    } catch (NoSuchFileException missing) {
+      throw refusal(
+          world.root().relativize(Path.of(missing.getFile())).toString(), "missing evidence");
+    }
+    var store = new ReceiptStore(world);
+    var receipts = checked(store.read(), store.directory());
+    var index = checked(IndexReader.whole(world, receipts), IndexReader.directory(world));
+    var target =
+        receipts.stream()
+            .filter(r -> r.id().equals(id))
+            .findFirst()
+            .orElseThrow(() -> refusal(store.directory(), "missing apply " + id));
+    if (!(target.kind() instanceof StoredReceipt.Kind.Apply)
+        || !(target.status() instanceof StoredReceipt.Status.Done)
+        || receipts.stream()
+            .anyMatch(r ->
+                r.kind() instanceof StoredReceipt.Kind.Rollback undo
+                    && undo.rollsBack().equals(id)
+                    && r.status() instanceof StoredReceipt.Status.Done)) {
+      throw refusal(id, "expected an unreversed done apply");
+    }
+    var scan = new SharedRollback(store, target, store.walk(target, _ -> {}).dimension());
+    if (target.claimEntry().isEmpty()) throw refusal(id, "missing checked shared receipt");
+    if (target.claimEntry().orElseThrow().fingerprint().isEmpty()) scan.earlier(index);
+    ClaimHistory.checkRollback(world, index, receipts, scan);
+    return scan.result(world);
+  }
+
+  /// Preserve the source of a failed comparison in the shared history finding.
+  private static <T> T checked(Reading<T> reading, String directory) throws Refusal {
+    return switch (reading) {
+      case Reading.Accepted<T> accepted -> accepted.value();
+      case Reading.Refused<T> refused ->
+          throw refusal(refused.refusal().file().orElse(directory), refused.refusal().reason());
+    };
+  }
+
+  /// A pre-feature receipt can touch a refresh through an adoption or release outside its request.
+  private void earlier(IndexView index) throws IOException {
+    store.walk(target, cell -> affected.add(Coordinates.fromSync(cell.at())));
+    for (var records : index.in(dimension).chunks().values()) {
+      for (var record : records) {
+        if (record.since() == target.number() || record.until() == target.number())
+          affected.add(Coordinates.fromSync(record.position()));
+      }
+    }
+  }
+
+  /// Only indexed changes reach this scan. Record the immutable refresh boundary before removing an
+  /// undone apply from the surviving changes.
+  void record(
+      StoredReceipt receipt,
+      String recordedDimension,
+      ClaimFiles.Receipt claims,
+      Set<Position> writes) {
+    if (!dimension.equals(recordedDimension) || receipt.number() < target.number()) return;
+    if (receipt.kind() instanceof StoredReceipt.Kind.Rollback undo) {
+      var left = new TreeSet<Position>();
+      for (var cell : undo.left()) left.add(new Position(cell.x(), cell.y(), cell.z()));
+      if (left.isEmpty() && !refreshes.containsKey(undo.rollsBack())) {
+        changes.remove(undo.rollsBack());
+        return;
+      }
+      retained.put(undo.rollsBack(), left);
+      return;
+    }
+    changes.put(receipt.id(), new Change(receipt, claims, Set.copyOf(writes)));
+    for (var row : claims.rows()) {
+      if (receipt.id().equals(target.id())) affected.add(row.at());
+      if (row.before().flatMap(State::legacy).isPresent()
+          && row.after().flatMap(State::refresh).equals(Optional.of(receipt.id()))) {
+        refreshes.computeIfAbsent(receipt.id(), _ -> new TreeSet<>()).add(row.at());
+      }
+    }
+  }
+
+  /// Expand higher stages in receipt order, even when only their predecessor touched the target.
+  private Result result(OpenedWorld world) throws IOException {
+    var blockers = new ArrayList<Blocker>();
+    var stages = new ArrayList<StoredReceipt>();
+    stages.add(target);
+    for (var change : changes.values()) {
+      var receipt = change.receipt();
+      if (receipt.number() <= target.number()) continue;
+      var causes = causes(change);
+      if (stages.stream().anyMatch(first -> laterStage(first, receipt))) {
+        for (var row : surviving(change)) add(causes, row.at(), Cause.LATER_STAGE);
+      }
+      if (causes.isEmpty()) continue;
+      if (receipt.kind() instanceof StoredReceipt.Kind.Apply apply && apply.stage().isPresent())
+        stages.add(receipt);
+      causes.forEach((at, reasons) ->
+          reasons.forEach(cause ->
+              blockers.add(
+                  new Blocker(
+                      receipt.id(),
+                      assembly(receipt),
+                      dimension,
+                      at,
+                      cause,
+                      retained.containsKey(receipt.id())))));
+    }
+    if (!blockers.isEmpty()) return new Blocked(blockers);
+    var change = changes.get(target.id());
+    if (change == null) throw refusal(target.id(), "missing shared inverse evidence");
+    return new Ready(world, store, change, dimension);
+  }
+
+  private static String assembly(StoredReceipt receipt) {
+    return receipt.claimEntry().orElseThrow().assembly();
+  }
+
+  /// Stages on a different server or in a different plan have independent order.
+  private static boolean laterStage(StoredReceipt first, StoredReceipt next) {
+    return first.planId().equals(next.planId())
+        && first.server().equals(next.server())
+        && first.kind() instanceof StoredReceipt.Kind.Apply a
+        && next.kind() instanceof StoredReceipt.Kind.Apply b
+        && a.stage().isPresent()
+        && b.stage().isPresent()
+        && b.stage().getAsInt() > a.stage().getAsInt();
+  }
+
+  /// After a partial inverse, only the skipped units keep their claims.
+  private List<HistoryRow> surviving(Change change) {
+    var left = retained.get(change.receipt().id());
+    if (left == null) return change.claims().rows();
+    return change.claims().rows().stream().filter(row -> left.contains(row.at())).toList();
+  }
+
+  /// A hidden contribution can depend on a support even when no transaction recorded it.
+  private Map<Position, Set<Cause>> causes(Change change) throws IOException {
+    var causes = new TreeMap<Position, Set<Cause>>();
+    var receipt = change.receipt();
+    for (var row : surviving(change)) {
+      if (affected.contains(row.at()))
+        add(causes, row.at(), change.writes().contains(row.at()) ? Cause.WRITE : Cause.CLAIM);
+      dependencies(receipt, row, causes);
+    }
+    if (!retained.containsKey(receipt.id()) || !retained.get(receipt.id()).isEmpty()) {
+      store.supports(
+          receipt,
+          position -> {
+            var at = Coordinates.fromSync(position);
+            if (affected.contains(at)) add(causes, at, Cause.SUPPORT);
+          });
+    }
+    for (var at : refreshes.getOrDefault(receipt.id(), Set.of())) {
+      if (affected.contains(at)) add(causes, at, Cause.REFRESH);
+    }
+    return causes;
+  }
+
+  /// Attribute a contribution to its own source, not to every later row that carried it.
+  private void dependencies(
+      StoredReceipt receipt, HistoryRow row, Map<Position, Set<Cause>> causes) {
+    for (var claim : row.after().map(State::claims).orElse(List.of())) {
+      if (!claim.source().equals(Optional.of(receipt.id()))) continue;
+      for (var at : claim.supports()) if (affected.contains(at)) add(causes, at, Cause.SUPPORT);
+      for (var at : claim.unit()) {
+        if (!at.equals(row.at()) && affected.contains(at)) add(causes, at, Cause.UNIT);
+      }
+    }
+  }
+
+  private static void add(Map<Position, Set<Cause>> causes, Position at, Cause cause) {
+    causes.computeIfAbsent(at, _ -> new TreeSet<>()).add(cause);
+  }
+}

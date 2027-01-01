@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -62,6 +63,7 @@ class ClaimHistoryTest {
   private static final String FIRST = "r-000000000001";
   private static final String SECOND = "r-000000000002";
   private static final String THIRD = "r-000000000003";
+  private static final String FOURTH = "r-000000000004";
   private static final String DIMENSION = "minecraft:overworld";
   private static final Position P = new Position(1, 1, 1);
   private static final Chunk CHUNK = new Chunk(DIMENSION, 0, 0);
@@ -160,6 +162,12 @@ class ClaimHistoryTest {
 
   /// Bind the exact ownership bytes to the latest receipt, including when no numerical file exists.
   private void install(String latest, State state, List<IndexRecord> records) throws IOException {
+    install(latest, List.of(new ChunkRow(P, state)), records);
+  }
+
+  /// Bind all claim rows to the same manifest as the numerical records.
+  private void install(String latest, List<ChunkRow> rows, List<IndexRecord> records)
+      throws IOException {
     var file = ownership.resolve(CHUNK.path());
     Files.createDirectories(file.getParent());
     var files = new TreeMap<String, String>();
@@ -179,7 +187,7 @@ class ClaimHistoryTest {
             latest);
     var fields = fields(manifest.bytes(world));
     fields.put("features", FEATURES);
-    var claims = ClaimFiles.writeChunk(IDENTITY, ROLES, List.of(new ChunkRow(P, state)));
+    var claims = ClaimFiles.writeChunk(IDENTITY, ROLES, rows);
     Files.write(ownership.resolve(CHUNK.claimsPath()), claims);
     fields.put(
         "claims",
@@ -208,6 +216,84 @@ class ClaimHistoryTest {
   /// The caller holds the world lock throughout the receipt, index and companion checks.
   private Map<Position, State> readLocked() throws IOException {
     return verify("").current();
+  }
+
+  private SharedRollback.Result rollback(String id) throws IOException {
+    try (var _ = IndexFiles.planningLock(world)) {
+      return SharedRollback.check(world, id);
+    }
+  }
+
+  /// Neither the visible block nor the numerical record changes with the hidden clear.
+  @Test
+  void reportsHiddenChangeAndUsesTheOriginalAssemblyForTheInverse() throws IOException {
+    var blocked = (SharedRollback.Blocked) rollback(FIRST);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                SECOND, "amber", DIMENSION, P, SharedRollback.Cause.CLAIM, false)),
+        blocked.blockers());
+    assertEquals(Optional.of(SECOND), blocked.firstToUndo());
+    assertTrue(blocked.message().contains("Undo " + SECOND + " first."));
+    var ready = (SharedRollback.Ready) rollback(SECOND);
+    var inverse = ClaimFiles.readForRecovery(IDENTITY, "amber", ROLES, ready.inverse(Set.of()));
+    assertEquals(ROLES, inverse.roles());
+    assertEquals(
+        List.of(new HistoryRow(P, Optional.of(hidden), Optional.of(visible))), inverse.rows());
+    assertThrows(ClaimDesign.Refusal.class, () -> ready.inverse(Set.of(P)));
+    inverse(hidden);
+    install(THIRD, visible, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    var first = (SharedRollback.Ready) rollback(FIRST);
+    assertEquals(
+        List.of(new HistoryRow(P, Optional.of(visible), Optional.empty())),
+        ClaimFiles.readReceipt(IDENTITY, "gone", ROLES, first.inverse(Set.of())));
+    assertThrows(ClaimDesign.Refusal.class, () -> rollback(SECOND));
+  }
+
+  /// An offline dependent can have a support outside its own changed rows.
+  @Test
+  void reportsEverySurvivingCauseInReceiptOrder() throws IOException {
+    var q = new Position(1, 2, 1);
+    var clear = new Setter("blue.a", PlanData.AIR, Optional.empty(), Standing.AIR);
+    var dependent =
+        new Contribution(clear, List.of(q), List.of(P), Optional.of(THIRD), Optional.empty());
+    var other =
+        new State(
+            PlanData.AIR,
+            List.of(dependent),
+            new Result(PlanData.AIR, Optional.empty(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    receipt(THIRD, "blue", "done", new HistoryRow(q, Optional.empty(), Optional.of(other)));
+    var extra = new Setter("gray.a", PlanData.AIR, Optional.empty(), Standing.AIR);
+    var proposed =
+        new State(
+            PlanData.STONE,
+            List.of(
+                hidden.claims().getFirst(),
+                hidden.claims().getLast(),
+                new Contribution(
+                    extra, List.of(P), List.of(), Optional.of(FOURTH), Optional.empty())),
+            hidden.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(
+        FOURTH, "gray", "failed", new HistoryRow(P, Optional.of(hidden), Optional.of(proposed)));
+    install(
+        THIRD,
+        List.of(new ChunkRow(P, hidden), new ChunkRow(q, other)),
+        List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    var blocked = (SharedRollback.Blocked) rollback(FIRST);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                SECOND, "amber", DIMENSION, P, SharedRollback.Cause.CLAIM, false),
+            new SharedRollback.Blocker(
+                THIRD, "blue", DIMENSION, P, SharedRollback.Cause.SUPPORT, false)),
+        blocked.blockers());
+    assertEquals(Optional.of(THIRD), blocked.firstToUndo());
+    Files.delete(entries.resolve(FOURTH).resolve("claims.json"));
+    assertThrows(ClaimDesign.Refusal.class, () -> rollback(FIRST));
   }
 
   /// Observe only the commits retained after checking both the history and the index.
@@ -554,6 +640,37 @@ class ClaimHistoryTest {
     var retired = IndexRecord.live(Coordinates.toSync(P), 1, 1, 1).withUntil(2);
     install(SECOND, empty, List.of(retired));
     assertEquals(Map.of(P, empty), read());
+    var blocked = (SharedRollback.Blocked) rollback(FIRST);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                SECOND, "gone", DIMENSION, P, SharedRollback.Cause.WRITE, false),
+            new SharedRollback.Blocker(
+                SECOND, "gone", DIMENSION, P, SharedRollback.Cause.REFRESH, false)),
+        blocked.blockers());
+    var ready = (SharedRollback.Ready) rollback(SECOND);
+    assertEquals(
+        List.of(new HistoryRow(P, Optional.of(empty), Optional.of(earlier))),
+        ClaimFiles.readReceipt(IDENTITY, assembly, ROLES, ready.inverse(Set.of())));
+    var refresh = entries.resolve(SECOND).resolve("receipt.json");
+    var original = fields(Files.readAllBytes(refresh));
+    original.put("state", new JsonString("rolled_back"));
+    Files.write(refresh, CanonicalJson.write(new JsonObject(original)));
+    receipt(THIRD, assembly, "done", new HistoryRow(P, Optional.of(empty), Optional.of(earlier)));
+    var reverse = entries.resolve(THIRD).resolve("receipt.json");
+    var inverse = fields(Files.readAllBytes(reverse));
+    inverse.put("kind", new JsonString("rollback"));
+    inverse.put("rolls_back", new JsonString(SECOND));
+    Files.write(reverse, CanonicalJson.write(new JsonObject(inverse)));
+    sent(THIRD, PlanData.AIR, PlanData.STONE);
+    install(THIRD, earlier, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    var boundary = (SharedRollback.Blocked) rollback(FIRST);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                SECOND, "gone", DIMENSION, P, SharedRollback.Cause.REFRESH, true)),
+        boundary.blockers());
+    assertEquals(Optional.empty(), boundary.firstToUndo());
     Files.delete(ownership.resolve(CHUNK.claimsPath()));
     assertThrows(ClaimDesign.Refusal.class, this::read);
   }
@@ -561,6 +678,61 @@ class ClaimHistoryTest {
   /// Supply a checked single-cell request and its matching recorded result.
   private void sent(String id, Content before, Content after) throws IOException {
     sent(id, List.of(List.of(new Cell(Coordinates.toSync(P), before, after))));
+  }
+
+  /// A higher stage matters even when its own writes are outside the target footprint.
+  @Test
+  void includesLaterStagesAndRecordedSupports() throws IOException {
+    visible =
+        new State(
+            PlanData.AIR, visible.claims(), visible.result(), Optional.empty(), Optional.empty());
+    hidden =
+        new State(
+            PlanData.AIR, hidden.claims(), hidden.result(), Optional.empty(), Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(P, Optional.empty(), Optional.of(visible)));
+    sent(FIRST, PlanData.AIR, PlanData.STONE);
+    receipt(SECOND, "amber", "done", new HistoryRow(P, Optional.of(visible), Optional.of(hidden)));
+    var q = new Position(1, 2, 1);
+    var clear = new Setter("gone.a", PlanData.AIR, Optional.empty(), Standing.AIR);
+    var later =
+        new State(
+            PlanData.STONE,
+            List.of(
+                new Contribution(
+                    clear, List.of(q), List.of(), Optional.of(THIRD), Optional.empty())),
+            new Result(PlanData.AIR, Optional.empty(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    receipt(THIRD, "gone", "done", new HistoryRow(q, Optional.empty(), Optional.of(later)));
+    sent(THIRD, List.of(List.of(new Cell(Coordinates.toSync(q), PlanData.STONE, PlanData.AIR))));
+    var file = entries.resolve(THIRD).resolve("receipt.json");
+    var metadata = fields(Files.readAllBytes(file));
+    metadata.put("stage", new JsonInteger(1));
+    metadata.put(
+        "supports",
+        new JsonArray(
+            List.of(
+                new JsonArray(
+                    List.of(new JsonInteger(1), new JsonInteger(1), new JsonInteger(1))))));
+    Files.write(file, CanonicalJson.write(new JsonObject(metadata)));
+    var first = entries.resolve(FIRST).resolve("receipt.json");
+    var original = fields(Files.readAllBytes(first));
+    original.put("stage", new JsonInteger(0));
+    Files.write(first, CanonicalJson.write(new JsonObject(original)));
+    install(
+        THIRD,
+        List.of(new ChunkRow(P, hidden), new ChunkRow(q, later)),
+        List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    var blocked = (SharedRollback.Blocked) rollback(FIRST);
+    assertEquals(
+        List.of(
+            new SharedRollback.Blocker(
+                SECOND, "amber", DIMENSION, P, SharedRollback.Cause.CLAIM, false),
+            new SharedRollback.Blocker(
+                THIRD, "gone", DIMENSION, P, SharedRollback.Cause.SUPPORT, false),
+            new SharedRollback.Blocker(
+                THIRD, "gone", DIMENSION, q, SharedRollback.Cause.LATER_STAGE, false)),
+        blocked.blockers());
   }
 
   /// Keep one unit per position for a partial reversal fixture.
@@ -618,14 +790,32 @@ class ClaimHistoryTest {
     Files.write(first.resolve("claims.json"), claims);
     var target = fields(Files.readAllBytes(first.resolve("receipt.json")));
     target.put("claims", new JsonString(Fingerprint.of(claims).text()));
-    target.put("state", new JsonString("rolled_back"));
     Files.write(first.resolve("receipt.json"), CanonicalJson.write(new JsonObject(target)));
     sent(
         FIRST,
         List.of(
             List.of(new Cell(Coordinates.toSync(P), PlanData.AIR, PlanData.STONE)),
             List.of(new Cell(Coordinates.toSync(q), PlanData.AIR, PlanData.STONE))));
-    receipt(SECOND, "gone", "done", new HistoryRow(q, Optional.of(atQ), Optional.empty()));
+    Files.delete(entries.resolve(SECOND).resolve("claims.json"));
+    Files.delete(entries.resolve(SECOND).resolve("receipt.json"));
+    Files.delete(entries.resolve(SECOND));
+    install(
+        FIRST,
+        List.of(new ChunkRow(P, atP), new ChunkRow(q, atQ)),
+        List.of(
+            IndexRecord.live(Coordinates.toSync(P), 1, 1, 1),
+            IndexRecord.live(Coordinates.toSync(q), 1, 1, 1)));
+    var ready = (SharedRollback.Ready) rollback(FIRST);
+    var reversed = new HistoryRow(q, Optional.of(atQ), Optional.empty());
+    assertEquals(
+        List.of(reversed),
+        ClaimFiles.readReceipt(IDENTITY, "gone", ROLES, ready.inverse(Set.of(P))));
+    assertEquals(
+        List.of(), ClaimFiles.readReceipt(IDENTITY, "gone", ROLES, ready.inverse(Set.of(P, q))));
+    var metadata = fields(Files.readAllBytes(first.resolve("receipt.json")));
+    metadata.put("state", new JsonString("rolled_back"));
+    Files.write(first.resolve("receipt.json"), CanonicalJson.write(new JsonObject(metadata)));
+    receipt(SECOND, "gone", "done", reversed);
     var second = entries.resolve(SECOND).resolve("receipt.json");
     var inverse = fields(Files.readAllBytes(second));
     inverse.remove("confirm_chunks");
