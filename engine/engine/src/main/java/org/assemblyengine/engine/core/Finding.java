@@ -153,6 +153,17 @@ public sealed interface Finding {
             Cause.UNLISTED_SUPERTYPE,
             Cause.UNLISTED_MEMBER,
             Cause.RUN_DEPENDENT);
+    private static final Set<Cause> ASPECT_CAUSES =
+        Set.of(
+            Cause.ASPECT_MEMBER_TYPE,
+            Cause.ASPECT_OWNER,
+            Cause.DUPLICATE_ASPECT,
+            Cause.DUPLICATE_ASPECT_CLAIM,
+            Cause.DUPLICATE_ASPECT_MEMBER,
+            Cause.EMPTY_ASPECT,
+            Cause.MISSING_ASPECT_MEMBER,
+            Cause.MISSING_ASPECT_REQUIREMENT,
+            Cause.UNKNOWN_ASPECT);
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
     /// that only a refused element, an unknown read, an unmet requirement, a class scan, a span, a
@@ -187,16 +198,21 @@ public sealed interface Finding {
     private static boolean takesReason(Code code, Cause cause) {
       return (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ))
           || (code == Code.DISTRIBUTION_COMPONENT && cause == Cause.LOCKED)
-          || (code == Code.LOCK_COMPONENT
-              && (CLASS_SCAN_CAUSES.contains(cause)
-                  || cause == Cause.UNKNOWN_REQUIREMENT
-                  || cause == Cause.INVALID_MEMBERS
-                  || releaseCause(cause)))
+          || (code == Code.LOCK_COMPONENT && componentCause(cause))
+          || (code == Code.REGISTRATION && ASPECT_CAUSES.contains(cause))
           || code == Code.PHYSICAL_UNCARRIED_SPAN
           || code == Code.PHYSICAL_EMPTY_SPAN
           || code == Code.PHYSICAL_SHARED_STRETCH
           || code == Code.TAKEN_FROM_SOLVED
           || code == Code.PLAN_STILL_BUILT;
+    }
+
+    /// A locked component can give the details of a class, descriptor or release failure.
+    private static boolean componentCause(Cause cause) {
+      return CLASS_SCAN_CAUSES.contains(cause)
+          || cause == Cause.UNKNOWN_REQUIREMENT
+          || cause == Cause.INVALID_MEMBERS
+          || releaseCause(cause);
     }
 
     /// Whether the reason is what a class scan found, which the message already says in full. The

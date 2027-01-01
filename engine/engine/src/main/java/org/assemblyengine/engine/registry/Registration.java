@@ -10,6 +10,7 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
@@ -38,6 +39,7 @@ import org.assemblyengine.world.Coordinates;
 /// @param presentation facts for the kind's writable declarations
 /// @param peerPlace the conservative bound for nearby peer questions, if given
 /// @param nestedBlocks alternate spellings declared for this kind's records members
+/// @param aspects checked claims, in declaration order
 public record Registration(
     String name,
     String component,
@@ -50,13 +52,15 @@ public record Registration(
     MemberPresentation.Kind presentation,
     Optional<PeerPlace> peerPlace,
     Optional<ReferencePlace> referencePlace,
-    List<NestedBlock> nestedBlocks) {
+    List<NestedBlock> nestedBlocks,
+    List<Aspect.Id> aspects) {
   /// Copies the members, the features, the reads and the roles.
   public Registration {
     members = List.copyOf(members);
     features = List.copyOf(features);
     reads = List.copyOf(reads);
     nestedBlocks = List.copyOf(nestedBlocks);
+    aspects = List.copyOf(aspects);
     Objects.requireNonNull(peerPlace);
     if (referencePlace.isPresent() && peerPlace.isPresent()) {
       throw new IllegalArgumentException("a kind has only one place");
@@ -64,6 +68,34 @@ public record Registration(
     var copy = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
     copy.putAll(roles);
     roles = Collections.unmodifiableSortedMap(copy);
+  }
+
+  /// A registration without aspect claims.
+  public Registration(
+      String name,
+      String component,
+      List<Member> members,
+      List<Member> features,
+      List<Read> reads,
+      Lowers lowers,
+      SortedMap<String, Role> roles,
+      MemberPresentation.Kind presentation,
+      Optional<PeerPlace> peerPlace,
+      Optional<ReferencePlace> referencePlace,
+      List<NestedBlock> nestedBlocks) {
+    this(
+        name,
+        component,
+        members,
+        features,
+        reads,
+        lowers,
+        roles,
+        presentation,
+        peerPlace,
+        referencePlace,
+        nestedBlocks,
+        List.of());
   }
 
   /// A registration without alternate record spellings.
@@ -89,6 +121,7 @@ public record Registration(
         presentation,
         peerPlace,
         referencePlace,
+        List.of(),
         List.of());
   }
 
@@ -114,6 +147,7 @@ public record Registration(
         presentation,
         peerPlace,
         Optional.empty(),
+        List.of(),
         List.of());
   }
 

@@ -638,7 +638,12 @@ final class CodeCauses {
     define(
         definitions,
         Code.REGISTRATION,
+        Cause.ASPECT_MEMBER_TYPE,
+        Cause.ASPECT_OWNER,
         Cause.DUPLICATE,
+        Cause.DUPLICATE_ASPECT,
+        Cause.DUPLICATE_ASPECT_CLAIM,
+        Cause.DUPLICATE_ASPECT_MEMBER,
         Cause.DUPLICATE_FEATURE,
         Cause.DUPLICATE_MEMBER,
         Cause.DUPLICATE_READ,
@@ -647,18 +652,27 @@ final class CodeCauses {
         Cause.DUPLICATE_TAKE_OUT,
         Cause.DUPLICATE_TAKE_OUT_ROLE,
         Cause.ELEMENT_FEATURE,
+        Cause.EMPTY_ASPECT,
         Cause.EMPTY_SEAM,
         Cause.EMPTY_SUPPORT,
         Cause.EMPTY_TAKE_OUT,
         Cause.INVALID_NESTED_BLOCK,
         Cause.KERNEL_NAME,
         Cause.MALFORMED_BLOCK,
+        Cause.MISSING_ASPECT_MEMBER,
+        Cause.MISSING_ASPECT_REQUIREMENT,
         Cause.NOT_ELEMENT_MEMBER,
         Cause.POSITIONS_FEATURE,
         Cause.RESERVED_MEMBER,
+        Cause.UNKNOWN_ASPECT,
         Cause.UNKNOWN_KIND,
         Cause.UNKNOWN_TAKE_OUT_MEMBER,
         Cause.UNKNOWN_TAKE_OUT_ROLE);
+    blockPacks(definitions);
+  }
+
+  /// The checks for block packs and the other registration checks have their own codes.
+  private static void blockPacks(Map<Code, List<Cause>> definitions) {
     define(definitions, Code.BLOCK_PACK_FILE, Cause.INVALID_MEMBERS, Cause.NOT_A_VALUE);
     define(
         definitions,

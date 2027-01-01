@@ -22,6 +22,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
+import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.FinishedRuleDeclaration;
 import org.assemblyengine.extension.api.Member;
@@ -100,7 +101,8 @@ final class Recorder implements Registry {
       Lowers lowers,
       MemberPresentation.Kind presentation,
       Optional<PeerPlace> place,
-      Optional<ReferencePlace> referencePlace) {}
+      Optional<ReferencePlace> referencePlace,
+      List<Aspect.Id> aspects) {}
 
   /// A registration the recorder refused: the code, the cause, and the name of the element kind or
   /// the group of settings it is for, which the finding names.
@@ -154,6 +156,7 @@ final class Recorder implements Registry {
   private final List<Seam> seams = new ArrayList<>();
   private final List<Support> supports = new ArrayList<>();
   private final List<NestedBlock> nestedBlocks = new ArrayList<>();
+  private final List<Aspect> aspects = new ArrayList<>();
   private final SortedMap<String, SortedMap<String, Declared>> rules =
       new TreeMap<>(CodePointOrder.INSTANCE);
 
@@ -253,7 +256,8 @@ final class Recorder implements Registry {
             lowers,
             kind.presentation(),
             place,
-            Optional.ofNullable(reference)));
+            Optional.ofNullable(reference),
+            kind.aspects()));
   }
 
   /// Registers a part kind, or refuses it for the first rule it breaks: a kernel name, a name
@@ -285,7 +289,8 @@ final class Recorder implements Registry {
             new Lowers.Parts(kind.lowerer()),
             kind.presentation(),
             Optional.empty(),
-            Optional.empty()));
+            Optional.empty(),
+            List.of()));
   }
 
   /// Keeps the choices of a kind's members, which a take-out names one of.
@@ -777,6 +782,17 @@ final class Recorder implements Registry {
   /// @param blocks the block ids the neighbor may hold
   /// @param sturdy whether a neighbor with a sturdy face toward the cell meets it
   record Support(String kind, String role, Side side, List<String> blocks, boolean sturdy) {}
+
+  /// A claim may precede its definition in this or another component.
+  @Override
+  public void aspect(Aspect aspect) {
+    open();
+    aspects.add(Objects.requireNonNull(aspect, "an aspect is null"));
+  }
+
+  List<Aspect> aspects() {
+    return List.copyOf(aspects);
+  }
 
   /// Resolve words after registration, when the kind and every parent are available.
   @Override

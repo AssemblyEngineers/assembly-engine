@@ -43,6 +43,7 @@ import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
 import org.assemblyengine.engine.schema.ReferencePlaceShape;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.store.RegistryFiles;
+import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.ReferencePlace;
@@ -834,6 +835,10 @@ public final class ComponentRegistry {
       return refused(findings);
     }
 
+    var aspects = AspectChecks.check(held, gathered.aspects, gathered.registrations);
+    if (!aspects.isEmpty()) {
+      return new Outcome.Refused<>(aspects);
+    }
     gathered.registrations.sort(REGISTRATION_ORDER);
     return new Outcome.Done<>(
         new Loaded(
@@ -1085,6 +1090,7 @@ public final class ComponentRegistry {
     private final SortedMap<String, Jar.Held> held;
     private final Map<String, Fingerprint> fingerprints;
     private final List<Registration> registrations = new ArrayList<>();
+    private final Map<String, List<Aspect>> aspects = new TreeMap<>(CodePointOrder.INSTANCE);
     private final List<Conditions.Seam> seams = new ArrayList<>();
     private final List<Conditions.Support> supports = new ArrayList<>();
     private final List<Rules.Registered> rules = new ArrayList<>();
@@ -1157,6 +1163,7 @@ public final class ComponentRegistry {
 
     /// Adds everything the recorder of component `id` accepted, which refused nothing.
     void add(String id, Recorder recorder) {
+      aspects.put(id, recorder.aspects());
       for (Recorder.Seam seam : recorder.seams()) {
         seams.add(
             new Conditions.Seam(
@@ -1232,7 +1239,8 @@ public final class ComponentRegistry {
                       kind.presentation(),
                       kind.place(),
                       kind.referencePlace().map(place -> isolate(id, name, place)),
-                      recorder.nestedBlocks(name))));
+                      recorder.nestedBlocks(name),
+                      kind.aspects())));
     }
 
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.

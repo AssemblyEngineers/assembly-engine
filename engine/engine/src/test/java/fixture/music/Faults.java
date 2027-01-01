@@ -3,6 +3,7 @@ package fixture.music;
 import java.util.List;
 import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
@@ -16,7 +17,9 @@ public final class Faults implements Component {
     registry.aspect(new Aspect(id, List.of(pitch)));
     registry.aspect(new Aspect(id, List.of(pitch)));
     registry.aspect(new Aspect(new Aspect.Id("sample.music", new Name("empty")), List.of()));
-    registry.aspect(new Aspect(new Aspect.Id("sample.music", new Name("repeated")), List.of(pitch, pitch)));
+    var repeated = new Aspect.Id("sample.music", new Name("repeated"));
+    registry.aspect(new Aspect(repeated, List.of(pitch, pitch, pitch)));
+    registry.elementKind(ElementKind.dataOnly(new Name("flute"), List.of()).withAspects(repeated));
     registry.aspect(new Aspect(new Aspect.Id("sample.echo", new Name("stolen")), List.of(pitch)));
   }
 }
