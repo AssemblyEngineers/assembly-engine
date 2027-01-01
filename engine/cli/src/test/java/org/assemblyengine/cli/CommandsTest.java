@@ -93,13 +93,21 @@ class CommandsTest {
 
   @Test
   void theSynopsisWritesTheIdFirstAndNamesEveryOption() {
-    // The id comes first on the line, before any option, where picocli would write it last. Any
-    // number of files is no id, and follows the options.
+    // The id comes before any option, where picocli would write it last. Component add has a
+    // second form with repeatable file options and no positional ids.
     for (CommandLine command : commands()) {
       CommandSpec spec = command.getCommandSpec();
       String synopsis = command.getHelp().synopsis(0);
 
       for (PositionalParamSpec id : spec.positionalParameters()) {
+        if (command.getCommand() instanceof ComponentAddCommand) {
+          assertEquals(
+              "ae component add <id> [<id> ...] --distribution <file> [--version <version>] "
+                  + "[--replace] [--help] ae component add --file <jar> [--file <jar> ...] "
+                  + "[--replace] [--help]",
+              synopsis.strip().replaceAll("\\s+", " "));
+          continue;
+        }
         if (id.isMultiValue()) {
           assertTrue(synopsis.strip().endsWith(" [" + id.paramLabel() + "...]"), synopsis);
           continue;
