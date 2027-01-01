@@ -50,12 +50,22 @@ checksum() {
 # The release's own address may lead only to https. Another address is the choice of who set it.
 download() {
   if [ -n "${AE_DOWNLOADS:-}" ]; then
-    curl -fsSL --retry 3 -o "$2" "$1"
+    fetch "$1" "$2"
   else
-    curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$2" "$1"
+    fetch "$1" "$2" --proto '=https' --proto-redir '=https'
   fi || fail "Could not download $1"
   # With --retry, curl 8.14.1, which macOS has, also exits with 0 after a failure.
   [ -s "$2" ] || fail "Could not download $1"
+}
+
+# A shell acts on a signal only when the program it waits for has ended, so a download that stands
+# still has to end by itself.
+fetch() {
+  address=$1
+  file=$2
+  shift 2
+  curl -fsSL "$@" --connect-timeout 30 --speed-limit 1 --speed-time 30 --retry 3 \
+    -o "$file" "$address"
 }
 
 # The whole script is read before main runs, so a download that stops early installs nothing.
@@ -94,7 +104,8 @@ main() {
   work=$(mktemp -d "$home/.install.XXXXXX")
   next=$link.$$
   trap 'rm -rf "$work" "$next"' EXIT
-  trap 'exit 1' HUP INT TERM
+  # Some shells skip the cleaning up when a signal without a trap ends them.
+  trap 'exit 1' HUP INT PIPE TERM
 
   printf 'Downloading ae %s\n' "$version"
   download "$downloads/SHA256SUMS" "$work/SHA256SUMS"
@@ -109,17 +120,22 @@ main() {
   [ "$installed" = "ae $version" ] \
     || fail "The package holds $installed, not ae $version, so nothing was installed."
 
-  # Another install of the same version is moved out of the way first and deleted with the rest.
+  # The link and the record of it are made ready first, so that a folder that cannot be written
+  # leaves everything as it was.
+  ln -s "$home/$package/ae" "$next"
+  printf '%s\n' "$link" >"$work/command-link"
+  # From here on a signal could leave a half of each version, and an install that has switched must
+  # not look failed.
+  trap '' HUP INT PIPE TERM
+  # Another install of the same version is moved out of the way first and deleted with the rest. It
+  # can be the one in use, so it comes back if the new one cannot take its place.
   if [ -e "$home/$package" ]; then
     mv "$home/$package" "$work/previous"
   fi
-  mv "$work/$package" "$home/$package"
-  # The link and the record of it are made ready first, so that a folder that cannot be written
-  # leaves both as they were.
-  ln -s "$home/$package/ae" "$next"
-  printf '%s\n' "$link" >"$work/command-link"
-  # An install that has switched is done, and nothing after that may make it look failed.
-  trap '' HUP INT TERM PIPE
+  if ! mv "$work/$package" "$home/$package"; then
+    [ ! -e "$work/previous" ] || mv "$work/previous" "$home/$package"
+    fail "Could not put ae $version in $home"
+  fi
   # ae update finds the link here, and so knows that this script installed the copy.
   mv -f "$work/command-link" "$home/command-link"
   # A rename replaces the link in one step, so ae is there at every moment.

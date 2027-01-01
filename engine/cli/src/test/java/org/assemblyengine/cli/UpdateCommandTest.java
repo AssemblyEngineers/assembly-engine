@@ -15,9 +15,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -85,7 +87,7 @@ class UpdateCommandTest {
 
     var command = new UpdateCommand();
     command.yes = true;
-    Result result = run(command, InstalledCopy.of(folder.resolve("jdk")), "0.7.0", false, "");
+    Result result = run(command, () -> InstalledCopy.of(folder.resolve("jdk")), "0.7.0", false, "");
 
     assertEquals(ExitCode.FINISHED, result.status());
     assertFalse(result.out().contains("Install it?"), result.out());
@@ -127,11 +129,24 @@ class UpdateCommandTest {
                 "Update it the way it was installed, or use the version that replaced it.",
                 new InstalledCopy.Other())
             .entrySet()) {
-      Result result = run(new UpdateCommand(), copy.getValue(), "0.7.0", true, "y\n");
+      Result result = run(new UpdateCommand(), copy::getValue, "0.7.0", true, "y\n");
 
       assertRefused(copy.getKey(), result);
       assertEquals(0, result.requests());
     }
+  }
+
+  @Test
+  void aCopyThatWasReplacedWhileTheQuestionStoodIsRefused() throws IOException {
+    var copies =
+        List.of(InstalledCopy.of(folder.resolve("jdk")), new InstalledCopy.Other()).iterator();
+
+    Result result = run(new UpdateCommand(), copies::next, "0.7.0", true, "y\n");
+
+    assertRefused(
+        "Update it the way it was installed, or use the version that replaced it.", result);
+    assertTrue(result.out().contains("Install it?"), result.out());
+    assertFalse(Files.exists(installed()));
   }
 
   @Test
@@ -216,11 +231,19 @@ class UpdateCommandTest {
 
   private Result run(String newest, boolean terminal, String typed) throws IOException {
     return run(
-        new UpdateCommand(), InstalledCopy.of(folder.resolve("jdk")), newest, terminal, typed);
+        new UpdateCommand(),
+        () -> InstalledCopy.of(folder.resolve("jdk")),
+        newest,
+        terminal,
+        typed);
   }
 
   private Result run(
-      UpdateCommand command, InstalledCopy copy, String newest, boolean terminal, String typed)
+      UpdateCommand command,
+      Supplier<InstalledCopy> copy,
+      String newest,
+      boolean terminal,
+      String typed)
       throws IOException {
     var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     byte[] file =

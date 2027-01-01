@@ -42,7 +42,7 @@ Installing runs the install script that came with the running copy, for the new 
 
 The script's variable `AE_DOWNLOADS` names another folder to download from, for a mirror or a test. The package and `SHA256SUMS` then come from that address, which need not be https, and whoever sets the variable answers for it.
 
-A failure or an interruption before the switch leaves the old version in use. Ending `ae update` ends the script too. Once the switch has begun, a signal or an output nobody reads any more does not stop it or make it a failure. The old version stays installed after the switch, and `ae update` ends with the command that goes back to it. It deletes no version.
+A failure or an interruption before the switch leaves the old version in use. Ending `ae update` ends the script too, as soon as the step it is in has ended. A download that cannot connect or receives nothing for 30 seconds ends by itself and is tried again at most three times. Once the script begins to move the new version into place, a signal or an output nobody reads any more does not stop it or make it a failure. The old version stays installed after the switch, and `ae update` ends with the command that goes back to it. It deletes no version.
 
 `ae update` takes no `--json`. Such a line is refused like `ae --json --version`.
 
@@ -55,7 +55,7 @@ The install script writes the path of the link it made to the file `command-link
 | Cause | When | Help |
 | --- | --- | --- |
 | `homebrew` | Homebrew installed this copy. | Run `brew upgrade ae`. |
-| `other_copy` | Neither the script nor Homebrew installed this copy, or another version is in use by now. | Update it the way it was installed, or use the version that replaced it. |
+| `other_copy` | Neither the script nor Homebrew installed this copy, or another version is in use by now. This is checked again after the answer. | Update it the way it was installed, or use the version that replaced it. |
 | `no_answer` | The releases file gave no answer. | Check the connection and try again. |
 | `no_terminal` | Nobody can be asked, and `--yes` is missing. | Run `ae update --yes`. |
 | `not_installed` | The script failed. Its own message is printed before. | The old version is still in use. |

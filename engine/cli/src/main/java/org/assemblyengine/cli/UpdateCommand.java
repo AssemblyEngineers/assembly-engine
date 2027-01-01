@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -41,17 +42,18 @@ final class UpdateCommand implements SiteCommand {
 
   /// What the command finds around it.
   ///
+  /// @param copy finds how the running copy is installed at the moment it is asked
   /// @param releases the file that names the newest version, if there is one to ask
   /// @param terminal whether a person can read the question and answer it
   record Surroundings(
-      InstalledCopy copy,
+      Supplier<InstalledCopy> copy,
       ReleaseNumber running,
       Optional<ReleasesFile> releases,
       boolean terminal) {
     /// What is around this process.
     static Surroundings ofProcess() {
       return new Surroundings(
-          InstalledCopy.of(Path.of(System.getProperty("java.home"))),
+          () -> InstalledCopy.of(Path.of(System.getProperty("java.home"))),
           ReleaseNumber.parse(ToolVersion.current()).orElseThrow(),
           ReleasesFile.in(System.getenv()),
           Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false));
@@ -79,7 +81,7 @@ final class UpdateCommand implements SiteCommand {
     return SiteCommand.reportingFailure(
         events,
         () ->
-            switch (around.copy()) {
+            switch (around.copy().get()) {
               case InstalledCopy.FromHomebrew _ -> refused(events, Cause.HOMEBREW);
               case InstalledCopy.Other _ -> refused(events, Cause.OTHER_COPY);
               case InstalledCopy.FromScript copy -> update(copy, around, events);
@@ -110,6 +112,8 @@ final class UpdateCommand implements SiteCommand {
         return ExitCode.FINISHED;
       }
     }
+    // Another update may have finished while the question stood here.
+    if (!around.copy().get().equals(copy)) return refused(events, Cause.OTHER_COPY);
     // The script writes to the same terminal or file, after what stands here.
     out.flush();
     if (install(copy, newest) != 0) return refused(events, Cause.NOT_INSTALLED);

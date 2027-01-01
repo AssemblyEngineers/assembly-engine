@@ -89,6 +89,30 @@ case $(cat "$work/tools/asked.txt") in
   *) fail "the download may use more than https: $(cat "$work/tools/asked.txt")" ;;
 esac
 
+# Installs the version in use again with an mv that runs the given lines.
+install_again_with() {
+  mkdir -p "$work/moving"
+  printf '#!/bin/sh\n%s\n' "$1" >"$work/moving/mv"
+  chmod +x "$work/moving/mv"
+  printf '$ install again\n' >>"$report"
+  status=0
+  clean env PATH="$work/moving:/usr/bin:/bin" sh "$installer" >>"$report" 2>&1 || status=$?
+  same "the version after an install again" "$(clean ae --version)" "ae $version"
+  same "what an install again left" "$(ls -A "$versions")" "$(basename "$name" .tar.gz)
+command-link"
+}
+
+# The signal comes when the version in use has been moved away and its replacement is not there yet.
+# shellcheck disable=SC2016
+install_again_with '/bin/mv "$@"
+case $2 in */previous) kill -TERM "$PPID" ;; esac'
+same "the status of an install with a signal while it switches" "$status" 0
+# The replacement cannot be moved into place.
+# shellcheck disable=SC2016
+install_again_with 'case $1 in */.install.*/ae-*) exit 1 ;; esac
+exec /bin/mv "$@"'
+same "the status of an install that cannot switch" "$status" 1
+
 # Another program called ae stays.
 mkdir "$work/other"
 printf 'other\n' >"$work/other/ae"
@@ -223,9 +247,9 @@ if [ ! -w "$work/locked" ]; then
   same "the recorded link" "$(cat "$versions/command-link")" "$command"
 fi
 refused env AE_BIN=bin sh "$installer"
-# A link that leads to a folder is not one a rename can replace.
+# A link that leads to a folder is not one a rename can replace, even the folder of a version.
 mkdir "$work/folder"
-ln -s "$versions" "$work/folder/ae"
+ln -s "$versions/$(basename "$name" .tar.gz)" "$work/folder/ae"
 refused env AE_BIN="$work/folder" sh "$installer"
 same "what is in the folder of versions" "$(ls -A "$versions")" "$(basename "$name" .tar.gz)
 command-link"

@@ -74,7 +74,7 @@ class ReleasesFileTest {
             }
           });
 
-      assertEquals(Optional.empty(), file(server).newest(Duration.ofMillis(300)));
+      assertEquals(Optional.empty(), file(server).newest(Duration.ofSeconds(2)));
 
       assertFalse(headers.isDone());
       release.complete(null);
