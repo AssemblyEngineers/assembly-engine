@@ -137,12 +137,14 @@ public record ElementKind(
   /// @return the kind with the supplied claims in order
   /// @throws NullPointerException if the array or any id is null
   public ElementKind withAspects(Aspect.Id... ids) {
-    return new ElementKind(name, members, features, reads, lowerer, presentation, List.of(ids), values);
+    return new ElementKind(
+        name, members, features, reads, lowerer, presentation, List.of(ids), values);
   }
 
   /// Declares which values a solver can publish and read on this kind.
   public ElementKind withValues(ValueDeclarations declarations) {
-    return new ElementKind(name, members, features, reads, lowerer, presentation, aspects, declarations);
+    return new ElementKind(
+        name, members, features, reads, lowerer, presentation, aspects, declarations);
   }
 
   /// Declares a block type with no members, features or reads and a lowerer that returns no forms.
