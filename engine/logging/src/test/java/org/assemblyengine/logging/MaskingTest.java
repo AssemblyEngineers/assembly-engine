@@ -83,6 +83,40 @@ final class MaskingTest {
     assertEquals(masked, mask(line));
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"hills\":{\"key\":\"%s\",\"port\":28756}}",
+        "{\"key\" : \"%s\", \"port\" : 28756}",
+        "{\\\"key\\\":\\\"%s\\\",\\\"port\\\":28756}",
+        "key=%s",
+        "key = %s",
+        "key: %s",
+        "key %s",
+        "SyncConfig[key=%s, port=28754]",
+        "serverKey=%s rest",
+        "SERVER_KEY=%s rest",
+        "X-Assembly-Key: %s",
+        "Authorization: Bearer %s",
+        "{authorization=[Bearer %s]}",
+      })
+  void hidesTheKeyOfAServer(String line) {
+    for (String key :
+        List.of("0123456789abcdef".repeat(4), "Abc_0123456789-".repeat(3) + "~+/.x==")) {
+      String masked = mask(line.replace("%s", key));
+      assertFalse(masked.contains(key.substring(0, 4)), masked);
+      assertFalse(masked.contains(key.substring(key.length() - 4)), masked);
+    }
+  }
+
+  @Test
+  void hidesAShortKeyOfAServerAndKeepsTheRest() {
+    assertEquals(
+        "{\"a\":{\"key\":[removed],\"port\":1}}", mask("{\"a\":{\"key\":\"live\",\"port\":1}}"));
+    assertEquals("S[key=[removed], port=1]", mask("S[key=live, port=1]"));
+    assertEquals("{\"apiKey\":[removed],\"port\":1}", mask("{\"apiKey\":\"live\",\"port\":1}"));
+  }
+
   @Test
   void hidesPrivateKeys() {
     // Put together here, so that no search for leaked keys takes this file for one.
@@ -115,12 +149,17 @@ final class MaskingTest {
       strings = {
         "ae 0.6.0 on Java 25.0.5.1+1-LTS",
         "  at org.assemblyengine.cli/org.assemblyengine.cli.Main.main(Main.java:1042)",
-        "bridge.ae:12:5: unknown element",
+        "sample.ae:12:5: unknown element",
+        "{\"key\":\"p-fa33de085ac59a25:r-000000000001\",\"state\":\"done\"}",
+        "{\"key\":\"fidelity:2d02e58e929617ca469986dd534c0382a62bb57c6a0e55c7a11adab466aa44f8:17\"}",
+        "{\"key\":\"sha256:b427550bfcd0b3c0509d147bd023af44f7434766b8bd85a63de3e4c6528ac2cb\"}",
+        "snapshot b427550bfcd0b3c0509d147bd023af44f7434766b8bd85a63de3e4c6528ac2cb",
+        "the key is missing, turkey=3",
         "took 12:34:56 for Foo::add at 10, 64, -20",
         "minecraft:stone_bricks[half=top]",
         "jar:file:///opt/ae/lib/cli.jar!/a",
         "build.gradle.kts:64: unresolved reference",
-        "unexpected token: foo in bridge.ae",
+        "unexpected token: foo in sample.ae",
         "org.example.TokenException: unexpected element",
         "  at java.base@25.0.5/java.lang.Thread.run(Thread.java:1474)",
         "org.example.Plan@1f2e3d.",
@@ -148,6 +187,9 @@ final class MaskingTest {
             " ",
             "a@",
             "password",
+            "key",
+            "key ",
+            "key=\\\"",
             "\\",
             "token: ",
             "--token, ",

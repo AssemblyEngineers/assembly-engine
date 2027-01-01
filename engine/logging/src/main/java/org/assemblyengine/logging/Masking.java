@@ -40,6 +40,13 @@ final class Masking {
   // What a compiler calls a token. Only these words say so: "invalid token: foo" may be a secret.
   private static final String SYNTAX = "(?<=\\bunexpected )token:\\s{1,3}\\S{1,15}(?:\\s|$)";
   private static final String FAULT = "[\\w-]{0,40}(?:exception|error):";
+  // The name of a server's key in servers.json and in the settings of the sync mod, alone or at the
+  // end of a longer name such as serverKey.
+  private static final String KEY = "(?:(?<![A-Za-z])(?i:key)|(?<=[a-z])Key)\\\\?[\"']?";
+  // What else the Engine calls a key: a fingerprint and the keys of transactions. A server's key
+  // has no colon, so it never looks like one of these.
+  private static final String OTHER_KEY =
+      "\\\\?[\"']?(?:sha256:|fidelity:|p-[0-9a-f]{16}:)|\\[removed\\]";
 
   // A word in the name of a home folder.
   private static final String NAME = "[^/\\\\\\s:\"',;]++";
@@ -72,6 +79,12 @@ final class Masking {
                   + ("(?:" + QUOTED + "|" + ELEMENT + ")"),
               "$1" + REMOVED),
           rule("(?i)(" + SECRET_OPTION + "\\s{1,3})(?:" + QUOTED + "|\\S++)", "$1" + REMOVED),
+          // The key of a server can be any word. A properties file may have only a space before it,
+          // and there only a long one is told from a sentence.
+          rule(
+              ("(" + KEY + "(?:\\s{0,3}[:=]\\s{0,3}|\\s{1,3}(?=[\\w-]{32})))")
+                  + ("(?!\\s|" + OTHER_KEY + ")(?:" + QUOTED + "|" + WORD + ")"),
+              "$1" + REMOVED),
           // Servers.
           rule("(?i)\\b([a-z][a-z0-9+.-]{0,15}://)[^/\\s\"'<>]++", "$1" + SERVER),
           // A version such as 25.0.5.1+1 has the shape of an address, except for what follows it.
