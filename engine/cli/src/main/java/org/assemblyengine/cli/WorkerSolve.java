@@ -166,10 +166,11 @@ record WorkerSolve(
 
   /// Registers the parts of a validated capture.
   static Capture loadCatalog(Capture capture) {
+    var metadata = capture.binding().metadata().orElseThrow();
     var catalog =
         WorkerLists.captured(
             AuthoringParts.load(
-                capture.inputs().parts(), capture.binding().metadata().orElseThrow().kinds()));
+                capture.inputs().parts(), metadata.kinds(), metadata.registeredAspects()));
     return new Capture(capture.binding(), capture.inputs(), catalog);
   }
 

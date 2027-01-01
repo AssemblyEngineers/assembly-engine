@@ -84,6 +84,10 @@ against this draft. The original constructor and `peers()` accessor remain avail
 
 ## Sequence previews
 
+Authoring API 0.2.20 adds [aspect picks](../contracts/aspect-picks.md). Update the
+client before publishing tools that use qualified matches or empty candidate lists.
+Existing kind-only picks keep their constructor and wire format.
+
 Authoring API 0.2.19 adds [sequence previews and explicit heights](../contracts/sequence-preview.md).
 Declare a sequence with a `SequencePreviewTool` and return a `SequencePreviewSession`.
 The worker uses the opening capture for each draft. Studio supported them before the

@@ -31,7 +31,7 @@
 | `DesignEdit` | sealed interface | permits `Members`, `NewElement`, `GuardBox`, `RemoveGuard` |
 | `Stopped` | record | implements `Outcome`, `SurveyOutcome`: `String summary`, `List<Stop> stops` |
 | `Stop` | record | `String reason`, `Box box` |
-| `Pick` | record | `Name name`, `List<Name> kinds`, `int min`, `int max` |
+| `Pick` | record | `Name name`, `List<Name> kinds`, `int min`, `int max`, `Optional<Id> aspect`, `Pick(Name name, List<Name> kinds, int min, int max)`, `Pick(Name name, List<Name> kinds, int min, int max, Id aspect)` |
 | `ToolRange` | record | `Name name` |
 | `OverlayMark` | sealed interface | permits `OverlayLine`, `OverlayOutline`, `OverlayColumn` |
 | `OverlayStyle` | enum | `GUIDE`, `PROPOSED`, `WARNING` |

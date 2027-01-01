@@ -57,6 +57,7 @@ final class RestartMetadata {
         "groups", new JsonArray(metadata.groups().stream().map(RestartMetadata::group).toList()));
     written.put("libraries", new JsonObject(libraries));
     written.put("blocks", strings(metadata.blockIds()));
+    metadata.aspects().ifPresent(facts -> written.put("aspects", aspects(facts)));
     // A site that locks no library has no ids to keep.
     if (!metadata.libraryIds().isEmpty()) {
       var ids = new LinkedHashMap<String, JsonValue>();
@@ -64,6 +65,53 @@ final class RestartMetadata {
       written.put("libraryIds", new JsonObject(ids));
     }
     return new JsonObject(written);
+  }
+
+  /// A definition is present even when its list of claimants is empty.
+  private static JsonObject aspects(EditorResult.Aspects facts) {
+    var definitions = new LinkedHashMap<String, JsonValue>();
+    facts
+        .definitions()
+        .forEach((id, claims) ->
+            definitions.put(
+                id,
+                new JsonArray(
+                    claims.stream()
+                        .<JsonValue>map(claim ->
+                            new JsonObject(
+                                Map.of(
+                                    "component", new JsonString(claim.component()),
+                                    "kind", new JsonString(claim.kind()))))
+                        .toList())));
+    var requires = new LinkedHashMap<String, JsonValue>();
+    facts.requires().forEach((id, direct) -> requires.put(id, strings(direct)));
+    return new JsonObject(
+        Map.of(
+            "definitions", new JsonObject(definitions),
+            "requires", new JsonObject(requires)));
+  }
+
+  /// Older checkpoints lack the entire section and cannot supply claims.
+  static Optional<EditorResult.Aspects> readAspects(JsonObject metadata) {
+    var section = metadata.members().get("aspects");
+    if (section == null) return Optional.empty();
+    var facts = object(section);
+    var definitions = new LinkedHashMap<String, List<EditorResult.Claim>>();
+    object(member(facts, "definitions"))
+        .members()
+        .forEach((id, claims) ->
+            definitions.put(
+                id,
+                array(claims).stream()
+                    .map(RestartMetadata::object)
+                    .map(claim ->
+                        new EditorResult.Claim(text(claim, "component"), text(claim, "kind")))
+                    .toList()));
+    var requires = new LinkedHashMap<String, List<String>>();
+    object(member(facts, "requires"))
+        .members()
+        .forEach((id, direct) -> requires.put(id, texts(direct)));
+    return Optional.of(new EditorResult.Aspects(definitions, requires));
   }
 
   /// Keeps member declarations in their declared order.
@@ -323,7 +371,8 @@ final class RestartMetadata {
           texts(member(metadata, "blocks")),
           array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList(),
           EditorResult.BlockStates.NONE,
-          libraryIds);
+          libraryIds,
+          readAspects(metadata));
     } catch (IllegalArgumentException invalid) {
       throw refused();
     }

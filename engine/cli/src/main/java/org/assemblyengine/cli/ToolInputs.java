@@ -1,12 +1,14 @@
 package org.assemblyengine.cli;
 
 import java.math.BigInteger;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.BoxGesture;
 import org.assemblyengine.authoring.api.BoxInput;
 import org.assemblyengine.authoring.api.Pick;
@@ -32,6 +34,7 @@ import org.assemblyengine.extension.api.Rational;
 /// Validates gesture inputs and publishes selections only after the tool's state and edit pass.
 final class ToolInputs {
   private final ToolDeclaration declaration;
+  private final List<ResolvedPick> picks;
   private final Map<String, EditorResult.Element> captured = new LinkedHashMap<>();
   private final Map<String, List<String>> selections = new LinkedHashMap<>();
   private final Map<String, Interval> intervals = new LinkedHashMap<>();
@@ -64,21 +67,33 @@ final class ToolInputs {
       ToolDeclaration declaration,
       List<EditorResult.Element> elements,
       Function<EditorResult.Element, Optional<Element>> reader) {
+    this(declaration, elements, reader, List.of(), EditorResult.Aspects.UNAVAILABLE);
+  }
+
+  /// Pins the selection rules to the same assembly as the captured elements.
+  ToolInputs(
+      ToolDeclaration declaration,
+      List<EditorResult.Element> elements,
+      Function<EditorResult.Element, Optional<Element>> reader,
+      List<String> uses,
+      EditorResult.Aspects aspects) {
     this.declaration = declaration;
+    this.picks = resolve(declaration, uses, aspects);
     this.reader = reader;
     elements.forEach(element -> captured.put(element.name(), element));
   }
 
   /// Applies count, duplicate, existence and kind checks in separate precedence phases.
   Checked pick(ToolRequest.Pick request) {
-    Optional<Pick> declared =
-        declaration.picks().stream()
-            .filter(pick -> pick.name().text().equals(request.pick()))
+    Optional<ResolvedPick> declared =
+        picks.stream()
+            .filter(pick -> pick.declaration().name().text().equals(request.pick()))
             .findFirst();
     if (declared.isEmpty()) {
       return refused("Unknown pick", "pick", request.pick());
     }
-    Pick pick = declared.orElseThrow();
+    ResolvedPick rule = declared.orElseThrow();
+    Pick pick = rule.declaration();
     if (request.elements().size() < pick.min() || request.elements().size() > pick.max()) {
       return refused("Pick count", "pick", request.pick());
     }
@@ -96,10 +111,11 @@ final class ToolInputs {
     }
 
     for (String name : request.elements()) {
-      String kind = java.util.Objects.requireNonNull(captured.get(name)).kind();
-      if (pick.kinds().stream().noneMatch(accepted -> accepted.text().equals(kind))) {
+      var element = java.util.Objects.requireNonNull(captured.get(name));
+      if (!rule.accepts(element)) {
         return new Checked.Refused(
-            "Wrong kind", Map.of("element", new JsonString(name), "kind", new JsonString(kind)));
+            "Wrong kind",
+            Map.of("element", new JsonString(name), "kind", new JsonString(element.kind())));
       }
     }
     return new Checked.Selection(
@@ -183,10 +199,11 @@ final class ToolInputs {
   /// Projects selections in declaration order, initially empty even for a positive minimum.
   JsonArray picks() {
     return new JsonArray(
-        declaration.picks().stream()
+        picks.stream()
             .<JsonValue>map(pick -> {
-              var fields = new LinkedHashMap<>(pick(pick).members());
-              List<String> selected = selections.getOrDefault(pick.name().text(), List.of());
+              var fields = new LinkedHashMap<>(pick.wire().members());
+              List<String> selected =
+                  selections.getOrDefault(pick.declaration().name().text(), List.of());
               fields.put(
                   "elements",
                   new JsonArray(selected.stream().<JsonValue>map(JsonString::new).toList()));
@@ -217,8 +234,10 @@ final class ToolInputs {
   }
 
   /// Projects pick declarations without session values.
-  static JsonArray declaredPicks(ToolDeclaration declaration) {
-    return new JsonArray(declaration.picks().stream().<JsonValue>map(ToolInputs::pick).toList());
+  static JsonArray declaredPicks(
+      ToolDeclaration declaration, List<String> uses, EditorResult.Aspects aspects) {
+    return new JsonArray(
+        resolve(declaration, uses, aspects).stream().<JsonValue>map(ResolvedPick::wire).toList());
   }
 
   /// Projects numeric input declarations without session values.
@@ -245,24 +264,79 @@ final class ToolInputs {
         Map.of("range", new JsonString(name), "endpoint", new JsonString(endpoint)));
   }
 
-  /// Kinds sort independently of declaration order and selected element order.
-  private static JsonObject pick(Pick pick) {
-    JsonArray kinds =
-        new JsonArray(
-            pick.kinds().stream()
-                .map(Name::text)
-                .sorted(CodePointOrder.INSTANCE)
-                .<JsonValue>map(JsonString::new)
-                .toList());
-    return new JsonObject(
-        Map.of(
-            "name",
-            new JsonString(pick.name().text()),
-            "kinds",
-            kinds,
-            "min",
-            new JsonInteger(pick.min()),
-            "max",
-            new JsonInteger(pick.max())));
+  /// A catalog is shared across assemblies. Resolve each pick for the uses of this request.
+  private static List<ResolvedPick> resolve(
+      ToolDeclaration declaration, List<String> uses, EditorResult.Aspects aspects) {
+    return declaration.picks().stream()
+        .map(pick -> {
+          var id = pick.aspect().map(aspect -> aspect.component() + ":" + aspect.name().text());
+          var matches =
+              id.map(key ->
+                      java.util.Objects.requireNonNull(aspects.definitions().get(key)).stream()
+                          .filter(claim -> uses.contains(claim.component()))
+                          .distinct()
+                          .sorted(
+                              Comparator.comparing(
+                                      EditorResult.Claim::component, CodePointOrder.INSTANCE)
+                                  .thenComparing(EditorResult.Claim::kind, CodePointOrder.INSTANCE))
+                          .toList())
+                  .orElseGet(List::of);
+          return new ResolvedPick(pick, id, matches);
+        })
+        .toList();
+  }
+
+  /// Only explicit names match across components. The displayed union loses that distinction.
+  private record ResolvedPick(
+      Pick declaration, Optional<String> aspect, List<EditorResult.Claim> matches) {
+    ResolvedPick {
+      matches = List.copyOf(matches);
+    }
+
+    boolean accepts(EditorResult.Element element) {
+      return declaration.kinds().stream().anyMatch(name -> name.text().equals(element.kind()))
+          || matches.contains(new EditorResult.Claim(element.component(), element.kind()));
+    }
+
+    /// The client needs the union for display and the qualified matches for selection.
+    JsonObject wire() {
+      var fields = new LinkedHashMap<String, JsonValue>();
+      fields.put("name", new JsonString(declaration.name().text()));
+      fields.put("min", new JsonInteger(declaration.min()));
+      fields.put("max", new JsonInteger(declaration.max()));
+      fields.put(
+          "kinds",
+          names(
+              Stream.concat(
+                  declaration.kinds().stream().map(Name::text),
+                  matches.stream().map(EditorResult.Claim::kind))));
+      aspect.ifPresent(id -> {
+        fields.put("aspect", new JsonString(id));
+        fields.put("explicitKinds", names(declaration.kinds().stream().map(Name::text)));
+        fields.put(
+            "matches",
+            new JsonArray(
+                matches.stream()
+                    .<JsonValue>map(claim ->
+                        new JsonObject(
+                            Map.of(
+                                "component",
+                                new JsonString(claim.component()),
+                                "kind",
+                                new JsonString(claim.kind()))))
+                    .toList()));
+      });
+      return new JsonObject(fields);
+    }
+
+    /// The order of the explicit names is significant to the declaration only.
+    private static JsonArray names(Stream<String> names) {
+      return new JsonArray(
+          names
+              .distinct()
+              .sorted(CodePointOrder.INSTANCE)
+              .<JsonValue>map(JsonString::new)
+              .toList());
+    }
   }
 }

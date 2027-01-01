@@ -79,7 +79,9 @@ public final class CapturedRegistration {
         EditorProjection.metadata(generation.loaded(), metadata.blockIds(), metadata.blockStates());
     var retainedKinds =
         metadata.kinds().stream().filter(kind -> !kind.component().equals("kernel")).toList();
-    if (!retainedKinds.equals(actual.kinds()) || !metadata.groups().equals(actual.groups())) {
+    if (!retainedKinds.equals(actual.kinds())
+        || !metadata.groups().equals(actual.groups())
+        || (metadata.aspects().isPresent() && !metadata.aspects().equals(actual.aspects()))) {
       return false;
     }
     for (int i = 0; i < retainedKinds.size(); i++) {

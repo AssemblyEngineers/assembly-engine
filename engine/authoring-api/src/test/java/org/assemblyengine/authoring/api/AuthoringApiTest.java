@@ -176,7 +176,10 @@ class AuthoringApiTest {
       Row row = entry.getValue();
       assertEquals(row.kind(), kind(type), "the kind of " + entry.getKey());
       var expected = spans(row.members());
-      if (type == Stop.class || type == StopSubject.class || type == ToolView.class) {
+      if (type == Stop.class
+          || type == StopSubject.class
+          || type == ToolView.class
+          || type == Pick.class) {
         String prefix = type.getSimpleName() + "(";
         assertEquals(
             expected.stream().filter(value -> value.startsWith(prefix)).sorted().toList(),

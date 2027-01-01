@@ -394,7 +394,13 @@ final class EditorProjection {
                         java.util.Objects.requireNonNull(components.settings().get(component))
                             .presentation()))));
     return new EditorResult.Metadata(
-        registered, kinds.libraries(), blockIds, groups, blockStates, kinds.libraryIds());
+        registered,
+        kinds.libraries(),
+        blockIds,
+        groups,
+        blockStates,
+        kinds.libraryIds(),
+        components.aspects());
   }
 
   /// The kinds and groups of settings the editor sees for kinds declared with no registration

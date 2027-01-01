@@ -321,7 +321,12 @@ final class WorkerTools implements Worker.Tools {
         element.start().path(),
         new ToolPrint.Target.Existing(element.start()),
         kind,
-        new ToolInputs(tool.declaration(), binding.facts().elements(), reader),
+        new ToolInputs(
+            tool.declaration(),
+            binding.facts().elements(),
+            reader,
+            load.uses(),
+            binding.metadata().orElseThrow().registeredAspects()),
         answer);
   }
 
@@ -388,7 +393,11 @@ final class WorkerTools implements Worker.Tools {
         new ToolPrint.Target.Scratch(request.kind(), request.name()),
         kind,
         new ToolInputs(
-            tool.declaration(), binding.facts().elements(), WorkerBinding.reader(binding)),
+            tool.declaration(),
+            binding.facts().elements(),
+            WorkerBinding.reader(binding),
+            load.uses(),
+            binding.metadata().orElseThrow().registeredAspects()),
         answer);
   }
 

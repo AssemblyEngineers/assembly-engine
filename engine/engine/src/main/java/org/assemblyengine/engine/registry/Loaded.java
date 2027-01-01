@@ -54,6 +54,7 @@ import org.assemblyengine.extension.api.TakeOutDeclaration;
 /// @param takeOuts how the elements of each component that declared a take-out are taken out, by
 ///   component id
 /// @param requires the components in each registered component's transitive closure
+/// @param aspects the checked definitions, claims and direct requirements
 public record Loaded(
     List<Registration> registrations,
     List<String> components,
@@ -69,10 +70,12 @@ public record Loaded(
     Optional<Map<String, Fingerprint>> fingerprints,
     Map<String, EditorResult.LibraryCapture> capturedLibraries,
     Map<String, TakeOutDeclaration> takeOuts,
-    Map<String, List<String>> requires) {
+    Map<String, List<String>> requires,
+    Optional<EditorResult.Aspects> aspects) {
   /// Copies the registrations, the ids, the families, the rules, the contributors, the roles, the
   /// groups of settings, the libraries, the take-outs and the requirements.
   public Loaded {
+    java.util.Objects.requireNonNull(aspects, "aspects");
     registrations = List.copyOf(registrations);
     components = List.copyOf(components);
     families = List.copyOf(families);
@@ -119,7 +122,8 @@ public record Loaded(
         Optional.empty(),
         Map.of(),
         Map.of(),
-        Map.of());
+        Map.of(),
+        Optional.empty());
   }
 
   @Override

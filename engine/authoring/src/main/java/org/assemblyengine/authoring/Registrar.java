@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.Pick;
 import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.authoring.api.SurveyDeclaration;
 import org.assemblyengine.authoring.api.ToolDeclaration;
@@ -12,6 +13,7 @@ import org.assemblyengine.authoring.kernel.KernelTool;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.extension.api.Aspect;
 
 /// The registry one part declares its tools, solvers and surveys to. A name is unique among a
 /// part's tools, among its solvers and among its surveys, and the registry takes nothing once the
@@ -19,6 +21,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 final class Registrar implements AuthoringRegistry {
   private final String component;
   private final List<EditorResult.Kind> kinds;
+  private final EditorResult.Aspects aspects;
   private final SortedMap<String, ToolDeclaration> tools = new TreeMap<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, SolverDeclaration> solvers =
       new TreeMap<>(CodePointOrder.INSTANCE);
@@ -28,14 +31,22 @@ final class Registrar implements AuthoringRegistry {
   private volatile boolean closed;
 
   Registrar(String component, List<EditorResult.Kind> kinds) {
+    this(component, kinds, EditorResult.Aspects.UNAVAILABLE);
+  }
+
+  Registrar(String component, List<EditorResult.Kind> kinds, EditorResult.Aspects aspects) {
     this.component = component;
     this.kinds = kinds;
+    this.aspects = aspects;
   }
 
   @Override
   public synchronized void tool(ToolDeclaration tool) {
     Objects.requireNonNull(tool, "a tool needs a declaration");
     open();
+    for (var pick : tool.picks()) {
+      pick.aspect().ifPresent(id -> validateAspect(tool, pick, id));
+    }
     if (tool.tool() instanceof KernelTool) {
       validateHandles(tool);
     }
@@ -86,6 +97,44 @@ final class Registrar implements AuthoringRegistry {
   /// The surveys the part declared, in code point order of name.
   synchronized List<OfferedSurvey> surveys() {
     return List.copyOf(surveys.values());
+  }
+
+  /// A transitive export may expose the ID to Java, but only a direct requirement permits its use.
+  private void validateAspect(ToolDeclaration tool, Pick pick, Aspect.Id id) {
+    String owner = id.component();
+    String key = owner + ":" + id.name().text();
+    String use =
+        component
+            + " tool "
+            + tool.name().text()
+            + " pick "
+            + pick.name().text()
+            + " uses "
+            + key
+            + ". ";
+    var direct = aspects.requires().get(component);
+    if (direct == null) {
+      throw new IllegalArgumentException(
+          use + "Rebuild the binding to capture aspect registrations.");
+    }
+    if (!component.equals(owner) && !direct.contains(owner)) {
+      throw new IllegalArgumentException(use + "Add " + owner + " to requires in component.json.");
+    }
+    if (!aspects.definitions().containsKey(key)) {
+      var names =
+          aspects.definitions().keySet().stream()
+              .filter(name -> name.startsWith(owner + ":"))
+              .sorted(CodePointOrder.INSTANCE)
+              .toList();
+      throw new IllegalArgumentException(
+          use
+              + owner
+              + " does not define "
+              + key
+              + ". It defines "
+              + (names.isEmpty() ? "no aspects" : String.join(", ", names))
+              + ".");
+    }
   }
 
   /// Rejects every listed kind that lacks a handled spatial member before publishing the tool.

@@ -856,7 +856,8 @@ public final class ComponentRegistry {
             Optional.of(checked.fingerprints()),
             libraryCaptures,
             gathered.takeOuts,
-            requirements(held)));
+            requirements(held),
+            Optional.of(gathered.checkedAspects())));
   }
 
   /// Keep only the reach of each component for replay. A solver can ask about another component's
@@ -1104,6 +1105,25 @@ public final class ComponentRegistry {
     Gathered(SortedMap<String, Jar.Held> held, Map<String, Fingerprint> fingerprints) {
       this.held = held;
       this.fingerprints = Map.copyOf(fingerprints);
+    }
+
+    /// Keep unclaimed definitions and the direct edges used to check every claim.
+    EditorResult.Aspects checkedAspects() {
+      var definitions = new TreeMap<String, List<EditorResult.Claim>>(CodePointOrder.INSTANCE);
+      aspects
+          .values()
+          .forEach(declared ->
+              declared.forEach(
+                  aspect -> definitions.put(AspectChecks.label(aspect.id()), new ArrayList<>())));
+      for (var kind : registrations) {
+        for (var id : kind.aspects()) {
+          known(definitions, AspectChecks.label(id))
+              .add(new EditorResult.Claim(kind.component(), kind.name()));
+        }
+      }
+      var requires = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
+      held.forEach((id, jar) -> requires.put(id, jar.descriptor().requires()));
+      return new EditorResult.Aspects(definitions, requires);
     }
 
     /// Keep the callback in the component loader private to the registration. Only its fresh
