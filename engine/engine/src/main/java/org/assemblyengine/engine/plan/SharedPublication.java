@@ -94,16 +94,25 @@ public final class SharedPublication {
   /// Reject competing operations before examining or staging a removal.
   private <T> Reading<T> withRemovalLocks(RemovalWork<T> work) throws IOException {
     OpenedWorld.requireSharedPublication(world);
-    try (var _ = IndexFiles.planningLock(world);
-        var _ = StoreLocks.sharedPublication(world)) {
-      var views = reopen(world);
-      var pending = PendingOperation.readAll(views);
-      if (pending.isPresent()) {
-        throw new Refusal(pending.get().path(), "Settle the world before removing a share.");
+    try (var _ = IndexFiles.planningLock(world)) {
+      // A pending decision requires its original lock file. A writer could recreate a missing one.
+      settledViews();
+      try (var _ = StoreLocks.sharedPublication(world)) {
+        var views = settledViews();
+        var present = Set.copyOf(views.stream().map(OpenedWorld::assembly).toList());
+        return work.run(read(), present);
       }
-      var present = Set.copyOf(views.stream().map(OpenedWorld::assembly).toList());
-      return work.run(read(), present);
     }
+  }
+
+  /// Recheck the world and pending work on both sides of the publication lock wait.
+  private List<OpenedWorld> settledViews() throws IOException {
+    var views = reopen(world);
+    var pending = PendingOperation.readAll(views);
+    if (pending.isPresent()) {
+      throw new Refusal(pending.get().path(), "Settle the world before removing a share.");
+    }
+    return views;
   }
 
   /// Report the uncovered boxes for this assembly without changing either protection file.

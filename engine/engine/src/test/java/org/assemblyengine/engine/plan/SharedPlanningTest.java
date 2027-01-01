@@ -337,6 +337,33 @@ class SharedPlanningTest {
   }
 
   @Test
+  void removalCannotRecreateTheLockOfAnInterruptedDecision() throws IOException {
+    removedAmber();
+    var marker = root.resolve(SharedPublication.PENDING);
+    var publication =
+        new SharedPublication(
+            acting,
+            (file, channel) -> {
+              if (Files.exists(marker)) throw new IOException("Interrupted");
+              FileDurability.SYSTEM.force(file, channel);
+            });
+    var preview = preview(publication);
+    assertThrows(IOException.class, () -> publication.confirmRemoval(preview, "amber"));
+    var decision = Files.readAllBytes(marker);
+    var lock = root.resolve(".ae-world/.publish.lock");
+    var held = Files.move(lock, root.resolve("saved-lock"));
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.previewRemoval("amber"));
+    assertTrue(Files.notExists(lock));
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.confirmRemoval(preview, "amber"));
+    assertTrue(Files.notExists(lock));
+    var blue = OpenedWorld.readAssembly(root, "blue");
+    assertThrows(EngineIoException.class, () -> Engine.settle(blue, "missing.json"));
+    assertArrayEquals(decision, Files.readAllBytes(marker));
+    Files.move(held, lock);
+    settle(root);
+  }
+
+  @Test
   void settlesEachRemovalPrefixWithoutChangingPlans() throws IOException {
     var pending = root.resolve(SharedPublication.PENDING);
     var id = removedAmber();
