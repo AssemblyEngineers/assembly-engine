@@ -219,6 +219,29 @@ class TerminalProseTest {
   }
 
   @Test
+  void translatesTheAspectCauseAndKeepsTheMemberDetailsAndMachineMessage() {
+    var terminal = new TerminalFindings();
+    String reason = "sample.music:tunable needs a member named pitch of type INTEGER.";
+    var finding =
+        new Finding.Named(
+            Code.REGISTRATION,
+            Cause.MISSING_ASPECT_MEMBER,
+            Place.NONE,
+            "bell",
+            FindingCells.NONE,
+            reason);
+    assertEquals(
+        "The component cannot register bell: missing_aspect_member: " + reason, finding.message());
+    String summary = "The component cannot register bell: missing aspect member: " + reason;
+    String heading = "error[AE8008]: " + summary + "\n";
+    String full = terminal.text(finding, Rendering.TEXT);
+    assertTrue(full.startsWith(heading), full);
+    check(full);
+    assertEquals(heading, terminal.text(finding, Rendering.SHORT));
+    assertEquals(new JsonString(summary), explanation(terminal, finding).members().get("summary"));
+  }
+
+  @Test
   void identifiesTheRequiredComponentInEveryForm() {
     var terminal = new TerminalFindings();
     var finding =
