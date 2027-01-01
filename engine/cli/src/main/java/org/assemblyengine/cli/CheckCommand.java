@@ -25,7 +25,7 @@ final class CheckCommand implements SiteCommand {
       index = "0",
       paramLabel = "<receipt>",
       converter = Form.ReceiptId.class,
-      description = "The apply receipt: r- and 12 digits.")
+      description = "The apply receipt: r- and 12 digits, or the path ae apply prints.")
   String receipt;
 
   @Option(

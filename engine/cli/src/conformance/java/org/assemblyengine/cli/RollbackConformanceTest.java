@@ -119,6 +119,43 @@ class RollbackConformanceTest {
     }
   }
 
+  // A person copies the path that `ae apply` prints, so each command that takes a receipt has to
+  // accept that text as it stands.
+  @Test
+  void thePathApplyPrintsNamesTheReceiptToCheckAndRollback() throws IOException {
+    Path work = Files.createTempDirectory("rollback-printed");
+    try {
+      var site = BuilderSite.installWorld(work);
+      site.design("lamps post { box = { min = [5, 64, 0] max = [5, 64, 0] } }");
+      String plan = site.planned(site.snapshot(List.of()));
+      try (var mod = site.mod()) {
+        mod.on(
+            "POST /v1/transactions",
+            new Reply(202, BuilderSite.done(plan, 1, ScriptedMod.LAST_POSTED, 1)),
+            new Reply(202, BuilderSite.done(plan, 2, ScriptedMod.LAST_POSTED, 1)));
+        var server = List.of("--server", "sandbox", "--servers", "servers.json");
+        String printed = finished(site, "applied: ", List.of("apply", plan), server);
+        var lamp = new BuilderSite.Placed(5, 64, 0, "minecraft:oak_log", Map.of("axis", "y"));
+        String after = site.laterSnapshot(List.of(lamp));
+        finished(site, "landed: ", List.of("check", printed), List.of("--snapshot", after));
+        finished(site, "rolled back: ", List.of("rollback", printed), server);
+      }
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  // Runs a command that must end well and gives what its one line says after the label.
+  private static String finished(
+      BuilderSite site, String label, List<String> command, List<String> options) {
+    var arguments = new ArrayList<>(command);
+    arguments.addAll(options);
+    var run = CaseFiles.run(arguments, site.root());
+    assertEquals(0, run.status(), run::printed);
+    assertTrue(run.out().startsWith(label), run::printed);
+    return run.out().substring(label.length()).strip();
+  }
+
   private void run(Path directory) throws IOException {
     Path work = Files.createTempDirectory("rollback-case");
     try (var sandbox = new ScriptedMod(ReplyPolicy.LITERAL);

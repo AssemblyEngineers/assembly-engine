@@ -133,7 +133,8 @@ class CommandsTest {
         Usage: ae check <receipt> --snapshot <hash> [--help]
         Answers whether the build an apply receipt applied landed, against a snapshot
         fetched after the apply.
-              <receipt>           The apply receipt: r- and 12 digits.
+              <receipt>           The apply receipt: r- and 12 digits, or the path ae
+                                    apply prints.
               --snapshot <hash>   The stored snapshot read after the apply: its digest
                                     or a prefix of it.
               --help              Print this help, and run nothing. Not with --json.

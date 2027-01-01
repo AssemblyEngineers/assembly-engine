@@ -80,30 +80,13 @@ interface Form<T> extends ITypeConverter<T> {
     }
   }
 
-  /// The receipt id of `ae check`: `r-` and 12 decimal digits.
+  /// A receipt: its id, `r-` and 12 decimal digits, or the path `ae apply` prints for it, so that
+  /// what a person just read can be passed back. A path noted before a site was converted to a
+  /// world starts with `receipts/`, and conversion keeps the ids, so it names the same receipt.
+  /// Every form reads as the id.
   final class ReceiptId implements Form<String> {
-    private static final Pattern FORM = Pattern.compile("r-[0-9]{12}");
-
-    @Override
-    public Optional<String> read(String text) {
-      return FORM.matcher(text).matches() ? Optional.of(text) : Optional.empty();
-    }
-
-    @Override
-    public String accepts() {
-      return "A receipt id is `r-` and 12 digits.";
-    }
-
-    @Override
-    public String example() {
-      return "r-000000000001";
-    }
-  }
-
-  /// The receipt of `ae rollback`: its id, or the path `ae apply` prints for it, `receipts/` and
-  /// the id, so that what a person just read can be passed back. Either way it reads as the id.
-  final class RollbackReceipt implements Form<String> {
-    private static final Pattern FORM = Pattern.compile("(?:receipts/)?(r-[0-9]{12})");
+    private static final Pattern FORM =
+        Pattern.compile("(?:receipts/|\\.ae-world/history/entries/)?(r-[0-9]{12})");
 
     @Override
     public Optional<String> read(String text) {
@@ -113,7 +96,7 @@ interface Form<T> extends ITypeConverter<T> {
 
     @Override
     public String accepts() {
-      return "A receipt is named by its id, `r-` and 12 digits.";
+      return "A receipt is named by its id, `r-` and 12 digits, or by the path `ae apply` prints.";
     }
 
     @Override
