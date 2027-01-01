@@ -23,6 +23,8 @@ import org.assemblyengine.sync.protocol.Place;
 import org.assemblyengine.sync.protocol.ProtectionList;
 import org.assemblyengine.sync.protocol.ProtectionLists;
 import org.assemblyengine.sync.protocol.RefusalCode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// The protection lists the server holds, one for each site that published one, and the version of
 /// each, kept in the file [#FILE] of the journal directory so that a restart holds them.
@@ -39,7 +41,7 @@ final class Protections {
   /// The file of the journal directory that holds the lists, as [ProtectionLists] writes them.
   static final String FILE = "protections.json";
 
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final String SCRATCH = "protections.json.new";
 
   /// The lists the server holds, by the site that published each.
@@ -183,7 +185,7 @@ final class Protections {
     try {
       write(next.toBytes(), next);
     } catch (IOException e) {
-      LOG.log(System.Logger.Level.ERROR, "A protection list could not be written", e);
+      LOG.error("A protection list could not be written", e);
       return Refusals.fault("the protection list could not be written");
     }
     return Reply.ok(list.toBytes());

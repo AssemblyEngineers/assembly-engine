@@ -22,6 +22,8 @@ import org.assemblyengine.sync.protocol.Place;
 import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// The routes of the sync protocol: `GET /v1/info`, `GET /v1/registry`, `GET /v1/snapshot`, `POST
 /// /v1/snapshot/stream`, which [StreamRoutes] answers, `PUT /v1/protections`, which
@@ -30,7 +32,7 @@ import org.assemblyengine.sync.protocol.Snapshot;
 /// Every request needs the configured Bearer key, checked before the route is looked at so that an
 /// unauthorized request learns nothing.
 final class SyncRoutes {
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final String BEARER = "Bearer ";
   private static final int MAX_CHUNKS = 2112;
   private static final int MIN_COUNT = 1;
@@ -92,7 +94,7 @@ final class SyncRoutes {
     try {
       return route(request);
     } catch (IllegalArgumentException | IllegalStateException | UncheckedIOException e) {
-      LOG.log(System.Logger.Level.ERROR, "A route broke an invariant", e);
+      LOG.error("A route broke an invariant", e);
       return Refusals.fault(String.valueOf(e.getMessage()));
     }
   }

@@ -26,6 +26,8 @@ import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// The record of every transaction the mod accepted, the one that is running, the fidelity run that
 /// is pending cleanup, and the restoration that runs at startup.
@@ -55,7 +57,7 @@ final class Transactions implements AutoCloseable {
   final Duration stall;
   final Protections protections;
   // The server log, where the operator reads what became of held items.
-  final System.Logger log;
+  final Logger log;
   private final Map<String, TransactionState> states = new ConcurrentHashMap<>();
   // The handoff of the running transaction's held items, from its `done` line until it ends, so a
   // stop can report the items it leaves behind.
@@ -74,7 +76,7 @@ final class Transactions implements AutoCloseable {
       SyncConfig config,
       SaveFence fence,
       Duration stall,
-      System.Logger log) {
+      Logger log) {
     this.game = game;
     this.journal = journal;
     this.protections = protections;
@@ -108,13 +110,13 @@ final class Transactions implements AutoCloseable {
   ///   replaces
   static Transactions open(GameAccess game, SyncConfig config, Duration stall, Journal.Flush flush)
       throws IOException {
-    return open(game, config, stall, flush, System.getLogger(LOG_NAME));
+    return open(game, config, stall, flush, LoggerFactory.getLogger(LOG_NAME));
   }
 
   /// Opens the transactions of a world as [#open(GameAccess, SyncConfig, Duration, Journal.Flush)]
   /// does, writing to a server log a test reads.
   static Transactions open(
-      GameAccess game, SyncConfig config, Duration stall, Journal.Flush flush, System.Logger log)
+      GameAccess game, SyncConfig config, Duration stall, Journal.Flush flush, Logger log)
       throws IOException {
     Journal journal = Journal.open(game.journalDirectory(), flush);
     Protections protections;

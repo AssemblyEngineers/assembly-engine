@@ -28,6 +28,8 @@ import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Runs one accepted transaction, a tick at a time, on the server thread.
 ///
@@ -49,7 +51,7 @@ import org.assemblyengine.sync.protocol.TransactionState;
 /// time to load. Checking and restoration retain only the chunks they access, including support
 /// neighbors during checking and collateral cells during restoration.
 final class Execution {
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final long TICK_BUDGET_NANOS = 20_000_000L;
   private static final int MAX_BATCH_CELLS = 4096;
 
@@ -173,7 +175,7 @@ final class Execution {
       if (phase == Phase.INACTIVE) {
         throw e;
       }
-      LOG.log(System.Logger.Level.ERROR, "A transaction broke an invariant", e);
+      LOG.error("A transaction broke an invariant", e);
       // A transaction that is done and durable cannot fail any more, so a break while it adds its
       // held items ends like one while it closes.
       boolean ending =
@@ -579,13 +581,12 @@ final class Execution {
           }
           fail(FailureCode.DURABILITY_STALLED, STALLED, List.of());
         } else {
-          LOG.log(System.Logger.Level.ERROR, "The journal could not be written", error);
+          LOG.error("The journal could not be written", error);
           fail(FailureCode.FAULT, "The journal could not be written.", List.of());
         }
       }
       case CLOSING -> {
-        LOG.log(
-            System.Logger.Level.ERROR, "The end of a transaction could not be journaled", error);
+        LOG.error("The end of a transaction could not be journaled", error);
         stopServing();
       }
       case CHECKING, WRITING, DROPPING, RESTORING, INACTIVE ->
@@ -604,8 +605,7 @@ final class Execution {
             .cutStalled(doneLine)
             .whenComplete((ignored, cut) -> {
               if (cut != null) {
-                LOG.log(
-                    System.Logger.Level.ERROR, "The stalled done line could not be cut off", cut);
+                LOG.error("The stalled done line could not be cut off", cut);
               }
             });
   }

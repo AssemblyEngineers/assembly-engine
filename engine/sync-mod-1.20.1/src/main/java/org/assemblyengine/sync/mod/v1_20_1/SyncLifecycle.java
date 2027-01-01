@@ -14,6 +14,8 @@ import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.server.MinecraftServer;
 import org.assemblyengine.sync.core.SyncConfig;
 import org.assemblyengine.sync.core.SyncServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// Starts the sync server once the dedicated server is up and stops it before the server stops.
 ///
@@ -26,7 +28,7 @@ final class SyncLifecycle {
 
   private static final String CONFIG_FILE = "assembly-sync.properties";
   private static final String REFUSES = "Assembly sync refuses to start: ";
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
   private static final AtomicReference<Runnable> STOP = new AtomicReference<>(() -> {});
 
   private SyncLifecycle() {}
@@ -71,7 +73,7 @@ final class SyncLifecycle {
     try {
       SyncServer sync = start(game, () -> SyncServer.start(game, config));
       STOP.set(sync::close);
-      LOG.log(System.Logger.Level.INFO, "Assembly sync listens on {0}", sync.address());
+      LOG.info("Assembly sync listens on {}", sync.address());
     } catch (IOException e) {
       throw new UncheckedIOException(REFUSES + "it could not listen on port " + config.port(), e);
     }

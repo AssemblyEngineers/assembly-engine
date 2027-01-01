@@ -18,6 +18,8 @@ import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.TransactionState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /// The cleanup of a fidelity run that is `done`: puts back every cell the run changed, newest batch
 /// first, then reads each of those cells back in one tick and records the cleanup `restored` with
@@ -30,7 +32,7 @@ import org.assemblyengine.sync.protocol.TransactionState;
 /// each batch and the readback as a task of its own on the server thread, as the restoration of a
 /// stopped transaction does.
 final class CleanupRun {
-  private static final System.Logger LOG = System.getLogger("assembly-sync");
+  private static final Logger LOG = LoggerFactory.getLogger("assembly-sync");
 
   private final Transactions owner;
   private final GameAccess game;
@@ -97,10 +99,7 @@ final class CleanupRun {
               if (error == null) {
                 game.afterTick(() -> owner.publish(restored));
               } else {
-                LOG.log(
-                    System.Logger.Level.ERROR,
-                    "The cleanup of a fidelity run could not be journaled",
-                    error);
+                LOG.error("The cleanup of a fidelity run could not be journaled", error);
                 game.shutDown();
               }
             });
@@ -117,7 +116,7 @@ final class CleanupRun {
       work.run();
       settled = true;
     } catch (IllegalStateException | IllegalArgumentException | UncheckedIOException e) {
-      LOG.log(System.Logger.Level.ERROR, "The cleanup of a fidelity run broke an invariant", e);
+      LOG.error("The cleanup of a fidelity run broke an invariant", e);
       game.shutDown();
       settled = true;
     } finally {

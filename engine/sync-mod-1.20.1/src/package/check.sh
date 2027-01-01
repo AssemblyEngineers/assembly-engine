@@ -156,4 +156,8 @@ ae rollback r-000000000001 --servers servers.json --server check
 printed '^rolled back: \.ae-world/history/entries/r-000000000002$'
 fetch_blocks after
 cmp -s "$work/before" "$work/after" || fail "the rollback did not bring back the blocks"
+
+# The mod brings no logging of its own, so only a real server shows that its lines are kept.
+grep -q 'Assembly sync listens on' "$work/server/logs/latest.log" \
+  || fail "the server's log file has no line of the mod"
 echo 'check: passed'

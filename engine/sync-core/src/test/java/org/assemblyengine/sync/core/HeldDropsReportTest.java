@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.System.Logger.Level;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.sync.core.game.HeldDropRefused;
@@ -14,6 +13,7 @@ import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.junit.jupiter.api.Test;
+import org.slf4j.event.Level;
 
 /// Pins what the operator is told when the items a done transaction held do not all reach the
 /// world, and that the mod never gives the game an item twice to make up for it. Each of the three
@@ -85,7 +85,7 @@ class HeldDropsReportTest {
       }
       assertEquals(added, game.addedDrops());
       assertEquals(List.of(), game.heldDrops());
-      assertEquals(List.of(), restarted.log.at(Level.WARNING));
+      assertEquals(List.of(), restarted.log.at(Level.WARN));
     }
   }
 
@@ -100,7 +100,7 @@ class HeldDropsReportTest {
       assertInstanceOf(Progress.Done.class, mod.state(KEY).progress());
       assertEquals(items(), game.addedDrops());
       assertEquals(List.of(HOLDS, ADDED), mod.log.at(Level.INFO));
-      assertEquals(List.of(), mod.log.at(Level.WARNING));
+      assertEquals(List.of(), mod.log.at(Level.WARN));
     }
   }
 
@@ -133,7 +133,7 @@ class HeldDropsReportTest {
                   + " the game refused one: 1 added, 1 refused by the game, 0 given to the game"
                   + " without it confirming either, 1 never given to the game. They lie in chunks"
                   + " (1, 0), (2, 0). The mod never gives them to the game again."),
-          mod.log.at(Level.WARNING));
+          mod.log.at(Level.WARN));
       assertEquals(items().subList(0, 1), game.addedDrops());
       game.save(mod.transactions.fence);
     }
@@ -159,7 +159,7 @@ class HeldDropsReportTest {
                   + " to the game without it confirming either, 0 never given to the game. They"
                   + " lie in chunks (0, 0), (1, 0), (2, 0). The mod never gives them to the game"
                   + " again."),
-          mod.log.at(Level.WARNING));
+          mod.log.at(Level.WARN));
       // The game did add the first before it threw, which the core cannot know.
       assertEquals(items().subList(0, 1), game.addedDrops());
       game.save(mod.transactions.fence);
@@ -179,7 +179,7 @@ class HeldDropsReportTest {
         }
       });
       mod.post(request);
-      game.tickUntil(() -> !mod.log.at(Level.WARNING).isEmpty());
+      game.tickUntil(() -> !mod.log.at(Level.WARN).isEmpty());
 
       assertEquals(
           List.of(
@@ -189,7 +189,7 @@ class HeldDropsReportTest {
                   + " the game, 3 given to the game without it confirming either, 0 never given"
                   + " to the game. They lie in chunks (0, 0), (1, 0), (2, 0). The mod never gives"
                   + " them to the game again."),
-          mod.log.at(Level.WARNING));
+          mod.log.at(Level.WARN));
       game.save(mod.transactions.fence);
     }
     game.crash();
@@ -214,7 +214,7 @@ class HeldDropsReportTest {
                 + " the server stopped: 0 added, 0 refused by the game, 0 given to the game"
                 + " without it confirming either, 3 never given to the game. They lie in chunks"
                 + " (0, 0), (1, 0), (2, 0). The mod never gives them to the game again."),
-        mod.log.at(Level.WARNING));
+        mod.log.at(Level.WARN));
     game.crash();
     restartedDoneWith(game, List.of());
   }
@@ -243,7 +243,7 @@ class HeldDropsReportTest {
                 + " confirmed, and gave none of them to the game. If the transaction reads done"
                 + " after the restart, they are lost; if it reads failed, its cells were put back"
                 + " and no item is owed. They lie in chunks (0, 0), (1, 0), (2, 0)."),
-        mod.log.at(Level.WARNING));
+        mod.log.at(Level.WARN));
     assertEquals(List.of(), game.addedDrops());
   }
 
@@ -260,7 +260,7 @@ class HeldDropsReportTest {
       mod.kill();
 
       assertEquals(List.of(HOLDS), mod.log.at(Level.INFO));
-      assertEquals(List.of(), mod.log.at(Level.WARNING));
+      assertEquals(List.of(), mod.log.at(Level.WARN));
     }
     restartedDoneWith(game, List.of());
     assertTrue(game.heldDrops().isEmpty());
