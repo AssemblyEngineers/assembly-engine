@@ -59,7 +59,7 @@ final class ClaimReplay {
     directory = IndexReader.directory(world) + "/";
     this.index = index;
     this.roles = roles;
-    ownership = new ClaimOwnership(index, roles, directory);
+    ownership = new ClaimOwnership(index, roles, directory, world.assembly());
     ownership.seed(store, earlier, current);
     earlierLimit = earlier.size();
     for (var receipt : shared) {

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,12 +12,16 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.ChunkFile;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
@@ -37,6 +42,37 @@ import org.assemblyengine.world.Coordinates;
 public final class SharedRefresh implements IndexFiles.SharedHistory {
   /// Use the same checked history for both commit and recovery.
   public SharedRefresh() {}
+
+  /// Only the manifest and live companions change. The imported scope is superseded by full names.
+  public record Activation(
+      Optional<Fingerprint> previous, Map<String, byte[]> files, boolean removeScope) {}
+
+  /// Prepare the index portion from a whole checked read under the world lock.
+  public static Activation prepareActivation(
+      OpenedWorld world, IndexView index, List<StoredReceipt> history) throws IOException {
+    var states = ClaimHistory.activation(world, index, history);
+    if (!index.exists()) return new Activation(Optional.empty(), Map.of(), false);
+    var features = new ArrayList<>(world.features());
+    features.add(WorldFormat.SHARED_CLAIMS);
+    var roles = ClaimHistory.roles(index);
+    var files = new TreeMap<String, byte[]>();
+    states.forEach((dimension, cells) -> {
+      var identity = new Identity(world.world(), dimension, features);
+      var touched = new TreeSet<String>();
+      cells.keySet().forEach(at -> touched.add(path(dimension, at)));
+      files.putAll(chunks(identity, cells, touched, roles));
+    });
+    var before = index.manifest();
+    var manifest = SharedOwnership.withCompanions(before, before, files, Set.of());
+    var path = world.store().resolve("ownership").resolve(IndexManifest.NAME);
+    var previous = Fingerprint.of(HistoryReads.read(path));
+    files.put(IndexManifest.NAME, manifest.activationBytes(world, features));
+    var imported = world.historyPrefix().flatMap(prefix -> prefix.manifest());
+    return new Activation(
+        Optional.of(previous),
+        Collections.unmodifiableMap(files),
+        imported.equals(Optional.of(previous.text())));
+  }
 
   /// Admit a checked stage zero only when there is a real change to record.
   public static Optional<IndexFiles.SharedChange> prepare(

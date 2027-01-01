@@ -221,18 +221,20 @@ class SharedPlanningTest {
     var existing = OpenedWorld.open(root);
     var legacy = Files.readAllBytes(server());
     protect("amber", 1, "allows = [amber.b]");
-    var preview = Planner.prepareProtectionActivation(existing, snapshot, registry);
+    var activation = Planner.prepareActivation(existing, snapshot, registry);
+    assertTrue(activation.ownership().files().isEmpty());
+    assertTrue(activation.ownership().previous().isEmpty());
+    var preview = activation.protections();
     assertEquals(
         List.of("amber.b"), preview.shares().get("amber").protections().getFirst().allows());
     assertArrayEquals(legacy, ProtectionShareFile.serverBytes(preview));
     protect("amber", 3, "");
-    var changed = Planner.prepareProtectionActivation(existing, snapshot, registry);
+    var changed = Planner.prepareActivation(existing, snapshot, registry).protections();
     assertNotEquals(preview, changed);
     assertEquals(1, changed.serverList().boxes().size());
     write("amber/guard.ae", "broken");
     assertThrows(
-        ClaimDesign.Refusal.class,
-        () -> Planner.prepareProtectionActivation(existing, snapshot, registry));
+        ClaimDesign.Refusal.class, () -> Planner.prepareActivation(existing, snapshot, registry));
     assertArrayEquals(legacy, Files.readAllBytes(server()));
     assertEquals(format, Files.readString(root.resolve(".ae-world/format.json")));
     assertFalse(Files.exists(shares()));
@@ -2502,8 +2504,50 @@ class SharedPlanningTest {
     BOTH
   }
 
+  /// The current design has moved. Only the earlier request and live span can supply the seed.
+  @Test
+  void preparesOnlyLiveOwnershipWithoutWritingHistory() throws IOException {
+    Files.delete(shares());
+    var chunk =
+        buildEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.LOWER_ONLY);
+    header("amber", 0, 0);
+    dab("amber", 5, 1, "dirt");
+    var existing = OpenedWorld.open(root);
+    var directory = root.resolve(".ae-world/ownership");
+    var manifest = directory.resolve(IndexManifest.NAME);
+    var before = Files.readAllBytes(manifest);
+    var receipt = root.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
+    var recorded = Files.readAllBytes(receipt);
+    var preview = Planner.prepareActivation(existing, snapshot, registry).ownership();
+    assertEquals(Optional.of(Fingerprint.of(before)), preview.previous());
+    assertFalse(preview.removeScope());
+    assertEquals(Set.of(IndexManifest.NAME, chunk.claimsPath()), preview.files().keySet());
+    assertArrayEquals(before, Files.readAllBytes(manifest));
+    assertArrayEquals(recorded, Files.readAllBytes(receipt));
+    assertFalse(Files.exists(directory.resolve(chunk.claimsPath())));
+    var request = receipt.resolveSibling("request.json");
+    var bytes = Files.readAllBytes(request);
+    Files.delete(request);
+    assertThrows(
+        ClaimDesign.Refusal.class, () -> Planner.prepareActivation(existing, snapshot, registry));
+    Files.write(request, bytes);
+    seedEarlierCompanion(chunk, EarlierMembers.LOWER_ONLY);
+    for (var file : preview.files().entrySet())
+      assertArrayEquals(Files.readAllBytes(directory.resolve(file.getKey())), file.getValue());
+  }
+
   /// The unchanged design can own both members, or the upper member can be unowned.
   private void installEarlierUnit(IndexManifest.Role role, EarlierMembers members)
+      throws IOException {
+    var chunk = buildEarlierUnit(role, members);
+    seedEarlierCompanion(chunk, members);
+    write(
+        ".ae-world/format.json",
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+  }
+
+  /// Keep the ordinary manifest in place until the test supplies its own activation evidence.
+  private Chunk buildEarlierUnit(IndexManifest.Role role, EarlierMembers members)
       throws IOException {
     boolean both = members == EarlierMembers.BOTH;
     write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
@@ -2551,18 +2595,8 @@ class SharedPlanningTest {
               next,
               new TreeMap<>(Map.of(farChunk.path(), List.of(old.withUntil(retired.number())))));
       IndexFiles.commit(lock, root, store, List.of(committed.getFirst(), retired), updated);
-      var entries = root.resolve(".ae-world/history/entries");
-      var first = entries.resolve(done.id()).resolve("receipt.json");
-      var second = entries.resolve(retired.id()).resolve("receipt.json");
-      var firstBytes = Files.readAllBytes(first);
-      var secondBytes = Files.readAllBytes(second);
-      seedEarlierCompanion(chunk, members);
-      assertArrayEquals(firstBytes, Files.readAllBytes(first));
-      assertArrayEquals(secondBytes, Files.readAllBytes(second));
     }
-    write(
-        ".ae-world/format.json",
-        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    return chunk;
   }
 
   /// Model the feature boundary with an incomplete state and an unchanged earlier apply.

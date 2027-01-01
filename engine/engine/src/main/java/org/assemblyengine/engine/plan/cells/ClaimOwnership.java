@@ -35,6 +35,7 @@ import org.jspecify.annotations.Nullable;
 final class ClaimOwnership {
   private final IndexView index;
   private final String directory;
+  private final String assembly;
   private final Map<Integer, String> elements = new TreeMap<>();
   private final Map<Integer, Role> roles = new TreeMap<>();
   private final Map<String, Map<Position, Long>> spans = new TreeMap<>();
@@ -49,9 +50,11 @@ final class ClaimOwnership {
   private record Reversal(long number, Map<Position, Long> starts) {}
 
   /// Resolve numeric IDs once, preserving the original full names for the comparison.
-  ClaimOwnership(IndexView index, Map<String, Role> declarations, String directory) {
+  ClaimOwnership(
+      IndexView index, Map<String, Role> declarations, String directory, String assembly) {
     this.index = index;
     this.directory = directory;
+    this.assembly = assembly;
     index.manifest().elements().forEach((name, id) -> elements.put(id, name));
     index.manifest().roles().forEach((name, role) -> roles.put(role.id(), declarations.get(name)));
   }
@@ -121,7 +124,9 @@ final class ClaimOwnership {
       throws Refusal {
     var at = Coordinates.fromSync(record.position());
     var result = result(record, visible.content());
-    String prefix = source.claimEntry().orElseThrow().assembly() + ".";
+    // Before activation the ordinary receipt reader already checks the sole assembly's identity.
+    String prefix =
+        source.claimEntry().map(StoredReceipt.ClaimEntry::assembly).orElse(assembly) + ".";
     if (!result.owner().orElseThrow().element().startsWith(prefix)
         || !result.coOwners().stream().allMatch(name -> name.startsWith(prefix))) {
       throw refusal(path, "earlier owner differs from its receipt at " + at);

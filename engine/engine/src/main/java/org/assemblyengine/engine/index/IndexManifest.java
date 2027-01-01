@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.SpatialClass;
@@ -139,14 +140,27 @@ public record IndexManifest(
 
   /// Serializes the full owner table with the world that owns it.
   public byte[] bytes(@Nullable WorldView layout) {
+    return bytes(
+        layout, claims.isPresent() ? Objects.requireNonNull(layout).features() : List.of());
+  }
+
+  /// Prepare the new declaration's bytes while the checked layout still has its earlier features.
+  public byte[] activationBytes(WorldView layout, List<String> features) {
+    if (claims.isEmpty()
+        || !features.contains(WorldFormat.SHARED_CLAIMS)
+        || layout.features().contains(WorldFormat.SHARED_CLAIMS)
+        || !features.containsAll(layout.features())) {
+      throw new IllegalArgumentException("Expected activation of shared_claims.");
+    }
+    return bytes(layout, new WorldFormat(Optional.empty(), Map.of(), features).features());
+  }
+
+  /// Encode both forms from the same numerical tables and world identity.
+  private byte[] bytes(@Nullable WorldView layout, List<String> features) {
     var members = fields(layout);
     if (claims.isPresent()) {
       members.put(
-          "features",
-          new JsonArray(
-              Objects.requireNonNull(layout).features().stream()
-                  .<JsonValue>map(JsonString::new)
-                  .toList()));
+          "features", new JsonArray(features.stream().<JsonValue>map(JsonString::new).toList()));
       var companions = new LinkedHashMap<String, JsonValue>();
       claims.orElseThrow().forEach((path, print) -> companions.put(path, new JsonString(print)));
       members.put("claims", new JsonObject(companions));

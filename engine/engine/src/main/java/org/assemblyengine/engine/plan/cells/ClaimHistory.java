@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
@@ -14,6 +15,7 @@ import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
@@ -67,6 +69,25 @@ final class ClaimHistory {
   static Map<Position, State> read(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
       throws IOException {
     return verify(world, index, receipts, "").current();
+  }
+
+  /// Check the same boundary that replay will reconstruct after activation, across all dimensions.
+  static Map<String, Map<Position, State>> activation(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts) throws IOException {
+    if (world.features().contains(WorldFormat.SHARED_CLAIMS)
+        || index.manifest().claims().isPresent()
+        || index.acceptances().stream().anyMatch(a -> a.claims().isPresent())
+        || receipts.stream().anyMatch(r -> r.claimEntry().isPresent())) {
+      throw refusal(IndexReader.directory(world), "Expected single-assembly history.");
+    }
+    var history = new ClaimHistory(world, index, null);
+    var earlier = history.earlier(receipts);
+    var ownership =
+        new ClaimOwnership(
+            index, history.roles, IndexReader.directory(world) + "/", world.assembly());
+    ownership.seed(history.store, earlier, history.states);
+    ownership.check(history.states);
+    return history.states;
   }
 
   /// An empty plan ID selects no commits during planning.
@@ -160,7 +181,7 @@ final class ClaimHistory {
     int limit = 0;
     for (var receipt : receipts) {
       String path = store.directory() + "/" + receipt.id() + "/receipt.json";
-      var entry = receipt.claimEntry().orElseThrow(() -> refusal(path, "missing checked receipt"));
+      var entry = entry(receipt, path);
       boolean failed =
           receipt.status() instanceof StoredReceipt.Status.Failed
               || receipt.status() instanceof StoredReceipt.Status.FailedUnanswered;
@@ -183,6 +204,13 @@ final class ClaimHistory {
       throw refusal(IndexReader.directory(world) + "/manifest.json", "missing ownership manifest");
     }
     return receipts.subList(0, limit);
+  }
+
+  /// Ordinary receipts were checked against the sole assembly before activation.
+  private StoredReceipt.ClaimEntry entry(StoredReceipt receipt, String path) throws Refusal {
+    if (!world.features().contains(WorldFormat.SHARED_CLAIMS))
+      return new StoredReceipt.ClaimEntry(world.assembly(), Optional.empty());
+    return receipt.claimEntry().orElseThrow(() -> refusal(path, "missing checked receipt"));
   }
 
   /// Each companion must identify the dimension and contain only cells in its named chunk.

@@ -39,6 +39,7 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.PlanData;
+import org.assemblyengine.engine.plan.cells.SharedRefresh;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
@@ -46,6 +47,8 @@ import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Exercise the public preview on original, unmodified fixture inputs.
 class ConversionTest {
@@ -343,52 +346,105 @@ class ConversionTest {
     assertEquals(new JsonString(first + " is missing"), invalid.get("reason"));
   }
 
-  /// An ordinary acceptance replaces the sealed manifest while keeping the imported pointer.
+  /// A still-imported manifest is checked against local names, even when opened from a sibling.
   @Test
-  void activatesAfterAcceptingTheConvertedOwner(@TempDir Path parent) throws IOException {
+  void preparesImportedOwnershipWithItsOriginalIdentity(@TempDir Path parent) throws IOException {
+    var world = Files.createDirectory(parent.resolve("world"));
+    convertedDoorway(world);
+    var existing = OpenedWorld.open(world);
+    var store = new ReceiptStore(existing);
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) store.read()).value();
+    var index = ((Reading.Accepted<IndexView>) IndexReader.whole(existing, receipts)).value();
+    var directory = world.resolve(".ae-world/ownership");
+    var before = Files.readAllBytes(directory.resolve("manifest.json"));
+    var activation = SharedRefresh.prepareActivation(existing, index, receipts);
+    assertEquals(Fingerprint.of(before), activation.previous().orElseThrow());
+    assertTrue(activation.removeScope());
+    assertArrayEquals(before, Files.readAllBytes(directory.resolve("manifest.json")));
+    var scope = directory.resolve("scope.json");
+    assertTrue(Files.exists(scope));
+    Files.delete(scope);
+    for (var file : activation.files().entrySet()) {
+      Files.write(directory.resolve(file.getKey()), file.getValue());
+    }
+    var format = world.resolve(".ae-world/format.json");
+    Files.writeString(
+        format,
+        Files.readString(format).replace("\"features\":[]", "\"features\":[\"shared_claims\"]"));
+    var sibling = Files.createDirectory(world.resolve("blue"));
+    Files.writeString(
+        sibling.resolve("assembly.ae"),
+        Files.readString(world.resolve("bay/assembly.ae"))
+            .replace("assembly bay", "assembly blue"));
+    Files.delete(world.resolve("bay/assembly.ae"));
+    var view = OpenedWorld.readAssembly(world, "blue");
+    var checked = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(view).read()).value();
+    var after = ((Reading.Accepted<IndexView>) IndexReader.whole(view, checked)).value();
+    assertEquals(Map.of("bay.doorway", 1), after.manifest().elements());
+    new SharedRefresh().verifyHistory(view, after, checked);
+  }
+
+  /// An ordinary acceptance replaces the sealed manifest while keeping the imported pointer.
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void activatesAfterAcceptingTheConvertedOwner(boolean all, @TempDir Path parent)
+      throws IOException {
     var world = Files.createDirectory(parent.resolve("world"));
     var layout = convertedDoorway(world);
     var store = new ReceiptStore(layout);
     var receipts = ((Reading.Accepted<List<StoredReceipt>>) store.read()).value();
     var original = ((Reading.Accepted<IndexView>) IndexReader.whole(layout, receipts)).value();
     var chunk = original.chunks().firstEntry();
-    var record = chunk.getValue().getFirst();
-    var change =
-        IndexChange.accept(original, new TreeMap<>(Map.of(chunk.getKey(), List.of(record))));
+    var records = all ? chunk.getValue() : List.of(chunk.getValue().getFirst());
+    var change = IndexChange.accept(original, new TreeMap<>(Map.of(chunk.getKey(), records)));
     var manifest = change.manifest();
     var retired =
-        new IndexAcceptance.Accepted(
-            record.position(),
-            List.of(),
-            "bay.doorway",
-            PlanData.STONE,
-            PlanData.AIR,
-            manifest.roles().firstKey(),
-            manifest.receipt());
+        records.stream()
+            .map(record ->
+                new IndexAcceptance.Accepted(
+                    record.position(),
+                    List.of(),
+                    "bay.doorway",
+                    PlanData.AIR,
+                    PlanData.STONE,
+                    manifest.roles().firstKey(),
+                    manifest.receipt()))
+            .toList();
     var acceptance =
         new IndexAcceptance(
             Fingerprint.of(manifest.bytes(layout)).text(),
             layout.dimension(),
             manifest.receipt(),
-            List.of(retired),
+            retired,
             Fingerprint.of(new byte[0]).text(),
             1);
     try (var lock = IndexFiles.lock(layout)) {
       IndexFiles.accept(lock, world, store, receipts, change, IndexAcceptance.path(1), acceptance);
     }
+    var existing = OpenedWorld.open(world);
+    var accepted = ((Reading.Accepted<IndexView>) IndexReader.whole(existing, receipts)).value();
+    var directory = world.resolve(".ae-world/ownership");
+    var file = directory.resolve("manifest.json");
+    var acceptancePath = directory.resolve(IndexAcceptance.path(1));
+    var before = Files.readAllBytes(acceptancePath);
+    var activation = SharedRefresh.prepareActivation(existing, accepted, receipts);
+    assertEquals(acceptance.after(), activation.previous().orElseThrow().text());
+    assertFalse(activation.removeScope());
+    assertEquals(all ? 1 : 2, activation.files().size());
+    assertArrayEquals(before, Files.readAllBytes(acceptancePath));
     var format = world.resolve(".ae-world/format.json");
     Files.writeString(
         format,
         Files.readString(format).replace("\"features\":[]", "\"features\":[\"shared_claims\"]"));
     var view = OpenedWorld.readAssembly(world, "bay");
-    var file = world.resolve(".ae-world/ownership/manifest.json");
+    for (var entry : activation.files().entrySet()) {
+      Files.write(directory.resolve(entry.getKey()), entry.getValue());
+    }
     var value = ((ReadResult.Accepted) CanonicalJson.read(Files.readAllBytes(file))).value();
     var fields = new TreeMap<>(((JsonObject) value).members());
-    fields.put("features", new JsonArray(List.of(new JsonString("shared_claims"))));
-    fields.put("claims", new JsonObject(Map.of()));
-    Files.write(file, CanonicalJson.write(new JsonObject(fields)));
     var checked = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(view).read()).value();
-    assertTrue(IndexReader.whole(view, checked) instanceof Reading.Accepted<?>);
+    var after = ((Reading.Accepted<IndexView>) IndexReader.whole(view, checked)).value();
+    new SharedRefresh().verifyHistory(view, after, checked);
     fields.put("next_role", new JsonInteger(99));
     Files.write(file, CanonicalJson.write(new JsonObject(fields)));
     assertTrue(IndexReader.whole(view, checked) instanceof Reading.Refused<?>);

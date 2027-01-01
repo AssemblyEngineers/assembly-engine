@@ -514,6 +514,18 @@ sealed conversion identity and original local names for a manifest still
 in the imported format. Historical names and confirmation plans retain
 their recorded assembly and dimension when a sibling opens the world.
 
+Prepare activation from exactly one existing assembly. Under the world
+lock check the entire receipt sequence, acceptances, manifest and chunks.
+Derive each incomplete state from its surviving numerical span and checked
+history, in the recorded dimension. Retired and accepted spans contribute
+no rows. Refuse missing originals or ambiguous live ownership. Prepare no
+manifest for an unwritten index. For a written index keep the receipt
+pointer, counters, IDs and numerical files, even when the companion table
+is empty. Replace an imported manifest with full names and remove its
+scope sidecar in the same publication. A preview only prepares these bytes
+and the checked protection share. Recheck the inputs under the lock before
+publication.
+
 Durably publish the receipt evidence with the prepared receipt before
 sending any request. Under the world lock use the existing pending index
 protocol for both chunk types and the manifest. Cover every companion put

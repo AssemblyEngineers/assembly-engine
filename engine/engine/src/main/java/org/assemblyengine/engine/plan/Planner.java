@@ -330,9 +330,11 @@ public final class Planner {
     return new ClaimCapture(compiled, source, new ClaimDesign.Inputs(inputs, files.solved()));
   }
 
-  /// Prepare activation from the current design under the ordinary writer locks. This is a preview
-  /// only. A future activation must repeat the check inside its own commit boundary.
-  static ProtectionShares prepareProtectionActivation(
+  /// The protection share comes from today's design. Only history can establish earlier ownership.
+  record Activation(ProtectionShares protections, SharedRefresh.Activation ownership) {}
+
+  /// A preview holds the ordinary writer locks throughout. Publication must repeat the check.
+  static Activation prepareActivation(
       OpenedWorld opened, DigestPrefix snapshot, DigestPrefix registry) throws IOException {
     try (var _ = IndexFiles.lock(opened);
         var _ = StoreLocks.plan(opened);
@@ -349,11 +351,22 @@ public final class Planner {
           || !Files.notExists(acting.root().resolve(ProtectionShareFile.PATH))) {
         throw new ClaimDesign.Refusal("AE4407 Settle the world before preparing activation.");
       }
-      var design = readClaimDesign(acting, snapshot, registry);
-      return new ProtectionShares(
-          acting.world(),
-          Map.of(
-              acting.assembly(), ProtectionShare.from(acting.assembly(), design.input().site())));
+      return HistoryReads.sharing(
+          acting,
+          () -> {
+            var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+            var history = checkedHistory(acting, reads);
+            var index = checkedIndex(acting, reads, history);
+            var ownership = SharedRefresh.prepareActivation(acting, index, history);
+            var design = readClaimDesign(acting, snapshot, registry);
+            var protections =
+                new ProtectionShares(
+                    acting.world(),
+                    Map.of(
+                        acting.assembly(),
+                        ProtectionShare.from(acting.assembly(), design.input().site())));
+            return new Activation(protections, ownership);
+          });
     }
   }
 
