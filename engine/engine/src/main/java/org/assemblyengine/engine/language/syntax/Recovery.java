@@ -309,8 +309,9 @@ public final class Recovery {
 
   /// Only a legal child or a row can compete with a sibling for the same header.
   private Optional<Identity> child(Trace trace, Token token, int depth) {
-    if (depth == 0 || trace.identity == null) return Optional.empty();
-    String parent = trace.identity.type().text();
+    var identity = trace.identity;
+    if (depth == 0 || identity == null) return Optional.empty();
+    String parent = identity.type().text();
     if (!token.spelling().equals("each") && !legalChild.test(parent, token.spelling())) {
       return Optional.empty();
     }

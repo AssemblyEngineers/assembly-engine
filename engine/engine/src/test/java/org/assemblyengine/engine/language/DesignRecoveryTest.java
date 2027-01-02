@@ -11,6 +11,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.syntax.Recovery;
 import org.junit.jupiter.api.Test;
 
+/// Recover independent design blocks without accepting a partially read file.
 class DesignRecoveryTest {
   private static final String PATH = "main/design.ae";
 

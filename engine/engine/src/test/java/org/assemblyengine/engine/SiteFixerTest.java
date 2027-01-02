@@ -11,6 +11,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// Recheck the original site before writing any of the repaired files.
 class SiteFixerTest {
   @Test
   void aChangedLaterFileStopsEveryWrite(@TempDir Path root) throws IOException {

@@ -307,7 +307,8 @@ public final class Parser {
       return Optional.empty();
     }
 
-    if (trace != null && open == 0 && peek() == '{') trace.opening = pos;
+    var tracking = trace;
+    if (tracking != null && open == 0 && peek() == '{') tracking.opening = pos;
     Optional<RecordValue> body = recordValue(name.text());
     if (body.isEmpty()) return Optional.empty();
     return Optional.of(new Block(type, name, body.get(), pos, declaration, call, true));
@@ -315,12 +316,13 @@ public final class Parser {
 
   /// A name can reserve an identity only once the grammar reaches the start of its body or call.
   private void recordHeader(Header header) {
-    if (trace == null || failed() || (peek() != '{' && peek() != '=')) return;
+    var tracking = trace;
+    if (tracking == null || failed() || (peek() != '{' && peek() != '=')) return;
     if (open == 0) {
-      trace.identity = identity(header);
-      trace.headerEnd = pos;
-    } else if (open == 1 && trace.opening >= 0) {
-      trace.nested.add(identity(header));
+      tracking.identity = identity(header);
+      tracking.headerEnd = pos;
+    } else if (open == 1 && tracking.opening >= 0) {
+      tracking.nested.add(identity(header));
     }
   }
 
@@ -416,7 +418,8 @@ public final class Parser {
   }
 
   private void recordEntryAt(int start) {
-    if (trace != null && open == 1 && trace.opening == start) trace.entries.add(pos);
+    var tracking = trace;
+    if (tracking != null && open == 1 && tracking.opening == start) tracking.entries.add(pos);
   }
 
   /// A second word starts a nested block. An equals sign starts a member's value.
@@ -439,7 +442,8 @@ public final class Parser {
     }
     int start = pos;
     var value = value(name.get());
-    if (trace != null) trace.member(name.get(), start, pos, peek(), value.orElse(null));
+    var tracking = trace;
+    if (tracking != null) tracking.member(name.get(), start, pos, peek(), value.orElse(null));
     return value.map(item -> new Member(name.get(), item));
   }
 
@@ -449,8 +453,9 @@ public final class Parser {
     if (assemblyDesign && type.text().equals("each") && peek() != '=') {
       Optional<Parameters> arguments = parameters(ParametersKind.ARGUMENTS);
       skipSpace();
-      if (trace != null && open == 1 && trace.opening >= 0 && !failed() && peek() == '{') {
-        trace.nested.add(new Recovery.Identity(type, name, false, true));
+      var tracking = trace;
+      if (tracking != null && open == 1 && tracking.opening >= 0 && !failed() && peek() == '{') {
+        tracking.nested.add(new Recovery.Identity(type, name, false, true));
       }
       return recordValue(name.text()).map(body -> new Each(type, name, arguments, body, pos));
     }

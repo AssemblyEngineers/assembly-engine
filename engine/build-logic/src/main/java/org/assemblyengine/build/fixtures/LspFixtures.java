@@ -1009,7 +1009,7 @@ final class LspFixtures {
 
     /// A quick fix carries the published diagnostic and the confidence of its own fix.
     private void actionConfidence(JsonNode request, JsonNode action) {
-      String uri = request.path("textDocument").path("uri").asString();
+      String uri = request.path("params").path("textDocument").path("uri").asString();
       JsonNode diagnostic = action.path("diagnostics").path(0);
       boolean published = false;
       for (JsonNode entry : publishedDiagnostics.getOrDefault(uri, JSON.createArrayNode())) {
