@@ -180,6 +180,7 @@ final class NestedQueries {
         && (parent == null ? word.root() : word.parents().containsKey(parent.word()));
   }
 
+  /// Include the enclosing path and the field implied by the parent declaration.
   private static Row row(
       Block block, NestedBlock word, @Nullable NestedBlock parent, String prefix) {
     var field =
