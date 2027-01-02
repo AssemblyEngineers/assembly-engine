@@ -63,6 +63,18 @@ dependencies {
     testImplementation(host.output)
 }
 
+// The replays in the build logic and the tests here tell the children of `ae` apart in the same way.
+// The build logic cannot depend on this build and the class uses the JDK alone, so its source is
+// compiled into the tests as it is.
+val copyProcessCommandLine =
+    tasks.register<Sync>("copyProcessCommandLine") {
+        from(rootProject.layout.projectDirectory.dir("build-logic/src/test/java")) {
+            include("org/assemblyengine/build/fixtures/ProcessCommandLine.java")
+        }
+        into(layout.buildDirectory.dir("generated/sources/processCommandLine/java"))
+    }
+sourceSets.named("test") { java.srcDir(copyProcessCommandLine) }
+
 // The distribution grants native access to org.assemblyengine.cli. Tests exercise the same
 // descriptor-relative store operations from the classpath, where the module has no name.
 tasks.withType<Test>().configureEach {
