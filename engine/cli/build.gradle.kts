@@ -138,6 +138,10 @@ tasks.named<Test>("conformance") {
     inputs.dir(cliTestClasses).withPropertyName("cliTestClasses")
     inputs.files(rootProject.file("../bin/ae"), rootProject.file("../bin/ae-java"))
     inputs.files(
+        rootProject.file("../contracts/schemas/world-assembly-change.schema.json"),
+        rootProject.file("../contracts/schemas/protections.schema.json")
+    ).withPropertyName("assemblyChangeContracts")
+    inputs.files(
         rootProject.file("../contracts/schemas/index-manifest.schema.json"),
         rootProject.file("../contracts/schemas/index-acceptance.schema.json"),
         rootProject.file("../contracts/schemas/plan-manifest.schema.json"),
