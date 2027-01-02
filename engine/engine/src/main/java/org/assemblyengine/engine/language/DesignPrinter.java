@@ -346,8 +346,9 @@ public final class DesignPrinter {
   /// so check the enclosing list even when the capture cannot be bound.
   private String templateRefusal(DesignChange change, Map<String, SourceChain> generated) {
     String name = change.block(subject());
-    if (layout != null && name.startsWith(layout.assembly() + ".")) {
-      name = layout.scope().local(name);
+    var view = layout;
+    if (view != null && name.startsWith(view.assembly() + ".")) {
+      name = view.scope().local(name);
     }
     var chain = generated.get(name);
     if (chain != null) return TemplateWrites.reason(name, chain);
