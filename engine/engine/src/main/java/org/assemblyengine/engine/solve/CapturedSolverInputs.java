@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.assemblyengine.extension.api.ReferencePlace;
+import org.assemblyengine.extension.api.space.Position;
 
 /// One generation's authoring parts and the captured world and physical check it reads.
 public record CapturedSolverInputs(
@@ -43,5 +44,13 @@ public record CapturedSolverInputs(
   }
 
   /// Coordinates of one cell in the captured physical check.
-  public record Cell(long x, long y, long z) {}
+  public record Cell(long x, long y, long z) {
+    // A large edit keys a map by all its cells. With a record's own hash, the cells of a solid
+    // volume share codes in one dense range. `Map.copyOf` then takes time in the square of their
+    // number.
+    @Override
+    public int hashCode() {
+      return new Position(x, y, z).hashCode();
+    }
+  }
 }
