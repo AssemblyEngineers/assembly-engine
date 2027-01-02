@@ -96,7 +96,7 @@ public final class FindingContext {
 
   /// Locate a bound member or one of its items or fields in the capture that supplied it.
   public Optional<EditorQuery.Range> value(EditorQuery.ValuePlace place) {
-    String path = place.member().start().path();
+    String path = place.path();
     return text(path)
         .map(source -> values.computeIfAbsent(path, _ -> new CapturedValues(source)))
         .flatMap(index -> index.range(place));

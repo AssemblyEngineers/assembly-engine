@@ -22,6 +22,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.RowSource;
+import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
@@ -1621,11 +1622,40 @@ public record EditorResult(
       Optional<Box> box,
       Optional<List<Cell>> cells,
       Map<String, Value> members,
-      Map<String, SolveState> solved) {
+      Map<String, SolveState> solved,
+      Optional<SourceChain> origin) {
     public Element {
       cells = cells.map(List::copyOf);
       members = Map.copyOf(members);
       solved = Map.copyOf(solved);
+    }
+
+    /// An ordinary element with solved facts.
+    public Element(
+        String name,
+        String kind,
+        String component,
+        Place.Position start,
+        Place.Position end,
+        Place.Position nameStart,
+        Place.Position nameEnd,
+        Optional<Box> box,
+        Optional<List<Cell>> cells,
+        Map<String, Value> members,
+        Map<String, SolveState> solved) {
+      this(
+          name,
+          kind,
+          component,
+          start,
+          end,
+          nameStart,
+          nameEnd,
+          box,
+          cells,
+          members,
+          solved,
+          Optional.empty());
     }
 
     /// A bound element without solved facts.
@@ -1660,10 +1690,20 @@ public record EditorResult(
 
   /// A bound value and its half-open source range in code points.
   public record Value(
-      JsonValue value, Place.Position start, Place.Position end, List<RowSource> rowSources) {
-    /// Keeps row origins separate from the value.
+      JsonValue value,
+      Place.Position start,
+      Place.Position end,
+      List<RowSource> rowSources,
+      Map<String, SourceChain> origins) {
+    /// Paths are relative to the member. The empty path is the whole value.
     public Value {
       rowSources = List.copyOf(rowSources);
+      origins = Map.copyOf(origins);
+    }
+
+    /// A written value with nested rows.
+    public Value(JsonValue value, Place.Position start, Place.Position end, List<RowSource> rows) {
+      this(value, start, end, rows, Map.of());
     }
 
     /// A value without expanded rows.

@@ -24,13 +24,18 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.engine.core.ScalarText;
+import org.assemblyengine.engine.core.SourceChain;
+import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.editor.EditorResult;
 
 /// The retained checkpoint value shared by compile processes and the front.
 public final class CheckpointCodec {
+  private static final JsonInteger FORMAT = new JsonInteger(1);
+
   private CheckpointCodec() {}
 
   /// An individual checkpoint value cannot be represented as a Base64 string.
@@ -57,8 +62,14 @@ public final class CheckpointCodec {
     return Base64.getEncoder().encodeToString(bytes);
   }
 
+  /// Old captures cannot distinguish a shared value token from its callers.
+  public static boolean supported(JsonValue value) {
+    return value instanceof JsonObject snapshot && FORMAT.equals(snapshot.members().get("format"));
+  }
+
   /// Reads the registered aspect facts without decoding the retained elements and archive bytes.
   public static Optional<EditorResult.Aspects> aspects(JsonObject snapshot) {
+    if (!supported(snapshot)) return Optional.empty();
     if (snapshot.members().get("metadata") instanceof JsonObject metadata) {
       return RestartMetadata.readAspects(metadata);
     }
@@ -83,6 +94,7 @@ public final class CheckpointCodec {
                 "compile",
                     snapshot.compile().<JsonValue>map(JsonInteger::new).orElse(JsonNull.NULL),
                 "elements", new JsonArray(elements),
+                "format", FORMAT,
                 "id", new JsonString(snapshot.id()),
                 "inputs",
                     snapshot
@@ -135,6 +147,10 @@ public final class CheckpointCodec {
     var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     members.put("code", new JsonString(finding.code().name()));
     members.put("cause", new JsonString(finding.cause().name()));
+    if (!finding.marks().isEmpty()) {
+      members.put(
+          "marks", new JsonArray(finding.marks().stream().map(CheckpointCodec::origin).toList()));
+    }
     switch (finding.place()) {
       case Place.None _ -> {}
       case Place.WholeFile file -> members.put("path", scalarString(file.path()));
@@ -312,6 +328,7 @@ public final class CheckpointCodec {
     members.put("nameStart", position(element.nameStart()));
     members.put("nameEnd", position(element.nameEnd()));
     members.put("members", values(element.members()));
+    element.origin().ifPresent(origin -> members.put("origin", chain(origin)));
     if (!element.solved().isEmpty()) {
       var solved = new LinkedHashMap<String, JsonValue>();
       element.solved().forEach((name, state) -> solved.put(name, new JsonString(state.name())));
@@ -344,9 +361,33 @@ public final class CheckpointCodec {
         item.put(
             "rows", new JsonArray(value.rowSources().stream().map(CheckpointCodec::row).toList()));
       }
+      if (!value.origins().isEmpty()) {
+        var paths = new LinkedHashMap<String, JsonValue>();
+        value.origins().forEach((path, origin) -> paths.put(path, chain(origin)));
+        item.put("origins", new JsonObject(paths));
+      }
       result.put(name, new JsonObject(item));
     });
     return new JsonObject(result);
+  }
+
+  /// Keep the token separate from the ordered sites that brought it to this instance.
+  private static JsonValue chain(SourceChain source) {
+    return new JsonObject(
+        Map.of(
+            "token",
+            range(source.token()),
+            "origins",
+            new JsonArray(source.origins().stream().map(CheckpointCodec::origin).toList())));
+  }
+
+  private static JsonValue origin(Origin origin) {
+    return new JsonObject(
+        Map.of("label", new JsonString(origin.label()), "range", range(origin.range())));
+  }
+
+  private static JsonValue range(SourceRange range) {
+    return new JsonObject(Map.of("start", position(range.start()), "end", position(range.end())));
   }
 
   /// Keep the positions alongside the accepted value, outside its solver representation.
@@ -413,6 +454,7 @@ public final class CheckpointCodec {
 
   /// Restores a bound checkpoint without demanding its retained design.
   public static BoundSnapshot read(JsonValue value) {
+    if (!supported(value)) throw new IllegalArgumentException("unsupported checkpoint format");
     JsonObject snapshot = object(value);
     var versions = new LinkedHashMap<String, Integer>();
     object(member(snapshot, "versions"))
@@ -468,8 +510,12 @@ public final class CheckpointCodec {
     Code code = Code.valueOf(text(finding, "code"));
     Cause cause = Cause.valueOf(text(finding, "cause"));
     Place place = readPlace(finding);
+    var marks =
+        finding.members().containsKey("marks")
+            ? array(finding, "marks").stream().map(CheckpointCodec::readOrigin).toList()
+            : List.<Origin>of();
     if (!finding.members().containsKey("name")) {
-      return new Finding.Plain(code, cause, place, text(finding, "expectation"));
+      return new Finding.Plain(code, cause, place, text(finding, "expectation"), "", marks);
     }
     return new Finding.Named(
         code,
@@ -478,7 +524,9 @@ public final class CheckpointCodec {
         text(finding, "name"),
         FindingCells.NONE,
         text(finding, "reason"),
-        Finding.Propagation.valueOf(text(finding, "propagation")));
+        Finding.Propagation.valueOf(text(finding, "propagation")),
+        "",
+        marks);
   }
 
   /// Nowhere, a whole file, or a line and column in one.
@@ -760,7 +808,8 @@ public final class CheckpointCodec {
             nullable(entry, "box").map(CheckpointCodec::readBox),
             Optional.empty(),
             readValues(entry.members().getOrDefault("members", new JsonObject(Map.of()))),
-            solved);
+            solved,
+            Optional.ofNullable(entry.members().get("origin")).map(CheckpointCodec::readChain));
     Optional<List<CellRuns.Run>> runs =
         nullable(entry, "runs")
             .map(value -> elements(value).stream().map(run -> readRun(object(run))).toList());
@@ -780,12 +829,40 @@ public final class CheckpointCodec {
                   member(item, "value"),
                   readPosition(member(item, "start")),
                   readPosition(member(item, "end")),
-                  readRows(item)));
+                  readRows(item),
+                  readPaths(item)));
         });
     return Map.copyOf(result);
   }
 
-  /// Older checkpoints omit the row sources. A present list must match the value's row order.
+  private static Map<String, SourceChain> readPaths(JsonObject item) {
+    if (!item.members().containsKey("origins")) return Map.of();
+    var paths = new LinkedHashMap<String, SourceChain>();
+    object(member(item, "origins"))
+        .members()
+        .forEach((path, value) -> paths.put(path, readChain(value)));
+    return paths;
+  }
+
+  private static SourceChain readChain(JsonValue value) {
+    var chain = object(value);
+    return new SourceChain(
+        readRange(member(chain, "token")),
+        array(chain, "origins").stream().map(CheckpointCodec::readOrigin).toList());
+  }
+
+  private static Origin readOrigin(JsonValue value) {
+    var origin = object(value);
+    return new Origin(text(origin, "label"), readRange(member(origin, "range")));
+  }
+
+  private static SourceRange readRange(JsonValue value) {
+    var range = object(value);
+    return new SourceRange(
+        readPosition(member(range, "start")), readPosition(member(range, "end")));
+  }
+
+  /// A present list must match the value's row order.
   private static List<RowSource> readRows(JsonObject item) {
     if (!item.members().containsKey("rows")) return List.of();
     var rows = elements(member(item, "rows"));

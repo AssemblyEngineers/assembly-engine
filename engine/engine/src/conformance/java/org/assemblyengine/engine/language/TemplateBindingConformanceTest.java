@@ -10,11 +10,16 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.regex.Pattern;
+import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.SourceRange;
+import org.assemblyengine.engine.editor.EditorQuery;
 import org.junit.jupiter.api.Test;
 
 /// Exercise the binding contract against written examples and exact source ranges.
@@ -309,6 +314,49 @@ class TemplateBindingConformanceTest {
         template pale { each = 3 }
         """,
         List.of("AE2005 duplicate_name | 2 pale | 3 pale | 4 pale"));
+  }
+
+  @Test
+  void projectionKeepsTheDistinctCallsForSharedRowTokens() throws IOException {
+    String written = read("nested/written");
+    var inspection = fixtures.inspect(written, "", "");
+    var index = inspection.boundSite().orElseThrow().expansion();
+    var elements = inspection.elements().orElseThrow();
+    var dawn = elements.getFirst().members().get("beats");
+    var dusk = elements.getLast().members().get("beats");
+    assertEquals(index.origins("dawn").get(""), elements.getFirst().origin().orElseThrow());
+    assertEquals(index.origins("dawn").get("beats[0].pitch"), dawn.origins().get("[0].pitch"));
+    assertEquals(index.origins("dusk").get("beats[0].pitch"), dusk.origins().get("[0].pitch"));
+    assertEquals(dawn.origins().get("[0].pitch").token(), dusk.origins().get("[0].pitch").token());
+    assertFalse(dawn.origins().get("[0].pitch").equals(dusk.origins().get("[0].pitch")));
+    assertEquals(index.origins("dawn").get("beats[1].parent"), dawn.origins().get("[1].parent"));
+    assertEquals(index.origins("dawn").get("beats[1]"), dawn.origins().get("[1]"));
+  }
+
+  @Test
+  void solverSubjectsUseTheSupplyingFileForEachRowAndField() {
+    String calls = "chime dawn = band(n = 4)";
+    String definitions =
+        "template chime band(n) { beats = [{ key = high count = $n pitch = 0.5 }] }";
+    var inspection = fixtures.inspect(calls, definitions, "");
+    var beats = inspection.elements().orElseThrow().getFirst().members().get("beats");
+    var context =
+        new FindingContext(
+            FindingContext.sources(
+                Map.of(
+                    "main/design.ae", calls.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    "main/wash.ae",
+                        definitions.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+    var count = new EditorQuery.ValuePlace(beats, OptionalInt.of(0), Optional.of("count"));
+    var pitch = new EditorQuery.ValuePlace(beats, OptionalInt.of(0), Optional.of("pitch"));
+    int start = calls.indexOf("4");
+    assertEquals(
+        new EditorQuery.Range("main/design.ae", start, start + 1),
+        context.value(count).orElseThrow());
+    start = definitions.indexOf("0.5");
+    assertEquals(
+        new EditorQuery.Range("main/wash.ae", start, start + 3),
+        context.value(pitch).orElseThrow());
   }
 
   @Test

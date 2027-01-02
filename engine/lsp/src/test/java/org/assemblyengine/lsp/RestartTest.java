@@ -60,6 +60,53 @@ class RestartTest {
   @TempDir Path site;
 
   @Test
+  void unsupportedCheckpointsRebuildFromOpenBuffersAndCurrentInputs() throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    String overlay = "# revised\n" + Files.readString(site.resolve("floor.ae"));
+    var timer = Executors.newSingleThreadScheduledExecutor();
+    var workers = Executors.newFixedThreadPool(2);
+    var threads = new Workspace.Threads(timer, workers);
+    try {
+      var checkpoint = Restart.snapshot(compileSite(threads));
+      for (boolean old : List.of(true, false)) {
+        var invalid = new TreeMap<>(checkpoint.members());
+        if (old) invalid.put("format", new JsonInteger(0));
+        else invalid.remove("format");
+        var restored =
+            Restart.read(
+                    seed(
+                        Map.of(
+                            "compile", new JsonInteger(8),
+                            "blocked", new JsonString("old"),
+                            "retained", new JsonObject(invalid),
+                            "buffers",
+                                new JsonArray(
+                                    List.of(
+                                        Restart.buffer(
+                                            "floor.ae", new OpenBuffers.Buffer(5, overlay)))))))
+                .orElseThrow()
+                .seed();
+        assertTrue(restored.retained().isEmpty());
+        assertTrue(restored.blocked().isEmpty());
+        try (var workspace =
+            new Workspace(site, EditorContext.start(EditorWorkspaceTest.BOTH), threads, _ -> {})) {
+          workspace.restore(restored);
+          workspace.start();
+          var rebuilt = currentView(workspace).bound().orElseThrow();
+          assertEquals(9, rebuilt.compile().orElseThrow());
+          assertArrayEquals(
+              overlay.getBytes(StandardCharsets.UTF_8), rebuilt.sources().get("floor.ae").bytes());
+        }
+      }
+    } finally {
+      timer.shutdownNow();
+      workers.shutdownNow();
+      assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+      assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
   void availabilitySurvivesRealSeedRoundTrip() throws Exception {
     OneBoxEditorSite.copyTo(site);
     Files.writeString(

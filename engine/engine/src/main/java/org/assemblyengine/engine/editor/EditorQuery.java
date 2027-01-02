@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.SourceChain;
 
 /// Immutable data returned by read-only editor queries. Offsets count Unicode code points.
 public final class EditorQuery {
@@ -13,7 +14,24 @@ public final class EditorQuery {
   public record Range(String path, int start, int end) {}
 
   /// A bound member's value, optionally narrowed to one zero-based item and one field.
-  public record ValuePlace(EditorResult.Value member, OptionalInt row, Optional<String> field) {}
+  public record ValuePlace(EditorResult.Value member, OptionalInt row, Optional<String> field) {
+    /// Resolve the exact supplied token, including a field inferred from a nested header.
+    public Optional<SourceChain> origin() {
+      String path = row.isPresent() ? "[" + row.getAsInt() + "]" : "";
+      return Optional.ofNullable(
+          member.origins().get(path + field.map(name -> "." + name).orElse("")));
+    }
+
+    /// Select the supplying file before converting any positions to offsets.
+    public String path() {
+      var chain = origin();
+      if (chain.isPresent()) return chain.orElseThrow().token().start().path();
+      if (row.isPresent() && row.getAsInt() >= 0 && row.getAsInt() < member.rowSources().size()) {
+        return member.rowSources().get(row.getAsInt()).start(field).orElse(member.start()).path();
+      }
+      return member.start().path();
+    }
+  }
 
   /// A completion's insertion word, semantic category, type and any declaration facts.
   public record Completion(

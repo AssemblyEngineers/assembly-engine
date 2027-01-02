@@ -11,6 +11,7 @@ import org.assemblyengine.engine.core.SourceRange;
 
 /// Expanded names are local to the selected assembly. Paths use solver row order.
 public final class ExpansionIndex {
+  static final ExpansionIndex EMPTY = new ExpansionIndex(Map.of(), Map.of(), Map.of());
   private final Map<String, Map<String, SourceChain>> elements;
   private final Map<SourceRange, List<String>> instances;
   private final Map<SourceRange, Map<String, SourceChain>> blocks;
@@ -59,6 +60,7 @@ public final class ExpansionIndex {
     }
 
     ExpansionIndex build() {
+      if (blocks.isEmpty()) return EMPTY;
       instances.replaceAll((_, names) -> List.copyOf(names));
       return new ExpansionIndex(elements, instances, blocks);
     }

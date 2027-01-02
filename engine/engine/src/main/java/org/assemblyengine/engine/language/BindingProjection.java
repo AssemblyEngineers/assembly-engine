@@ -60,6 +60,7 @@ final class BindingProjection {
       Map<Integer, Integer> ends,
       Map<String, SourceChain> expanded) {
     var result = new LinkedHashMap<String, EditorResult.Value>();
+    var paths = memberPaths(expanded);
     for (Syntax.Member member : Shapes.members(block.block().body())) {
       var accepted = block.members().byName().get(member.name().text());
       if (accepted != null) {
@@ -70,18 +71,34 @@ final class BindingProjection {
                 : List.<RowSource>of();
         String name = member.name().text();
         var projected = value(accepted.value(), syntax);
-        var chain = expanded.get(name);
+        var originsByPath = paths.getOrDefault(name, Map.of());
+        var chain = originsByPath.get("");
         if (chain != null) {
           result.put(
               name,
               new EditorResult.Value(
-                  projected, chain.token().start(), chain.token().end(), origins));
+                  projected, chain.token().start(), chain.token().end(), origins, originsByPath));
         } else {
-          result.put(name, written(source, syntax, ends, projected, origins));
+          result.put(name, written(source, syntax, ends, projected, origins, originsByPath));
         }
       }
     }
     return Map.copyOf(result);
+  }
+
+  /// Split once by the first path segment so similarly named members stay independent.
+  private static Map<String, Map<String, SourceChain>> memberPaths(
+      Map<String, SourceChain> expanded) {
+    var paths = new LinkedHashMap<String, Map<String, SourceChain>>();
+    expanded.forEach((path, chain) -> {
+      if (path.isEmpty()) return;
+      int end = 0;
+      while (end < path.length() && path.charAt(end) != '.' && path.charAt(end) != '[') end++;
+      paths
+          .computeIfAbsent(path.substring(0, end), _ -> new LinkedHashMap<>())
+          .put(path.substring(end), chain);
+    });
+    return paths;
   }
 
   /// Use the original value token when a substitution crossed a file boundary.
@@ -90,12 +107,15 @@ final class BindingProjection {
       Syntax.Value syntax,
       Map<Integer, Integer> ends,
       JsonValue projected,
-      List<RowSource> origins) {
+      List<RowSource> origins,
+      Map<String, SourceChain> paths) {
     if (origins.isEmpty()) {
       return new EditorResult.Value(
           projected,
           position(source, syntax.offset()),
-          position(source, Objects.requireNonNull(ends.get(syntax.offset()))));
+          position(source, Objects.requireNonNull(ends.get(syntax.offset()))),
+          origins,
+          paths);
     }
     var end =
         origins.stream()
@@ -104,7 +124,7 @@ final class BindingProjection {
                 Comparator.comparingInt(Place.Position::line)
                     .thenComparingInt(Place.Position::column))
             .orElseThrow();
-    return new EditorResult.Value(projected, origins.getFirst().block(), end, origins);
+    return new EditorResult.Value(projected, origins.getFirst().block(), end, origins, paths);
   }
 
   /// Indexes the end of each token and each complete nested value in one pass per source.

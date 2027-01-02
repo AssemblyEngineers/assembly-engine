@@ -79,7 +79,8 @@ final class WorkerBinding {
         element.box(),
         element.cells(),
         element.members(),
-        element.solved());
+        element.solved(),
+        element.origin());
   }
 
   /// Recreate the solver's local view while replaying the world capture at acceptance.

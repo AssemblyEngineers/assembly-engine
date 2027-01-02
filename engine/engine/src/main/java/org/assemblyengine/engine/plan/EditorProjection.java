@@ -714,7 +714,8 @@ final class EditorProjection {
         projected.flatMap(EditorProjection::box),
         projected,
         element.members(),
-        solved);
+        solved,
+        element.origin());
   }
 
   /// Finds the smallest inclusive box of a nonempty cell set.
