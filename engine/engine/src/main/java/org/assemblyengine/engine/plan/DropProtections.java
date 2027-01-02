@@ -13,8 +13,11 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.AssemblyConfirmation;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.SharedPublication.Mode;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
@@ -25,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 
 /// A command can pass only the absent assembly and the fingerprint it showed the person. Neither a
 /// caller's count nor a supplied list of boxes can authorize a change.
-final class DropProtections {
+public final class DropProtections {
   private static final String OPERATION = "drop-protections";
   private static final String SERVER = ".ae-world/protections.json";
   private static final String APPLY = "ae apply <plan> --servers <file> --server <name>";
@@ -34,7 +37,7 @@ final class DropProtections {
           + " remaining assembly.";
 
   /// The text and JSON forms describe the same checked operation.
-  record Report(JsonObject data, String text) {}
+  public record Report(JsonObject data, String text) {}
 
   /// The checked inputs and changes are identical for preview and confirmation.
   private record Preview(
@@ -54,6 +57,19 @@ final class DropProtections {
     publication = new SharedPublication(world, FileDurability.SYSTEM);
   }
 
+  /// A malformed confirmation is a refusal, never an implicit preview.
+  public static Report change(OpenedWorld world, String assembly, AssemblyConfirmation request)
+      throws IOException {
+    var confirmation = request.fingerprint();
+    var operation = new DropProtections(world, assembly);
+    var fingerprint = confirmation.flatMap(Fingerprint::parse);
+    var report =
+        confirmation.isPresent() && fingerprint.isEmpty()
+            ? operation.refused("Invalid fingerprint. Run " + operation.command() + " --preview.")
+            : operation.run(fingerprint.orElse(null));
+    return report;
+  }
+
   static Report preview(OpenedWorld world, String assembly) throws IOException {
     return new DropProtections(world, assembly).run(null);
   }
@@ -70,6 +86,9 @@ final class DropProtections {
       OpenedWorld.checkAssemblyName(assembly);
     } catch (IllegalArgumentException invalid) {
       return refused("Choose a valid assembly name. Run ae world inspect.");
+    }
+    if (!world.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      return refused("This world has no published protections to remove. Run ae world inspect.");
     }
     try {
       var mode = confirmation == null ? Mode.PREVIEW : Mode.CONFIRM;
@@ -176,7 +195,7 @@ final class DropProtections {
         + " in world "
         + world.world()
         + " at "
-        + world.root()
+        + ScalarText.printable(world.root().toString())
         + " for assembly "
         + assembly;
   }
@@ -189,7 +208,8 @@ final class DropProtections {
     fields.put("warnings", new JsonArray(List.of()));
     fields.put("refusals", new JsonArray(List.of(new JsonString(reason))));
     return new Report(
-        new JsonObject(Map.of("preview", new JsonObject(fields))), heading() + "\n" + reason);
+        new JsonObject(Map.of("preview", new JsonObject(fields))),
+        heading() + "\n" + ScalarText.printable(reason));
   }
 
   /// Use the same checked preview for both forms, with the next action outside its fingerprint.
@@ -200,13 +220,16 @@ final class DropProtections {
     lines.add(heading());
     lines.add(confirmed ? "Removed protections." : "Preview");
     lines.add("Checked files");
-    preview.inputs().forEach((path, print) -> lines.add(path + " " + print.text()));
+    preview
+        .inputs()
+        .forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
     lines.add("Resulting files");
-    new TreeMap<>(preview.changes()).forEach((path, print) -> lines.add(path + " " + print.text()));
+    new TreeMap<>(preview.changes())
+        .forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
     boxes(lines, "Planning", preview.removal().lostPlanning());
     boxes(lines, "Server", preview.removal().lostServer());
     lines.add("Built blocks owned by " + assembly + " including shared blocks " + preview.built());
-    lines.addAll(preview.warnings());
+    preview.warnings().forEach(warning -> lines.add(ScalarText.printable(warning)));
     if (!confirmed) lines.add(APPLY);
     lines.add(next);
     return new Report(

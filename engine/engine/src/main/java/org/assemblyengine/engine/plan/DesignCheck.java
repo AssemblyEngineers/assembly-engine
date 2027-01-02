@@ -108,7 +108,7 @@ public final class DesignCheck {
       throws EngineIoException {
     if (!request.sources().containsKey("world.ae")) return null;
     try {
-      return OpenedWorld.open(site);
+      return OpenedWorld.readCapture(site, request.sources().keySet());
     } catch (java.io.IOException failure) {
       throw new EngineIoException("world.ae", "opening the captured world", failure);
     }

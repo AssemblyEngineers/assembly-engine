@@ -19,9 +19,11 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -117,6 +119,7 @@ public final class SharedRollback {
     private final ClaimFiles.Identity identity;
     private final String assembly;
     private final ClaimFiles.Receipt claims;
+    private final Set<Position> writes;
     private final List<List<Position>> units;
 
     /// Capture the original unit partition before the caller chooses the skipped cells.
@@ -125,6 +128,7 @@ public final class SharedRollback {
       identity = new ClaimFiles.Identity(world.world(), dimension, world.features());
       assembly = assembly(target.receipt());
       claims = target.claims();
+      writes = target.writes();
       units =
           target.receipt().indexOnly()
               ? List.of()
@@ -151,6 +155,25 @@ public final class SharedRollback {
 
     private byte[] serialize(ClaimFiles.Receipt inverse) {
       return ClaimFiles.writeReceipt(identity, assembly, inverse.roles(), inverse.rows());
+    }
+
+    /// The recorded writer and restored state govern exceptions even when a sibling opens the
+    /// world.
+    public ProtectionWrites protectionWrites(Set<Position> left) {
+      var inverse =
+          claims.rows().stream()
+              .filter(row -> writes.contains(row.at()) && !left.contains(row.at()))
+              .map(row ->
+                  new PlanRow(
+                      row.at(),
+                      0,
+                      List.of(),
+                      Optional.empty(),
+                      List.of(),
+                      /* before= */ row.after(),
+                      /* after= */ row.before()))
+              .toList();
+      return new ProtectionWrites(assembly, identity.dimension(), inverse);
     }
 
     /// A restored air write inherits its permission from the preceding recorded owner.
@@ -197,34 +220,94 @@ public final class SharedRollback {
   /// The sender must hold the lock until the inverse is committed or its outcome is unknown.
   public record Sent(StoredReceipt target, IndexView index, Ready ready) {}
 
+  /// The apply's original scope and the inverse writes subject to current protections.
+  public record ProtectionWrites(String assembly, String dimension, List<PlanRow> inverse) {}
+
   /// Check the entire history before a server read or a new receipt.
   public static Sent sent(IndexFiles.SharedLock lock, String id) throws IOException {
-    var checked = inspect(lock.world(), id);
-    if (checked.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
-    if (checked.target().indexOnly()) throw refusal(id, "expected a sent apply");
-    return new Sent(checked.target(), checked.index(), (Ready) checked.result());
+    return select(lock, id).sent();
   }
 
   /// Restore a shared index-only apply without reading a plan, a design or a server.
   public static StoredReceipt offline(OpenedWorld world, String id, FileDurability durability)
       throws IOException {
     try (var lock = IndexFiles.sharedLock(world, durability)) {
-      var checked = inspect(world, id);
+      return select(lock, id).offline();
+    }
+  }
+
+  /// Select the route only after checking the complete history under the caller's lock.
+  public static Selection select(IndexFiles.SharedLock lock, String id) throws IOException {
+    var selection = inspectLocked(lock, id);
+    if (selection.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
+    return selection;
+  }
+
+  /// Keep structured blocker evidence for the command that reports the refusal.
+  public static Selection inspectLocked(IndexFiles.SharedLock lock, String id) throws IOException {
+    return new Selection(lock, inspect(lock.world(), id));
+  }
+
+  /// Keep the checked states and the lock together until the selected inverse is prepared.
+  public static final class Selection {
+    private final IndexFiles.SharedLock lock;
+    private final Checked checked;
+
+    private Selection(IndexFiles.SharedLock lock, Checked checked) {
+      this.lock = lock;
+      this.checked = checked;
+    }
+
+    /// The unreversed apply identified by the checked history.
+    public StoredReceipt target() {
+      return checked.target();
+    }
+
+    /// The checked decision for the selected receipt.
+    public Result result() {
+      return checked.result();
+    }
+
+    /// Select the sent inverse for the caller's protection and server checks.
+    public Sent sent() throws IOException {
+      if (target().indexOnly()) throw refusal(target().id(), "expected a sent apply");
+      var ready = requireReady();
+      return new Sent(target(), checked.index(), ready);
+    }
+
+    private Ready requireReady() throws Refusal {
       if (checked.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
-      var target = checked.target();
-      if (!target.indexOnly()) throw refusal(id, "expected an index-only apply");
-      var ready = (Ready) checked.result();
+      return (Ready) checked.result();
+    }
+
+    /// Commit an inverse of the recorded ownership changes without contacting a server.
+    public StoredReceipt offline() throws IOException {
+      if (!target().indexOnly()) throw refusal(target().id(), "expected an index-only apply");
+      var world = lock.world();
+      var ready = requireReady();
       var inverse = ready.claims.inverse(Set.of());
-      var receipt = new ReceiptStore(world).prepareSharedInverse(target, ready.serialize(inverse));
+      var receipt =
+          new ReceiptStore(world).prepareSharedInverse(target(), ready.serialize(inverse));
       var change =
           SharedRefresh.inverse(
-              ready.identity, checked.index(), checked.current(), target, receipt, inverse);
+              world,
+              ready.identity,
+              checked.index(),
+              checked.current(),
+              target(),
+              receipt,
+              inverse);
       return lock.commit(change, new SharedRefresh());
     }
   }
 
-  /// Check settlement before loading the index and identifying the unreversed target.
-  private static Checked inspect(OpenedWorld world, String id) throws IOException {
+  /// Read the named receipt's status only after checking settlement and the receipt sequence.
+  public static List<StoredReceipt> receipts(IndexFiles.SharedLock lock) throws IOException {
+    return receipts(lock.world());
+  }
+
+  /// A missing companion is damaged shared evidence, even before the target is identified.
+  private static List<StoredReceipt> receipts(OpenedWorld world) throws IOException {
     try {
       var pending = PendingOperation.read(world);
       if (pending.isPresent()) throw refusal(pending.orElseThrow().path(), "unsettled world");
@@ -232,11 +315,18 @@ public final class SharedRollback {
       throw refusal(invalid.path(), invalid.reason());
     } catch (NoSuchFileException missing) {
       throw refusal(
-          world.root().relativize(Path.of(missing.getFile())).toString(), "missing evidence");
+          SiteDirectory.relative(world.root(), Path.of(missing.getFile())), "missing evidence");
     }
     var store = new ReceiptStore(world);
-    var receipts = checked(store.read(), store.directory());
-    var index = checked(IndexReader.whole(world, receipts), IndexReader.directory(world));
+    return checked(store.read(), store.directory());
+  }
+
+  /// Check settlement before loading the index and identifying the unreversed target.
+  private static Checked inspect(OpenedWorld world, String id) throws IOException {
+    var store = new ReceiptStore(world);
+    var receipts = receipts(world);
+    var index = checked(IndexReader.shared(world, receipts), IndexReader.directory(world));
+    HistoryInventory.verifyChecked(world, index, receipts, null);
     var target = target(store, receipts, id);
     if (!(target.kind() instanceof StoredReceipt.Kind.Apply)
         || !(target.status() instanceof StoredReceipt.Status.Done)
@@ -274,7 +364,13 @@ public final class SharedRollback {
     proposal.add(done.withStatus(new StoredReceipt.Status.FailedUnanswered()));
     var checked = verifyInverse(world, index, proposal, Map.of());
     return SharedRefresh.inverse(
-        checked.identity(), index, checked.current(), checked.target(), done, checked.claims());
+        world,
+        checked.identity(),
+        index,
+        checked.current(),
+        checked.target(),
+        done,
+        checked.claims());
   }
 
   /// The checked selection and current states in the target's dimension.

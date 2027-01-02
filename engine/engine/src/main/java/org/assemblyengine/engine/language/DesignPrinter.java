@@ -302,7 +302,7 @@ public final class DesignPrinter {
       throws EngineIoException {
     if (captured.contains("world.ae")) {
       try {
-        return refusedFile(OpenedWorld.open(site), captured, others, file);
+        return refusedFile(OpenedWorld.readCapture(site, captured), captured, others, file);
       } catch (java.io.IOException failure) {
         throw new EngineIoException("world.ae", "opening the captured world", failure);
       }

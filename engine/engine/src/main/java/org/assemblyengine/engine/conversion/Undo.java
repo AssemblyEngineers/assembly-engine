@@ -59,7 +59,8 @@ final class Undo {
           ".ae-world/format.json",
           "Cannot undo conversion with "
               + String.join(", ", features)
-              + " enabled. Later work in this world depends on these features.");
+              + " enabled. Later work in this world depends on these features. "
+              + "Run ae world inspect to see the current world.");
     }
     var layout = WorldLayout.open(directory);
     AcceptLock.checkPending(layout.root());

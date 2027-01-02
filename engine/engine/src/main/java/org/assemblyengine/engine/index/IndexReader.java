@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -25,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.ArchiveEntry;
 import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
@@ -36,6 +38,9 @@ import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.receipt.ReceiptIdentity;
+import org.assemblyengine.engine.receipt.ReceiptMetadata;
+import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.sync.protocol.Position;
@@ -93,13 +98,27 @@ public final class IndexReader {
   private final String indexPath;
   private final String manifestPath;
   private final String pendingPath;
+  private final Heads headsMode;
+
+  /// Readers without full replay must refuse a manifest carrying heads.
+  private enum Heads {
+    ABSENT,
+    REQUIRED
+  }
+
   // The highest receipt number, of `r-999999999999`.
   private static final long LAST_RECEIPT = 999_999_999_999L;
 
   /// Choose a namespace once and keep it for all evidence inspected in this read.
   private IndexReader(Path site, @Nullable WorldView layout) {
+    this(site, layout, Heads.ABSENT);
+  }
+
+  /// Select the evidence expected for the whole read before inspecting any paths.
+  private IndexReader(Path site, @Nullable WorldView layout, Heads headsMode) {
     this.site = site;
     this.layout = layout;
+    this.headsMode = headsMode;
     indexPath = layout == null ? INDEX : directory(layout);
     manifestPath = indexPath + "/" + IndexManifest.NAME;
     pendingPath = layout == null ? PENDING : pending(layout);
@@ -129,8 +148,13 @@ public final class IndexReader {
   /// @param acceptancePaths the acceptance files' paths relative to `index/`
   /// @param chunks the chunks that the chunk files are of
   /// @param claims the paths of all shared claim companions
+  /// @param heads the history head paths in file order
   private record Listing(
-      boolean hasManifest, List<String> acceptancePaths, List<Chunk> chunks, List<String> claims) {}
+      boolean hasManifest,
+      List<String> acceptancePaths,
+      List<Chunk> chunks,
+      List<String> claims,
+      List<String> heads) {}
 
   /// What the records of a chunk file are held against: the ids the manifest gives, and the numbers
   /// of the receipts that merged into the index.
@@ -143,7 +167,7 @@ public final class IndexReader {
       Set<Integer> elements, Set<Integer> roles, Set<Integer> scopedRoles, Set<Long> merged) {
 
     /// What the manifest and the receipts of the store make known.
-    static Known of(IndexManifest manifest, List<StoredReceipt> receipts) {
+    static Known of(IndexManifest manifest, List<? extends ReceiptIdentity> receipts) {
       Set<Integer> elements = new TreeSet<>(manifest.elements().values());
       Set<Integer> roles = ids(manifest.roles().values().stream());
       Set<Integer> scopedRoles =
@@ -151,7 +175,7 @@ public final class IndexReader {
       Set<Long> merged =
           receipts.stream()
               .filter(Known::mergedApply)
-              .map(StoredReceipt::number)
+              .map(ReceiptIdentity::number)
               .collect(Collectors.toCollection(TreeSet::new));
 
       return new Known(elements, roles, scopedRoles, merged);
@@ -164,7 +188,7 @@ public final class IndexReader {
 
     /// Whether a record may name the receipt: an apply that is `done` or `rolled_back`, with
     /// `index`.
-    private static boolean mergedApply(StoredReceipt receipt) {
+    private static boolean mergedApply(ReceiptIdentity receipt) {
       boolean ended =
           receipt.status() instanceof StoredReceipt.Status.Done
               || receipt.status() instanceof StoredReceipt.Status.RolledBack;
@@ -187,13 +211,170 @@ public final class IndexReader {
     return new IndexReader(layout.root(), layout).whole(receipts);
   }
 
+  /// Use the caller's checked receipt sequence, including any temporary failure during settlement.
+  /// The caller must replay the bodies and compare their projections under the same lock.
+  public static Reading<IndexView> shared(WorldView layout, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected shared_claims.");
+    return new IndexReader(layout.root(), layout, Heads.REQUIRED).whole(receipts);
+  }
+
+  /// The checked inputs to a shared history replay, before comparison with the head projections.
+  public record Inventory(List<StoredReceipt> receipts, IndexView index) {}
+
+  /// Planning checks the complete index against declarations before selecting receipt bodies.
+  public record PlanningInventory(List<ReceiptMetadata> receipts, IndexView index) {}
+
+  /// Require both trees and the complete index before planning can choose any request bodies.
+  public static Reading<PlanningInventory> planningInventory(WorldView layout)
+      throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected shared_claims.");
+    var reader = new IndexReader(layout.root(), layout, Heads.REQUIRED);
+    var store = new ReceiptStore(layout);
+    try {
+      reader.pending();
+      reader.checkTree(reader.indexPath);
+      reader.checkTree(store.directory());
+      var receipts = store.planningMetadata();
+      return reader.whole(receipts).map(index -> new PlanningInventory(receipts, index));
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// Check both file trees before reading any receipt, acceptance or manifest bytes. The caller
+  /// must still replay the checked bodies and compare the resulting heads under the world lock.
+  public static Reading<Inventory> inventory(WorldView layout) throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected shared_claims.");
+    var reader = new IndexReader(layout.root(), layout, Heads.REQUIRED);
+    var store = new ReceiptStore(layout);
+    try {
+      reader.checkTree(reader.indexPath);
+      reader.checkTree(store.directory());
+      return switch (store.read()) {
+        case Reading.Refused<List<StoredReceipt>>(var reason) -> new Reading.Refused<>(reason);
+        case Reading.Accepted<List<StoredReceipt>>(var receipts) ->
+            reader.whole(receipts).map(index -> new Inventory(receipts, index));
+      };
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// The activation decision's checked replacement and its installed prefix.
+  public record Activation(
+      Optional<byte[]> replacement,
+      Optional<Fingerprint> previous,
+      Set<String> installed,
+      Optional<Fingerprint> removedScope) {}
+
+  /// Replay the earlier index through the same readers after any prefix of activation. The caller
+  /// has checked the exact installed destinations and remaining sources.
+  public static Reading<Inventory> activation(WorldView earlier, Activation activation)
+      throws EngineIoException {
+    if (earlier.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected the earlier declaration.");
+    var reader = new IndexReader(earlier.root(), earlier);
+    var store = new ReceiptStore(earlier);
+    try {
+      reader.checkTree(reader.indexPath);
+      reader.checkTree(store.directory());
+      if (earlier.origin().isPresent() && ConversionInventory.read(earlier).isEmpty())
+        throw breaks(Cause.INCONSISTENT, reader.indexPath, "missing checked conversion inventory");
+      return switch (store.read()) {
+        case Reading.Refused<List<StoredReceipt>>(var reason) -> new Reading.Refused<>(reason);
+        case Reading.Accepted<List<StoredReceipt>>(var receipts) -> {
+          if (activation.previous().isEmpty())
+            yield reader.whole(receipts).map(index -> new Inventory(receipts, index));
+          yield new Reading.Accepted<>(
+              new Inventory(receipts, reader.earlierIndex(earlier, receipts, activation)));
+        }
+      };
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// Only the established prefix may shadow earlier paths. Every numerical chunk and acceptance
+  /// still comes from disk, even after the old manifest has been replaced.
+  private IndexView earlierIndex(
+      WorldView earlier, List<StoredReceipt> receipts, Activation activation)
+      throws EngineIoException {
+    var previous = activation.previous().orElseThrow();
+    var listing = listing(null, activation.installed());
+    var acceptances = acceptances(receipts, listing.acceptancePaths());
+    var bytes = earlierBytes(earlier, activation.replacement().orElseThrow(), previous);
+    if (!Fingerprint.of(bytes).equals(previous))
+      throw breaks(Cause.INCONSISTENT, manifestPath, "changed earlier manifest");
+    var manifest = manifest(receipts, acceptances, bytes, activation.removedScope().orElse(null));
+    var known = Known.of(manifest, receipts);
+    var chunks = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
+    for (var chunk : listing.chunks()) {
+      chunks.put(chunk.path(), chunk(manifest, known, chunk, null));
+    }
+    everyListedFileRead(manifest, chunks);
+    return new IndexView(true, manifest, chunks, acceptances);
+  }
+
+  /// A still-imported manifest used local names and no world identity.
+  private byte[] earlierBytes(WorldView earlier, byte[] replacement, Fingerprint previous) {
+    var value = canonical(replacement, manifestPath, "the manifest is not canonical JSON");
+    if (!(value instanceof JsonObject object))
+      throw breaks(Cause.INVALID_MEMBERS, manifestPath, "expected an object");
+    var fields = new TreeMap<>(object.members());
+    fields.keySet().removeAll(List.of("features", "claims", "heads", "last"));
+    if (earlier
+        .historyPrefix()
+        .flatMap(WorldView.LegacyHistory::manifest)
+        .equals(Optional.of(previous.text()))) {
+      fields.remove("format");
+      fields.remove("world");
+      if (!(fields.get("elements") instanceof JsonObject elements))
+        throw breaks(Cause.INVALID_MEMBERS, manifestPath, "expected an element table");
+      var local = new TreeMap<String, JsonValue>();
+      elements.members().forEach((name, id) -> local.put(earlier.scope().local(name), id));
+      fields.put("elements", new JsonObject(local));
+    }
+    return CanonicalJson.write(new JsonObject(fields));
+  }
+
+  /// The walk never follows a directory link. Check the ancestors first because even a no-follow
+  /// walk would otherwise traverse a link above its starting directory.
+  private void checkTree(String directory) throws EngineIoException {
+    var tree = site.resolve(directory);
+    try {
+      WorldView.checkManagedParent(site, tree);
+      if (Files.notExists(tree, LinkOption.NOFOLLOW_LINKS)) return;
+      for (var file : DirectoryTree.paths(tree)) {
+        var info = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!info.isDirectory() && !ArchiveEntry.singleFile(file, info))
+          throw breaks(
+              Cause.WRONG_FILES,
+              SiteDirectory.relative(site, file),
+              "linked or irregular history file");
+      }
+    } catch (WorldView.Invalid invalid) {
+      throw breaks(Cause.WRONG_FILES, invalid.path(), "linked history directory");
+    } catch (IOException failure) {
+      throw new EngineIoException(directory, "checking history paths", failure);
+    }
+  }
+
   /// A full read checks every file named by the manifest, including retired records.
-  private Reading<IndexView> whole(List<StoredReceipt> receipts) throws EngineIoException {
+  private Reading<IndexView> whole(List<? extends ReceiptIdentity> receipts)
+      throws EngineIoException {
     return whole(receipts, null);
   }
 
   /// Only the locked journal can supply the proposed files in place of the installed bytes.
-  private record Proposed(Map<String, byte[]> files, Set<String> removed) {
+  private record Proposed(Map<String, byte[]> files, Set<String> removed, Optional<byte[]> before) {
+    Optional<String> head() {
+      return files.keySet().stream().filter(IndexReader::isHead).findFirst();
+    }
+
     Optional<String> acceptance() {
       return files.keySet().stream()
           .filter(path -> IndexAcceptance.number(path).isPresent())
@@ -211,18 +392,22 @@ public final class IndexReader {
       List<StoredReceipt> receipts,
       byte[] manifest,
       Map<String, byte[]> files,
-      Set<String> removed)
+      Set<String> removed,
+      byte @Nullable [] before)
       throws EngineIoException {
     var entries = new TreeMap<>(files);
     entries.put(IndexManifest.NAME, manifest);
-    return new IndexReader(layout.root(), layout).whole(receipts, new Proposed(entries, removed));
+    var change = new Proposed(entries, removed, Optional.ofNullable(before));
+    return new IndexReader(layout.root(), layout, Heads.REQUIRED).whole(receipts, change);
   }
 
   /// Recovery uses the same ownership checks with the journal's proposed files in view.
-  private Reading<IndexView> whole(List<StoredReceipt> receipts, @Nullable Proposed proposed)
+  private Reading<IndexView> whole(
+      List<? extends ReceiptIdentity> receipts, @Nullable Proposed proposed)
       throws EngineIoException {
     try {
       if (proposed == null) pending();
+      checkSettlementPaths();
 
       Listing listing = listing(proposed);
       List<IndexAcceptance> acceptances =
@@ -235,6 +420,7 @@ public final class IndexReader {
               : listing.hasManifest() ? manifest(receipts, acceptances) : emptyManifest(receipts);
 
       if (proposed != null) checkPrevious(receipts, acceptances, manifest, proposed);
+      checkHeads(manifest, listing.heads(), proposed);
       Known known = Known.of(manifest, receipts);
       SortedMap<String, List<IndexRecord>> read = new TreeMap<>(CodePointOrder.INSTANCE);
       var numerical = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -244,7 +430,7 @@ public final class IndexReader {
         numerical.removeAll(proposed.removed());
         present.removeAll(proposed.removed());
         for (var path : proposed.files().keySet()) {
-          if (path.equals(IndexManifest.NAME) || IndexAcceptance.number(path).isPresent()) continue;
+          if (!isChunk(path)) continue;
           if (Chunk.parseClaims(path).isPresent()) present.add(path);
           else numerical.add(path);
         }
@@ -268,10 +454,18 @@ public final class IndexReader {
     }
   }
 
+  /// A shared read must check both trees even when the caller already checked the receipts.
+  private void checkSettlementPaths() throws EngineIoException {
+    if (headsMode == Heads.REQUIRED) {
+      checkTree(indexPath);
+      checkTree(new ReceiptStore(java.util.Objects.requireNonNull(layout)).directory());
+    }
+  }
+
   /// The pending acceptance can already be installed. Exclude it from the prior sequence and
   /// require its exact bytes at the next number, whether staged or installed.
   private List<IndexAcceptance> proposedAcceptances(
-      List<StoredReceipt> receipts, List<String> paths, Proposed proposed)
+      List<? extends ReceiptIdentity> receipts, List<String> paths, Proposed proposed)
       throws EngineIoException {
     if (proposed.acceptance().isEmpty()) return acceptances(receipts, paths);
     var path = proposed.acceptance().orElseThrow();
@@ -295,18 +489,16 @@ public final class IndexReader {
 
   /// The installed manifest is either the exact proposed one or the previous checked manifest.
   private void checkPrevious(
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances,
       IndexManifest proposed,
       Proposed change)
       throws EngineIoException {
-    var path = site.resolve(manifestPath);
     boolean accepting = change.acceptance().isPresent();
     var prior = accepting ? receipts : receipts.subList(0, receipts.size() - 1);
     var earlier = accepting ? acceptances.subList(0, acceptances.size() - 1) : acceptances;
-    var before = emptyOrPrevious(path, prior, earlier, change);
-    if (before.isEmpty()) return;
-    var previous = before.orElseThrow();
+    var previous = previousManifest(prior, earlier, change);
+    checkAppend(previous, proposed, change);
     if ((accepting || receipts.getLast().kind() instanceof StoredReceipt.Kind.Rollback)
         && (!proposed.elements().equals(previous.elements())
             || !proposed.roles().equals(previous.roles()))) {
@@ -329,6 +521,7 @@ public final class IndexReader {
     change.files().forEach((name, bytes) -> expected.put(name, Fingerprint.of(bytes).text()));
     expected.remove(IndexManifest.NAME);
     change.acceptance().ifPresent(expected::remove);
+    change.head().ifPresent(expected::remove);
     var actual = new TreeMap<>(proposed.files());
     actual.putAll(proposed.claims().orElseThrow());
     if (!expected.equals(actual)) {
@@ -336,15 +529,23 @@ public final class IndexReader {
     }
   }
 
-  /// A first claim may create the manifest. A replay after its installation must still prove every
-  /// journal entry against its final destination.
-  private Optional<IndexManifest> emptyOrPrevious(
-      Path path, List<StoredReceipt> prior, List<IndexAcceptance> acceptances, Proposed change)
+  /// Even after installation the retained bytes must match the preceding history. An installed
+  /// proposal also proves that every named destination has reached its final state.
+  private IndexManifest previousManifest(
+      List<? extends ReceiptIdentity> prior, List<IndexAcceptance> acceptances, Proposed change)
       throws EngineIoException {
-    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return Optional.of(emptyManifest(prior));
+    var path = site.resolve(manifestPath);
+    var before = change.before().orElse(null);
+    var previous = before == null ? emptyManifest(prior) : manifest(prior, acceptances, before);
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+      if (before != null)
+        throw breaks(Cause.INCONSISTENT, manifestPath, "missing preceding manifest");
+      return previous;
+    }
     var installed = read(path, manifestPath);
+    if (java.util.Arrays.equals(installed, before)) return previous;
     if (!java.util.Arrays.equals(installed, change.manifest()))
-      return Optional.of(manifest(prior, acceptances, installed));
+      throw breaks(Cause.INCONSISTENT, manifestPath, "unexpected installed manifest");
     for (var entry : change.files().entrySet()) {
       var shown = indexPath + "/" + entry.getKey();
       if (!java.util.Arrays.equals(read(site.resolve(shown), shown), entry.getValue()))
@@ -354,7 +555,51 @@ public final class IndexReader {
       if (!Files.notExists(site.resolve(indexPath).resolve(removed), LinkOption.NOFOLLOW_LINKS))
         throw breaks(Cause.INCONSISTENT, removed, "removed chunk is still present");
     }
-    return Optional.empty();
+    return previous;
+  }
+
+  /// Only the proposed record can extend the ordered history. An already installed head must have
+  /// the decision's exact bytes even if the manifest rename has yet to happen.
+  private void checkAppend(IndexManifest previous, IndexManifest proposed, Proposed change)
+      throws EngineIoException {
+    var prefix = previous.heads().orElseGet(List::of);
+    var history = proposed.heads().orElseThrow();
+    if (history.size() != prefix.size() + 1 || !history.subList(0, prefix.size()).equals(prefix))
+      throw breaks(Cause.INCONSISTENT, manifestPath, "expected one appended history head");
+    var last = history.getLast();
+    var path = "heads/" + last.id() + ".json";
+    var bytes = change.files().get(path);
+    if (bytes == null
+        || !Fingerprint.of(bytes).equals(last.fingerprint())
+        || change.files().keySet().stream().filter(IndexReader::isHead).count() != 1)
+      throw breaks(Cause.INCONSISTENT, path, "expected one matching head put");
+    var shown = indexPath + "/" + path;
+    checkLinks(previous, proposed, last, shown, bytes);
+    var target = site.resolve(shown);
+    if (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
+        && !java.util.Arrays.equals(bytes, read(target, shown)))
+      throw breaks(Cause.INCONSISTENT, shown, "installed head differs from the journal");
+  }
+
+  /// The retained manifest must be exactly the predecessor of the proposed map. Full replay
+  /// independently checks the head's paths and links against the complete receipt sequence.
+  private void checkLinks(
+      IndexManifest previous,
+      IndexManifest proposed,
+      IndexManifest.Head pair,
+      String path,
+      byte[] bytes) {
+    var value = canonical(bytes, path, "the history head is not canonical JSON");
+    var root = Tree.of(value, Cause.INVALID_MEMBERS, path, path);
+    var links = IndexManifest.Head.previous(root.member("previous"));
+    var expected = new TreeMap<String, IndexManifest.Head>();
+    previous.last().ifPresent(expected::putAll);
+    for (var link : links.entrySet()) {
+      if (!link.getValue().head().equals(Optional.ofNullable(expected.put(link.getKey(), pair))))
+        throw breaks(Cause.INCONSISTENT, path, "wrong preceding history link");
+    }
+    if (!expected.equals(proposed.last().orElseThrow()))
+      throw breaks(Cause.INCONSISTENT, manifestPath, "wrong last history links");
   }
 
   /// Reads the manifest, every acceptance file and the chunk files of the chunks given, with the
@@ -504,15 +749,29 @@ public final class IndexReader {
   /// Sorts every file under `index/` by what it is, refusing the first whose path is none of the
   /// index's files.
   private Listing listing(@Nullable Proposed proposed) throws EngineIoException {
+    return listing(proposed, Set.of());
+  }
+
+  /// An activation prefix can include companions and heads absent from the earlier index.
+  private Listing listing(@Nullable Proposed proposed, Set<String> installed)
+      throws EngineIoException {
     Path index = site.resolve(indexPath);
-    List<String> files = Files.isDirectory(index) ? walk(index) : List.of();
+    List<String> files =
+        Files.isDirectory(index)
+            ? walk(index).stream().filter(path -> !installed.contains(path)).toList()
+            : List.of();
     boolean hasManifest = false;
     var acceptancePaths = new ArrayList<String>();
     var chunks = new ArrayList<Chunk>();
     var claims = new ArrayList<String>();
+    var heads = new ArrayList<String>();
 
     for (String file : files) {
       if (proposed != null && file.equals("pending.json")) continue;
+      if (headsMode != Heads.ABSENT && isHead(file)) {
+        heads.add(file);
+        continue;
+      }
       if (layout != null
           && (file.equals("lock")
               || file.equals("scope.json")
@@ -529,7 +788,31 @@ public final class IndexReader {
         case Member.Chunked(Chunk chunk) -> chunks.add(chunk);
       }
     }
-    return new Listing(hasManifest, acceptancePaths, chunks, claims);
+    return new Listing(hasManifest, acceptancePaths, chunks, claims, heads);
+  }
+
+  /// Both file kinds use the same numerical chunk coordinates.
+  private static boolean isChunk(String path) {
+    return Chunk.parse(path).isPresent() || Chunk.parseClaims(path).isPresent();
+  }
+
+  /// A head must name a receipt or acceptance in the dedicated directory.
+  static boolean isHead(String path) {
+    return path.matches("heads/[ra]-[0-9]{12}\\.json");
+  }
+
+  /// Head paths share a namespace with dimension directories. Only exact head filenames can satisfy
+  /// the inventory.
+  private void checkHeads(IndexManifest manifest, List<String> files, @Nullable Proposed proposed) {
+    var remaining = new TreeSet<>(files);
+    if (proposed != null) proposed.head().ifPresent(remaining::add);
+    for (var head : manifest.heads().orElseGet(List::of)) {
+      String path = "heads/" + head.id() + ".json";
+      String shown = indexPath + "/" + path;
+      if (!remaining.remove(path)) throw breaks(Cause.WRONG_FILES, shown, "missing history head");
+    }
+    if (!remaining.isEmpty())
+      throw breaks(Cause.WRONG_FILES, indexPath + "/" + remaining.first(), "unlisted history head");
   }
 
   /// A missing or extra companion changes what the reader could infer about hidden owners.
@@ -593,8 +876,8 @@ public final class IndexReader {
   /// The acceptance files at the paths, in code point order, which is the order of their numbers.
   /// They are numbered 1 to their count with no gap, and each is canonical JSON that keeps its
   /// schema and names a receipt that has an index.
-  private List<IndexAcceptance> acceptances(List<StoredReceipt> receipts, List<String> paths)
-      throws EngineIoException {
+  private List<IndexAcceptance> acceptances(
+      List<? extends ReceiptIdentity> receipts, List<String> paths) throws EngineIoException {
     long imported =
         layout == null
             ? 0
@@ -632,7 +915,10 @@ public final class IndexReader {
 
   /// The acceptance file at the path, whose `receipt` names a receipt that has an index.
   private IndexAcceptance acceptance(
-      List<StoredReceipt> receipts, String path, IndexScope scope, Map<String, String> inventory)
+      List<? extends ReceiptIdentity> receipts,
+      String path,
+      IndexScope scope,
+      Map<String, String> inventory)
       throws EngineIoException {
     String shown = indexPath + "/" + path;
     byte[] bytes = read(site.resolve(shown), shown);
@@ -660,14 +946,25 @@ public final class IndexReader {
   /// An index with no manifest is the empty one, whose `files` lists nothing, so a chunk file
   /// without a manifest is a chunk file `files` does not list; and a receipt that has an index with
   /// no manifest is refused.
-  private IndexManifest manifest(List<StoredReceipt> receipts, List<IndexAcceptance> acceptances)
+  private IndexManifest manifest(
+      List<? extends ReceiptIdentity> receipts, List<IndexAcceptance> acceptances)
       throws EngineIoException {
     return manifest(receipts, acceptances, read(site.resolve(manifestPath), manifestPath));
   }
 
   /// A proposed manifest must pass the same checks as an installed one.
   private IndexManifest manifest(
-      List<StoredReceipt> receipts, List<IndexAcceptance> acceptances, byte[] bytes)
+      List<? extends ReceiptIdentity> receipts, List<IndexAcceptance> acceptances, byte[] bytes)
+      throws EngineIoException {
+    return manifest(receipts, acceptances, bytes, null);
+  }
+
+  /// During activation the original scope may already have been removed.
+  private IndexManifest manifest(
+      List<? extends ReceiptIdentity> receipts,
+      List<IndexAcceptance> acceptances,
+      byte[] bytes,
+      @Nullable Fingerprint removedScope)
       throws EngineIoException {
     JsonValue value = canonical(bytes, manifestPath, "the manifest is not canonical JSON");
     String print = Fingerprint.of(bytes).text();
@@ -680,7 +977,14 @@ public final class IndexReader {
     var tree = Tree.of(value, Cause.INVALID_MEMBERS, manifestPath, manifestPath);
     var scope = new IndexScope(layout, imported);
     IndexManifest manifest = IndexManifest.parse(tree, scope);
-    if (layout != null) checkScope(manifest, scope, print);
+    if ((headsMode == Heads.REQUIRED) != manifest.heads().isPresent())
+      throw breaks(
+          Cause.INVALID_MEMBERS,
+          manifestPath,
+          headsMode == Heads.REQUIRED
+              ? "missing history heads"
+              : "history heads require full replay");
+    if (layout != null) checkScope(manifest, scope, print, removedScope);
 
     tablesKeepTheirIds(manifest);
 
@@ -697,7 +1001,7 @@ public final class IndexReader {
   private String previousFingerprint(
       IndexManifest manifest,
       String print,
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances) {
     var world = layout;
     if (world == null || manifest.claims().isEmpty()) return print;
@@ -740,7 +1044,7 @@ public final class IndexReader {
   }
 
   /// The manifest of an index that has none, which no receipt may have left an index at.
-  private IndexManifest emptyManifest(List<StoredReceipt> receipts) {
+  private IndexManifest emptyManifest(List<? extends ReceiptIdentity> receipts) {
     if (layout != null
         && (layout.historyPrefix().flatMap(WorldView.LegacyHistory::manifest).isPresent()
             || !Files.notExists(
@@ -757,7 +1061,8 @@ public final class IndexReader {
 
   /// The sidecar must be exactly the one-to-one projection of the old table, including removed
   /// owners.
-  private void checkScope(IndexManifest manifest, IndexScope scope, String print)
+  private void checkScope(
+      IndexManifest manifest, IndexScope scope, String print, @Nullable Fingerprint removedScope)
       throws EngineIoException {
     String path = indexPath + "/scope.json";
     Path file = site.resolve(path);
@@ -767,14 +1072,20 @@ public final class IndexReader {
       }
       return;
     }
-    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-      throw breaks(Cause.WRONG_FILES, path, "missing imported owner scope");
-    }
     var elements = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     manifest.elements().forEach((name, id) -> elements.put(name, new JsonInteger(id)));
     var expected =
         new JsonObject(
             Map.of("manifest", new JsonString(print), "elements", new JsonObject(elements)));
+    if (removedScope != null) {
+      if (!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)
+          || !Fingerprint.of(expected).equals(removedScope))
+        throw breaks(Cause.INCONSISTENT, path, "changed removed owner scope");
+      return;
+    }
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      throw breaks(Cause.WRONG_FILES, path, "missing imported owner scope");
+    }
     if (!expected.equals(canonical(read(file, path), path, "scope is not canonical JSON"))) {
       throw breaks(Cause.INCONSISTENT, path, "scope differs from the imported owner table");
     }
@@ -801,7 +1112,7 @@ public final class IndexReader {
   private void vouchedFor(
       IndexManifest manifest,
       String print,
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances) {
     if (layout != null) {
       var latest =

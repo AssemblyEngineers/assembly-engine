@@ -287,7 +287,7 @@ final class ReceiptFiles {
   }
 
   /// The mod's answer a receipt keeps as `result`, if its status holds one.
-  private static Optional<TransactionState> resultOf(StoredReceipt.Status status) {
+  static Optional<TransactionState> resultOf(StoredReceipt.Status status) {
     return switch (status) {
       case StoredReceipt.Status.Prepared _, StoredReceipt.Status.FailedUnanswered _ ->
           Optional.empty();
@@ -308,6 +308,12 @@ final class ReceiptFiles {
 
   /// The request file's bytes, absent when the receipt sends no transaction.
   record RequestBytes(Optional<byte[]> bytes) {}
+
+  /// The file inventory distinguishes sent transactions from offline changes.
+  enum RequestPresence {
+    SENT,
+    UNSENT
+  }
 
   /// A competing reversal cannot be excluded using an identity from a different world.
   static void checkIdentity(JsonValue value, ReceiptReading.Context context) {
@@ -330,6 +336,56 @@ final class ReceiptFiles {
     agree(directory, receipt, requestFile, context);
 
     return receipt;
+  }
+
+  /// Check everything the receipt itself can establish before choosing whether to open a request.
+  static ReceiptMetadata declarations(
+      byte[] bytes, RequestPresence presence, ReceiptReading.Context context) {
+    var scanned = ReceiptScan.scan(bytes, _ -> {}, context);
+    var root = context.schema(scanned.value(), REQUIRED, OPTIONAL);
+    var id = root.member("receipt_id").string(ID, "must be a receipt id");
+    var plan = root.member("plan_id").string(PLAN_ID, "must be a plan id");
+    var server = root.member("server").string(Servers.NAME, "must be a server name");
+    var kind = checkedKind(root, scanned, bytes, context, plan);
+    var claims = claimEntry(root, context);
+    var named = requestDeclaration(root, presence, context);
+    var dimension =
+        named.isPresent() ? Optional.<String>empty() : Optional.of(unsent(root).dimension());
+    var status = status(root, presence);
+    var index = indexAfter(root, status);
+    checkName(context.id(), id, context);
+    var request = named.map(node -> new Fingerprint(sentFingerprint(root, node)));
+    if (request.isPresent()) {
+      root.optional(RUNNING_WATER).ifPresent(WaterWrites::checkShape);
+      root.optional(ROLLBACK_ORDER).ifPresent(ReceiptFiles::orderOf);
+      requireOrder(root, kind, context);
+      resultOf(status)
+          .ifPresent(answer -> {
+            checkResultKey(answer, plan + ":" + id, context);
+            checkResultFingerprint(answer, request.orElseThrow().text(), context);
+            checkSharedResult(answer, claims.orElseThrow(), request.orElseThrow().text(), context);
+          });
+    }
+    var projection = new LinkedHashMap<>(((JsonObject) root.value()).members());
+    if (projection.containsKey(SUPPORTS)) {
+      // The streaming scan omits support positions. The projection must include every one.
+      var whole = (ReadResult.Accepted) CanonicalJson.read(bytes);
+      projection.put(SUPPORTS, ((JsonObject) whole.value()).members().get(SUPPORTS));
+    }
+    projection.remove(VERSION);
+    projection.remove("index");
+    projection.put("state", new JsonString("done"));
+    return new ReceiptMetadata(
+        id,
+        kind,
+        plan,
+        server,
+        status,
+        index,
+        claims,
+        request,
+        dimension,
+        Fingerprint.of(new JsonObject(projection)));
   }
 
   /// Classifies a competing rollback whose identity the scope has checked from these same bytes.
@@ -409,28 +465,50 @@ final class ReceiptFiles {
 
     StoredReceipt.Request request = request(root, requestFile, context);
     String server = root.member("server").string(Servers.NAME, "must be a server name");
-    StoredReceipt.Kind kind = kind(root, scanned, receiptBytes, context);
+    StoredReceipt.Kind kind = checkedKind(root, scanned, receiptBytes, context, planId);
+    if (requestFile != null) {
+      if (kind instanceof StoredReceipt.Kind.Apply && root.has("claims")) {
+        if (requestFile.outline().purpose() != Purpose.PLAN)
+          throw context.abort(Cause.INCONSISTENT, "A shared apply needs a plan transaction");
+        requireOrder(root, kind, context);
+      }
+      checkRollbackOrder(root, requestFile.outline(), context);
+    }
+
+    var claims = claimEntry(root, context);
+    StoredReceipt.Status status =
+        status(
+            root,
+            request instanceof StoredReceipt.Request.Sent
+                ? RequestPresence.SENT
+                : RequestPresence.UNSENT);
+    Optional<String> indexAfter = indexAfter(root, status);
+
+    return new StoredReceipt(id, kind, planId, server, request, status, indexAfter, claims);
+  }
+
+  /// Only an imported receipt can apply an archived plan.
+  private static StoredReceipt.Kind checkedKind(
+      Tree root,
+      ReceiptScan.Scanned scanned,
+      byte[] bytes,
+      ReceiptReading.Context context,
+      String planId) {
+    var kind = kind(root, scanned, bytes, context);
     if (context.layout() != null
         && !ReceiptStore.imported(context.layout(), context.id())
         && kind instanceof StoredReceipt.Kind.Apply
         && PlanPaths.imported(context.layout(), planId)) {
       throw root.member("plan_id").mismatch("must not apply an imported plan");
     }
-    if (requestFile != null) {
-      if (kind instanceof StoredReceipt.Kind.Apply && root.has("claims")) {
-        if (requestFile.outline().purpose() != Purpose.PLAN)
-          throw context.abort(Cause.INCONSISTENT, "A shared apply needs a plan transaction");
-        if (!root.has(ROLLBACK_ORDER))
-          throw context.abort(Cause.INCONSISTENT, "A shared apply needs " + ROLLBACK_ORDER);
-      }
-      checkRollbackOrder(root, requestFile.outline(), context);
-    }
+    return kind;
+  }
 
-    var claims = claimEntry(root, context);
-    StoredReceipt.Status status = status(root, request);
-    Optional<String> indexAfter = indexAfter(root, status);
-
-    return new StoredReceipt(id, kind, planId, server, request, status, indexAfter, claims);
+  /// A shared apply records the undo order even when the transaction fails.
+  private static void requireOrder(
+      Tree root, StoredReceipt.Kind kind, ReceiptReading.Context context) {
+    if (kind instanceof StoredReceipt.Kind.Apply && root.has("claims") && !root.has(ROLLBACK_ORDER))
+      throw context.abort(Cause.INCONSISTENT, "A shared apply needs " + ROLLBACK_ORDER);
   }
 
   /// A converted receipt has its original identity in the checked conversion declaration.
@@ -453,31 +531,33 @@ final class ReceiptFiles {
   /// layout refusal. An index-only receipt supplies its dimension directly.
   private static StoredReceipt.Request request(
       Tree root, @Nullable RequestFile requestFile, ReceiptReading.Context context) {
-    Optional<Tree> named = root.optional("request");
-
-    if (requestFile == null) {
-      if (named.isPresent()) {
-        throw context.abort(
-            Cause.WRONG_FILES, RECEIPT + " names a request, but the directory holds no " + REQUEST);
-      }
-
-      return unsent(root);
-    }
-
-    Tree request =
-        named.orElseThrow(() ->
-            context.abort(
-                Cause.WRONG_FILES,
-                "the directory holds a " + REQUEST + ", but " + RECEIPT + " names no request"));
+    var named =
+        requestDeclaration(
+            root, requestFile == null ? RequestPresence.UNSENT : RequestPresence.SENT, context);
+    if (requestFile == null) return unsent(root);
 
     var outline = requestFile.outline();
-    String fingerprint = sentFingerprint(root, request);
+    String fingerprint = sentFingerprint(root, named.orElseThrow());
     WaterWrites runningWater =
         root.optional(RUNNING_WATER)
             .map(node -> WaterWrites.read(node, outline.cellCount(), requestFile.air()))
             .orElse(WaterWrites.NONE);
     return new StoredReceipt.Request.Sent(
         outline.key(), outline.cellCount(), outline.notAfterTick(), fingerprint, runningWater);
+  }
+
+  /// Check the declaration against the file inventory before inspecting request contents.
+  private static Optional<Tree> requestDeclaration(
+      Tree root, RequestPresence presence, ReceiptReading.Context context) {
+    var named = root.optional("request");
+    if (named.isPresent() && presence == RequestPresence.UNSENT)
+      throw context.abort(
+          Cause.WRONG_FILES, RECEIPT + " names a request, but the directory holds no " + REQUEST);
+    if (named.isEmpty() && presence == RequestPresence.SENT)
+      throw context.abort(
+          Cause.WRONG_FILES,
+          "the directory holds a " + REQUEST + ", but " + RECEIPT + " names no request");
+    return named;
   }
 
   /// The fingerprint a sent receipt declares. Its request already supplies the dimension, and
@@ -725,14 +805,13 @@ final class ReceiptFiles {
   /// `rolled_back`, and a `failed` answer or none for `failed`. An index-only receipt has no
   /// transaction to answer, so it takes no result. A shared index-only change can fail before
   /// publication commits its evidence.
-  private static StoredReceipt.Status status(Tree root, StoredReceipt.Request request) {
+  private static StoredReceipt.Status status(Tree root, RequestPresence presence) {
     Tree state = root.member("state");
     State named = State.of(state);
 
-    return switch (request) {
-      case StoredReceipt.Request.Unsent _ -> indexOnlyStatus(root, named);
-      case StoredReceipt.Request.Sent _ -> sentStatus(root, state, named);
-    };
+    return presence == RequestPresence.SENT
+        ? sentStatus(root, state, named)
+        : indexOnlyStatus(root, named);
   }
 
   /// A sent receipt's status depends on its recorded answer, even before the request is checked.
@@ -825,13 +904,16 @@ final class ReceiptFiles {
       StoredReceipt receipt,
       @Nullable RequestFile requestFile,
       ReceiptReading.Context context) {
-    if (!receipt.id().equals(directory)) {
-      throw context.abort(Cause.MISNAMED, "receipt_id is not the name of the directory");
-    }
+    checkName(directory, receipt.id(), context);
 
     if (requestFile != null) {
       agreeWithRequest(receipt, requestFile, context);
     }
+  }
+
+  private static void checkName(String directory, String id, ReceiptReading.Context context) {
+    if (!id.equals(directory))
+      throw context.abort(Cause.MISNAMED, "receipt_id is not the name of the directory");
   }
 
   /// Compares the request fingerprint before the derived key, then verifies any stored result
@@ -851,12 +933,21 @@ final class ReceiptFiles {
     resultOf(receipt.status())
         .ifPresent(result -> {
           checkResult(result, request.outline(), request.fingerprint(), context);
-          if (receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()
-              && !result.request().records(request.fingerprint())) {
-            throw context.abort(
-                Cause.INCONSISTENT, "A shared result needs the request fingerprint");
-          }
+          receipt
+              .claimEntry()
+              .ifPresent(
+                  claims -> checkSharedResult(result, claims, request.fingerprint(), context));
         });
+  }
+
+  /// New shared results must identify the exact request they answer.
+  private static void checkSharedResult(
+      TransactionState result,
+      StoredReceipt.ClaimEntry claims,
+      String fingerprint,
+      ReceiptReading.Context context) {
+    if (claims.fingerprint().isPresent() && !result.request().records(fingerprint))
+      throw context.abort(Cause.INCONSISTENT, "A shared result needs the request fingerprint");
   }
 
   /// A full read checks the count of cells after the result's key and before its fingerprint.

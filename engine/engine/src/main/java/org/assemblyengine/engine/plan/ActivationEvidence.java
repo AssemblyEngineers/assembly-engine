@@ -8,24 +8,21 @@ import static org.assemblyengine.engine.plan.ActivationDecision.SERVER;
 import static org.assemblyengine.engine.plan.ActivationDecision.SHARES;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
-import org.assemblyengine.canonical.json.CanonicalJson;
+import java.util.TreeSet;
 import org.assemblyengine.canonical.json.Fingerprint;
-import org.assemblyengine.canonical.json.JsonObject;
-import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
+import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.HeaderWriter;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.SharedRefresh;
 import org.assemblyengine.engine.reader.Reading;
 
 /// The decision binds bytes. Also check the relationships between the files before any move.
@@ -39,17 +36,20 @@ final class ActivationEvidence {
   }
 
   /// Check the existing headers and the complete new protection pair together.
-  static void check(Path root, ActivationDecision decision, FilesAfter files) throws IOException {
+  static void check(Path root, ActivationDecision decision, Set<String> remaining, FilesAfter files)
+      throws IOException {
     try {
-      var world =
-          Headers.world(OpenedWorld.WORLD, Files.readAllBytes(root.resolve(OpenedWorld.WORLD)));
-      if (!world.name().equals(decision.world()) || !world.yields().isEmpty()) throw invalid();
-      var oldPath = decision.existing() + "/assembly.ae";
-      var existing = Headers.assembly(oldPath, Files.readAllBytes(root.resolve(oldPath)));
-      if (!existing.name().equals(decision.existing())) throw invalid();
       checkHeader(decision, files.read(decision.header()));
       var format = checkFormat(decision, files.read(FORMAT));
-      checkOwnership(decision, format, files);
+      var existing = OpenedWorld.activationHistory(root, decision.existing(), format);
+      if (!existing.world().equals(decision.world())) throw invalid();
+      HistoryReads.sharingActivation(
+          existing,
+          format,
+          () -> {
+            checkOwnership(existing, decision, remaining, files);
+            return null;
+          });
       var record = ProtectionShareFile.read(decision.world(), files.read(SHARES));
       if (!(record instanceof Reading.Accepted<ProtectionShares> accepted)
           || !accepted.value().shares().keySet().equals(Set.of(decision.existing()))
@@ -77,7 +77,7 @@ final class ActivationEvidence {
   }
 
   /// Reconstruct the earlier declaration even after its target has been replaced.
-  private static WorldFormat checkFormat(ActivationDecision decision, byte[] bytes) throws Refusal {
+  private static byte[] checkFormat(ActivationDecision decision, byte[] bytes) throws Refusal {
     var format = WorldFormat.read(bytes, decision.world(), decision.existing());
     var features = format.features();
     if (!features.contains(WorldFormat.SHARED_CLAIMS)) throw invalid();
@@ -85,39 +85,43 @@ final class ActivationEvidence {
     if (!Fingerprint.of(earlier).equals(decision.change(FORMAT).before().orElseThrow())) {
       throw invalid();
     }
-    return format;
+    return earlier;
   }
 
-  /// Scope removal belongs only to an imported manifest. Its replacement names every companion.
+  /// Rebuild every companion and head, including the ordered manifest, from the retained history.
   private static void checkOwnership(
-      ActivationDecision decision, WorldFormat format, FilesAfter files) throws IOException {
+      OpenedWorld existing, ActivationDecision decision, Set<String> remaining, FilesAfter files)
+      throws IOException {
     var changes = decision.changes();
-    if (!changes.containsKey(MANIFEST)) return;
-    var imported = format.legacyHistory().flatMap(history -> history.manifest());
-    var previous = decision.change(MANIFEST).before().orElseThrow();
-    if (imported.equals(Optional.of(previous.text())) != changes.containsKey(SCOPE)) {
-      throw invalid();
-    }
-    var companions = new TreeMap<String, JsonValue>();
-    changes.forEach((path, change) -> {
+    var previous = Optional.ofNullable(changes.get(MANIFEST)).flatMap(change -> change.before());
+    var replacement =
+        previous.isPresent() ? Optional.of(files.read(MANIFEST)) : Optional.<byte[]>empty();
+    var removed =
+        remaining.contains(SCOPE)
+            ? Optional.<Fingerprint>empty()
+            : Optional.ofNullable(changes.get(SCOPE)).flatMap(change -> change.before());
+    var paths = new TreeSet<String>();
+    for (var path : changes.keySet()) {
       if (path.startsWith(INDEX) && !path.equals(SCOPE) && !path.equals(MANIFEST)) {
-        companions.put(
-            path.substring(INDEX.length()), new JsonString(change.after().orElseThrow().text()));
+        paths.add(path.substring(INDEX.length()));
       }
-    });
-    var manifest = object(files.read(MANIFEST));
-    if (!new JsonObject(companions).equals(manifest.members().get("claims"))
-        || !Objects.equals(
-            object(files.read(FORMAT)).members().get("features"),
-            manifest.members().get("features"))) {
-      throw invalid();
     }
-  }
-
-  private static JsonObject object(byte[] bytes) throws Refusal {
-    if (CanonicalJson.read(bytes) instanceof ReadResult.Accepted accepted
-        && accepted.value() instanceof JsonObject object) return object;
-    throw invalid();
+    var installed = new TreeSet<>(paths);
+    installed.removeIf(path -> remaining.contains(INDEX + path));
+    var activation = new IndexReader.Activation(replacement, previous, installed, removed);
+    var inventory = IndexReader.activation(existing, activation);
+    if (!(inventory instanceof Reading.Accepted<IndexReader.Inventory> accepted)) throw invalid();
+    var checked = accepted.value();
+    if (checked.index().exists() != previous.isPresent()) throw invalid();
+    var expected =
+        SharedRefresh.prepareActivation(
+            existing, checked.index(), checked.receipts(), previous.orElse(null));
+    if (expected.removeScope() != changes.containsKey(SCOPE)) throw invalid();
+    if (previous.isPresent()) paths.add("manifest.json");
+    if (!expected.files().keySet().equals(paths)) throw invalid();
+    for (var entry : expected.files().entrySet()) {
+      if (!Arrays.equals(entry.getValue(), files.read(INDEX + entry.getKey()))) throw invalid();
+    }
   }
 
   private static Refusal invalid() {

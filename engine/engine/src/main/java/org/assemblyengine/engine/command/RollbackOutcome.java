@@ -12,7 +12,30 @@ import org.assemblyengine.engine.core.Place;
 /// How a rollback ended: the receipt rolled back, declined because the store says it cannot be, or
 /// refused with the findings that say why. A refusal is a result, not an exception.
 public sealed interface RollbackOutcome
-    permits RollbackOutcome.RolledBack, RollbackOutcome.StagesRolledBack, RollbackOutcome.Stopped {
+    permits RollbackOutcome.RolledBack,
+        RollbackOutcome.StagesRolledBack,
+        RollbackOutcome.Stopped,
+        RollbackOutcome.SharedBlocked {
+  /// One checked obstacle in a shared world's recorded history.
+  record SharedBlocker(
+      String receiptId,
+      String assembly,
+      String dimension,
+      long x,
+      long y,
+      long z,
+      String cause,
+      boolean retained) {}
+
+  /// The shared history explains the refusal and identifies the next reversible change, if any.
+  record SharedBlocked(String message, List<SharedBlocker> blockers, Optional<String> undoFirst)
+      implements RollbackOutcome {
+    /// Preserve the history order after the lock is released.
+    public SharedBlocked {
+      blockers = List.copyOf(blockers);
+    }
+  }
+
   /// A rollback that did not go on, whatever the reason, with the findings that say why.
   sealed interface Stopped extends RollbackOutcome permits Declined, Refused {
     /// What stopped the rollback.

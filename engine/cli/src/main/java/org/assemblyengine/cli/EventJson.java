@@ -54,13 +54,13 @@ final class EventJson {
       case Event.FetchStarted started ->
           started("fetch " + started.kind(), "server", text(started.server()));
       case Event.FetchProgress progress -> tileStored(progress);
-      case Event.Stored stored ->
-          object(Map.of("event", text("finished"), "path", text(stored.path())));
+      case Event.Stored stored -> stored(stored);
       case Event.PruneStarted started -> pruningSnapshots(started.request());
       case Event.SnapshotsPruned pruned -> snapshotsPruned(pruned.pruned());
       case Event.ScenePruneStarted _ -> started("prune scene");
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.PlanStarted started -> planning(started);
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Planned planned -> planned(planned);
       case Event.ApplyStarted started -> applying(started);
       case Event.Warned warned -> findingEvent("warned", warned.findings());
@@ -115,10 +115,18 @@ final class EventJson {
       case Event.ViewFailed failed -> findingEvent("finished", List.of(failed.finding()));
       case Event.Refused refused -> findingEvent("refused", refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
+      case Event.SharedRollbackBlocked blocked -> sharedRollbackBlocked(blocked.blocked());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting.findings());
-      case Event.Failed failed ->
-          object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
+      case Event.Failed failed -> failed(failed);
     };
+  }
+
+  private static JsonValue stored(Event.Stored stored) {
+    return object(Map.of("event", text("finished"), "path", text(stored.path())));
+  }
+
+  private static JsonValue failed(Event.Failed failed) {
+    return object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
   }
 
   private static JsonValue finished(JsonValue result) {
@@ -224,6 +232,15 @@ final class EventJson {
             "event", text("started"),
             "registry", text(started.registry().digits()),
             "snapshot", text(started.snapshot().digits())));
+  }
+
+  /// Ordinary findings retain the same encoding and explanation pass as a single-assembly plan.
+  private static JsonValue sharedPlan(Event.SharedPlan shared) {
+    var report = shared.report();
+    var members = new LinkedHashMap<>(report.details().members());
+    members.put("event", text(report.refused() ? "refused" : "finished"));
+    members.put("findings", findings(report.findings()));
+    return object(members);
   }
 
   /// A finished plan includes its findings even when the compile produced no blocking finding.
@@ -651,6 +668,31 @@ final class EventJson {
 
   /// The finished event of `ae check`, whose members are those of its verdict.
   private static JsonValue checked(Event.Checked checked) {
+    var verdict = checkVerdict(checked);
+    if (checked.result().shared().isEmpty()) return verdict;
+    var shared = checked.result().shared().orElseThrow();
+    var members = new LinkedHashMap<>(verdict.members());
+    members.put("assembly", text(shared.assembly()));
+    if (shared.stage().isPresent()) members.put("stage", number(shared.stage().getAsInt()));
+    members.put(
+        "foreign_cells",
+        new JsonArray(
+            shared.foreignCells().stream()
+                .<JsonValue>map(cell -> {
+                  var at = cell.at();
+                  return object(
+                      Map.of(
+                          "at",
+                          new JsonArray(List.of(number(at.x()), number(at.y()), number(at.z()))),
+                          "assemblies",
+                          strings(cell.assemblies())));
+                })
+                .toList()));
+    return object(members);
+  }
+
+  /// Keep the verdict fields common to ordinary and shared checks.
+  private static JsonObject checkVerdict(Event.Checked checked) {
     JsonValue receipt = text(checked.receiptId());
     return switch (checked.verdict()) {
       case Verification.Landed landed -> {
@@ -668,10 +710,10 @@ final class EventJson {
               members.put("cells_claimed", number(claims.claimed()));
               members.put("cells_judged", number(claims.judged()));
             });
-        yield object(members);
+        yield new JsonObject(members);
       }
       case Verification.Differs differs ->
-          object(
+          new JsonObject(
               Map.of(
                   "cells_differing", number(differs.cellsDiffering()),
                   "event", text("finished"),
@@ -679,7 +721,7 @@ final class EventJson {
                   "receipt_id", receipt,
                   "verdict", text("differs")));
       case Verification.Floating floating ->
-          object(
+          new JsonObject(
               Map.of(
                   "event", text("finished"),
                   "physical_findings", number(floating.physicalFindings()),
@@ -687,7 +729,7 @@ final class EventJson {
                   "receipt_id", receipt,
                   "verdict", text("differs")));
       case Verification.NotChecked notChecked ->
-          object(
+          new JsonObject(
               Map.of(
                   "event", text("finished"),
                   "findings", findings(notChecked.findings()),
@@ -758,6 +800,41 @@ final class EventJson {
 
   private static JsonValue findingEvent(String kind, List<Finding> findings) {
     return object(Map.of("event", text(kind), "findings", findings(findings)));
+  }
+
+  /// The shared reader supplies the exact causes and the latest reversible change.
+  private static JsonValue sharedRollbackBlocked(RollbackOutcome.SharedBlocked blocked) {
+    var blockers = new ArrayList<JsonValue>();
+    for (var blocker : blocked.blockers()) {
+      var at =
+          new JsonArray(List.of(number(blocker.x()), number(blocker.y()), number(blocker.z())));
+      blockers.add(
+          object(
+              Map.of(
+                  "receipt_id", text(blocker.receiptId()),
+                  "assembly", text(blocker.assembly()),
+                  "dimension", text(blocker.dimension()),
+                  "at", at,
+                  "cause", text(blocker.cause()),
+                  "owners", strings(List.of()),
+                  "retained", blocker.retained() ? JsonBoolean.TRUE : JsonBoolean.FALSE)));
+    }
+    var finding =
+        object(
+            Map.of(
+                "code", text("AE4408"),
+                "cause", text("blocked_undo"),
+                "message", text(blocked.message())));
+    return object(
+        Map.of(
+            "event",
+            text("refused"),
+            "findings",
+            new JsonArray(List.of(finding)),
+            "blockers",
+            new JsonArray(blockers),
+            "undo_first",
+            blocked.undoFirst().map(EventJson::text).orElse(JsonNull.NULL)));
   }
 
   /// One refusal event carries all dependencies and the latest receipt that must be undone first.

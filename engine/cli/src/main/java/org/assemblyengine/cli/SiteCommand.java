@@ -10,6 +10,7 @@ import org.assemblyengine.engine.core.Outcome;
 /// parses, with its arguments bound by picocli.
 sealed interface SiteCommand
     permits WorldCreateCommand,
+        WorldAssemblyCommand,
         WorldInspectCommand,
         WorldSettleCommand,
         WorldConversionCommand.Convert,

@@ -11,6 +11,7 @@ import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.command.TileFetch;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.UsageCause;
+import org.assemblyengine.engine.layout.WorldView;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -98,15 +99,18 @@ final class FetchSnapshotCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
-    return WorldCommand.run(site, events, layout -> fetch(new Engine(layout), events));
+    return WorldCommand.runSettlement(site, events, layout -> fetch(layout, events));
   }
 
   /// A single box and tiled requests share the selected world's snapshot store.
-  private ExitCode fetch(Engine engine, EventSink events) {
+  private ExitCode fetch(WorldView layout, EventSink events) {
     if (regions.isEmpty()) {
       var box = new SnapshotBox(dimension, cx, cz, countX, countZ);
       return FetchCommand.run(
-          events, "snapshot", server, () -> described(engine.fetchSnapshot(servers, server, box)));
+          events,
+          "snapshot",
+          server,
+          () -> described(Engine.fetchSnapshot(layout, servers, server, box)));
     }
 
     var tiles = new TileFetch(dimension, regions, resume);
@@ -116,7 +120,8 @@ final class FetchSnapshotCommand implements SiteCommand {
         server,
         () ->
             described(
-                engine.fetchTiles(
+                Engine.fetchTiles(
+                    layout,
                     servers,
                     server,
                     tiles,

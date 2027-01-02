@@ -138,6 +138,7 @@ public final class IndexFiles {
   private enum Access {
     WRITE,
     PLAN,
+    READ,
     RECOVER
   }
 
@@ -191,6 +192,12 @@ public final class IndexFiles {
   /// The index owns durability. The claim reader supplies its evidence checks without introducing a
   /// dependency from ownership on plan compilation.
   public interface SharedHistory {
+    /// Compare all projections against the checked history. Only a pending change can supply the
+    /// last head from staging.
+    void verifyHeads(
+        OpenedWorld world, IndexView index, List<StoredReceipt> history, byte @Nullable [] appended)
+        throws IOException;
+
     /// Prove the whole sequence including a possible failed proposal.
     void verifyHistory(OpenedWorld world, IndexView index, List<StoredReceipt> history)
         throws IOException;
@@ -235,12 +242,12 @@ public final class IndexFiles {
     }
   }
 
-  /// The shared writer has no authority to commit ordinary merges or acceptances.
-  public static final class SharedLock implements AutoCloseable {
+  /// A rehearsal pins the existing world lock without acquiring journal authority.
+  public static sealed class SharedReadLock implements AutoCloseable permits SharedLock {
     private final Lock held;
     private final OpenedWorld world;
 
-    private SharedLock(Lock held, OpenedWorld world) {
+    private SharedReadLock(Lock held, OpenedWorld world) {
       this.held = held;
       this.world = world;
     }
@@ -250,16 +257,27 @@ public final class IndexFiles {
       OpenedWorld.requireSharedPublication(world);
     }
 
-    /// The caller can prepare work only for the world protected by this lock.
+    /// Read only the world protected by this lock.
     public OpenedWorld world() throws EngineIoException {
       check();
       return world;
     }
 
+    @Override
+    public void close() throws EngineIoException {
+      held.close();
+    }
+  }
+
+  /// The shared writer has no authority to commit ordinary merges or acceptances.
+  public static final class SharedLock extends SharedReadLock {
+    private SharedLock(Lock held, OpenedWorld world) {
+      super(held, world);
+    }
+
     /// The caller keeps this lock across preflight, preparation and the pending decision.
     public StoredReceipt commit(SharedChange change, SharedHistory history) throws IOException {
-      check();
-      return held.files.commitShared(world, change, history);
+      return super.held.files.commitShared(world(), change, history);
     }
 
     /// Make a receipt-free shared decision under the same lock as the snapshot judgment.
@@ -271,19 +289,27 @@ public final class IndexFiles {
         IndexAcceptance acceptance,
         SharedHistory history)
         throws IOException {
-      check();
-      held.files.acceptShared(world, manifest, chunks, removed, number, acceptance, history);
+      super.held.files.acceptShared(
+          world(), manifest, chunks, removed, number, acceptance, history);
     }
 
     /// Finish a pending decision. Without one, return a sent receipt that still needs settlement.
     public Optional<StoredReceipt> recover(SharedHistory history) throws IOException {
-      check();
-      return held.files.recoverShared(world, history);
+      return super.held.files.recoverShared(world(), history);
     }
+  }
 
-    @Override
-    public void close() throws EngineIoException {
-      held.close();
+  /// A published shared plan already has a world lock. Never replace a missing lock on a dry run.
+  public static SharedReadLock sharedReadLock(OpenedWorld world) throws EngineIoException {
+    OpenedWorld.requireSharedPublication(world);
+    WorldView.checkPublication(world.root(), world.root().resolve(IndexReader.directory(world)));
+    var locked = new SharedReadLock(worldLock(world, FileDurability.SYSTEM, Access.READ), world);
+    try {
+      locked.check();
+      return locked;
+    } catch (EngineIoException failure) {
+      locked.close();
+      throw failure;
     }
   }
 
@@ -294,7 +320,7 @@ public final class IndexFiles {
     WorldView.checkPublication(world.root(), world.root().resolve(IndexReader.directory(world)));
     var locked = new SharedLock(worldLock(world, durability, Access.PLAN), world);
     try {
-      locked.check();
+      locked.world();
       return locked;
     } catch (EngineIoException failure) {
       locked.close();
@@ -331,7 +357,9 @@ public final class IndexFiles {
       throws EngineIoException {
     Path file = site.resolve(path);
     try {
-      if (access != Access.RECOVER) Files.createDirectories(file.getParent());
+      if (access != Access.RECOVER && access != Access.READ) {
+        Files.createDirectories(file.getParent());
+      }
       var reservation = reserve(file, access);
       @Nullable Lock acquired = null;
       try {
@@ -352,7 +380,7 @@ public final class IndexFiles {
     synchronized (RESERVED) {
       if (RESERVED.contains(key)) throw new OverlappingFileLockException();
       try {
-        if (access != Access.RECOVER) Files.createFile(key);
+        if (access != Access.RECOVER && access != Access.READ) Files.createFile(key);
       } catch (FileAlreadyExistsException present) {
         if (!Files.isRegularFile(key, LinkOption.NOFOLLOW_LINKS)) throw present;
       }
@@ -377,11 +405,15 @@ public final class IndexFiles {
   private static Lock acquire(
       Path file, String path, IndexFiles files, Access access, Path reservation)
       throws IOException {
+    boolean read = access == Access.READ;
     FileChannel channel =
-        FileChannel.open(file, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+        FileChannel.open(
+            file,
+            read ? StandardOpenOption.READ : StandardOpenOption.WRITE,
+            LinkOption.NOFOLLOW_LINKS);
     @Nullable Lock acquired = null;
     try {
-      var held = channel.lock();
+      var held = channel.lock(0, Long.MAX_VALUE, read);
       if (access == Access.WRITE && files.layout != null) OpenedWorld.requireWritable(files.layout);
       acquired = new Lock(channel, held, files, path, reservation);
       return acquired;
@@ -403,6 +435,7 @@ public final class IndexFiles {
   /// does not have.
   private record Pending(
       String after,
+      Optional<String> before,
       Map<String, Entry> files,
       Optional<String> receipt,
       Optional<String> prepared,
@@ -523,6 +556,7 @@ public final class IndexFiles {
     var pending =
         new Pending(
             Fingerprint.of(manifest).text(),
+            Optional.empty(),
             files,
             changeFiles.receipt(),
             Optional.empty(),
@@ -548,14 +582,8 @@ public final class IndexFiles {
         || !Files.notExists(site.resolve(pendingPath), LinkOption.NOFOLLOW_LINKS)) {
       throw new Refusal(pendingPath, "Expected one unindexed change and no pending work.");
     }
-    var files = stageShared(world, change.manifest(), change.chunks(), change.removed());
     var pending =
-        new Pending(
-            Fingerprint.of(change.manifest().bytes(world)).text(),
-            files,
-            Optional.of(change.receipt().id()),
-            Optional.of(store.preparedFingerprint(change.receipt())),
-            target(change.receipt()));
+        stageShared(world, change.manifest(), change.chunks(), change.removed(), change.receipt());
     verifyShared(world, store, receipts, pending, history);
     OpenedWorld.requireSharedPublication(world);
     place(site, site.resolve(directory), "pending.json", pendingBytes(pending), pendingPath);
@@ -563,23 +591,47 @@ public final class IndexFiles {
   }
 
   /// Both kinds of shared decision anchor the staged directory before writing the journal.
-  private Map<String, Entry> stageShared(
-      OpenedWorld world, IndexManifest proposed, Map<String, byte[]> chunks, Set<String> removed)
+  private Pending stageShared(
+      OpenedWorld world,
+      IndexManifest proposed,
+      Map<String, byte[]> chunks,
+      Set<String> removed,
+      @Nullable StoredReceipt receipt)
       throws IOException {
     var site = world.root();
     var staged = site.resolve(stagedPath);
     WorldView.checkManagedParent(site, staged);
     Files.createDirectories(staged);
     var files = new TreeMap<String, Entry>(CodePointOrder.INSTANCE);
+    var previous = site.resolve(index).resolve(IndexManifest.NAME);
+    WorldView.checkManagedParent(site, previous);
+    Optional<String> before = Optional.empty();
+    if (!Files.notExists(previous, LinkOption.NOFOLLOW_LINKS)) {
+      var retained = stage(site, staged, Files.readAllBytes(previous));
+      before = Optional.of(retained.fingerprint());
+    }
     var manifest = proposed.bytes(world);
     files.put(IndexManifest.NAME, stage(site, staged, manifest));
     for (var path : removed) files.put(path, new Entry.Remove());
     for (var file : chunks.entrySet()) {
+      if (IndexReader.isHead(file.getKey())
+          && !Files.notExists(
+              site.resolve(index).resolve(file.getKey()), LinkOption.NOFOLLOW_LINKS)) {
+        throw new Refusal(file.getKey(), "Expected a new history head.");
+      }
       files.put(file.getKey(), stage(site, staged, file.getValue()));
     }
     sync(staged, stagedPath);
     syncJournal(site);
-    return files;
+    return new Pending(
+        Fingerprint.of(manifest).text(),
+        before,
+        files,
+        receipt == null ? Optional.empty() : Optional.of(receipt.id()),
+        receipt == null
+            ? Optional.empty()
+            : Optional.of(new ReceiptStore(world).preparedFingerprint(receipt)),
+        Optional.ofNullable(receipt).flatMap(IndexFiles::target));
   }
 
   /// Verify the complete proposed index before the receipt-free decision becomes durable.
@@ -599,14 +651,8 @@ public final class IndexFiles {
       throw new Refusal(pendingPath, "Another change is pending.");
     var files = new TreeMap<>(chunks);
     files.put(IndexAcceptance.path(number), acceptance.bytes(world));
-    var staged = stageShared(world, manifest, files, removed);
-    var pending =
-        new Pending(
-            Fingerprint.of(manifest.bytes(world)).text(),
-            staged,
-            Optional.empty(),
-            Optional.empty(),
-            Optional.empty());
+    if (receipts.isEmpty()) throw new Refusal(pendingPath, "Missing acceptance receipt.");
+    var pending = stageShared(world, manifest, files, removed, null);
     verifyAcceptance(world, receipts, pending, history);
     OpenedWorld.requireSharedPublication(world);
     place(site, site.resolve(directory), "pending.json", pendingBytes(pending), pendingPath);
@@ -676,12 +722,23 @@ public final class IndexFiles {
       }
       history.add(receipt.withStatus(new StoredReceipt.Status.FailedUnanswered()));
     }
-    var index = checkedIndex(IndexReader.whole(world, history));
+    var index = checkedIndex(IndexReader.shared(world, history));
     if (unfinished && !receipts.getLast().indexOnly()) {
       checks.verifyProposal(world, index, history);
     } else {
       checks.verifyHistory(world, index, history);
     }
+    checks.verifyHeads(world, index, history, null);
+    discardStaging(world);
+    if (!unfinished) return Optional.empty();
+    var receipt = receipts.getLast();
+    if (!receipt.indexOnly()) return Optional.of(receipt);
+    store.complete(receipt, history.getLast().status());
+    return Optional.empty();
+  }
+
+  /// Without a durable marker no staged digest can authorize publication.
+  private void discardStaging(OpenedWorld world) throws IOException {
     var staged = world.root().resolve(stagedPath);
     WorldView.checkManagedParent(world.root(), staged);
     if (Files.exists(staged, LinkOption.NOFOLLOW_LINKS)) {
@@ -696,11 +753,6 @@ public final class IndexFiles {
       }
       sync(staged, stagedPath);
     }
-    if (!unfinished) return Optional.empty();
-    var receipt = receipts.getLast();
-    if (!receipt.indexOnly()) return Optional.of(receipt);
-    store.complete(receipt, history.getLast().status());
-    return Optional.empty();
   }
 
   /// Preserve the exact ownership refusal during recovery.
@@ -771,7 +823,10 @@ public final class IndexFiles {
       var path = entry.getKey();
       boolean companion = Chunk.parseClaims(path).isPresent();
       if (entry.getValue() instanceof Entry.Put put
-          && (path.equals(IndexManifest.NAME) || companion || Chunk.parse(path).isPresent())) {
+          && (path.equals(IndexManifest.NAME)
+              || path.equals("heads/" + receipt.id() + ".json")
+              || companion
+              || Chunk.parse(path).isPresent())) {
         files.put(path, checkedPut(world.root(), path, put));
       } else if (entry.getValue() instanceof Entry.Remove
           && (companion
@@ -784,8 +839,13 @@ public final class IndexFiles {
       }
     }
     var manifest = Objects.requireNonNull(files.remove(IndexManifest.NAME));
-    var index = checkedIndex(IndexReader.proposed(world, proposed, manifest, files, removed));
+    var index =
+        checkedIndex(
+            IndexReader.proposed(
+                world, proposed, manifest, files, removed, before(world, pending)));
+    var appended = appendedHead(index, files);
     history.verify(world, index, proposed, files, removed);
+    history.verifyHeads(world, index, proposed, appended);
   }
 
   /// The receipt-free journal admits exactly one acceptance and the chunks it changes.
@@ -801,6 +861,7 @@ public final class IndexFiles {
       if (entry.getValue() instanceof Entry.Put put
           && (chunk
               || path.equals(IndexManifest.NAME)
+              || IndexReader.isHead(path)
               || IndexAcceptance.number(path).isPresent())) {
         files.put(path, checkedPut(world.root(), path, put));
         if (IndexAcceptance.number(path).isPresent()) {
@@ -814,9 +875,35 @@ public final class IndexFiles {
     }
     if (acceptance.isEmpty()) throw new Refusal(pendingPath, "Missing acceptance.");
     var manifest = Objects.requireNonNull(files.remove(IndexManifest.NAME));
-    var proposed = checkedIndex(IndexReader.proposed(world, receipts, manifest, files, removed));
+    var proposed =
+        checkedIndex(
+            IndexReader.proposed(
+                world, receipts, manifest, files, removed, before(world, pending)));
+    var appended = appendedHead(proposed, files);
     files.remove(acceptance);
     history.verifyAcceptance(world, proposed, receipts, files, removed);
+    history.verifyHeads(world, proposed, receipts, appended);
+  }
+
+  /// The preceding manifest has no destination. Its staged bytes are mandatory even after the
+  /// proposed manifest has been installed.
+  private byte @Nullable [] before(OpenedWorld world, Pending pending) throws IOException {
+    if (pending.before().isEmpty()) return null;
+    var print = pending.before().orElseThrow();
+    var path = world.root().resolve(stagedPath).resolve(digits(print));
+    WorldView.checkManagedParent(world.root(), path);
+    if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+      throw new Refusal(stagedPath, "Missing preceding manifest.");
+    var bytes = Files.readAllBytes(path);
+    if (!Fingerprint.of(bytes).text().equals(print))
+      throw new Refusal(stagedPath, "Wrong preceding manifest fingerprint.");
+    return bytes;
+  }
+
+  /// A head is evidence for the checked change, not a chunk supplied to claim replay.
+  private static byte[] appendedHead(IndexView proposed, Map<String, byte[]> files) {
+    var history = proposed.manifest().heads().orElseThrow();
+    return Objects.requireNonNull(files.remove("heads/" + history.getLast().id() + ".json"));
   }
 
   /// A missing staged file is safe only when its destination already has the committed bytes.
@@ -888,7 +975,7 @@ public final class IndexFiles {
   }
 
   /// Writes the bytes durably as `.ae/index/staged/<digest>`.
-  private Entry stage(Path site, Path staged, byte[] bytes) throws EngineIoException {
+  private Entry.Put stage(Path site, Path staged, byte[] bytes) throws EngineIoException {
     String print = Fingerprint.of(bytes).text();
     place(site, staged, digits(print), bytes, stagedPath + "/" + digits(print));
     return new Entry.Put(print);
@@ -940,7 +1027,7 @@ public final class IndexFiles {
 
     var ordered = new ArrayList<>(pending.files().entrySet());
     if (sharedDecision(pending)) {
-      ordered.sort(Comparator.comparing(file -> file.getKey().equals(IndexManifest.NAME)));
+      ordered.sort(Comparator.comparingInt(file -> publicationOrder(file.getKey())));
     }
     for (var file : ordered) {
       Path target = index.resolve(file.getKey());
@@ -949,7 +1036,7 @@ public final class IndexFiles {
 
       if (file.getValue() instanceof Entry.Put put) {
         // The installed manifest is proof that all chunk entries already survived a crash.
-        if (sharedDecision(pending) && file.getKey().equals(IndexManifest.NAME)) {
+        if (sharedDecision(pending) && publicationOrder(file.getKey()) > 0) {
           syncTouched(site, touched);
         }
         install(site, target, parent, put, shown, pending);
@@ -964,6 +1051,12 @@ public final class IndexFiles {
       noteAncestors(parent, touched);
     }
     return touched;
+  }
+
+  /// Force the change's evidence before its head, and the head before its manifest.
+  private static int publicationOrder(String path) {
+    if (path.equals(IndexManifest.NAME)) return 2;
+    return IndexReader.isHead(path) ? 1 : 0;
   }
 
   /// Ancestors above a directory already noted are in the set, up to and including `index/`.
@@ -1045,6 +1138,10 @@ public final class IndexFiles {
     delete(site.resolve(pendingPath), pendingPath);
     sync(site.resolve(directory), directory);
 
+    if (pending.before().isPresent()) {
+      var name = digits(pending.before().orElseThrow());
+      delete(staged.resolve(name), stagedPath + "/" + name);
+    }
     for (Entry entry : pending.files().values()) {
       if (entry instanceof Entry.Put put) {
         delete(
@@ -1084,7 +1181,7 @@ public final class IndexFiles {
   }
 
   /// The bytes of `pending.json`, canonical JSON.
-  private static byte[] pendingBytes(Pending pending) {
+  private byte[] pendingBytes(Pending pending) {
     var files = new LinkedHashMap<String, JsonValue>();
     pending
         .files()
@@ -1098,6 +1195,9 @@ public final class IndexFiles {
 
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("after", new JsonString(pending.after()));
+    if (sharedDecision(pending)) {
+      members.put("before", pending.before().<JsonValue>map(JsonString::new).orElse(JsonNull.NULL));
+    }
     members.put("files", new JsonObject(files));
     pending.receipt().ifPresent(receipt -> members.put("receipt", new JsonString(receipt)));
     pending.prepared().ifPresent(print -> members.put("prepared", new JsonString(print)));
@@ -1120,7 +1220,7 @@ public final class IndexFiles {
       Tree root =
           Tree.of(value, Cause.INCONSISTENT, pendingPath)
               .object(
-                  List.of("after", "files"),
+                  shared ? List.of("after", "before", "files") : List.of("after", "files"),
                   shared ? List.of("rolls_back", "prepared", "receipt") : List.of("receipt"));
       if (shared
           && (root.has("receipt") != root.has("prepared")
@@ -1141,10 +1241,20 @@ public final class IndexFiles {
           root.optional("prepared").map(tree -> tree.string(FINGERPRINT, "must be a fingerprint"));
       var rollsBack =
           root.optional("rolls_back").map(tree -> tree.string(RECEIPT, "must be a receipt id"));
-      return new Pending(after, files, receipt, prepared, rollsBack);
+      var before = shared ? previousFingerprint(root) : Optional.<String>empty();
+      return new Pending(after, before, files, receipt, prepared, rollsBack);
     } catch (Abort abort) {
       throw new EngineFault("index-pending-is-valid", abort.refusal().reason());
     }
+  }
+
+  /// Only a receipt can establish the first manifest, which has no predecessor.
+  private static Optional<String> previousFingerprint(Tree root) {
+    var value = root.member("before");
+    if (value.value() != JsonNull.NULL)
+      return Optional.of(value.string(FINGERPRINT, "must be a fingerprint"));
+    if (!root.has("receipt")) throw root.mismatch("an acceptance needs a preceding manifest");
+    return Optional.empty();
   }
 
   /// Reads the paths and changes in the files of a pending index change.
@@ -1168,7 +1278,7 @@ public final class IndexFiles {
                           || Chunk.parse(path).isPresent()
                           || (world != null
                               && world.features().contains(WorldFormat.SHARED_CLAIMS)
-                              && Chunk.parseClaims(path).isPresent())
+                              && (Chunk.parseClaims(path).isPresent() || IndexReader.isHead(path)))
                           || IndexAcceptance.number(path).isPresent())) {
                         throw value.mismatch("is not a path of the index");
                       }

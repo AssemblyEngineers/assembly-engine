@@ -32,7 +32,11 @@ public final class OpenedWorld extends WorldView {
           + "<name> is a name you choose for the design.";
 
   public static final String READ_ONLY =
-      "For this world, use ae world inspect to see the assemblies or ae world settle to finish a pending change.";
+      "This world uses shared claims. Some commands are unavailable.";
+
+  private static final String UNSUPPORTED_SHARED =
+      "This command doesn't work yet in a world with several assemblies. "
+          + "Run ae world inspect to see the assemblies.";
 
   private static final String ASSEMBLY = "assembly.ae";
   private static final String STORE = ".ae-world";
@@ -84,6 +88,48 @@ public final class OpenedWorld extends WorldView {
     this.worldHeader = worldHeader;
     this.assemblyHeader = assemblyHeader;
     this.formatFingerprint = formatFingerprint;
+  }
+
+  /// Reconstruct the single-assembly history identity from the checked activation inputs. The
+  /// declaration fence still applies to every ordinary open and write.
+  public static OpenedWorld activationHistory(Path root, String assemblyName, byte[] earlier)
+      throws IOException {
+    var worldBytes = checkedWorldBytes(root);
+    var world = worldHeader(worldBytes);
+    var path = assemblyName + "/" + ASSEMBLY;
+    checkAssemblyName(assemblyName);
+    var assemblyBytes = read(root, path);
+    var assembly = assembly(path, assemblyBytes);
+    var formats = WorldFormat.readAssemblies(earlier, world.name(), List.of(assemblyName));
+    var features = Objects.requireNonNull(formats.get(assemblyName)).features();
+    if (!assembly.name().equals(assemblyName)
+        || !world.yields().isEmpty()
+        || features.contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new Invalid(FORMAT, "Expected the earlier activation declaration.");
+    }
+    checkActivationFormat(root, earlier, features);
+    return new OpenedWorld(
+        root,
+        world,
+        assembly,
+        formats,
+        Set.of(assemblyName),
+        worldBytes,
+        assemblyBytes,
+        Fingerprint.of(earlier));
+  }
+
+  /// The earlier declaration must still be installed or have been replaced under the fence.
+  private static void checkActivationFormat(Path root, byte[] earlier, List<String> features)
+      throws IOException {
+    var current = read(root, FORMAT);
+    if (java.util.Arrays.equals(current, earlier)) return;
+    var enabled = new ArrayList<>(features);
+    enabled.add(WorldFormat.SHARED_CLAIMS);
+    if (!Files.isRegularFile(root.resolve(ACTIVATION), LinkOption.NOFOLLOW_LINKS)
+        || !java.util.Arrays.equals(current, WorldFormat.withFeatures(earlier, enabled))) {
+      throw new Invalid(FORMAT, "Changed activation declaration.");
+    }
   }
 
   /// Bind the same headers that admitted this assembly to a spatial check. A second disk read could
@@ -248,7 +294,7 @@ public final class OpenedWorld extends WorldView {
               root.relativize(candidate)
                   .toString()
                   .replace(candidate.getFileSystem().getSeparator(), "/"),
-              "Existing world, site or conversion.");
+              "Existing world, site or conversion. Choose a different folder for the new world.");
         }
       }
     }
@@ -277,17 +323,34 @@ public final class OpenedWorld extends WorldView {
 
   /// A scoped read must never choose an assembly by directory order or element name.
   public static OpenedWorld readAssembly(Path directory, String assembly) throws IOException {
-    for (var view : readAll(directory)) {
+    return selectAssembly(readAll(directory), assembly);
+  }
+
+  /// Choose an exact assembly from an already checked inventory.
+  public static OpenedWorld selectAssembly(List<OpenedWorld> views, String assembly)
+      throws Invalid {
+    for (var view : views) {
       if (view.assembly().equals(assembly)) return view;
     }
-    throw new Invalid(ASSEMBLY, "Unknown assembly " + assembly + ".");
+    throw new UnknownAssembly(assembly);
+  }
+
+  /// Only a single direct assembly header in the capture can select a live assembly. Never resolve
+  /// an untrusted source path against the filesystem.
+  public static OpenedWorld readCapture(Path root, Set<String> sources) throws IOException {
+    var headers = sources.stream().filter(path -> path.matches("[^/]+/assembly[.]ae")).toList();
+    if (!sources.contains(WORLD) || headers.size() != 1) {
+      throw new Invalid(ASSEMBLY, "Expected one captured assembly.");
+    }
+    String header = headers.getFirst();
+    return readAssembly(root, header.substring(0, header.indexOf('/')));
   }
 
   /// Existing commands use single-assembly history and cannot safely recover shared claims.
   private static OpenedWorld writable(List<OpenedWorld> views) throws Invalid {
     var view = views.getFirst();
     if (view.features().contains(WorldFormat.SHARED_CLAIMS)) {
-      throw new Invalid(FORMAT, READ_ONLY);
+      throw new Invalid(FORMAT, UNSUPPORTED_SHARED);
     }
     return view;
   }
@@ -372,15 +435,14 @@ public final class OpenedWorld extends WorldView {
     var names = Set.copyOf(assemblies.stream().map(Headers.Assembly::name).toList());
     if (!world.yields().isEmpty()) {
       if (!formats.values().iterator().next().features().contains(WorldFormat.SHARED_CLAIMS)) {
-        throw new Invalid(
-            WORLD,
+        throw new InvalidYield(
             Yields.invalidRule(
                 world.yields().getFirst().loser(), "this rule requires multiple assemblies"));
       }
       try {
         Yields.checkNames(world.yields(), names);
       } catch (IllegalArgumentException invalid) {
-        throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
+        throw new InvalidYield(Objects.requireNonNull(invalid.getMessage()));
       }
     }
     if (paths.size() > 1

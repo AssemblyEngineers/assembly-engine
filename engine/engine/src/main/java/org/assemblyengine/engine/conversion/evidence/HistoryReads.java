@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +22,20 @@ public final class HistoryReads {
   private final Map<Path, byte[]> files = new LinkedHashMap<>();
   private final Map<Path, Fingerprint> released = new LinkedHashMap<>();
   private @Nullable Archive archive;
+
+  /// An imported prefix checks the declaration while replaying the earlier history. Once the format
+  /// move has completed, use its verified projection for this comparison alone.
+  public static <T> T sharingActivation(
+      OpenedWorld earlier, byte[] declaration, ScopedValue.CallableOp<T, IOException> operation)
+      throws IOException {
+    var reads = new HistoryReads(earlier, Mode.SHARING);
+    var path = ".ae-world/format.json";
+    if (!Fingerprint.of(declaration).equals(earlier.headerInputs().get(path))) {
+      throw new IOException("Changed activation declaration.");
+    }
+    reads.files.put(earlier.root().resolve(path), declaration.clone());
+    return ScopedValue.where(LOCKED, reads).call(operation);
+  }
 
   /// Planning can release a payload once all of its consumers have used it.
   private enum Mode {

@@ -259,13 +259,24 @@ class TiledFetchCommandConformanceTest {
 
   @Test
   void aFetchOfThreeTilesWritesAProgressEventForEachAndTheManifest() throws Exception {
+    fetchThreeTiles(false);
+  }
+
+  @Test
+  void aSharedFetchStoresTheSameTilesAndManifest() throws Exception {
+    fetchThreeTiles(true);
+  }
+
+  private static void fetchThreeTiles(boolean shared) throws Exception {
     Path site = Files.createTempDirectory("tiled-events");
     CaseFiles.world(site, "minecraft:the_end");
+    if (shared) FetchConformanceTest.addSibling(site);
     try (StreamingMod mod = StreamingMod.start()) {
       scripted(mod, List.of(TILE_0, TILE_2, TILE_4), 3, StreamingMod.Ending.CLOSE);
       Files.writeString(site.resolve("servers.json"), servers(site, mod.port()));
 
-      CaseFiles.Run run = CaseFiles.run(fetch("--json", THREE_REGIONS), site);
+      CaseFiles.Run run =
+          CaseFiles.run(fetch("--json", THREE_REGIONS), shared ? site.resolve("amber") : site);
 
       assertEquals(
           """

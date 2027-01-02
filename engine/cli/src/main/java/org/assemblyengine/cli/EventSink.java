@@ -253,6 +253,7 @@ final class EventSink {
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Settled _ -> out.print("World settled.\n");
       case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
@@ -262,9 +263,7 @@ final class EventSink {
       case Event.RolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
       case Event.StageRolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
       case Event.Checked checked -> checked(checked);
-      case Event.Verified verified ->
-          out.print(
-              "verified: " + verified.records() + " records in " + verified.files() + " files\n");
+      case Event.Verified verified -> verified(verified);
       case Event.Diffed diffed -> diffed(diffed.verdict());
       case Event.Accepted accepted -> accepted(accepted);
       case Event.Rendered rendered -> out.print("rendered: " + rendered.path() + "\n");
@@ -284,9 +283,21 @@ final class EventSink {
       case Event.StaleSolveRefused refused -> staleSolveRefused(refused);
       case Event.Refused refused -> findings(refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
+      case Event.SharedRollbackBlocked blocked ->
+          err.print(Lines.printable(blocked.blocked().message()) + "\n");
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> failed(failed.fault());
     }
+  }
+
+  private void verified(Event.Verified verified) {
+    out.print("verified: " + verified.records() + " records in " + verified.files() + " files\n");
+  }
+
+  /// Preserve the ordinary finding explanations before showing the checked comparison.
+  private void sharedPlan(Event.SharedPlan shared) {
+    findings(shared.report().findings());
+    out.print(shared.report().text());
   }
 
   /// A failure is its line, and below it what the person has to set up first, if that is why.
@@ -623,6 +634,26 @@ final class EventSink {
   /// checked.
   private void checked(Event.Checked checked) {
     String receipt = checked.receiptId();
+    checked
+        .result()
+        .shared()
+        .ifPresent(shared -> {
+          String stage = shared.stage().isPresent() ? ", stage " + shared.stage().getAsInt() : "";
+          out.print("assembly: " + shared.assembly() + stage + "\n");
+          for (var cell : shared.foreignCells()) {
+            var at = cell.at();
+            out.print(
+                "cell ["
+                    + at.x()
+                    + ", "
+                    + at.y()
+                    + ", "
+                    + at.z()
+                    + "] owned by "
+                    + String.join(", ", cell.assemblies())
+                    + "\n");
+          }
+        });
     switch (checked.verdict()) {
       case Verification.Landed landed -> {
         String skipped =

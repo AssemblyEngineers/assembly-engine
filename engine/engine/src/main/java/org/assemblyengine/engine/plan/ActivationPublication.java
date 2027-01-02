@@ -28,6 +28,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.conversion.evidence.ArchiveEntry;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.language.HeaderWriter;
@@ -52,6 +53,30 @@ final class ActivationPublication {
   private final Path marker;
   private final Path stage;
   private final FileDurability durability;
+
+  /// The history check determines how many files to publish. Count completed operations so the
+  /// total is known before that check starts. Recovery starts with the durable decision.
+  private static final class Steps {
+    private static final int VALIDATION = 2;
+    private static final int REPLAY = 3 + VALIDATION;
+    private static final int CONFIRM = 5 + VALIDATION + REPLAY;
+    private final Progress progress;
+    private final int total;
+    private int done;
+
+    Steps(Progress progress, int total) {
+      this.progress = progress;
+      this.total = total;
+    }
+
+    void advance() {
+      if (++done < total) progress.reached(done, total);
+    }
+
+    void complete() {
+      progress.reached(total, total);
+    }
+  }
 
   /// Recovery starts at a checked root even when the normal opener is fenced.
   ActivationPublication(Path root, FileDurability durability) throws IOException {
@@ -90,7 +115,7 @@ final class ActivationPublication {
 
   /// Capture only the checked arguments and fingerprints for confirmation.
   Preview preview(OpenedWorld opened, Headers.Assembly addition) throws IOException {
-    return previewRead(opened, () -> prepare(opened, addition).preview());
+    return previewRead(opened, () -> prepare(opened, addition, () -> {}).preview());
   }
 
   /// A first writer creates persistent locks before changing evidence. If any first lock appeared
@@ -120,23 +145,30 @@ final class ActivationPublication {
 
   /// Repeat all checks inside the same lock interval as the durable decision.
   void confirm(OpenedWorld opened, Preview preview) throws IOException {
-    confirm(opened, preview.addition(), preview::equals);
+    confirm(opened, preview.addition(), preview::equals, (_, _) -> {});
   }
 
   /// A command authorizes the complete displayed preview, including its operation and root.
-  Preview confirm(OpenedWorld opened, Headers.Assembly addition, Predicate<Preview> matches)
+  Preview confirm(
+      OpenedWorld opened, Headers.Assembly addition, Predicate<Preview> matches, Progress progress)
       throws IOException {
+    var steps = new Steps(progress, Steps.CONFIRM);
+    Preview confirmed;
     try (var _ = IndexFiles.lock(opened);
         var _ = StoreLocks.plan(opened);
         var _ = StoreLocks.publish(opened)) {
-      var prepared = prepare(opened, addition);
+      var prepared = prepare(opened, addition, steps::advance);
       if (!matches.test(prepared.preview())) {
-        throw new Refusal("The preview changed. Run ae world add-assembly with --preview again.");
+        throw new Refusal(
+            "The preview changed. Run " + AddAssembly.command(addition) + " --preview again.");
       }
+      steps.advance();
       stage(prepared);
+      steps.advance();
       var decision = prepared.preview().decision();
-      var changes = validate(decision);
+      var changes = validate(decision, steps);
       if (changes.size() != decision.changes().size()) throw invalid(stage);
+      steps.advance();
       var next = stage.resolve("decision");
       write(next, decision.bytes());
       durability.force(stage);
@@ -145,19 +177,25 @@ final class ActivationPublication {
       durability.force(store);
       durability.force(root);
       Files.move(next, marker, StandardCopyOption.ATOMIC_MOVE);
-      replay();
-      return prepared.preview();
+      replay(steps);
+      confirmed = prepared.preview();
     }
+    steps.complete();
+    return confirmed;
   }
 
   /// Keep the earlier manifest and scope checks tied to the exact files the planner verified.
-  private Prepared prepare(OpenedWorld opened, Headers.Assembly added) throws IOException {
+  private Prepared prepare(OpenedWorld opened, Headers.Assembly added, Runnable checkedStep)
+      throws IOException {
     OpenedWorld.checkAssemblyName(added.name());
     if (!opened.root().equals(root) || !absent(root.resolve(added.name())))
       throw invalid(root.resolve(added.name()));
     var current = OpenedWorld.readAssembly(root, opened.assembly());
     SharedPublication.requireSameWorld(opened, current);
-    var checked = Planner.checkedActivation(current);
+    checkRetainedPaths();
+    checkedStep.run();
+    var checked = Planner.checkedActivation(current, checkedStep);
+    checkedStep.run();
     var server = root.resolve(SERVER);
     var previous = absent(server) ? Optional.<byte[]>empty() : Optional.of(bytes(server));
     var protections = protections(current, checked.protections(), previous.orElse(null));
@@ -226,6 +264,20 @@ final class ActivationPublication {
         retained,
         boxes.stream().filter(box -> !earlier.contains(box)).toList(),
         earlier.stream().filter(box -> !boxes.contains(box)).toList());
+  }
+
+  /// Before opening any body, refuse linked history, including a linked entry directory.
+  private void checkRetainedPaths() throws IOException {
+    for (var path :
+        List.of(".ae-world/history", INDEX, ".ae-world/conversion.json", ".ae-world/undo.pack")) {
+      var start = root.resolve(path);
+      if (absent(start)) continue;
+      try (var entries = Files.walk(start)) {
+        for (var file : entries.toList()) {
+          if (!Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) requireFile(file);
+        }
+      }
+    }
   }
 
   /// Bind numerical chunks, receipts, acceptances and conversion evidence that never move.
@@ -328,21 +380,30 @@ final class ActivationPublication {
 
   /// Recover after restart using only the root, the existing lock files and the recorded bytes.
   boolean recover() throws IOException {
+    return recover((_, _) -> {});
+  }
+
+  /// Report only the replay work of this attempt. A missing decision requires no work.
+  boolean recover(Progress progress) throws IOException {
     if (absent(marker)) return false;
+    var steps = new Steps(progress, Steps.REPLAY);
     try (var _ = IndexFiles.recoverActivation(root);
         var _ = StoreLocks.recoverActivation(root)) {
       if (absent(marker)) return false;
-      replay();
-      return true;
+      replay(steps);
     }
+    steps.complete();
+    return true;
   }
 
   /// A retry must force parents even for moves that consumed their source before a failure.
-  private void replay() throws IOException {
+  private void replay(Steps steps) throws IOException {
     var decision = ActivationDecision.read(bytes(marker));
-    var remaining = validate(decision);
+    steps.advance();
+    var remaining = validate(decision, steps);
     durability.force(store);
     if (!absent(stage)) durability.force(stage);
+    steps.advance();
     for (var path : decision.order()) {
       var target = root.resolve(path);
       if (remaining.contains(path)) install(decision, path, target);
@@ -357,6 +418,7 @@ final class ActivationPublication {
     }
     Files.deleteIfExists(stage);
     durability.force(store);
+    steps.advance();
     Files.delete(marker);
     durability.force(store);
   }
@@ -376,7 +438,7 @@ final class ActivationPublication {
 
   /// A staged source requires the exact old destination. A consumed source requires the exact
   /// installed bytes, even when an unchanged server list has the same fingerprint in both states.
-  private Set<String> validate(ActivationDecision decision) throws IOException {
+  private Set<String> validate(ActivationDecision decision, Steps steps) throws IOException {
     OpenedWorld.checkConversionFence(root);
     for (var path :
         List.of(".ae-world/.publish-pending", SharedPublication.PENDING, INDEX + "pending.json")) {
@@ -394,9 +456,11 @@ final class ActivationPublication {
     OpenedWorld.checkActivationHeaders(
         root,
         adding ? List.of(decision.existing()) : List.of(decision.existing(), decision.added()));
+    steps.advance();
     ActivationEvidence.check(
         root,
         decision,
+        remaining,
         path -> bytes(remaining.contains(path) ? source(decision, path) : root.resolve(path)));
     return remaining;
   }
@@ -456,7 +520,7 @@ final class ActivationPublication {
 
   /// Stream large history files without retaining a second copy in memory.
   private Optional<Fingerprint> fingerprint(Path file) throws IOException {
-    WorldView.checkManagedParent(root, file);
+    checkParent(file);
     if (absent(file)) return Optional.empty();
     requireFile(file);
     try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -477,9 +541,18 @@ final class ActivationPublication {
   }
 
   private void requireFile(Path file) throws IOException {
-    WorldView.checkManagedParent(root, file);
-    ArchiveEntry.checkFile(
-        file, Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+    checkParent(file);
+    var info = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    if (!ArchiveEntry.singleFile(file, info)) throw invalid(file);
+  }
+
+  /// A link anywhere on a managed path invalidates the whole decision.
+  private void checkParent(Path file) throws IOException {
+    try {
+      WorldView.checkManagedParent(root, file);
+    } catch (WorldView.Invalid linked) {
+      throw invalid(file);
+    }
   }
 
   private static boolean absent(Path path) {
