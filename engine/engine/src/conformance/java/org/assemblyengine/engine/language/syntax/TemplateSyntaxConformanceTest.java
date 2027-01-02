@@ -21,6 +21,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
 import org.junit.jupiter.api.Test;
 
+/// Check template parsing, token positions, formatting and canonical text against written fixtures.
 class TemplateSyntaxConformanceTest {
   private static final Path FIXTURES =
       Path.of(System.getProperty("assembly.fixtureRoot"), "templates");

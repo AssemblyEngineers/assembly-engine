@@ -56,11 +56,10 @@ public final class Tokens {
     if ((c >= '0' && c <= '9') || c == '-') return Kind.INTEGER;
     if (c == '"') return Kind.STRING;
     if (c == '#') return Kind.COMMENT;
-    if (c == '{' || c == '}' || c == '[' || c == ']' || c == '(' || c == ')' || c == '='
-        || c == ',') {
-      return Kind.PUNCTUATION;
-    }
-    return Kind.OTHER;
+    return switch (c) {
+      case '{', '}', '[', ']', '(', ')', '=', ',' -> Kind.PUNCTUATION;
+      default -> Kind.OTHER;
+    };
   }
 
   /// Finds the end of a token, stopping an incomplete string at invalid input.
