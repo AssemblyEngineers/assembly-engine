@@ -1,9 +1,13 @@
 package org.assemblyengine.engine.plan;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.language.Site;
@@ -25,6 +29,7 @@ final class CompiledPlan {
   private final Downgrades downgrades;
   private final String engineBuild;
   private final List<Finding> findings;
+  private final Set<Finding> unchanged;
 
   /// Private, so the downgrades are always the ones [#of] works out from the planning.
   private CompiledPlan(
@@ -32,12 +37,14 @@ final class CompiledPlan {
       PlanFiles.Planning planning,
       Downgrades downgrades,
       String engineBuild,
-      List<Finding> findings) {
+      List<Finding> findings,
+      Set<Finding> unchanged) {
     this.source = source;
     this.planning = planning;
     this.downgrades = downgrades;
     this.engineBuild = engineBuild;
     this.findings = findings;
+    this.unchanged = Collections.unmodifiableSet(unchanged);
   }
 
   /// Applies the site's downgrades to what the source planned to, by the engine build
@@ -61,7 +68,8 @@ final class CompiledPlan {
     }
     Downgrades downgrades =
         Downgrades.of(source.site(), planning.planned().findings(), source::element);
-    return new CompiledPlan(source, planning, downgrades, engineBuild, downgrades.findings());
+    return new CompiledPlan(
+        source, planning, downgrades, engineBuild, downgrades.findings(), Set.of());
   }
 
   /// Binding warnings inform the author without entering the plan's serialized evidence.
@@ -69,7 +77,29 @@ final class CompiledPlan {
     var all = new ArrayList<>(findings);
     all.addAll(warnings);
     return new CompiledPlan(
-        source, planning, downgrades, engineBuild, SiteCheck.orderedByMessage(all));
+        source, planning, downgrades, engineBuild, SiteCheck.orderedByMessage(all), unchanged);
+  }
+
+  /// Tells the findings about finished elements apart, which are the elements named in `recorded`
+  /// that write nothing. An element the ownership index has never held may write nothing by
+  /// mistake, so its finding isn't one of them.
+  CompiledPlan withRecorded(Set<String> recorded) {
+    var finished = new LinkedHashSet<Finding>();
+    for (Finding finding : findings) {
+      if (finding instanceof Finding.Named named
+          && named.code() == Code.PLAN_UNCHANGED
+          && named.cause() == Cause.NOTHING_WRITTEN
+          && recorded.contains(named.name())) {
+        finished.add(finding);
+      }
+    }
+    return new CompiledPlan(source, planning, downgrades, engineBuild, findings, finished);
+  }
+
+  /// The findings that say a finished element wrote nothing. They stay among [#findings], since the
+  /// plan's manifest carries them.
+  Set<Finding> unchanged() {
+    return unchanged;
   }
 
   /// The compiled site, whose protections the plan is published with.

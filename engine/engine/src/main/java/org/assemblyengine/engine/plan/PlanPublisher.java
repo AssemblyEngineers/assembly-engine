@@ -104,7 +104,8 @@ final class PlanPublisher {
           id,
           PlanPaths.directory(world, id),
           plan.findings(),
-          Optional.of(new Planned.Publication(plan.snapshot(), plan.snapshot())));
+          Optional.of(new Planned.Publication(plan.snapshot(), plan.snapshot())),
+          comparison.local().unchanged());
     }
   }
 

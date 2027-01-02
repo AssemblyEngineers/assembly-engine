@@ -124,14 +124,7 @@ final class ArgumentOrder {
         Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
       List<String> ordered = inOrder(arguments);
       var flags = new LinkedHashSet<String>();
-      int next = 0;
-      while (next < ordered.size()
-          && taken(command).containsKey(ordered.get(next))
-          && flags.add(ordered.get(next))) {
-        next += 1;
-      }
-      List<String> words = ordered.subList(next, ordered.size());
-
+      List<String> words = afterFlags(ordered, command, flags);
       boolean json = checkModes(command, flags, words);
       if (!json && !words.isEmpty()) {
         if (isHelp(words.getFirst(), words)) {
@@ -155,18 +148,44 @@ final class ArgumentOrder {
       return false;
     }
 
-    /// Check the global options together and return whether the line requests JSON. A nested
-    /// command reads the choice already bound by the root.
-    private static boolean checkModes(CommandSpec command, Set<String> flags, List<String> words) {
-      boolean json = flags.contains(Ae.JSON) || chosenJson(command);
-      if (flags.contains(Ae.FIX_CONFIDENCE) && !json) {
-        throw new UsageError(
-            command, Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.confidenceNeedsJson()));
+    /// The words after the group's own flags, each of which is added to `flags`. A flag given twice
+    /// ends them.
+    private static List<String> afterFlags(
+        List<String> ordered, CommandSpec command, Set<String> flags) {
+      Map<String, OptionSpec> options = taken(command);
+      int next = 0;
+      while (next < ordered.size()) {
+        OptionSpec option = options.get(ordered.get(next));
+        if (option == null || !flags.add(ordered.get(next))) break;
+        next += 1;
+        if (option.arity().max() == 0) continue;
+        if (next == ordered.size() || ordered.get(next).startsWith("-")) {
+          throw new UsageError(command, noValue(option).orElseThrow());
+        }
+        String value = ordered.get(next);
+        if (!inForm(option, value)) {
+          throw new UsageError(
+              command, notAccepted(value, option.longestName(), form(option)).orElseThrow());
+        }
+        next += 1;
       }
+      return ordered.subList(next, ordered.size());
+    }
+
+    /// Refuses a flag for the shape of the output that does not go with the others or the command,
+    /// and returns whether the line asks for JSON.
+    private static boolean checkModes(CommandSpec command, Set<String> flags, List<String> words) {
+      // The root reads `--json` before any command under it is read, so only the root itself
+      // finds it among its own flags.
+      boolean json = flags.contains(Ae.JSON) || chosenJson(command);
       if (flags.contains(Ae.SHORT)
           && (json || words.isEmpty() || !UsageText.SHORT_COMMANDS.contains(words.getFirst()))) {
         throw new UsageError(
             command, Refusal.of(UsageCause.UNKNOWN_OPTION, refusedShort(command, flags, words)));
+      }
+      if (flags.contains(Ae.EVENTS) && !json) {
+        throw new UsageError(
+            command, Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.eventsNeedJson()));
       }
       return json;
     }

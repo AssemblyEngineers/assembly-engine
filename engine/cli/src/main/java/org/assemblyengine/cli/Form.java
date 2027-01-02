@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import java.math.BigInteger;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -35,6 +36,26 @@ interface Form<T> extends ITypeConverter<T> {
   default T convert(String text) {
     return read(text)
         .orElseThrow(() -> new TypeConversionException("'" + text + "' is outside the form"));
+  }
+
+  /// The form of the JSON events, by its number.
+  final class Events implements Form<EventForm> {
+    @Override
+    public Optional<EventForm> read(String text) {
+      return Arrays.stream(EventForm.values())
+          .filter(form -> form.written().equals(text))
+          .findFirst();
+    }
+
+    @Override
+    public String accepts() {
+      return "The form of the events is `1` or `2`.";
+    }
+
+    @Override
+    public String example() {
+      return EventForm.SECOND.written();
+    }
   }
 
   /// The plan id of `ae apply`, which may be abbreviated: `p-` and one to 16 lowercase hexadecimal

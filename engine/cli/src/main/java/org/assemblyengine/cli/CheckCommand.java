@@ -14,9 +14,7 @@ import picocli.CommandLine.Parameters;
 /// only a fault ends it otherwise.
 @Command(
     name = "check",
-    description =
-        "Answers whether the build an apply receipt applied landed, against a snapshot fetched"
-            + " after the apply.",
+    description = "Checks the blocks a build changed against a newer snapshot.",
     // The receipt id comes first; picocli would write it after the options.
     customSynopsis = "ae check <receipt> --snapshot <hash> [--help]",
     preprocessor = ArgumentOrder.Arguments.class)

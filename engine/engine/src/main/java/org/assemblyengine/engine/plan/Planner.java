@@ -21,6 +21,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
@@ -1099,7 +1100,8 @@ public final class Planner {
         byte[] protections = ProtectionsFile.of(done.value().site());
         beforeWrite.run();
         var publisher = layout == null ? new PlanPublisher(site) : new PlanPublisher(layout);
-        yield new Outcome.Done<>(publisher.publish(files, protections));
+        var planned = publisher.publish(files, protections);
+        yield new Outcome.Done<>(planned.withUnchanged(done.value().unchanged()));
       }
     };
   }
@@ -2097,7 +2099,8 @@ public final class Planner {
       CellPlanner.Planned planned,
       List<List<WriteCell>> units,
       Releases releases,
-      OptionalInt ruleMargin) {}
+      OptionalInt ruleMargin,
+      Set<String> recorded) {}
 
   /// The placement outcome, the findings of the last pass over the elements, the extension cells
   /// supplied to the cell planner, and the means to work out the design cells of the pass that made
@@ -2144,7 +2147,8 @@ public final class Planner {
                   planned,
                   List.of(),
                   Releases.NONE,
-                  declared.rules().margin(declared.conditions()))),
+                  declared.rules().margin(declared.conditions()),
+                  Set.of())),
           planned.findings(),
           Optional.empty(),
           () -> DesignCells.NONE,
@@ -2259,7 +2263,8 @@ public final class Planner {
 
     return switch (order) {
       case WriteOrder.Result.Ordered(var units) ->
-          new Outcome.Done<>(new Placed(planned, units, ownership.releases(), ruleMargin));
+          new Outcome.Done<>(
+              new Placed(planned, units, ownership.releases(), ruleMargin, ownership.recorded()));
       case WriteOrder.Result.Refused(var cause, var support) -> {
         CellPlanner.Writer source = designed.writerOf().apply(support);
         var finding =
@@ -2365,14 +2370,20 @@ public final class Planner {
     var planning =
         new PlanFiles.Planning(
             units, staging, placed.planned(), placed.releases(), placed.ruleMargin());
-    return new Outcome.Done<>(CompiledPlan.of(source, planning, engineBuild));
+    return new Outcome.Done<>(
+        CompiledPlan.of(source, planning, engineBuild).withRecorded(placed.recorded()));
   }
 
   /// The releases and scoped claims held by the ownership index, the cells it says are the design's
   /// among those the floating rule asks about, and what judges which releases are still built once
-  /// the placement has settled which elements it holds.
+  /// the placement has settled which elements it holds. `recorded` names the assembly's elements
+  /// that the index has held cells for.
   private record Cells(
-      Releases releases, Set<Position> claimed, Set<Position> built, StillBuilt stillBuilt) {
+      Releases releases,
+      Set<Position> claimed,
+      Set<Position> built,
+      StillBuilt stillBuilt,
+      Set<String> recorded) {
     private Cells {
       claimed = Collections.unmodifiableSet(new LinkedHashSet<>(claimed));
       built = Collections.unmodifiableSet(new LinkedHashSet<>(built));
@@ -2465,7 +2476,12 @@ public final class Planner {
                       ? List.copyOf(releases)
                       : releases.stream().map(world.scope()::local).toList();
               yield new Outcome.Done<>(
-                  new Cells(new Releases(localReleases, through), claimed, built, stillBuilt));
+                  new Cells(
+                      new Releases(localReleases, through),
+                      claimed,
+                      built,
+                      stillBuilt,
+                      recorded(compiled, index.value())));
             }
           };
     };
@@ -2488,6 +2504,19 @@ public final class Planner {
       claimed.add(Coordinates.fromSync(at));
     }
     return claimed;
+  }
+
+  /// The elements of the assembly that the index has a number for, which it gives to an element
+  /// with the first cells it builds. A renamed element has none under its new name. They are named
+  /// as the index and the findings of a plan name them, which in a world is with their assembly.
+  private Set<String> recorded(Site compiled, IndexView index) {
+    var numbered = index.manifest().elements();
+    return Stream.concat(
+            compiled.elements().stream().map(element -> element.name()),
+            compiled.extensions().stream().map(extension -> extension.name()))
+        .map(this::elementIdentity)
+        .filter(name -> numbered.containsKey(name))
+        .collect(Collectors.toCollection(LinkedHashSet::new));
   }
 
   private String elementIdentity(String local) {

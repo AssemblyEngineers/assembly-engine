@@ -24,7 +24,7 @@ import picocli.CommandLine.Option;
 /// error emits no event and says on standard error what is wrong and what to write, or with
 /// `--json` writes its one finding line, and a line that asks for help prints it on standard output
 /// and emits no event either. It is the root of the picocli commands, and owns the global options
-/// `--json`, `--fix-confidence` and `--short`.
+/// `--json` and `--short`.
 @Command(
     name = "ae",
     description =
@@ -64,9 +64,10 @@ final class Ae {
   /// The global option that writes the events as JSON lines.
   static final String JSON = "--json";
 
-  static final String FIX_CONFIDENCE = "--fix-confidence";
-
   static final String SHORT = "--short";
+
+  /// The global option that chooses the form of the JSON events. It is the only one with a value.
+  static final String EVENTS = "--events";
 
   /// The option that asks for the help of a command, without `--json`.
   static final String HELP = "--help";
@@ -99,13 +100,18 @@ final class Ae {
               + " word.")
   private boolean json;
 
-  @Option(
-      names = FIX_CONFIDENCE,
-      description = "Include confidence for tested syntax fixes. Requires --json.")
-  private boolean fixConfidence;
-
   @Option(names = SHORT, description = "Write one line per finding for fmt, fix, plan or solve.")
   private boolean shortFindings;
+
+  @Option(
+      names = EVENTS,
+      paramLabel = "<form>",
+      converter = Form.Events.class,
+      description =
+          "The form of the JSON events, 1 or 2. Form 1 is the default. In form 2, plan counts"
+              + " finished elements instead of a finding for each, and programs must ignore"
+              + " members they don't know. Given with --json.")
+  private EventForm eventForm = EventForm.FIRST;
 
   /// Where `ae` writes: standard output and standard error, and whether help on standard output is
   /// styled with ANSI color ([Ansi#ON]) or plain ([Ansi#OFF]), which only the process that owns the
@@ -183,11 +189,11 @@ final class Ae {
         var events =
             new EventSink(
                 run.rendering(),
+                run.events(),
                 input,
                 output.out(),
                 output.err(),
-                output.protocol(),
-                run.fixConfidence());
+                output.protocol());
         if (workers != null && run.command() instanceof SolveCommand solve) {
           yield solve.run(site, events, workers).status();
         }
@@ -236,9 +242,9 @@ final class Ae {
     return shortFindings ? Rendering.SHORT : Rendering.TEXT;
   }
 
-  /// The default JSON shape omits confidence for clients that check every field.
-  FixConfidence fixConfidence() {
-    return fixConfidence ? FixConfidence.INCLUDE : FixConfidence.OMIT;
+  /// The form the JSON events are written in.
+  EventForm eventForm() {
+    return eventForm;
   }
 
   /// The picocli command line of `ae`, which binds its arguments to this command and to new
@@ -326,10 +332,6 @@ final class Ae {
         || line.getCommand() instanceof FixCommand
         || line.getCommand() instanceof PlanCommand) {
       footer.add("Use ae --short before the command word for one line per finding.");
-    }
-    if (UsageText.SHORT_COMMANDS.contains(line.getCommandName())) {
-      footer.add("Use ae --json --fix-confidence before the command for tested syntax fixes.");
-      footer.add("The sure field means certain or likely. Preferred ranks the suggested fixes.");
     }
     footer.addAll(HelpExample.of(line.getCommandSpec()).footer());
     line.getCommandSpec().usageMessage().footer(footer.toArray(String[]::new));

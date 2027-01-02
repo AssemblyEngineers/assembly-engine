@@ -2,5 +2,6 @@ plan
 AE5470 not_raised at design.ae:1:26: The downgrade for never names a code the plan does not raise for it.
 AE5470 not_raised at design.ae:2:27: The downgrade for bridge names a code the plan does not raise for it.
 AE5007 nothing_written at design.ae:3:6: bridge wrote nothing: nothing_written.
+unchanged: 1 element
 blocking false
 releases none

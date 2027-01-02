@@ -80,7 +80,7 @@ The new object has these members. Arrays preserve explanation order and are empt
 
 Each edit has `path`, `start`, `end` and `text`. Positions are one-based `[line, column]` in Unicode code points, with an inclusive start and exclusive end. Convert the editor's offsets against the exact original text, including its line endings. Equal endpoints insert, empty text deletes. Preserve replacement text exactly, including newlines. All edits in a fix refer to the same original set of files. Keep the editor's preferred flag and never turn it into permission to apply an edit.
 
-Use `ae --json --fix-confidence` before the command to request a `sure` member on each tested syntax fix. It is `certain` or `likely` as defined in [Syntax recovery](syntax-recovery.md). Omit it for other fixes and in all default JSON. This option requires `--json`.
+In the second form of the events, which `ae --json --events 2` before the command asks for, each tested syntax fix has a `sure` member. It is `certain` or `likely` as defined in [Syntax recovery](syntax-recovery.md). Omit it for other fixes and in the first form. [The forms of the JSON events](json-events.md) has the rules for both.
 
 For example, the edit that changes the separator in `  rate: 4` on line 2 is
 

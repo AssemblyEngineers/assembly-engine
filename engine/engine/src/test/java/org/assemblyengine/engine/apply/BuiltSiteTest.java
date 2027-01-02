@@ -217,6 +217,13 @@ class BuiltSiteTest {
     return lines;
   }
 
+  // The names of the elements the plan calls finished.
+  private static List<String> finished(Planned plan) {
+    return plan.unchanged().stream()
+        .map(finding -> assertInstanceOf(Finding.Named.class, finding).name())
+        .toList();
+  }
+
   // Applies a plan until the sandbox says its transaction is done, executes the request it was sent
   // on the world, and leaves the world as the apply made it.
   private ApplyOutcome.Applied land(String planId) throws IOException {
@@ -275,6 +282,8 @@ class BuiltSiteTest {
     Planned again = plan();
     assertEquals(
         List.of("AE5007 nothing_written", "AE5007 nothing_written"), described(again.findings()));
+    // The first fence stood before its element did, so no build ever recorded that element.
+    assertEquals(List.of("edit"), finished(again));
     assertFalse(read(again.planId()).blocking());
     assertEquals(0, written(read(again.planId())));
     int posted = sandbox.posted().size();
@@ -387,6 +396,7 @@ class BuiltSiteTest {
     write("road.ae", cells("road", 4, 4, "minecraft:stone", false));
     Planned renamed = plan();
     assertEquals(List.of("AE5007 nothing_written"), described(renamed.findings()));
+    assertEquals(List.of(), finished(renamed));
     PlanReading.Accepted plan = read(renamed.planId());
     assertFalse(plan.blocking());
     assertEquals(0, written(plan));

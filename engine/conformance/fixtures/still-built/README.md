@@ -40,6 +40,6 @@ The world starts as one layer of stone at y 64 in the chunk at the origin, with 
 | `plan` | The plan whose outcome the case records, against the world at tick 1800000. It takes the options `tick=<n>`, `chunks=<n>` for a snapshot of the first n chunks along x, `unread=<cx>` for a chunk the server did not read, `stage=<n>` for `--stage`, `cells` to record the cells each finding lists, which `ae plan --json` gives and its text leaves out, and `editor` for the compile an editor makes in place of `ae plan` |
 
 `findings.txt` lists the plan's findings, each as its code, cause, path and line and column, with
-`-` for a part it has none of. `expected.txt` holds each finding as `ae plan` prints it, then
-whether the plan blocks, the elements it releases and each finding it downgraded. An editor compile
+`-` for a part it has none of. `expected.txt` holds each finding as the first form of the events has
+it, then the line of `ae plan` that counts the finished elements, whether the plan blocks, the elements it releases and each finding it downgraded. An editor compile
 writes no plan, so its `expected.txt` ends at the findings.
