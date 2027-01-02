@@ -125,12 +125,13 @@ final class TemplateValues {
           .ifPresent(parameters -> collectNames(new Declaration(path, root), parameters, accept));
     }
     for (var block : TemplateQueries.blocks(root)) {
-      var arguments = block.header().call().flatMap(EditorHeaders.Call::arguments);
-      if (arguments.isEmpty()) continue;
+      if (block.header().call().isEmpty()) continue;
       queries
           .templates()
           .target(path, block)
-          .ifPresent(definition -> collectNames(definition, arguments.orElseThrow(), accept));
+          .ifPresent(definition ->
+              TemplateQueries.arguments(block)
+                  .forEach(slot -> collectName(definition, slot, accept)));
     }
   }
 
