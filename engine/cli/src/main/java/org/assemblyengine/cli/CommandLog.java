@@ -58,6 +58,14 @@ final class CommandLog {
     LOG.info("request ended with status {}", status);
   }
 
+  /// Record the outcome without quoting the assembly name or the preview.
+  static void assemblyChangeEnded(int status) {
+    if (status == ExitCode.REFUSED.status()) {
+      refused("the assembly change was refused");
+    }
+    LOG.info("assembly change ended with status {}", status);
+  }
+
   /// This process is a child of another `ae` process, with the role it was started for.
   static void child(String role) {
     LOG.info("running as the {} child process", role);
