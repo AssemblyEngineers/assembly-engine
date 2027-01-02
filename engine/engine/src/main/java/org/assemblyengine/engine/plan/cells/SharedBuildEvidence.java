@@ -25,7 +25,9 @@ import org.assemblyengine.world.Coordinates;
 
 /// A historical check needs the applied rows, not the current preflight for a new apply.
 public record SharedBuildEvidence(
-    PlanReading.Accepted plan, ReceiptPlan matched, List<ForeignCell> foreignCells,
+    PlanReading.Accepted plan,
+    ReceiptPlan matched,
+    List<ForeignCell> foreignCells,
     Set<org.assemblyengine.sync.protocol.Position> claimed) {
 
   public SharedBuildEvidence {
@@ -40,24 +42,29 @@ public record SharedBuildEvidence(
   /// surviving owners in the selected dimension.
   public static SharedBuildEvidence read(
       OpenedWorld world, List<StoredReceipt> receipts, StoredReceipt receipt) throws IOException {
-    var index = switch (IndexReader.shared(world, receipts)) {
-      case Reading.Accepted<IndexView> accepted -> accepted.value();
-      case Reading.Refused<IndexView> refused -> {
-        var problem = refused.refusal();
-        throw ClaimHistory.refusal(
-            problem.file().orElse(IndexReader.directory(world)), problem.reason());
-      }
-    };
+    var index =
+        switch (IndexReader.shared(world, receipts)) {
+          case Reading.Accepted<IndexView> accepted -> accepted.value();
+          case Reading.Refused<IndexView> refused -> {
+            var problem = refused.refusal();
+            throw ClaimHistory.refusal(
+                problem.file().orElse(IndexReader.directory(world)), problem.reason());
+          }
+        };
     HistoryInventory.verifyChecked(world, index, receipts, null);
     var history = ClaimHistory.verify(world, index, receipts, receipt.planId());
     var store = new ReceiptStore(world);
     var historical = readPlan(world, store, receipt, history);
     var plan = historical.plan();
-    var matched = ReceiptPlan.match(store, receipt, plan)
-        .orElseThrow(() -> ClaimHistory.refusal(receipt.id(), "Request differs from the plan."));
+    var matched =
+        ReceiptPlan.match(store, receipt, plan)
+            .orElseThrow(
+                () -> ClaimHistory.refusal(receipt.id(), "Request differs from the plan."));
     var request = matched.request();
     return new SharedBuildEvidence(
-        plan, matched, owners(world, request, historical.changes(), history.current()),
+        plan,
+        matched,
+        owners(world, request, historical.changes(), history.current()),
         retained(receipt, request, history.current()));
   }
 
@@ -76,8 +83,11 @@ public record SharedBuildEvidence(
     }
     var files = SharedCells.files(world, id, PlanReader.Location.PUBLISHED);
     var checked = SharedCells.historical(world, id, files);
-    var commit = history.commits().stream().filter(c -> c.receipt().equals(receipt)).findFirst()
-        .orElseThrow(() -> ClaimHistory.refusal(receipt.id(), "Missing applied changes."));
+    var commit =
+        history.commits().stream()
+            .filter(c -> c.receipt().equals(receipt))
+            .findFirst()
+            .orElseThrow(() -> ClaimHistory.refusal(receipt.id(), "Missing applied changes."));
     var apply = (StoredReceipt.Kind.Apply) receipt.kind();
     var changes = ClaimPreflight.changes(checked, apply.stage().orElse(0));
     if (checked.plan().blocking()
@@ -96,8 +106,10 @@ public record SharedBuildEvidence(
       Map<Position, State> states) {
     var positions = new TreeSet<Position>();
     changes.forEach(row -> positions.add(row.at()));
-    request.cells().units().forEach(unit ->
-        unit.forEach(cell -> positions.add(Coordinates.fromSync(cell.at()))));
+    request
+        .cells()
+        .units()
+        .forEach(unit -> unit.forEach(cell -> positions.add(Coordinates.fromSync(cell.at()))));
     request.cells().confirms().forEach(cell -> positions.add(Coordinates.fromSync(cell.at())));
     var foreign = new ArrayList<ForeignCell>();
     for (var at : positions) {
@@ -116,8 +128,8 @@ public record SharedBuildEvidence(
     return element.substring(0, element.indexOf('.'));
   }
 
-  /// Only a surviving contribution from this receipt can be set aside. A later owner alone
-  /// proves neither retention nor a scoped claim.
+  /// Only a surviving contribution from this receipt can be set aside. A later owner alone proves
+  /// neither retention nor a scoped claim.
   private static Set<org.assemblyengine.sync.protocol.Position> retained(
       StoredReceipt receipt, PlanReading.Request request, Map<Position, State> states) {
     var claimed = new java.util.LinkedHashSet<org.assemblyengine.sync.protocol.Position>();
@@ -127,14 +139,21 @@ public record SharedBuildEvidence(
         var owner = request.cells().owners().get(cell.at());
         if (state == null || owner == null) continue;
         var current = state.result().owner();
-        if (current.isEmpty() || !current.orElseThrow().role().scoped()
+        if (current.isEmpty()
+            || !current.orElseThrow().role().scoped()
             || current.orElseThrow().role().equals(owner.role())) continue;
-        boolean survives = state.claims().stream().anyMatch(claim ->
-            claim.setter().owner().filter(owner::equals).isPresent()
-                && claim.source().filter(receipt.id()::equals).isPresent());
-        boolean later = state.claims().stream().anyMatch(claim ->
-            claim.setter().owner().equals(current)
-                && CodePointOrder.INSTANCE.compare(claim.source().orElseThrow(), receipt.id()) > 0);
+        boolean survives =
+            state.claims().stream()
+                .anyMatch(claim ->
+                    claim.setter().owner().filter(owner::equals).isPresent()
+                        && claim.source().filter(receipt.id()::equals).isPresent());
+        boolean later =
+            state.claims().stream()
+                .anyMatch(claim ->
+                    claim.setter().owner().equals(current)
+                        && CodePointOrder.INSTANCE.compare(
+                                claim.source().orElseThrow(), receipt.id())
+                            > 0);
         if (survives && later) claimed.add(cell.at());
       }
     }

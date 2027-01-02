@@ -674,12 +674,20 @@ final class EventJson {
     var members = new LinkedHashMap<>(verdict.members());
     members.put("assembly", text(shared.assembly()));
     if (shared.stage().isPresent()) members.put("stage", number(shared.stage().getAsInt()));
-    members.put("foreign_cells", new JsonArray(shared.foreignCells().stream().<JsonValue>map(cell -> {
-      var at = cell.at();
-      return object(Map.of(
-          "at", new JsonArray(List.of(number(at.x()), number(at.y()), number(at.z()))),
-          "assemblies", strings(cell.assemblies())));
-    }).toList()));
+    members.put(
+        "foreign_cells",
+        new JsonArray(
+            shared.foreignCells().stream()
+                .<JsonValue>map(cell -> {
+                  var at = cell.at();
+                  return object(
+                      Map.of(
+                          "at",
+                          new JsonArray(List.of(number(at.x()), number(at.y()), number(at.z()))),
+                          "assemblies",
+                          strings(cell.assemblies())));
+                })
+                .toList()));
     return object(members);
   }
 

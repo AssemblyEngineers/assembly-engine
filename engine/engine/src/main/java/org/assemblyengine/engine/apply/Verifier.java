@@ -122,8 +122,8 @@ public final class Verifier {
     };
   }
 
-  /// Read the receipt under the existing lock and reopen the selected header there. A world
-  /// without a lock has no published build, even if a receipt was copied into its store.
+  /// Read the receipt under the existing lock and reopen the selected header there. A world without
+  /// a lock has no published build, even if a receipt was copied into its store.
   public static BuildCheck verifyShared(OpenedWorld world, String receiptId, DigestPrefix snapshot)
       throws EngineIoException {
     String directory = IndexReader.directory(world);
@@ -142,7 +142,8 @@ public final class Verifier {
         var entry = applied.receipt().claimEntry();
         if (entry.isEmpty()) return damaged(receiptId, "Missing recorded assembly.");
         var selected = OpenedWorld.readAssembly(world.root(), entry.orElseThrow().assembly());
-        if (!selected.world().equals(world.world()) || !selected.features().equals(world.features())) {
+        if (!selected.world().equals(world.world())
+            || !selected.features().equals(world.features())) {
           return damaged(".ae-world/format.json", "The world declaration changed.");
         }
         return new Verifier(selected).shared(selected, applied, snapshot);
@@ -190,9 +191,13 @@ public final class Verifier {
     var snapshot = ((Outcome.Done<SnapshotLoad>) loaded).value().snapshot();
     try (var _ = StoreLocks.readPublication(world)) {
       var evidence = SharedBuildEvidence.read(world, applied.store(), applied.receipt());
-      var verdict = judge(applied, evidence.matched(), evidence.plan(), snapshot, evidence.claimed());
-      var details = new BuildCheck.Shared(
-          world.assembly(), evidence.matched().request().stageNumber(), evidence.foreignCells());
+      var verdict =
+          judge(applied, evidence.matched(), evidence.plan(), snapshot, evidence.claimed());
+      var details =
+          new BuildCheck.Shared(
+              world.assembly(),
+              evidence.matched().request().stageNumber(),
+              evidence.foreignCells());
       return new BuildCheck(verdict, Optional.of(details));
     }
   }
@@ -304,12 +309,14 @@ public final class Verifier {
   /// An observed difference takes precedence over incomplete evidence. Physics runs only once the
   /// model, coverage, dimension and any finish tick have been checked.
   private Verification judge(
-      Usable applied, ReceiptPlan matched, PlanReading.Accepted whole, SnapshotTiles snapshot,
+      Usable applied,
+      ReceiptPlan matched,
+      PlanReading.Accepted whole,
+      SnapshotTiles snapshot,
       Set<Position> claimed)
       throws EngineIoException {
     PlanReading.Request request = matched.request();
-    Comparison comparison =
-        compare(request, snapshot, matched.equality(), claimed);
+    Comparison comparison = compare(request, snapshot, matched.equality(), claimed);
     if (comparison.differing() > 0) {
       return new Verification.Differs(applied.planId(), comparison.differing());
     }

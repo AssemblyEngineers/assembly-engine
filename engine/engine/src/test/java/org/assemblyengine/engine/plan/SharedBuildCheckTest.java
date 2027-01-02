@@ -46,10 +46,12 @@ class SharedBuildCheckTest {
 
   private DigestPrefix stone(long tick) throws IOException {
     var world = fixture.world();
-    var chunk = new SnapshotChunk.Ok(
-        new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
-    var bytes = new Snapshot(
-        world.dimension(), tick, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk)).toBytes();
+    var chunk =
+        new SnapshotChunk.Ok(
+            new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
+    var bytes =
+        new Snapshot(world.dimension(), tick, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk))
+            .toBytes();
     var digest = StoreReader.digest(bytes);
     var directory = Files.createDirectories(root.resolve(StoredKind.SNAPSHOT.directory(world)));
     Files.write(directory.resolve(digest + ".json"), bytes);
@@ -57,7 +59,8 @@ class SharedBuildCheckTest {
   }
 
   private BuildCheck check(String receipt, DigestPrefix snapshot) throws IOException {
-    return CheckBuild.run(WorldLayout.discoverForSettlement(root.resolve("blue")), receipt, snapshot);
+    return CheckBuild.run(
+        WorldLayout.discoverForSettlement(root.resolve("blue")), receipt, snapshot);
   }
 
   @Test
@@ -66,12 +69,12 @@ class SharedBuildCheckTest {
     var result = check(applied.id(), stone(2));
     assertEquals(new Verification.Landed(applied.planId(), List.of()), result.verdict());
     assertEquals("amber", result.shared().orElseThrow().assembly());
-    var early = assertInstanceOf(
-        Verification.NotChecked.class, check(applied.id(), stone(1)).verdict());
+    var early =
+        assertInstanceOf(Verification.NotChecked.class, check(applied.id(), stone(1)).verdict());
     assertEquals(Cause.EARLY_SNAPSHOT, early.findings().getFirst().cause());
     Files.delete(root.resolve("amber/dabs.ae"));
-    var edited = assertInstanceOf(
-        Verification.NotChecked.class, check(applied.id(), stone(2)).verdict());
+    var edited =
+        assertInstanceOf(Verification.NotChecked.class, check(applied.id(), stone(2)).verdict());
     assertEquals(Cause.DESIGNS_CHANGED, edited.findings().getFirst().cause());
   }
 
@@ -79,13 +82,16 @@ class SharedBuildCheckTest {
   void namesTheLaterOwnerEvenWhenTheBlockStillMatches() throws IOException {
     var applied = fixture.sent();
     var snapshot = stone(3);
-    Files.writeString(root.resolve("world.ae"),
+    Files.writeString(
+        root.resolve("world.ae"),
         "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
-    Files.writeString(root.resolve("blue/dabs.ae"),
+    Files.writeString(
+        root.resolve("blue/dabs.ae"),
         "cells blue.b { box = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:stone\" }");
     refreshBlue(snapshot);
     var result = check(applied.id(), snapshot);
-    assertEquals(List.of(new BuildCheck.ForeignCell(new Position(1, 1, 1), List.of("blue"))),
+    assertEquals(
+        List.of(new BuildCheck.ForeignCell(new Position(1, 1, 1), List.of("blue"))),
         result.shared().orElseThrow().foreignCells());
   }
 
@@ -114,7 +120,8 @@ class SharedBuildCheckTest {
   private StoredReceipt refreshBlue(DigestPrefix snapshot) throws IOException {
     var blue = OpenedWorld.readAssembly(root, "blue");
     var planner =
-        new Planner(blue, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache());
+        new Planner(
+            blue, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache());
     var registry = new DigestPrefix(StoreReader.digest(PlanData.supported().toBytes()));
     var plan = planner.publishShared(snapshot, registry, FileDurability.SYSTEM);
     return Planner.refreshShared(blue, plan, "sandbox", FileDurability.SYSTEM).orElseThrow();
@@ -126,14 +133,18 @@ class SharedBuildCheckTest {
     var applied = fixture.sent();
     var world = fixture.world();
     var index = root.resolve(IndexReader.directory(world));
-    var missing = switch (target) {
-      case "head" -> index.resolve("heads/" + applied.id() + ".json");
-      case "claims" -> root.resolve(new ReceiptStore(world).directory())
-          .resolve(applied.id()).resolve("claims.json");
-      case "plan" -> root.resolve(PlanPaths.directory(world, applied.planId())).resolve("claims.json");
-      case "lock" -> index.resolve("lock");
-      default -> throw new IllegalArgumentException(target);
-    };
+    var missing =
+        switch (target) {
+          case "head" -> index.resolve("heads/" + applied.id() + ".json");
+          case "claims" ->
+              root.resolve(new ReceiptStore(world).directory())
+                  .resolve(applied.id())
+                  .resolve("claims.json");
+          case "plan" ->
+              root.resolve(PlanPaths.directory(world, applied.planId())).resolve("claims.json");
+          case "lock" -> index.resolve("lock");
+          default -> throw new IllegalArgumentException(target);
+        };
     Files.delete(missing);
     assertInstanceOf(Verification.NotChecked.class, check(applied.id(), stone(3)).verdict());
     assertTrue(Files.notExists(missing));

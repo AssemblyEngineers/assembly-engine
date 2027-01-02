@@ -20,5 +20,4 @@ public record BuildCheck(Verification verdict, Optional<Shared> shared) {
       assemblies = List.copyOf(assemblies);
     }
   }
-
 }
