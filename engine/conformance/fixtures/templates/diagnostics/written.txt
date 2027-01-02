@@ -1,0 +1,24 @@
+template template ink(n) { each = $missing }
+template template ink(n) { each = 2 }
+template template ink(n, n) { each = $n }
+template template ink(n) { each = $n template = $n }
+template glint dot(at) { points = [$at] weight = $at }
+template template ink(n = soft) { each = $n }
+template template ink = ink
+template template ink(n) { each = $n } template pale = ink
+template template ink(n) { each = $n } template pale = ink(n = 1, n = 2)
+template template ink { each = 2 } template pale = ink(other = 3)
+template template ink(n) { each = $n } template pale = ink(n = sharp)
+template template ink { each = 2 } template pale = ink { each = 4 }
+template template ink { each = 2 } template template wash = ink template pale = wash { each = 4 }
+template template ink { each = 2 } chime dawn = ink
+template pale = missing
+template pale = shared.ink
+template tint { each = 2 } template pale = tint
+template glint dot(at) { points = [$at] } glint amber = dot(at = [1, 2])
+template glint dot(at) { points = [$at] } glint amber = dot(at = [1, 2.5, 3])
+template glint dot(t) { tone = $t } glint amber = dot(t = loud)
+template chime band { beats = [] } chime dawn = band { pulse high { count = 2 } }
+template chime band { pulse high { count = 2 } } chime dawn = band { beats = [] }
+template template ink { each = 2 } template ink { each = 3 }
+template pulse note { count = 4 } chime dawn { pulse high = note pulse high = note }

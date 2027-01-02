@@ -1,0 +1,6 @@
+Lock library.txt with prefix std_. The explicit target blue
+resolves in the calling assembly. Replace $target with blue and
+remove the argument and input declarations throughout. The literal
+blue at line 4 of the library is unresolved even though the caller has that name.
+Repeat with target = blue as the default in the library. The default
+is unresolved at blue in the declaration.

@@ -1,0 +1,7 @@
+template chime group {
+  marks = [
+    { count = 1 }
+  ]
+}
+template template spare { each = 1 }
+chime sample = group

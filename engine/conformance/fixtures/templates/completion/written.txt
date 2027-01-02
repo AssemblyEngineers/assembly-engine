@@ -1,0 +1,8 @@
+template glint pin(at, shade = "minecraft:stone", tone = soft) {
+  box = { at = $at size = [1, 1, 1] }
+  shade = $shade
+  tone = $tone
+}
+
+template template ink { each = 2 }
+glint amber = pin(at = [4, 2, 5],

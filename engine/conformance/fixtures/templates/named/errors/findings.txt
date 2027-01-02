@@ -1,0 +1,9 @@
+AE2706 | 1 3 n | 1 2 n | 1 pale
+AE2706 | 2 3 each | 2 1 each | 2 1 ink
+AE2706 | 3 5 template | 3 4 template | 3 pale
+AE2707 | 4 2 west | 4 1 west
+AE2707 | 5 west | 5 pale_west
+AE2707 | 6 end | 6 west_end
+AE2704 | 7 east | 7 1 n
+AE2705 | 8 sharp | 8 $n
+AE2709 | 9 2 each

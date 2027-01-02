@@ -1,0 +1,4 @@
+template tint {
+  each = 4
+  template = 3
+}

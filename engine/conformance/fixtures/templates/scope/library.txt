@@ -1,0 +1,6 @@
+template glint std_pin(target) {
+  box = { min = [0, 0, 0] max = [0, 0, 0] }
+  shade = "minecraft:stone"
+  echo = $target
+}
+template glint std_stem(name) = std_pin(target = $name)

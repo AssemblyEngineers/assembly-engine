@@ -1,0 +1,20 @@
+template pulse note(n, p = 0.5) {
+  pitch = $p
+  count = $n
+}
+
+template pulse pair(n) = note(n = $n) {
+  pulse echo = note(n = $n, p = 1/4)
+}
+
+template chime band(n) {
+  pulse high = pair(n = $n) {
+    pulse tail = note(n = 2)
+  }
+  pulse low = note(n = 1)
+}
+
+chime dawn = band(n = 4) {
+  pulse end = note(n = 3)
+}
+chime dusk = band(n = 7)

@@ -1,0 +1,7 @@
+# Keep this note with the definition.
+template template ink(n = 2, m = 5) {
+  each = $n
+  template = $m
+}
+
+template tint = ink(n = 4, m = 3)

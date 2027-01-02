@@ -1,0 +1,54 @@
+Generate inputs from these small buffers. Compare the counts before
+constructing any expanded rows. For every refusal require AE2708
+with the applicable limit, the crossing call and its definition,
+and no partial element.
+
+For total.txt repeat the record on line 3 exactly 4,998 times in
+all, separated by commas and newlines. Checking group costs one
+definition and 4,998 records. The unused spare costs one definition.
+Neither emits a block during definition checks.
+Each instance costs one definition visit, one emitted block and
+4,998 records. Repeat the last line with distinct names sample_1
+through sample_19. The compile costs 5,000 + 19 * 5,000 = 100,000
+units. Add sample_20 to cross the limit at group on line 5,023
+with group on line 1 related. At a trial limit of 1,000,000 use 199
+instances and then 200. The excess is at group on line 5,203.
+The trial limit is for measurement only. For both cases check the
+following exact sites in the generated main/design.ae. The primary
+token is group at columns 19 through 23 inclusive for sample_20
+and columns 20 through 24 inclusive for sample_200. The related
+token is group on line 1 at columns 16 through 20 inclusive.
+
+100,000 units
+AE2708 | 5023 group | 1 group
+
+1,000,000 units
+AE2708 | 5203 group | 1 group
+
+For a row boundary put the literal marks list directly in an ordinary chime
+and add one pulse from a template as a sibling. Use 9,999 marks and
+then 10,000. The pulse contributes the last row. Ensure the first
+case binds and the next points to the pulse call and definition.
+
+For a work boundary use total.txt with 9,998 records and one instance.
+The visit, emitted block and records cost 10,000. Add one record for
+10,001, still below the row limit. Check the crossing call to group.
+
+For a chain with no rows repeat the spare definition with distinct
+names spare_1 through spare_10,000, each successor using its predecessor.
+Use a single instance of the last definition. Keep the compile limit
+in force during definition checks. The cumulative visits can reach
+that limit before the instance. Stop at the first excess.
+
+For branch.txt replace branch by 40 successive levels named branch_1
+through branch_40. At level one keep the two calls to leaf. At each
+higher level replace both leaf calls with the preceding level. Use
+branch_40 at root. Even the unused definitions must be checked.
+A complete expansion would exceed a trillion rows. Stop at the first
+excess without building the tree. Repeat with the chime removed.
+
+For a depth check, generate a chain of nested pulses, each with a
+count and a single child, split across two templates. Compare the
+expanded depth with the same ordinary tree at depth 64 and 65.
+Count the outer element body in both. Keep the written bodies within
+the depth limit.

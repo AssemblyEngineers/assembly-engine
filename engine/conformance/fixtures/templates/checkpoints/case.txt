@@ -1,0 +1,10 @@
+Capture the nested case with the two shared pitch tokens and the
+files case with an origin in a locked library. Reload both through
+restart, retained publications and tool bindings. Compare the full
+ordered origin chains, ranges, solver inputs and source bytes.
+
+For each reader repeat with the previous format version, then with
+no version. Rebuild from the buffers and current inputs before use.
+Change the default pitch to 1/2 in the buffers and verify that the
+new value is read. Remove the buffers and repeat each unsupported
+version. Refuse the capture without publishing or writing anything.

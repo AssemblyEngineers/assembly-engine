@@ -1,0 +1,9 @@
+glint amber { box = { at = [0, 0, 0] size = [1, 0, 1] } shade = "minecraft:stone" }
+glint amber { box = { at = [0, 0, 0] size = [-1, 1, 1] } shade = "minecraft:stone" }
+glint amber { box = { at = [0, 0, 0] max = [1, 1, 1] } shade = "minecraft:stone" }
+glint amber { box = { min = [0, 0, 0] size = [1, 1, 1] } shade = "minecraft:stone" }
+glint amber { box = { at = [0, 0, 0] } shade = "minecraft:stone" }
+glint amber { box = { at = [0, 0, 0] size = [1, 1, 1] size = [1, 1, 1] } shade = "minecraft:stone" }
+glint amber { box = { at = [2, 0, 0] size = [9223372036854775807, 1, 1] } shade = "minecraft:stone" }
+glint amber { box = { at = [0, 0, 0] size = [1, 1] } shade = "minecraft:stone" }
+glint amber { box = { at = [0, 0, 0] size = [1, 1, 1.5] } shade = "minecraft:stone" }

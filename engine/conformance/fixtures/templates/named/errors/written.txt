@@ -1,0 +1,9 @@
+template template ink(n) { each = $n } template pale = ink(n = 2) { each west(n = 3) {} }
+template template ink(n) { each = $n } template pale = ink { each west(n = 2) { each = 3 } }
+template template ink { each = 2 } template pale = ink { template = 1 each west { template = 4 } }
+template template ink { each = 2 } template pale = ink { each west {} each west {} }
+template template ink { each = 2 } template pale_west { each = 3 } template pale = ink { each west {} }
+template template ink { each = 2 } template pale = ink { each west_end {} } template pale_west = ink { each end {} }
+template template ink(n) { each = $n } template pale = ink { each west(n = 3) {} each east {} }
+template template ink(n) { each = $n } template pale = ink { each west(n = sharp) {} }
+template pale { each = 2 each west {} }

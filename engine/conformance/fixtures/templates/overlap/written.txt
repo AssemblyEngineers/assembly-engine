@@ -1,0 +1,10 @@
+glint amber = strip(at = [-2, 4, 6])
+glint blue {
+  box = { min = [-1, 4, 6] max = [0, 4, 6] }
+  shade = "minecraft:glass"
+}
+
+template glint strip(at) {
+  box = { at = $at size = [2, 1, 1] }
+  shade = "minecraft:stone"
+}

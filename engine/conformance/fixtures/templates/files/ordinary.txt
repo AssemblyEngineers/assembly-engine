@@ -1,0 +1,7 @@
+template pale {
+  each = 4
+  template = 5
+}
+template dark {
+  each = 2
+}

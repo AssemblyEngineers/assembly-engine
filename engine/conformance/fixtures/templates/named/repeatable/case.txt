@@ -1,0 +1,3 @@
+Reserved for the separate repeatable declaration. See the ordinary
+instances in repeatable. Refuse the named row even when named rows
+are enabled for unique blocks.

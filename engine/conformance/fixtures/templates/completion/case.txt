@@ -1,0 +1,6 @@
+Insert one space at the end of line 8 before the newline. Offer shade and
+tone, omitting at. Append tone = and a space, then offer soft and
+sharp. Replace the incomplete call with pin(at = [4, 2, 5]) { and
+a space. Offer points, weight and echo, omitting box, shade and tone.
+Replace everything after the equals sign on line 8 with a space.
+Offer pin and omit ink.

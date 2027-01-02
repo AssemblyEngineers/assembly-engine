@@ -1,0 +1,3 @@
+template template std_ink(n = 2) {
+  each = $n
+}

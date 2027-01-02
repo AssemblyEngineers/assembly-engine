@@ -1,0 +1,3 @@
+Reserved for the separate repeatable declaration. Preserve both rim
+instances in written order. A child under rim is invalid. The named
+row refusal uses the same declaration in named/repeatable.

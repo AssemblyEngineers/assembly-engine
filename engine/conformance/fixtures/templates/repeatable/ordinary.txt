@@ -1,0 +1,6 @@
+chime dawn {
+  taps = [
+    { key = rim count = 2 },
+    { key = rim count = 5 }
+  ]
+}
