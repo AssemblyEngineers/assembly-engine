@@ -13,6 +13,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
@@ -44,6 +45,7 @@ class GuardedTest {
   private static final RoleName ROLE = new RoleName("probe:wall");
   private static final Position AT = new Position(1, 2, 3);
 
+  /// An offer that can return a guarded object or refuse the call.
   public interface Echo {
     Facet echo(Facet value) throws LoweringRefusal;
   }
@@ -53,17 +55,18 @@ class GuardedTest {
     var seen = new AtomicReference<Facet>();
     var result = new EngineFacet();
     var refusal = new LoweringRefusal("no echo");
-    Echo implementation = value -> {
-      if (value == null) throw refusal;
-      seen.set(value);
-      return result;
-    };
+    Echo implementation =
+        value -> {
+          if (value == null) throw refusal;
+          seen.set(value);
+          return result;
+        };
     var echo = (Echo) Guarded.offered(Echo.class, implementation, "sample.echo");
     var input = new EngineFacet();
     var output = echo.echo(input);
     assertNotSame(input, seen.get());
     assertNotSame(result, output);
-    assertEquals("facet", seen.get().toString());
+    assertEquals("facet", Objects.requireNonNull(seen.get()).toString());
     assertEquals("facet", output.toString());
     assertSame(refusal, assertThrows(LoweringRefusal.class, () -> echo.echo(null)));
   }
