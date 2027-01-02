@@ -44,6 +44,8 @@ import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.apply.SharedWriter;
+import org.assemblyengine.engine.command.ApplyMode;
+import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.conversion.Conversion;
@@ -3259,6 +3261,24 @@ class SharedPlanningTest {
     assertEquals(new JsonString("done"), fields(target).get("state"));
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.preflightShared(acting, plan, 1));
     assertEquals(checked(comparison).rows(), Planner.preflightShared(acting, plan, 0).rows());
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on("GET /v1/info", serverInfo())
+          .on(
+              "GET /v1/registry",
+              new Reply(200, new String(PlanData.supported().toBytes(), StandardCharsets.UTF_8)));
+      var result =
+          SharedWriter.apply(
+              acting,
+              new DigestPrefix(plan.substring(2)),
+              "servers.json",
+              "sandbox",
+              ApplyMode.DRY_RUN,
+              _ -> {},
+              (_, _) -> {});
+      assertEquals(new ApplyOutcome.Rehearsed(plan, 2), result);
+      assertEquals(2, mod.requests().size());
+    }
   }
 
   /// The inverse removes the original span and its now empty companion, preserving the tables.

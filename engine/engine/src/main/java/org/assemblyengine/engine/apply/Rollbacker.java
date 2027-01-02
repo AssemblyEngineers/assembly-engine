@@ -140,9 +140,20 @@ public final class Rollbacker {
           left.add(
               new org.assemblyengine.extension.api.space.Position(cell.x(), cell.y(), cell.z()));
         try {
-          return ready.inverse(left);
+          var evidence = ready.inverse(left);
+          var writes = ready.protectionWrites(left);
+          if (!writes.inverse().isEmpty()) {
+            RollbackProtections.check(
+                lock.world(), writes.assembly(), writes.dimension(), writes.inverse());
+          }
+          return evidence;
         } catch (Refusal refusal) {
           throw new EngineIoException("claims.json", refusal.reason(), refusal);
+        } catch (EngineIoException failure) {
+          throw failure;
+        } catch (IOException failure) {
+          throw new EngineIoException(
+              ".ae-world/protection-shares.json", "checking protections", failure);
         }
       }
     }
@@ -237,9 +248,6 @@ public final class Rollbacker {
   RollbackOutcome shared(
       IndexFiles.SharedLock lock, SharedRollback.Sent checked, String serversFile)
       throws IOException {
-    var writes = checked.ready().protectionWrites();
-    RollbackProtections.check(
-        lock.world(), writes.assembly(), writes.dimension(), writes.inverse());
     var store = history.receipts();
     var applied = checked.target();
     var undo = new Undo(applied, cells(store, applied), checked.index(), store.directory());
