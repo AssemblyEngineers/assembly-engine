@@ -213,6 +213,7 @@ final class EventSink {
     out.print("\n");
   }
 
+  /// Filter the same recorded findings for the event and its attached explanations.
   private static Event counted(Event event) {
     if (event instanceof Event.Planned planned) return planned.counted();
     if (event instanceof Event.SharedPlan shared) {
