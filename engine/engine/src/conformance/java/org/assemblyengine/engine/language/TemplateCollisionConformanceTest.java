@@ -58,6 +58,53 @@ class TemplateCollisionConformanceTest {
   }
 
   @Test
+  void literalChildrenOfNamedRowsReserveTheirPathsAtTheRow() {
+    String declaration = "chime dawn_west_high {}";
+    for (String body :
+        List.of(
+            "each west { pulse high { count = 1 } }",
+            "pulse high { count = 1 } each west {}")) {
+      String written = "template chime band {}\nchime dawn = band { " + body + " }\n";
+      checkFindings(
+          written + declaration,
+          fixtures.bind(written + declaration),
+          List.of("AE2707 duplicate_element | 2 west | 2 high | 2 dawn | 3 dawn_west_high"));
+      String reversed = declaration + "\n" + written;
+      checkFindings(
+          reversed,
+          fixtures.bind(reversed),
+          List.of("AE2707 duplicate_element | 3 west | 3 high | 3 dawn | 1 dawn_west_high"));
+    }
+  }
+
+  @Test
+  void aLiteralDescendantOfANestedRowRetainsTheGeneratingSuffix() {
+    String written =
+        """
+        template pulse note { count = 1 }
+        chime dawn {
+          pulse high = note { each west { pulse echo { count = 2 } } }
+        }
+        chime dawn_high_west_echo {}
+        """;
+    checkFindings(
+        written,
+        fixtures.bind(written),
+        List.of("AE2707 duplicate_element | 3 west | 3 echo | 2 dawn | 5 dawn_high_west_echo"));
+  }
+
+  @Test
+  void repeatedNestedRowsGiveOnlyTheDuplicateRowFinding() {
+    String written =
+        """
+        template pulse note { count = 1 }
+        chime dawn { pulse high = note { each west {} each west {} } }
+        """;
+    checkFindings(
+        written, fixtures.bind(written), List.of("AE2707 duplicate_name | 2 2 west | 2 1 west"));
+  }
+
+  @Test
   void anInheritedChildReservesItsFullPath() {
     String written =
         """

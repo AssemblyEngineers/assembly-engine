@@ -312,8 +312,11 @@ final class TemplateChecks {
         var names = rowNames(rowFields, word);
         var parentField = parent == null ? null : word.parents().get(parent.word());
         String inferred = parentField == null ? null : parentField.text();
+        var seen = new LinkedHashSet<String>();
         for (var nested : graph.rows(child).instances(child, prefix)) {
           var named = nested.row();
+          // The graph already reports duplicate suffixes at their second occurrence.
+          if (named != null && !seen.add(named.name().text())) continue;
           var token = named == null ? child.name() : named.name();
           var mark = sources.mark(root.source(), token, "Nested name");
           String path = nested.path();
@@ -325,7 +328,7 @@ final class TemplateChecks {
           }
           var described = describeNested(root, nested);
           var row = body(root, described, shape, rowFields, word, inferred, path + "_");
-          checkNestedRow(root, child, rowFields, row, word, inferred);
+          checkNestedRow(root, nested, rowFields, row, word, inferred);
         }
       }
     }
@@ -363,25 +366,27 @@ final class TemplateChecks {
   /// A caller can add siblings, but cannot fill in a row already written in the definition.
   private void checkNestedRow(
       Written root,
-      Block child,
+      Instance nested,
       List<Field> fields,
       Map<String, Assignment> row,
       NestedBlock word,
       @Nullable String inferredParent) {
     if (!root.definition()) return;
+    var child = nested.block();
     var call = graph.call(child);
     if (child.call().isPresent() && (call == null || graph.invalid.contains(call.target()))) return;
+    var named = nested.row();
+    var site =
+        named == null
+            ? sources.mark(root.source(), child.type(), "Nested block")
+            : sources.mark(root.source(), named.name(), "Row");
     for (var field : fields) {
       String name = field.name();
       if (field.optional()
           || name.equals(word.nameField().text())
           || name.equals(inferredParent)
           || row.containsKey(name)) continue;
-      sources.named(
-          Code.MEMBER,
-          Cause.MISSING,
-          name,
-          List.of(sources.mark(root.source(), child.type(), "Nested block")));
+      sources.named(Code.MEMBER, Cause.MISSING, name, List.of(site));
     }
   }
 

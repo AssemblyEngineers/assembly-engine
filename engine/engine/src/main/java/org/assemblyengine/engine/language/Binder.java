@@ -923,7 +923,13 @@ public final class Binder {
     var held = new ArrayList<Map<String, Site.MemberValue>>();
     for (RecordValue record : records.get()) {
       var values = new LinkedHashMap<String, Site.MemberValue>();
-      checkMembers(source, record, field.fields(), record.offset())
+      checkMembers(
+              source,
+              record,
+              field.fields(),
+              record.offset(),
+              sources.rowOrigin(record),
+              new LinkedHashMap<>())
           .byName()
           .forEach((name, accepted) -> values.put(name, accepted.value()));
       held.add(values);
