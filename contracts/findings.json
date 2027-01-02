@@ -868,7 +868,7 @@
     "downgradable": false,
     "causes": ["shared_drift"],
     "message": "Several assemblies use this cell, including {name}.",
-    "remedy": "Put the block back, or change the designs until only one assembly uses this cell. For each change run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> and ae apply <plan> --servers <file> --server <name>. Then run ae index accept-drift --snapshot <hash> with a fresh snapshot.",
+    "remedy": "Put the block back, or change the designs until only one assembly uses this cell. For each change run ae plan --assembly <assembly> --snapshot <hash> --registry <hash> and ae apply <plan> --servers <file> --server <name>. Then run ae index accept-drift --assembly <assembly> --snapshot <hash> for the remaining assembly with a fresh snapshot.",
     "explanation": "Even an element hidden by another or one that clears the cell counts. The engine keeps all the records of this cell until one assembly remains.",
     "example": "Accept drift at a cell set by amber.a and cleared by gone.b.\n"
   },

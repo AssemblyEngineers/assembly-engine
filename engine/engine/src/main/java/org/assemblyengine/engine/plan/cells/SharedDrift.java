@@ -21,6 +21,7 @@ import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
@@ -30,27 +31,30 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.SnapshotLoad;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
+import org.jspecify.annotations.Nullable;
 
-/// Retire a checked drift selection in one shared index decision. The caller judges the snapshot
-/// under the same lock. Only the checked history can establish which assemblies claim a cell.
+/// Compare the snapshot with the complete applied history. A writer keeps the same lock from before
+/// this check through publication.
 public final class SharedDrift {
   private static final String SHARED_DRIFT = "AE4410";
-  private final IndexFiles.SharedLock lock;
+  private final IndexFiles.@Nullable SharedLock lock;
   private final IndexView index;
   private final SnapshotLoad snapshot;
   private final Map<Position, State> current;
 
-  /// Keep the checked claims and the snapshot together for the duration of the locked judgment.
+  /// Keep the checked claims and the snapshot together for the duration of the judgment.
   public SharedDrift(
-      IndexFiles.SharedLock lock,
+      OpenedWorld world,
+      IndexFiles.@Nullable SharedLock lock,
       IndexView index,
       List<StoredReceipt> receipts,
       SnapshotLoad snapshot)
       throws IOException {
     this.lock = lock;
+    if (lock != null && lock.world() != world)
+      throw new IllegalArgumentException("Expected the checked world.");
     this.index = index;
     this.snapshot = snapshot;
-    var world = lock.world();
     HistoryInventory.verifyChecked(world, index, receipts, null);
     current =
         ClaimHistory.verify(
@@ -78,9 +82,11 @@ public final class SharedDrift {
 
   /// Use the exact snapshot and index that supplied the drift judgment.
   public Decision accept(List<Accepted> selected) throws IOException {
-    var world = lock.world();
+    var held = lock;
+    if (held == null) throw new IllegalStateException("A comparison cannot accept drift.");
+    var world = held.world();
     var dimension = snapshot.snapshot().dimension();
-    var selection = classify(index, dimension, current, selected);
+    var selection = classify(index, dimension, current, selected, world.assembly());
     if (selection.rows().isEmpty()) {
       return new Decision(new DriftAccepted(0, Optional.empty()), selection.findings());
     }
@@ -110,7 +116,7 @@ public final class SharedDrift {
     var head = new HistoryHeads(world, roles).acceptance(number, acceptance);
     manifest = HistoryInventory.append(index, manifest, head, companions.chunks());
     acceptance = acceptance.withAfter(Fingerprint.of(manifest.bytes(world)).text());
-    lock.accept(
+    held.accept(
         manifest,
         companions.chunks(),
         companions.removed(),
@@ -131,7 +137,11 @@ public final class SharedDrift {
 
   /// Validate the entire selection first, including every visible span and hidden contributor.
   private static Selection classify(
-      IndexView index, String dimension, Map<Position, State> current, List<Accepted> selected)
+      IndexView index,
+      String dimension,
+      Map<Position, State> current,
+      List<Accepted> selected,
+      String assembly)
       throws Refusal {
     var retired = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
     var rows = new TreeMap<Position, HistoryRow>();
@@ -156,6 +166,7 @@ public final class SharedDrift {
         throw refusal(path, "drift selection differs from live evidence at " + at);
       }
       var names = contributors(state);
+      if (names.stream().noneMatch(name -> name.startsWith(assembly + "."))) continue;
       if (shared(names)) {
         findings.put(
             at,
@@ -167,7 +178,8 @@ public final class SharedDrift {
                 + " "
                 + String.join(", ", names)
                 + ". Put the block back, or change the designs and apply until only one assembly uses this cell."
-                + " Then accept with ae index accept-drift --snapshot <hash> using a fresh snapshot.");
+                + " Then run ae index accept-drift --assembly <assembly> --snapshot <hash>"
+                + " for the remaining assembly with a fresh snapshot.");
         continue;
       }
       retired.computeIfAbsent(path, _ -> new ArrayList<>()).add(record);
@@ -200,7 +212,7 @@ public final class SharedDrift {
   }
 
   /// An ownerless clear still carries its setter. Earlier evidence has only the visible names.
-  static Set<String> contributors(State state) {
+  public static Set<String> contributors(State state) {
     var names = new TreeSet<String>(CodePointOrder.INSTANCE);
     state.claims().forEach(claim -> names.add(claim.setter().name()));
     state.result().owner().ifPresent(owner -> names.add(owner.element()));

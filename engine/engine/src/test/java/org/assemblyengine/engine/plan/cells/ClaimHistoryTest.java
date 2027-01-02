@@ -31,7 +31,9 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.SharedFindingExamples;
 import org.assemblyengine.engine.apply.DriftJudge;
 import org.assemblyengine.engine.command.ComponentsRemoved;
+import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.DriftAccepted;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.core.Cause;
@@ -70,6 +72,7 @@ import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.engine.world.IndexDrift;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
@@ -1084,14 +1087,28 @@ class ClaimHistoryTest {
   /// The selected capture can predate the write that established a later owner's content.
   private Outcome<SharedDrift.Decision> acceptAt(long tick, FileDurability durability)
       throws IOException {
+    try (var lock = IndexFiles.sharedLock(world, durability)) {
+      return DriftJudge.acceptShared(lock, airSnapshot(tick));
+    }
+  }
+
+  /// Store a snapshot in which every previously owned block in the chunk has disappeared.
+  private DigestPrefix airSnapshot(long tick) throws IOException {
     var air = PlanData.airChunk();
     var bytes = new Snapshot(DIMENSION, tick, 0, 16, air.box(), air.chunks()).toBytes();
     var digest = StoreReader.digest(bytes);
     var directory = Files.createDirectories(root.resolve(StoredKind.SNAPSHOT.directory(world)));
     Files.write(directory.resolve(digest + ".json"), bytes);
-    try (var lock = IndexFiles.sharedLock(world, durability)) {
-      return DriftJudge.acceptShared(lock, new DigestPrefix(digest));
-    }
+    return new DigestPrefix(digest);
+  }
+
+  /// Restore the removed assembly's header when its own records are the intended selection.
+  private void selectGone() throws IOException {
+    var folder = Files.createDirectories(root.resolve("gone"));
+    Files.writeString(
+        folder.resolve("assembly.ae"),
+        Files.readString(root.resolve("amber/assembly.ae")).replace("amber", "gone"));
+    world = OpenedWorld.readAssembly(root, "gone");
   }
 
   /// A write precedes an equal index-only handover. The new owner inherits its time boundary.
@@ -1239,6 +1256,7 @@ class ClaimHistoryTest {
     var finding = removalRefusal("fixture.test");
     assertEquals(Cause.BUILT, finding.cause());
     assertTrue(finding.message().contains("gone.b, gone.c and gone.d"));
+    selectGone();
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
     assertEquals(Map.of(), read());
     var file = ownership.resolve(IndexAcceptance.path(1));
@@ -1270,7 +1288,7 @@ class ClaimHistoryTest {
             "gone.b",
             "Put the block back",
             "change the designs and apply",
-            "ae index accept-drift --snapshot <hash>")) {
+            "ae index accept-drift --assembly <assembly> --snapshot <hash>")) {
       assertTrue(message.contains(part), message);
     }
     SharedFindingExamples.check(
@@ -1316,9 +1334,26 @@ class ClaimHistoryTest {
             IndexRecord.live(Coordinates.toSync(q), 1, 1, 3)));
     var receipt = entries.resolve(THIRD).resolve("receipt.json");
     var bytes = Files.readAllBytes(receipt);
-    var decision = accept(FileDurability.SYSTEM);
-    assertEquals(1, decision.accepted().accepted());
-    assertEquals(1, decision.findings().size());
+    var snapshot = airSnapshot(10);
+    var manifest = Files.readAllBytes(ownership.resolve("manifest.json"));
+    var diff = (DiffOutcome.Drifted) IndexDrift.diff(world, snapshot);
+    assertEquals(
+        List.of(
+            new DiffOutcome.Cell(DIMENSION, 1, 1, 1, "gone", List.of("amber.a", "gone.b")),
+            new DiffOutcome.Cell(DIMENSION, 2, 1, 1, "gone", List.of("gone.a", "gone.b"))),
+        diff.records());
+    assertArrayEquals(manifest, Files.readAllBytes(ownership.resolve("manifest.json")));
+    var sibling = ((Outcome.Done<DriftAccepted>) IndexDrift.accept(world, snapshot)).value();
+    assertEquals(0, sibling.accepted());
+    assertEquals(1, sibling.blocked().size());
+    assertTrue(sibling.blocked().getFirst().contains("amber.a"));
+    assertArrayEquals(manifest, Files.readAllBytes(ownership.resolve("manifest.json")));
+    assertFalse(Files.exists(ownership.resolve("accepted")));
+    selectGone();
+    var decision = ((Outcome.Done<DriftAccepted>) IndexDrift.accept(world, snapshot)).value();
+    assertEquals(1, decision.accepted());
+    assertEquals(Optional.of(IndexAcceptance.id(1)), decision.acceptance());
+    assertEquals(sibling.blocked(), decision.blocked());
     assertArrayEquals(bytes, Files.readAllBytes(receipt));
     assertEquals(Map.of(P, hidden), read());
     var blocked = (SharedRollback.Blocked) rollback(THIRD);
@@ -1342,6 +1377,7 @@ class ClaimHistoryTest {
         SECOND, "amber", "failed", new HistoryRow(P, Optional.of(visible), Optional.of(hidden)));
     install(FIRST, visible, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
     var marker = ownership.resolve("pending.json");
+    selectGone();
     FileDurability stop =
         (path, channel) -> {
           if (Files.exists(marker)) throw new IOException("Interrupted publication");
@@ -1775,6 +1811,7 @@ class ClaimHistoryTest {
     Files.delete(second);
     installEarlierOwner(earlier);
     assertEquals(Map.of(P, earlier), read());
+    selectGone();
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
     assertEquals(Map.of(), read());
   }
@@ -1814,6 +1851,7 @@ class ClaimHistoryTest {
     receipt(
         SECOND, "gone", "done", new HistoryRow(P, Optional.of(earlier), Optional.of(refreshed)));
     install(SECOND, refreshed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    selectGone();
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
     var empty =
         new State(

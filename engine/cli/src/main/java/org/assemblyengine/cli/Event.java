@@ -18,6 +18,7 @@ import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.DriftAccepted;
 import org.assemblyengine.engine.command.FormatMode;
 import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.command.KitHeights;
@@ -279,11 +280,13 @@ sealed interface Event {
 
   /// `ae index accept-drift` began, before it read anything, with the stored snapshot it was told
   /// to judge against. It fires no progress, since an acceptance is one change.
-  record AcceptStarted(DigestPrefix snapshot) implements Event {}
+  record AcceptStarted(DigestPrefix snapshot, Optional<String> assembly) implements Event {}
 
-  /// `ae index accept-drift` retired `accepted` records into the acceptance file `acceptance`, or
-  /// none, with no acceptance file, when no record drifted.
-  record Accepted(long accepted, Optional<String> acceptance) implements Event {}
+  /// An omitted or unknown assembly prevents selection before the lock is taken.
+  record DriftChoice(String reason, List<String> commands) implements Event {}
+
+  /// A refusal at a shared cell can accompany a successful retirement elsewhere.
+  record Accepted(DriftAccepted result) implements Event {}
 
   /// `ae render` began, before it read anything, with the plan, image kind and view as the command
   /// line gave them. It fires no progress, since a render makes one image.

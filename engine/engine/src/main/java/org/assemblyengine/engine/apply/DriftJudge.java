@@ -36,6 +36,7 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
@@ -127,18 +128,19 @@ public final class DriftJudge {
       // Every refusal that reaches this point carries exactly one finding.
       case Outcome.Refused<Judged> refused ->
           new DiffOutcome.NotChecked(refused.findings().getFirst());
-      case Outcome.Done<Judged> done -> verdict(done.value(), prefix);
+      case Outcome.Done<Judged> done -> verdict(done.value(), prefix, List.of());
     };
   }
 
   /// A drift outranks unread records, and without one an unread record leaves the index unchecked.
-  private static DiffOutcome verdict(Judged judged, DigestPrefix prefix) {
+  private static DiffOutcome verdict(
+      Judged judged, DigestPrefix prefix, List<DiffOutcome.Cell> records) {
     if (!judged.drifted().isEmpty()) {
       // Receipt ids have 12 digits each, so their code point order is the order of their numbers.
       var receipts = new TreeSet<String>(CodePointOrder.INSTANCE);
       judged.drifted().forEach(drift -> receipts.add(drift.since()));
       return new DiffOutcome.Drifted(
-          judged.drifted().size(), judged.read(), List.copyOf(receipts), judged.unread());
+          judged.drifted().size(), judged.read(), List.copyOf(receipts), judged.unread(), records);
     }
     if (judged.unread() > 0) {
       var place = new Place.WholeFile(judged.path());
@@ -170,14 +172,61 @@ public final class DriftJudge {
     }
   }
 
+  /// Read the same complete history as acceptance without taking a lock or starting recovery.
+  public static DiffOutcome diffShared(OpenedWorld world, DigestPrefix prefix)
+      throws EngineIoException {
+    return switch (judgeShared(world, prefix, null)) {
+      case Outcome.Refused<SharedJudgment> refused ->
+          new DiffOutcome.NotChecked(refused.findings().getFirst());
+      case Outcome.Done<SharedJudgment>(var checked) ->
+          verdict(checked.judged(), prefix, checked.records());
+    };
+  }
+
+  /// Keep the visible owner separate from the complete set of applied contributors.
+  private record SharedJudgment(Judged judged, SharedDrift shared) {
+    /// Report contributors from the checked state, including setters hidden by the visible owner.
+    List<DiffOutcome.Cell> records() {
+      var dimension = judged.snapshot().dimension();
+      return recordsForDrift().stream()
+          .map(entry -> {
+            var at = entry.at();
+            var owner = entry.element();
+            return new DiffOutcome.Cell(
+                dimension,
+                at.x(),
+                at.y(),
+                at.z(),
+                owner.substring(0, owner.indexOf('.')),
+                List.copyOf(SharedDrift.contributors(shared.state(at))));
+          })
+          .toList();
+    }
+
+    List<IndexAcceptance.Accepted> recordsForDrift() {
+      return accepted(judged.view(), judged.drifted());
+    }
+  }
+
   /// Judge and publish under the same shared lock. A partial acceptance carries both the retired
-  /// count and all blocked positions. The ordinary command retains its own publication gate.
+  /// count and all blocked positions.
   public static Outcome<SharedDrift.Decision> acceptShared(
       IndexFiles.SharedLock lock, DigestPrefix prefix) throws IOException {
     var world = lock.world();
-    var judge = new DriftJudge(world);
     var pending = PendingOperation.read(world);
     if (pending.isPresent()) throw new Refusal(pending.orElseThrow().path(), "unsettled world");
+    return switch (judgeShared(world, prefix, lock)) {
+      case Outcome.Refused<SharedJudgment> refused -> refused.refusedAs();
+      case Outcome.Done<SharedJudgment>(var checked) ->
+          new Outcome.Done<>(checked.shared().accept(checked.recordsForDrift()));
+    };
+  }
+
+  /// Check the whole index and receipt chain before selecting any assembly's records.
+  private static Outcome<SharedJudgment> judgeShared(
+      OpenedWorld world, DigestPrefix prefix, IndexFiles.@Nullable SharedLock lock)
+      throws EngineIoException {
+    var judge = new DriftJudge(world);
     var store = judge.history.receipts();
     var checked = store.checked();
     if (checked instanceof Outcome.Refused<List<StoredReceipt>> refused) return refused.refusedAs();
@@ -191,15 +240,22 @@ public final class DriftJudge {
                   problem.file().orElseGet(() -> IndexReader.directory(world)), problem.reason())));
     }
     var view = ((Reading.Accepted<IndexView>) read).value();
-    var loaded = judge.history.snapshots().loadSnapshot(prefix);
+    var loaded = judge.history.snapshots().loadForIndex(prefix);
     if (loaded instanceof Outcome.Refused<SnapshotLoad> refused) return refused.refusedAs();
     var snapshot = ((Outcome.Done<SnapshotLoad>) loaded).value();
-    var shared = new SharedDrift(lock, view, receipts, snapshot);
-    return switch (judge.compare(store, receipts, view, snapshot, shared)) {
-      case Outcome.Refused<Judged> refused -> refused.refusedAs();
-      case Outcome.Done<Judged>(var judged) ->
-          new Outcome.Done<>(shared.accept(accepted(view, judged.drifted())));
-    };
+    try {
+      var shared = new SharedDrift(world, lock, view, receipts, snapshot);
+      return judge
+          .compare(store, receipts, view, snapshot, shared)
+          .map(judged -> new SharedJudgment(judged, shared));
+    } catch (Refusal refused) {
+      return new Outcome.Refused<>(
+          List.of(HistoryInventory.finding(refused.path().orElseThrow(), refused.reason())));
+    } catch (EngineIoException failure) {
+      throw failure;
+    } catch (IOException failure) {
+      throw new EngineIoException(IndexReader.directory(world), "checking shared history", failure);
+    }
   }
 
   /// Makes the change that retires the drifted records, or none when no record drifted.

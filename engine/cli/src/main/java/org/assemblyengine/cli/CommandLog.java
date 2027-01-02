@@ -227,6 +227,11 @@ final class CommandLog {
       case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Checked checked -> checked(checked.verdict());
       case Event.Diffed diffed -> diffed(diffed.verdict());
+      case Event.DriftChoice _ -> refused("the drift acceptance needs an assembly");
+      case Event.Accepted accepted -> {
+        if (!accepted.result().blocked().isEmpty())
+          refused("shared cells blocked drift acceptance");
+      }
       case Event.Started _,
           Event.SettleStarted _,
           Event.Progress _,
@@ -273,7 +278,6 @@ final class CommandLog {
           Event.RolledBack _,
           Event.StageRolledBack _,
           Event.Verified _,
-          Event.Accepted _,
           Event.Rendered _,
           Event.Built _,
           Event.Informed _,

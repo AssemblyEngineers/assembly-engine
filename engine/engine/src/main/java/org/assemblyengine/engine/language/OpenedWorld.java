@@ -149,6 +149,11 @@ public final class OpenedWorld extends WorldView {
         Fingerprint.of(assemblyHeader));
   }
 
+  /// The current assembly names come from the same header inventory as the selected view.
+  public List<String> assemblyNames() {
+    return assemblies.stream().sorted().toList();
+  }
+
   /// Direct rules from the checked root header, ordered by loser then winner.
   public List<Yields.Pair> yields() {
     return yields;

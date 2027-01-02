@@ -79,8 +79,8 @@ final class EventJson {
       case Event.DiffStarted started ->
           started("index diff", "snapshot", text(started.snapshot().digits()));
       case Event.Diffed diffed -> diffed(diffed.verdict());
-      case Event.AcceptStarted started ->
-          started("index accept-drift", "snapshot", text(started.snapshot().digits()));
+      case Event.AcceptStarted started -> acceptStarted(started);
+      case Event.DriftChoice choice -> driftChoice(choice);
       case Event.Accepted accepted -> accepted(accepted);
       case Event.RenderStarted started -> rendering(started);
       case Event.Rendered rendered -> rendered(rendered);
@@ -356,14 +356,35 @@ final class EventJson {
             "records", number(verified.records())));
   }
 
-  /// Zero retired records have no acceptance file, which the stream represents with null.
-  private static JsonValue accepted(Event.Accepted accepted) {
+  /// A missing assembly offers the complete commands for each available assembly.
+  private static JsonValue driftChoice(Event.DriftChoice choice) {
     return object(
         Map.of(
-            "accepted", number(accepted.accepted()),
-            "acceptance",
-                accepted.acceptance().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL),
-            "event", text("finished")));
+            "event", text("refused"),
+            "reason", text(choice.reason()),
+            "commands", strings(choice.commands())));
+  }
+
+  /// Include the assembly only when the command line selected one.
+  private static JsonValue acceptStarted(Event.AcceptStarted started) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("command", text("index accept-drift"));
+    members.put("event", text("started"));
+    members.put("snapshot", text(started.snapshot().digits()));
+    started.assembly().ifPresent(name -> members.put("assembly", text(name)));
+    return object(members);
+  }
+
+  /// Zero retired records have no acceptance file, which the stream represents with null.
+  private static JsonValue accepted(Event.Accepted accepted) {
+    var result = accepted.result();
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("accepted", number(result.accepted()));
+    members.put(
+        "acceptance", result.acceptance().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL));
+    members.put("event", text(result.blocked().isEmpty() ? "finished" : "refused"));
+    if (!result.blocked().isEmpty()) members.put("blocked", strings(result.blocked()));
+    return object(members);
   }
 
   /// The start reports the selected view and image kind even if rendering later fails.
@@ -747,15 +768,7 @@ final class EventJson {
                   "event", text("finished"),
                   "read", number(agrees.read()),
                   "verdict", text("agrees")));
-      case DiffOutcome.Drifted drifted ->
-          object(
-              Map.of(
-                  "drifted", number(drifted.drifted()),
-                  "event", text("finished"),
-                  "read", number(drifted.read()),
-                  "receipts", strings(drifted.receipts()),
-                  "unread", number(drifted.unread()),
-                  "verdict", text("drifted")));
+      case DiffOutcome.Drifted drifted -> drifted(drifted);
       case DiffOutcome.NotChecked notChecked ->
           object(
               Map.of(
@@ -763,6 +776,34 @@ final class EventJson {
                   "findings", findings(List.of(notChecked.finding())),
                   "verdict", text("not_checked")));
     };
+  }
+
+  /// Preserve the aggregate verdict and add the individual records for shared worlds.
+  private static JsonValue drifted(DiffOutcome.Drifted drifted) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("drifted", number(drifted.drifted()));
+    members.put("event", text("finished"));
+    members.put("read", number(drifted.read()));
+    members.put("receipts", strings(drifted.receipts()));
+    members.put("unread", number(drifted.unread()));
+    members.put("verdict", text("drifted"));
+    if (!drifted.records().isEmpty()) {
+      members.put(
+          "records", new JsonArray(drifted.records().stream().map(EventJson::cell).toList()));
+    }
+    return object(members);
+  }
+
+  /// A position alone cannot identify a cell in a world with several dimensions.
+  private static JsonValue cell(DiffOutcome.Cell cell) {
+    return object(
+        Map.of(
+            "assembly", text(cell.assembly()),
+            "contributors", strings(cell.contributors()),
+            "dimension", text(cell.dimension()),
+            "x", number(cell.x()),
+            "y", number(cell.y()),
+            "z", number(cell.z())));
   }
 
   /// A file prune removed, by the kind of file and its digest.

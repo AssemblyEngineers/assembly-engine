@@ -22,6 +22,7 @@ import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.DiffOutcome;
+import org.assemblyengine.engine.command.DriftAccepted;
 import org.assemblyengine.engine.command.Pruned;
 import org.assemblyengine.engine.command.Queried;
 import org.assemblyengine.engine.command.RollbackOutcome;
@@ -265,7 +266,8 @@ final class EventSink {
       case Event.Checked checked -> checked(checked);
       case Event.Verified verified -> verified(verified);
       case Event.Diffed diffed -> diffed(diffed.verdict());
-      case Event.Accepted accepted -> accepted(accepted);
+      case Event.DriftChoice choice -> driftChoice(choice);
+      case Event.Accepted accepted -> accepted(accepted.result());
       case Event.Rendered rendered -> out.print("rendered: " + rendered.path() + "\n");
       case Event.Built built -> out.print("built: " + built.path() + "\n");
       case Event.Informed informed -> informed(informed.info());
@@ -334,8 +336,14 @@ final class EventSink {
     out.print("planned: " + planned.path() + "\n");
   }
 
+  private void driftChoice(Event.DriftChoice choice) {
+    out.print(choice.reason() + "\n");
+    choice.commands().forEach(command -> out.print(command + "\n"));
+  }
+
   /// A drift acceptance with no records has no file to report.
-  private void accepted(Event.Accepted accepted) {
+  private void accepted(DriftAccepted accepted) {
+    accepted.blocked().forEach(message -> out.print(message + "\n"));
     out.print(
         "accepted: "
             + accepted.accepted()
@@ -698,15 +706,32 @@ final class EventSink {
   private void diffed(DiffOutcome verdict) {
     switch (verdict) {
       case DiffOutcome.Agrees agrees -> out.print("agrees: " + agrees.read() + " records\n");
-      case DiffOutcome.Drifted drifted ->
+      case DiffOutcome.Drifted drifted -> {
+        for (var record : drifted.records()) {
           out.print(
-              "drifted: "
-                  + drifted.drifted()
-                  + " of "
-                  + drifted.read()
-                  + " records read, receipts "
-                  + String.join(", ", drifted.receipts())
+              record.dimension()
+                  + " ("
+                  + record.x()
+                  + ", "
+                  + record.y()
+                  + ", "
+                  + record.z()
+                  + ")"
+                  + " assembly "
+                  + record.assembly()
+                  + ", contributors "
+                  + String.join(", ", record.contributors())
                   + "\n");
+        }
+        out.print(
+            "drifted: "
+                + drifted.drifted()
+                + " of "
+                + drifted.read()
+                + " records read, receipts "
+                + String.join(", ", drifted.receipts())
+                + "\n");
+      }
       case DiffOutcome.NotChecked notChecked -> {
         finding(notChecked.finding());
         out.print("not checked\n");
