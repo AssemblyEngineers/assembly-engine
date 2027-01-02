@@ -1,9 +1,11 @@
 package org.assemblyengine.extension.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -32,7 +34,7 @@ class SocketTest {
   }
 
   @Test
-  void aRegistryWithoutSocketSupportRefusesBothOperations() {
+  void aRegistryWithoutSocketSupportRefusesBothOperations() throws NoSuchMethodException {
     Registry registry =
         (Registry)
             Proxy.newProxyInstance(
@@ -47,6 +49,11 @@ class SocketTest {
     assertThrows(NullPointerException.class, () -> registry.socket(null));
     assertThrows(NullPointerException.class, () -> registry.offer(null, word, tone));
     assertThrows(NullPointerException.class, () -> registry.offer(socket, null, tone));
-    assertThrows(NullPointerException.class, () -> registry.offer(socket, word, (Tone) null));
+    // Exercise a caller that bypasses the generic non-null contract.
+    var offer = Registry.class.getMethod("offer", Socket.class, Name.class, Object.class);
+    var failure =
+        assertThrows(
+            InvocationTargetException.class, () -> offer.invoke(registry, socket, word, null));
+    assertInstanceOf(NullPointerException.class, failure.getCause());
   }
 }

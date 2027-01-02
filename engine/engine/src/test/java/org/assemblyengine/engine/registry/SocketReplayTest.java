@@ -24,13 +24,16 @@ import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// A fresh reference calculation must register the providers as well as its own component.
 public class SocketReplayTest {
+  /// The owner's exported interface.
   public interface Radius {
     Socket<Radius> SOCKET = new Socket<>("sample.shape", new Name("radius"), Radius.class);
 
     long distance();
   }
 
+  /// Read the offered distance when calculating the reference place, after registration.
   public static final class Opener implements Component, ReferencePlace.Calculation {
     private Offers<Radius> radii;
 
@@ -51,7 +54,8 @@ public class SocketReplayTest {
       var radius = radii.find(new Name("near")).orElse(null);
       if (radius == null) return Optional.empty();
       var at = new Position(0, 0, 0);
-      return Optional.of(new ReferencePlace.Bound(List.of(new Box(at, at)), radius.distance(), 0, 0));
+      return Optional.of(
+          new ReferencePlace.Bound(List.of(new Box(at, at)), radius.distance(), 0, 0));
     }
   }
 
@@ -59,16 +63,21 @@ public class SocketReplayTest {
   void isolatedCalculationsReplayLaterProvidersWithFreshState(@TempDir Path root)
       throws IOException {
     var site = new SocketSite(RegistryFiles.original(root));
-    site.add("sample.shape", Opener.class, List.of(), List.of(Radius.class.getPackageName()),
+    site.add(
+        "sample.shape",
+        Opener.class,
+        List.of(),
+        List.of(Radius.class.getPackageName()),
         Radius.class);
     site.add("sample.span", Provider.class, List.of("sample.shape"), List.of());
     site.lock();
     var result = ComponentRegistry.load(root);
     var loaded = (Loaded) assertInstanceOf(Outcome.Done.class, result, result.toString()).value();
     var place = loaded.registrations().getFirst().referencePlace().orElseThrow();
-    var projection = new ReferencePlace.Projection(
-        Optional.of(new Name("point")),
-        Map.of("size", new ReferencePlace.Input(ReferencePlace.Source.WRITTEN, List.of(1L))));
+    var projection =
+        new ReferencePlace.Projection(
+            Optional.of(new Name("point")),
+            Map.of("size", new ReferencePlace.Input(ReferencePlace.Source.WRITTEN, List.of(1L))));
     assertEquals(1, place.calculation().calculate(projection).orElseThrow().horizontal());
     assertEquals(1, place.calculation().calculate(projection).orElseThrow().horizontal());
   }

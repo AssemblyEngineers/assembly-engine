@@ -54,13 +54,15 @@ class SocketPlanTest {
   @Test
   void aPublishedPlanAppliesChecksAndRollsBackWithoutAnyOfTheThreeJars() throws IOException {
     var plan = plan(root, "sample.first", "sample.second");
+    var layout = WorldLayout.open(root);
+    // The plan survives removal. A lock still pointing to a missing jar is itself broken.
+    new SocketSite(RegistryFiles.of(layout)).lock();
     try (var jars = Files.list(root.resolve(".ae-world/components"))) {
       var archives = jars.toList();
       assertEquals(3, archives.size());
       for (var archive : archives) Files.delete(archive);
     }
 
-    var layout = WorldLayout.open(root);
     var noCode =
         new Engine(layout)
             .plan(snapshot(root, PlanData.AIR), store(root, "registry", registry.toBytes()));

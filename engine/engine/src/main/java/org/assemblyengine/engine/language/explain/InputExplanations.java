@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language.explain;
 
+import java.util.Map;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -373,7 +374,7 @@ final class InputExplanations {
     if (draft.finding() instanceof Finding.Named named
         && named.code() == Code.REGISTRATION
         && !named.reason().isEmpty()) {
-      String action = socketStep(named.cause());
+      String action = SOCKET_STEPS.getOrDefault(named.cause(), "");
       if (!action.isEmpty()) {
         draft.category(Category.COMPONENT).reference("contracts/sockets.md").step(action);
         return;
@@ -401,16 +402,14 @@ final class InputExplanations {
                 + " registers cleanly. No change to a design file fixes it.");
   }
 
-  private static String socketStep(Cause cause) {
-    return switch (cause) {
-      case SOCKET_OWNER -> "Open the socket in the component that owns it.";
-      case SOCKET_REQUIREMENT -> "Add the owner to requires or remove the offer.";
-      case SOCKET_MISSING -> "Check the socket name and the installed version of its owner.";
-      case SOCKET_DUPLICATE -> "Keep one socket declaration.";
-      case SOCKET_TYPE -> "Export the public interface from the owner and implement it in each offer.";
-      case SOCKET_WORD -> "Rename or remove offers until each word occurs once in this socket.";
-      case SOCKET_EARLY -> "Read the offers when lowering an element.";
-      default -> "";
-    };
-  }
+  private static final Map<Cause, String> SOCKET_STEPS =
+      Map.of(
+          Cause.SOCKET_OWNER, "Open the socket in the component that owns it.",
+          Cause.SOCKET_REQUIREMENT, "Add the owner to requires or remove the offer.",
+          Cause.SOCKET_MISSING, "Check the socket name and the installed version of its owner.",
+          Cause.SOCKET_DUPLICATE, "Keep one socket declaration.",
+          Cause.SOCKET_TYPE,
+              "Export the public interface from the owner and implement it in each offer.",
+          Cause.SOCKET_WORD, "Rename or remove offers until each word occurs once in this socket.",
+          Cause.SOCKET_EARLY, "Read the offers when lowering an element.");
 }

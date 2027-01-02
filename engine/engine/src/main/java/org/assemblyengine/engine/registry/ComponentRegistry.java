@@ -269,7 +269,13 @@ public final class ComponentRegistry {
     return Optional.of(() -> {
       latch.registering();
       var loaders = classLoaders(checked.held());
-      if (!(run(checked, packs.value(), libraries, capture.libraries().orElseThrow(), loaders, true)
+      if (!(run(
+              checked,
+              packs.value(),
+              libraries,
+              capture.libraries().orElseThrow(),
+              loaders,
+              List.of(WorldFormat.PUBLISHED_VALUES))
           instanceof Outcome.Done<Loaded> loaded)) return Optional.empty();
       return Optional.of(new CapturedGeneration(loaded.value(), parts.value().bind(loaders)));
     });
@@ -438,7 +444,7 @@ public final class ComponentRegistry {
                   libraries,
                   libraryCaptures,
                   classLoaders(checked.held()),
-                  files.features().contains(WorldFormat.PUBLISHED_VALUES));
+                  files.features());
         };
     return new Inspection(outcome, checked, session, generation);
   }
@@ -838,12 +844,12 @@ public final class ComponentRegistry {
       Map<String, List<String>> libraries,
       Map<String, EditorResult.LibraryCapture> libraryCaptures,
       SortedMap<String, ComponentClassLoader> loaders,
-      boolean publishedValues) {
+      List<String> features) {
     SortedMap<String, Jar.Held> held = checked.held();
     var findings = new ArrayList<Finding>();
     var gathered = registerBatch(held, checked.fingerprints(), loaders, findings);
     if (!findings.isEmpty()) return new Outcome.Refused<>(findings);
-    if (!publishedValues) gathered.checkPublishedValues(findings);
+    if (!features.contains(WorldFormat.PUBLISHED_VALUES)) gathered.checkPublishedValues(findings);
     if (!findings.isEmpty()) return refused(findings);
     gathered.registrations.sort(REGISTRATION_ORDER);
     var loaded =
@@ -985,8 +991,9 @@ public final class ComponentRegistry {
     var recorder = new Recorder(id, sockets);
     try {
       register(construct(constructor), recorder);
-    } catch (Sockets.EarlyRead _) {
+    } catch (Sockets.EarlyRead failure) {
       // The view already recorded the refusal, including the socket that was read.
+      if (!recorder.usesSockets()) throw failure;
     }
     recorder.close();
     return recorder;
@@ -1177,6 +1184,7 @@ public final class ComponentRegistry {
       this.fingerprints = Map.copyOf(fingerprints);
     }
 
+    /// Check references only after every component has registered its declarations.
     void checkReferences(List<Finding> findings) {
       for (var registration : registrations) {
         var reach = closure(held, registration.component());
@@ -1195,6 +1203,7 @@ public final class ComponentRegistry {
       }
     }
 
+    /// A world without published values cannot accept a kind that declares them.
     void checkPublishedValues(List<Finding> findings) {
       for (var registration : registrations) {
         if (!registration.values().equals(ValueDeclarations.none())) {
@@ -1235,7 +1244,12 @@ public final class ComponentRegistry {
           place.implementation(),
           place.inputs(),
           new IsolatedCalculation(
-              held, fingerprints, !sockets.isEmpty(), owner, kind, place.implementation(),
+              held,
+              fingerprints,
+              !sockets.isEmpty(),
+              owner,
+              kind,
+              place.implementation(),
               place.inputs()));
     }
 

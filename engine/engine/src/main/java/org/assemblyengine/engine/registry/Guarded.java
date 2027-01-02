@@ -24,9 +24,9 @@ import org.jspecify.annotations.Nullable;
 /// component's code. A checked exception that the called method does not declare ends the call as
 /// the cause of an [java.lang.reflect.UndeclaredThrowableException], since a class file can throw
 /// one anyway, while an unchecked exception, an error and a declared exception propagate unchanged.
-/// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `Kit`, `WorldView`, `Registry` and `Offers`
-/// that cross the proxy, as an argument or a result, cross as proxies too, so that a component
-/// holds none of the engine's own objects.
+/// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `Kit`, `WorldView`, `Registry` and
+/// `Offers` that cross the proxy, as an argument or a result, cross as proxies too, so that a
+/// component holds none of the engine's own objects.
 final class Guarded implements InvocationHandler {
   /// The hash code of every proxy, a constant so that it does not depend on where the proxy is in
   /// memory.
@@ -53,8 +53,8 @@ final class Guarded implements InvocationHandler {
             type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, text, null)));
   }
 
-  /// A provider crosses the boundary only as the owner's interface. Keep the attribution
-  /// separate from the constant text a component can read from the proxy.
+  /// A provider crosses the boundary only as the owner's interface. Keep the attribution separate
+  /// from the constant text a component can read from the proxy.
   static Object offered(Class<?> type, Object target, String attribution) {
     return Proxy.newProxyInstance(
         type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, "offer", attribution));

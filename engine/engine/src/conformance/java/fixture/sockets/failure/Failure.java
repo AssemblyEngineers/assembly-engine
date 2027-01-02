@@ -14,6 +14,7 @@ public final class Failure implements Component, Tone {
 
   @Override
   public long pitch() {
-    throw new IllegalArgumentException("bad pitch");
+    // The API rejects this name inside the provider's callback.
+    return new Name("bad pitch").text().length();
   }
 }
