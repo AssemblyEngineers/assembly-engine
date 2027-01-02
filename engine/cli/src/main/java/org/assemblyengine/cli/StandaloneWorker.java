@@ -31,6 +31,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.logging.Logging;
 import org.assemblyengine.serve.Delivery;
 
 /// Runs captured standalone jobs in order, with a new binding and new part loaders for each.
@@ -201,6 +202,9 @@ final class StandaloneWorker {
     }
     var reply = reply(reported, earlier);
     StopPlaces.add(reply, end, selected.binding(), StopPlaces.Destination.STANDALONE);
+    // The command may kill this process as soon as it has the answer, and with it the log lines
+    // that say why a solver failed.
+    Logging.writeOut();
     send(output, reply);
     return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
   }

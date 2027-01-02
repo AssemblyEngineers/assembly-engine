@@ -43,12 +43,27 @@ class StartedLogProcessTest {
   }
 
   @Test
+  void theFindingsOfARefusedDesignAreTheSameWithTheLog() throws IOException, InterruptedException {
+    Path site = world("refused");
+    Files.writeString(site.resolve("bay/floor.ae"), "fill {\n");
+    List<String> arguments = List.of(("--json " + PLAN).split(" ", -1));
+    StartedRun off = StartedRun.of(site, temp.resolve("other-home"), "off", arguments);
+    StartedRun logged = StartedRun.of(site, temp.resolve("home"), "", arguments);
+
+    assertEquals(1, off.status(), off.toString());
+    assertTrue(off.out().contains("\"AE1"), off.out());
+    assertEquals(off, new StartedRun(logged.status(), logged.out(), logged.err(), ""));
+    assertTrue(logged.log().contains("refused: "), logged.log());
+  }
+
+  @Test
   void theChildProcessOfASolveWritesIntoTheSameFolder() throws IOException, InterruptedException {
     Path site = Files.createDirectories(temp.resolve("solve"));
     TransportJobSite.installWorld(site, WorkerListFixtures.Variant.SOLVE, "transport track {}\n");
     Files.writeString(site.resolve("solve-fail"), "");
     String line = "--json solve bay.track --component fixture.transport --solver route";
-    StartedRun run = StartedRun.of(site, temp.resolve("home"), "", List.of(line.split(" ", -1)));
+    Path home = temp.resolve("home folder");
+    StartedRun run = StartedRun.of(site, home, "", List.of(line.split(" ", -1)));
 
     assertEquals(1, run.status(), run.toString());
     assertTrue(run.log().contains("command: ae solve\n"), run.log());

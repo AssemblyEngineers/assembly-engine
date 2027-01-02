@@ -45,6 +45,13 @@ final class LogFolderTest {
     }
   }
 
+  @Test
+  void passesOverAChosenFolderThatCannotBeAPath() {
+    assertEquals(
+        folder("Windows 11", Map.of()), folder("Windows 11", Map.of("LOCALAPPDATA", "/a\0b")));
+    assertEquals(folder("Linux", Map.of()), folder("Linux", Map.of("XDG_STATE_HOME", "/a\0b")));
+  }
+
   private Optional<Path> folder(String system, Map<String, String> env) {
     return LogFolder.of("Assembly Engine", system, home, env);
   }

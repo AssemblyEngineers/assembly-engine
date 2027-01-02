@@ -1,12 +1,10 @@
 package org.assemblyengine.cli;
 
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Arrays;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
@@ -52,13 +50,9 @@ final class RunLog {
   static Optional<LogSettings> settings(Map<String, String> environment, InstantSource clock) {
     if (OFF.equalsIgnoreCase(environment.get(SWITCH))) return Optional.empty();
     return LogFolder.of(PRODUCT)
-        .map(folder ->
-            new LogSettings(
-                folder,
-                FILE_PREFIX,
-                Path.of(Objects.requireNonNull(System.getProperty("user.home"))),
-                Level.INFO,
-                clock));
+        .flatMap(folder ->
+            LogFolder.home()
+                .map(home -> new LogSettings(folder, FILE_PREFIX, home, Level.INFO, clock)));
   }
 
   /// Runs the process's work and returns its exit status. A run that an exception ends has no last

@@ -38,8 +38,8 @@ record StartedRun(int status, String out, String err, String log) {
     environment.remove("XDG_STATE_HOME");
     environment.put("AE_LOG", log);
     if (log.isEmpty()) environment.remove("AE_LOG");
-    // A variable reaches the child processes too.
-    environment.put(OPTIONS, "-Duser.home=" + home);
+    // A variable reaches the child processes too. The JVM splits it at spaces outside quotes.
+    environment.put(OPTIONS, "\"-Duser.home=" + home + "\"");
     Process process = builder.start();
     try {
       process.getOutputStream().close();
