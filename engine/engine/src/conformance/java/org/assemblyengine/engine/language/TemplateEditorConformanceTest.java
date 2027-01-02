@@ -107,7 +107,7 @@ class TemplateEditorConformanceTest {
   }
 
   @Test
-  void recoversNestedCallsAndReservesEachOnlyAsAHeader() throws IOException {
+  void recoversNestedCallsAndTreatsEachAsAHeaderOnlyBeforeARowName() throws IOException {
     String definition = "template pulse note(n) { count = $n }\n";
     assertEquals(List.of("note"), labels(definition + "chime dawn { pulse high = "));
     assertEquals(List.of("n"), labels(definition + "chime dawn { pulse high = note("));
@@ -120,6 +120,100 @@ class TemplateEditorConformanceTest {
     assertEquals("each first", hover.doc().title());
     assertEquals(List.of("each"), labels("template ink { "));
     assertEquals(List.of(), labels("template ink { each = 1 "));
+  }
+
+  @Test
+  void completesOnlyTheUnassignedInputsAndFieldsOfTheCurrentRow() throws IOException {
+    String text =
+        """
+        template glint pin(t, w, e = blue) { tone = $t weight = $w echo = $e }
+        glint amber = pin(w = 2) {
+          shade = "minecraft:stone"
+          each west(t = soft) { box = { at = [0, 0, 0] size = [1, 1, 1] } }
+          each east\
+        """;
+    assertEquals(List.of("t", "e"), labels(text + "("));
+    assertEquals(List.of("e"), labels(text + "(t = sharp, "));
+    assertEquals(List.of("soft", "sharp"), labels(text + "(t = "));
+    assertEquals(List.of("box", "points"), labels(text + "(t = sharp) { "));
+    assertEquals(List.of("points"), labels(text + " { box = {} "));
+    assertEquals(List.of("minecraft:stone"), labels(text + " { shade = \"mine"));
+    assertEquals(List.of(), labels("glint amber { each east("));
+  }
+
+  @Test
+  void rowArgumentsLinkToTheirDefinitionAndHighlightOnlyWrittenUses() throws IOException {
+    String library = "template glint std_pin(t) { tone = $t }";
+    String text = "glint amber = std_pin { each west(t = soft) {} each east(t = sharp) {} }";
+    var query = queries(text, library);
+    String path = LIBRARY + "/design.ae";
+    int input = library.indexOf("(t") + 1;
+    int west = text.indexOf("t =");
+    int east = text.lastIndexOf("t =");
+    var definition = new EditorQuery.Range(path, input, input + 1);
+    assertEquals(List.of(definition), query.definition(DESIGN, east));
+    assertEquals(
+        List.of(
+            new EditorQuery.Range(path, library.indexOf("$t"), library.indexOf("$t") + 2),
+            new EditorQuery.Range(DESIGN, west, west + 1),
+            new EditorQuery.Range(DESIGN, east, east + 1)),
+        query.references(DESIGN, west, EditorQuery.Declaration.OMIT));
+    var hover = query.hover(DESIGN, text.indexOf("east")).orElseThrow();
+    assertEquals("each east", hover.doc().title());
+    assertEquals(
+        "`amber_east` is made from `glint amber` using template `std_pin`.", hover.doc().summary());
+  }
+
+  @Test
+  void elementNamesAndReferencesUseTheRowTokenInsteadOfTheCommonHeader() throws IOException {
+    String text =
+        """
+        template glint pin(e) { echo = $e }
+        glint amber = pin { each west(e = amber_east) {} each east(e = amber_west) {} }
+        glint blue { echo = amber_west }
+        """;
+    var query = queries(text, "");
+    assertEquals(
+        List.of("main.amber_west", "main.amber_east", "main.blue"),
+        query.symbols(DESIGN).stream().map(EditorQuery.Symbol::name).toList());
+    int first = text.indexOf("amber_west");
+    int last = text.lastIndexOf("amber_west");
+    int west = text.indexOf("west");
+    var row = new EditorQuery.Range(DESIGN, text.indexOf("each west"), text.indexOf("} each") + 1);
+    assertEquals(List.of(row), query.definition(DESIGN, last));
+    assertEquals(List.of("amber_west", "amber_east", "blue"), labels(query, DESIGN, first));
+    assertEquals(
+        List.of(
+            new EditorQuery.Range(DESIGN, west, west + 4),
+            new EditorQuery.Range(DESIGN, first, first + 10),
+            new EditorQuery.Range(DESIGN, last, last + 10)),
+        query.references(DESIGN, west, EditorQuery.Declaration.INCLUDE));
+  }
+
+  @Test
+  void nestedRowsUseTheirOwnPathsAndKeepEachElementsScopeSeparate() throws IOException {
+    String text =
+        """
+        template pulse note(n, p = 1) { count = $n pitch = $p }
+        template chime band { pulse high = note(n = 2) { each west {} each east(p = 3) {} } }
+        chime dawn = band {
+          each first { pulse low { count = 2 parent = dawn_first_high_east } }
+          each second { pulse low { count = 3 parent = dawn_second_high_west } }
+        }
+        """;
+    var query = queries(text, "");
+    int use = text.indexOf("dawn_second_high_west");
+    assertEquals(
+        List.of("dawn_second_high_east", "dawn_second_high_west", "dawn_second_low"),
+        labels(query, DESIGN, use));
+    int west = text.indexOf("west");
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, west, west + 4)), query.definition(DESIGN, use));
+    String call =
+        "template pulse note(n, p) { count = $n pitch = $p } "
+            + "chime dawn { pulse high = note(n = 2) { each west";
+    assertEquals(List.of("p"), labels(call + "("));
+    assertEquals(List.of("parent", "pulse"), labels(call + "(p = 1) { "));
   }
 
   @Test
@@ -287,8 +381,10 @@ class TemplateEditorConformanceTest {
             "chime dawn = band(p = high)",
             "template chime alias(p) = band(p = $p)\nchime dawn = alias(p = high)",
             "template chime alias(p) = band(k = high, p = $p)\nchime dawn = alias(p = high)",
-            "template chime alias(x = high, p) = band(k = $x, p = $p)\nchime dawn = alias(p = high)",
-            "template chime alias(x, p) = band(k = $x, p = $p)\nchime dawn = alias(x = high, p = high)")) {
+            "template chime alias(x = high, p) = band(k = $x, p = $p)\n"
+                + "chime dawn = alias(p = high)",
+            "template chime alias(x, p) = band(k = $x, p = $p)\n"
+                + "chime dawn = alias(x = high, p = high)")) {
       String text = base + call;
       assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text));
       int use = text.lastIndexOf("high");
