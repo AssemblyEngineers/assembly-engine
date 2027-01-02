@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -44,15 +45,28 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
   /// Use the same checked history for both commit and recovery.
   public SharedRefresh() {}
 
-  /// Only the manifest and live companions change. The imported scope is superseded by full names.
+  /// Publish the ordered inventory with the manifest and live companions.
   public record Activation(
       Optional<Fingerprint> previous, Map<String, byte[]> files, boolean removeScope) {}
 
   /// Prepare the index portion from a whole checked read under the world lock.
   public static Activation prepareActivation(
       OpenedWorld world, IndexView index, List<StoredReceipt> history) throws IOException {
+    var path = world.store().resolve("ownership").resolve(IndexManifest.NAME);
+    var previous = index.exists() ? Fingerprint.of(HistoryReads.read(path)) : null;
+    return prepareActivation(world, index, history, previous);
+  }
+
+  /// Recovery has already checked the original fingerprint against the projected manifest.
+  public static Activation prepareActivation(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> history,
+      @Nullable Fingerprint previous)
+      throws IOException {
     var states = ClaimHistory.activation(world, index, history);
     if (!index.exists()) return new Activation(Optional.empty(), Map.of(), false);
+    var original = Objects.requireNonNull(previous);
     var features = new ArrayList<>(world.features());
     features.add(WorldFormat.SHARED_CLAIMS);
     var roles = ClaimHistory.roles(index);
@@ -65,14 +79,17 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     });
     var before = index.manifest();
     var manifest = SharedOwnership.withCompanions(before, before, files, Set.of());
-    var path = world.store().resolve("ownership").resolve(IndexManifest.NAME);
-    var previous = Fingerprint.of(HistoryReads.read(path));
+    // Earlier inverses have no recorded numerical selection. A surviving chunk alone
+    // cannot prove which spans they removed or reopened.
+    var heads = HistoryInventory.derive(world, index, history, Map.of());
+    heads.forEach(head -> files.put(head.path(), head.bytes()));
+    manifest = manifest.withHeads(heads.stream().map(HistoryHead::pair).toList());
     files.put(IndexManifest.NAME, manifest.activationBytes(world, features));
     var imported = world.historyPrefix().flatMap(prefix -> prefix.manifest());
     return new Activation(
-        Optional.of(previous),
+        Optional.of(original),
         Collections.unmodifiableMap(files),
-        imported.equals(Optional.of(previous.text())));
+        imported.equals(Optional.of(original.text())));
   }
 
   /// Admit a checked stage zero only when there is a real change to record.

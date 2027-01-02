@@ -33,6 +33,7 @@ import org.assemblyengine.engine.conversion.evidence.UndoArchive;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -365,6 +366,7 @@ class ConversionTest {
     var scope = directory.resolve("scope.json");
     assertTrue(Files.exists(scope));
     Files.delete(scope);
+    Files.createDirectory(directory.resolve("heads"));
     for (var file : activation.files().entrySet()) {
       Files.write(directory.resolve(file.getKey()), file.getValue());
     }
@@ -379,8 +381,9 @@ class ConversionTest {
             .replace("assembly bay", "assembly blue"));
     Files.delete(world.resolve("bay/assembly.ae"));
     var view = OpenedWorld.readAssembly(world, "blue");
-    var checked = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(view).read()).value();
-    var after = ((Reading.Accepted<IndexView>) IndexReader.whole(view, checked)).value();
+    var inventory = ((Reading.Accepted<IndexReader.Inventory>) IndexReader.inventory(view)).value();
+    var checked = inventory.receipts();
+    var after = inventory.index();
     assertEquals(Map.of("bay.doorway", 1), after.manifest().elements());
     new SharedRefresh().verifyHistory(view, after, checked);
   }
@@ -431,24 +434,29 @@ class ConversionTest {
     var activation = SharedRefresh.prepareActivation(existing, accepted, receipts);
     assertEquals(acceptance.after(), activation.previous().orElseThrow().text());
     assertFalse(activation.removeScope());
-    assertEquals(all ? 1 : 2, activation.files().size());
+    assertEquals(all ? 3 : 4, activation.files().size());
     assertArrayEquals(before, Files.readAllBytes(acceptancePath));
     var format = world.resolve(".ae-world/format.json");
     Files.writeString(
         format,
         Files.readString(format).replace("\"features\":[]", "\"features\":[\"shared_claims\"]"));
     var view = OpenedWorld.readAssembly(world, "bay");
+    Files.createDirectory(directory.resolve("heads"));
     for (var entry : activation.files().entrySet()) {
       Files.write(directory.resolve(entry.getKey()), entry.getValue());
     }
     var value = ((ReadResult.Accepted) CanonicalJson.read(Files.readAllBytes(file))).value();
     var fields = new TreeMap<>(((JsonObject) value).members());
-    var checked = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(view).read()).value();
-    var after = ((Reading.Accepted<IndexView>) IndexReader.whole(view, checked)).value();
+    var inventory = ((Reading.Accepted<IndexReader.Inventory>) IndexReader.inventory(view)).value();
+    var checked = inventory.receipts();
+    var after = inventory.index();
+    assertEquals(
+        List.of(manifest.receipt(), IndexAcceptance.id(1)),
+        after.manifest().heads().orElseThrow().stream().map(IndexManifest.Head::id).toList());
     new SharedRefresh().verifyHistory(view, after, checked);
     fields.put("next_role", new JsonInteger(99));
     Files.write(file, CanonicalJson.write(new JsonObject(fields)));
-    assertTrue(IndexReader.whole(view, checked) instanceof Reading.Refused<?>);
+    assertTrue(IndexReader.inventory(view) instanceof Reading.Refused<?>);
   }
 
   @Test

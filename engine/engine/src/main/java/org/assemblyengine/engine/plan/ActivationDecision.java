@@ -19,7 +19,7 @@ import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.Name;
 
-/// Only the fixed activation targets and canonical companion paths can be named by a decision.
+/// Only fixed activation targets, canonical companions and history heads can be named.
 record ActivationDecision(
     String world,
     String existing,
@@ -30,6 +30,7 @@ record ActivationDecision(
   static final String FORMAT = ".ae-world/format.json";
   static final String SERVER = ".ae-world/protections.json";
   static final String INDEX = ".ae-world/ownership/";
+  static final String HEADS = INDEX + "heads/";
   static final String MANIFEST = INDEX + IndexManifest.NAME;
   static final String SCOPE = INDEX + "scope.json";
   static final String SHARES = ProtectionShareFile.PATH;
@@ -80,18 +81,27 @@ record ActivationDecision(
     for (var entry : changes.entrySet()) {
       String path = entry.getKey();
       var change = entry.getValue();
-      boolean companion =
-          path.startsWith(INDEX) && Chunk.parseClaims(path.substring(INDEX.length())).isPresent();
-      if ((companion || path.equals(SCOPE)) && !changes.containsKey(MANIFEST)) {
+      boolean evidence = evidence(path);
+      if ((evidence || path.equals(SCOPE)) && !changes.containsKey(MANIFEST)) {
         throw new IllegalArgumentException("Missing activation manifest.");
       }
       boolean before = path.equals(FORMAT) || path.equals(MANIFEST) || path.equals(SCOPE);
-      if ((!companion && !List.of(SHARES, SERVER, FORMAT, MANIFEST, SCOPE, header).contains(path))
+      if ((!evidence && !List.of(SHARES, SERVER, FORMAT, MANIFEST, SCOPE, header).contains(path))
           || (!path.equals(SERVER) && change.before().isPresent() != before)
           || change.after().isPresent() == path.equals(SCOPE)) {
         throw new IllegalArgumentException("Invalid activation target " + path);
       }
     }
+  }
+
+  private static boolean evidence(String path) {
+    return path.startsWith(INDEX)
+        && (Chunk.parseClaims(path.substring(INDEX.length())).isPresent() || head(path));
+  }
+
+  /// The first directory of a dimension can also be named heads.
+  private static boolean head(String path) {
+    return path.matches(HEADS + "[ra]-[0-9]{12}\\.json");
   }
 
   String header() {
@@ -106,9 +116,11 @@ record ActivationDecision(
   List<String> order() {
     var paths = new ArrayList<>(List.of(SHARES, SERVER));
     changes.keySet().stream()
-        .filter(path -> path.startsWith(INDEX) && !path.equals(MANIFEST) && !path.equals(SCOPE))
+        .filter(path ->
+            path.startsWith(INDEX) && !head(path) && !path.equals(MANIFEST) && !path.equals(SCOPE))
         .sorted()
         .forEach(paths::add);
+    changes.keySet().stream().filter(ActivationDecision::head).sorted().forEach(paths::add);
     if (changes.containsKey(MANIFEST)) paths.add(MANIFEST);
     if (changes.containsKey(SCOPE)) paths.add(SCOPE);
     paths.add(header());
