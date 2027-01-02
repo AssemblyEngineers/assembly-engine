@@ -106,7 +106,7 @@ final class TemplateQueries {
         definitions.forEach((name, sites) -> {
           if (sites.stream()
               .anyMatch(
-                  definition -> visible(path, block, definition) && definition.block() != root))
+                  definition -> visible(path, block, definition) && !definition.block().equals(root)))
             EditorQueries.add(
                 items, prefix, name, EditorQuery.CompletionKind.BLOCK, block.kind().spelling());
         });
@@ -149,7 +149,7 @@ final class TemplateQueries {
     if (!cursor.acceptsName() && !cursor.before(")") && !cursor.before(",")) return;
     var assigned = new LinkedHashSet<String>();
     for (var other : arguments.slots()) {
-      if (other != slot) other.name().ifPresent(name -> assigned.add(name.spelling()));
+      if (!other.equals(slot)) other.name().ifPresent(name -> assigned.add(name.spelling()));
     }
     String prefix = EditorQueries.prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
     for (var input : inputs(definition.block())) {
@@ -172,7 +172,7 @@ final class TemplateQueries {
   boolean inReservedRow(Block root, int offset) {
     if (root.children().isEmpty()) return false;
     return blocks(root).stream()
-        .filter(child -> child != root && child.header().row())
+        .filter(child -> !child.equals(root) && child.header().row())
         .anyMatch(row ->
             row.kind().end() < offset
                 && (offset < row.end() || (!row.complete() && offset == row.end())));
@@ -202,7 +202,7 @@ final class TemplateQueries {
               block.kind().spelling() + " " + block.name().spelling() + " = " + token.spelling(),
               "Uses a template of kind `" + block.kind().spelling() + "`.");
         }
-        if (block != root
+        if (!block.equals(root)
             && header.row()
             && (block.kind().equals(token) || block.name().equals(token))) {
           return hover(
