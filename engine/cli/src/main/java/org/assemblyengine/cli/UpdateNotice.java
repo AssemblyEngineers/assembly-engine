@@ -142,7 +142,9 @@ record UpdateNotice(UserFolders folders) {
   /// nowhere is such a file.
   private boolean on() {
     if (Files.notExists(settings(), LinkOption.NOFOLLOW_LINKS)) return true;
-    return member(settings(), SETTINGS, SWITCH).filter(JsonBoolean.TRUE::equals).isPresent();
+    return member(settings(), SETTINGS, SWITCH)
+        .filter(value -> value == JsonBoolean.TRUE)
+        .isPresent();
   }
 
   private boolean asked(LocalDate day) {
