@@ -3,6 +3,8 @@ package org.assemblyengine.engine.language;
 import java.util.Collection;
 import java.util.List;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.language.syntax.Parser;
+import org.assemblyengine.engine.language.syntax.Utf8;
 import org.assemblyengine.engine.layout.WorldView;
 
 /// Which files of a site the language reads, and the names of the members its blocks hold. A site's
@@ -60,6 +62,16 @@ public final class Language {
   private static final String DESIGN_SUFFIX = ".ae";
 
   private Language() {}
+
+  /// Check a file relative to a library root without binding kinds or running component code.
+  /// Unreadable files keep their ordinary design diagnostics.
+  public static boolean usesTemplates(String path, byte[] bytes) {
+    if (!path.equals(SITE_FILE) && !isDesignFile(path)) return false;
+    if (!(Utf8.decode(path, bytes) instanceof Utf8.Decoded.Valid valid)) return false;
+    return Parser.parseDesign(valid.source()) instanceof Parser.Result.Matched matched
+        && new Parsed(valid.source(), matched.tree())
+            .blocks().stream().anyMatch(TemplateExpansion::needed);
+  }
 
   /// Only the assembly and locked libraries supply designs. Directory exclusions are relative to
   /// each design root, so an assembly named data remains valid.

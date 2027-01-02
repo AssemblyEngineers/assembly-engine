@@ -127,6 +127,7 @@ class TemplateLibraryTest {
     zip.closeEntry();
   }
 
+  /// A refused archive must never reach component registration.
   public static final class Entry implements Component {
     @Override
     public void register(Registry registry) {
