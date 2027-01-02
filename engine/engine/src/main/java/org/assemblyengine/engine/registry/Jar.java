@@ -59,6 +59,7 @@ final class Jar {
   private static final String FAMILIES_FILE = "families.json";
   private static final String CLASS = ".class";
   private static final ComponentVersion TEMPLATE_LEVEL = new ComponentVersion(0, 5, 36);
+  private static final ComponentVersion NAMED_ROW_LEVEL = new ComponentVersion(0, 5, 37);
   private static final List<String> MEMBERS = List.of("id", "api", "requires", "exports", "entry");
   private static final List<String> OPTIONAL_MEMBERS =
       List.of("authoring", "studio", "minimumVersions", "compatibleSince");
@@ -490,14 +491,25 @@ final class Jar {
 
   /// The minimum applies even when a segment conflict hides the engine's own API check.
   private static Optional<Refusal> templateRefusal(Level level, Map<String, byte[]> data) {
-    if (level.number().compareTo(TEMPLATE_LEVEL) >= 0 || !CarriedLibrary.usesTemplates(data)) {
-      return Optional.empty();
-    }
+    if (level.number().compareTo(NAMED_ROW_LEVEL) >= 0) return Optional.empty();
+    return switch (CarriedLibrary.syntax(data)) {
+      case ORDINARY -> Optional.empty();
+      case TEMPLATES ->
+          level.number().compareTo(TEMPLATE_LEVEL) >= 0
+              ? Optional.empty()
+              : libraryRefusal("templates", TEMPLATE_LEVEL);
+      case NAMED_ROWS -> libraryRefusal("named rows", NAMED_ROW_LEVEL);
+    };
+  }
+
+  private static Optional<Refusal> libraryRefusal(String feature, ComponentVersion required) {
     return Optional.of(
         new Refusal(
             Cause.INVALID_MEMBERS,
-            "Library templates require extension API "
-                + TEMPLATE_LEVEL
+            "Library "
+                + feature
+                + " require extension API "
+                + required
                 + " or later. Set api in component.json to that level and rebuild the component."));
   }
 

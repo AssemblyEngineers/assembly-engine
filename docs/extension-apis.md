@@ -3,18 +3,19 @@
 The guides on the website show [how to write an extension](https://assemblyengine.org/docs/latest/extensions/overview/).
 This page covers the newest calls and what each one requires.
 
-Use `org.assemblyengine:extension-api:0.5.36` to register kinds and lower elements,
+Use `org.assemblyengine:extension-api:0.5.37` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.22` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.36 accepts components declaring 0.5.36 and earlier 0.5
+that carries extension API 0.5.37 accepts components declaring 0.5.37 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.7.0 carries extension API 0.5.34.
 
-For a library that uses [templates](../contracts/templates.md), declare `"api": "0.5.36"`
-in `component.json`. Earlier engines refuse the component with `AE8006` before loading it.
-An engine that reads templates also refuses a library that uses them under a lower
-declared level. A template written directly in a design requires no component declaration.
+For a library that uses [templates](../contracts/templates.md), declare at least
+`"api": "0.5.36"` in `component.json`. For named `each` rows, declare at least
+`"api": "0.5.37"`. Earlier engines refuse the component with `AE8006` before loading it.
+An engine that reads the syntax also refuses a library that declares too low a level.
+A template or named row written directly in a design requires no component declaration.
 
 For the internal [published values proposal](../contracts/published-values.md), declare `"api": "0.5.35"`
 and set `"api": "0.2.22"` inside `authoring` in `component.json` for a solver.
