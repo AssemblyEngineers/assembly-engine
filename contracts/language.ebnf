@@ -15,7 +15,11 @@ file       ::= Gap? ( (definition | block) ( Gap (definition | block) )* Gap? )?
 
 definition ::= 'template' S Name S Name ( S? declarations )? S? ( record | call ( S? record )? )
 
-block      ::= Name S Name S? ( record | call ( S? record )? )
+/* A design's top-level block name and its word values may have one assembly qualifier.
+   The syntax stage excludes qualifiers on nested block names and in headers and kits.
+   Binding checks the candidate against its declared kind and scope. */
+
+block      ::= Name S Name Qualifier? S? ( record | call ( S? record )? )
 
 call       ::= '=' S? Name ( '.' Name )? ( S? arguments )?
 
@@ -72,7 +76,9 @@ scalar       ::= Integer | String | Word | Placeholder
    at depth 1, and one directly inside it is one deeper. A nested block's body counts as one record.
    The grammar does not say it, and the syntax stage checks it apart. */
 
-Word       ::= Name
+Word       ::= Name Qualifier?
+
+Qualifier  ::= '.' Name
 
 Placeholder ::= '$' Name
 

@@ -184,7 +184,17 @@ public final class Language {
         first = Math.min(first, placeholder.start());
       }
     }
+    for (Ebnf.Symbol record : all(file, "record")) {
+      for (Ebnf.Symbol block : record.all("block")) {
+        if (!block.all("Qualifier").isEmpty()) {
+          first = Math.min(first, block.first("Qualifier").start());
+        }
+      }
+    }
     if (ordinary) {
+      for (Ebnf.Symbol qualifier : all(file, "Qualifier")) {
+        first = Math.min(first, qualifier.start());
+      }
       for (Ebnf.Symbol definition : file.all("definition")) {
         first = Math.min(first, definition.all("Name").get(1).start());
       }
@@ -202,9 +212,11 @@ public final class Language {
 
   // The index of the first bracket or brace before `end` that opens a list or a record nested more
   // than 64 deep. The text before `end` is the start of a valid file, so what is open at any place
-  // in it is a block's record and the lists and records inside it.
+  // in it is a block's record and the lists and records inside it. A top-level parameter list
+  // takes the place of the block's record for this count.
   private static OptionalInt tooDeep(int[] text, int end) {
     int open = 0;
+    int header = 0;
     for (int i = 0; i < end; i++) {
       switch (text[i]) {
         case '"' -> i = closingQuote(text, i, end);
@@ -213,8 +225,14 @@ public final class Language {
             i++;
           }
         }
+        case '(' -> {
+          if (open == 0) header = 1;
+        }
+        case ')' -> {
+          if (open == 0) header = 0;
+        }
         case '{', '[' -> {
-          if (open > NESTING_LIMIT) {
+          if (open + header > NESTING_LIMIT) {
             return OptionalInt.of(i);
           }
           open++;
@@ -311,6 +329,7 @@ public final class Language {
     if (block.name().equals("definition")) out.append("template ");
     if (block.name().equals("row")) out.append("each ");
     out.append(String.join(" ", names.stream().map(name -> spelling(text, name)).toList()));
+    if (!block.all("Qualifier").isEmpty()) out.append(spelling(text, block.first("Qualifier")));
     if (!block.all("declarations").isEmpty()) {
       parameters(text, block.first("declarations"), depth, out);
     }
@@ -351,12 +370,27 @@ public final class Language {
     out.append("(\n");
     for (int i = 0; i < entries.size(); i++) {
       indent(depth + 1, out);
-      out.append(values.get(i));
-      if (i < last && !entries.get(i).name().equals("Comment")) out.append(',');
+      boolean comma = i < last && !entries.get(i).name().equals("Comment");
+      out.append(wrappedParameter(text, entries.get(i), values.get(i), depth + 1, comma));
+      if (comma) out.append(',');
       out.append('\n');
     }
     indent(depth, out);
     out.append(')');
+  }
+
+  // Once the header wraps, each input has its own line budget, including its assignment and comma.
+  private static String wrappedParameter(
+      int[] text, Ebnf.Symbol entry, String inline, int depth, boolean comma) {
+    int length = 2 * depth + inline.codePointCount(0, inline.length()) + (comma ? 1 : 0);
+    if (length <= LINE_LIMIT || entry.all("input").isEmpty()) return inline;
+    var value = (Ebnf.Symbol) entry.first("input").children().getFirst();
+    String label = spelling(text, entry.first("Name")) + " = ";
+    if (value.name().equals("record")) return label + recordText(text, value, depth);
+    if (!value.name().equals("inputList")) return inline;
+    var out = new StringBuilder(label);
+    listLines(text, listLayout(value), depth, out);
+    return out.substring(0, out.length() - 1);
   }
 
   private static String parameter(int[] text, Ebnf.Symbol entry, int depth) {
@@ -386,8 +420,10 @@ public final class Language {
     }
     Ebnf.Symbol body = block.first("record");
     Optional<String> line = inlineRecord(text, body).map(value -> header + value);
+    int start = header.lastIndexOf('\n') + 1;
+    int indentation = start == 0 ? 2 * depth : 0;
     if (line.isPresent()
-        && 2 * depth + line.get().codePointCount(0, line.get().length()) <= LINE_LIMIT) {
+        && indentation + line.get().codePointCount(start, line.get().length()) <= LINE_LIMIT) {
       out.append(line.get()).append('\n');
     } else {
       out.append(header);
@@ -481,6 +517,11 @@ public final class Language {
       return;
     }
 
+    listLines(text, layout, depth, out);
+  }
+
+  private static void listLines(
+      int[] text, List<Ebnf.Symbol> layout, int depth, StringBuilder out) {
     int last = -1;
     for (int i = 0; i < layout.size(); i++) {
       if (!layout.get(i).name().equals("Comment")) {

@@ -45,6 +45,62 @@ class LanguageTest {
   }
 
   @Test
+  void countsInputRecordsFromLevelOne() {
+    for (String prefix : List.of("template glint dot(at = ", "glint amber = dot(at = ")) {
+      String suffix = prefix.startsWith("template") ? ") {}" : ")";
+      String limit = prefix + "{ n = ".repeat(64) + "1" + " }".repeat(64) + suffix;
+      assertEquals(List.of(), language.read("a.ae", utf8(limit)).findings());
+      String excess = prefix + "{ n = ".repeat(65) + "1" + " }".repeat(65) + suffix;
+      int column = prefix.length() + 64 * "{ n = ".length() + 1;
+      assertEquals(
+          List.of(new Language.Syntax("a.ae", 1, column, "nested_too_deep")),
+          language.read("a.ae", utf8(excess)).findings());
+    }
+  }
+
+  @Test
+  void keepsQualifiedNamesInDesignsOnly() {
+    String text =
+        "template glint dot(target = bay.blue) {\n  shade = $target\n}\n\n"
+            + "glint bay.amber = dot(target = bay.green)\n";
+    var reading = language.read("a.ae", utf8(text));
+    assertEquals(List.of(), reading.findings());
+    assertEquals(text, Language.canonical(reading.source()));
+    assertEquals(text, TunedCanonical.canonical(reading.source()).text());
+    assertEquals(1, language.read("assembly.ae", utf8("glint bay.amber {}")).findings().size());
+    assertEquals(
+        1, language.read("sample.aekit", utf8("glint a { n = bay.blue }")).findings().size());
+    assertEquals(1, language.read("a.ae", utf8("glint a { pulse bay.high {} }")).findings().size());
+  }
+
+  @Test
+  void countsTheCommaAtTheExactLineLimit() {
+    String name = "a".repeat(106);
+    String first = name + " = [1, 2, 3]";
+    String expected = "glint amber = dot(\n  " + first + "\n)\n";
+    var last = language.read("a.ae", utf8("glint amber = dot(" + first + ")"));
+    assertEquals(expected, Language.canonical(last.source()));
+    var followed = language.read("a.ae", utf8("glint amber = dot(" + first + ", n = 2)"));
+    assertEquals(
+        "glint amber = dot(\n  " + name + " = [\n    1,\n    2,\n    3\n  ],\n  n = 2\n)\n",
+        Language.canonical(followed.source()));
+  }
+
+  @Test
+  void accountsForTheCommaAndOnlyTheLastHeaderLineWhenWrapping() {
+    String name = "a".repeat(107);
+    String text = "chime dawn { pulse high = note(" + name + " = [1,2,3], n = 2) { count = 4 } }";
+    String expected =
+        "chime dawn {\n  pulse high = note(\n    "
+            + name
+            + " = [\n      1,\n      2,\n      3\n    ],\n    n = 2\n  ) { count = 4 }\n}\n";
+    var reading = language.read("a.ae", utf8(text));
+    assertEquals(List.of(), reading.findings());
+    assertEquals(expected, Language.canonical(reading.source()));
+    assertEquals(expected, TunedCanonical.canonical(reading.source()).text());
+  }
+
+  @Test
   void nestedBlocksKeepTheirHeadersAndFitShortBodiesOnOneLine() throws IOException {
     Path fixture =
         Path.of(
