@@ -93,6 +93,22 @@ class TemplateCollisionConformanceTest {
   }
 
   @Test
+  void aLiteralDescendantCollidesWithinTheSameElementAtItsGeneratingRow() {
+    String generated = "pulse high = note { each west { pulse echo { count = 2 } } }";
+    String plain = "pulse high_west_echo { count = 3 }";
+    for (String body : List.of(generated + "\n" + plain, plain + "\n" + generated)) {
+      String written = "template pulse note { count = 1 }\nchime dawn {\n" + body + "\n}";
+      var result = fixtures.bind(written);
+      String ranges = body.startsWith(generated) ? "3 west | 4 high_west_echo" : "4 west | 3 high_west_echo";
+      checkFindings(written, result, List.of("AE2707 duplicate_element | " + ranges));
+      var finding = ((Outcome.Refused<?>) result).findings().getFirst();
+      assertEquals(
+          "Row `west` of `dawn_high` would make another `dawn_high_west_echo`.",
+          finding.message());
+    }
+  }
+
+  @Test
   void repeatedNestedRowsGiveOnlyTheDuplicateRowFinding() {
     String written =
         """
