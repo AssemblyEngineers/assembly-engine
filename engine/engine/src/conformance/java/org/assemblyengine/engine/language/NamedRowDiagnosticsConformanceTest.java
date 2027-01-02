@@ -12,6 +12,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.junit.jupiter.api.Test;
 
+/// Check the written sites of errors that affect one row or two colliding names.
 class NamedRowDiagnosticsConformanceTest {
   private final TemplateFixtures fixtures = new TemplateFixtures();
 
