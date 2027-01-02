@@ -127,6 +127,18 @@ tasks.named<Test>("conformance") {
         val solves = part == "1/2"
         exclude { !it.isDirectory && it.name.startsWith("Solve") != solves }
     }
+    // The scaling tests at target size take long and are timed, so they run alone and only when
+    // asked for with -PscalingTarget. -PscalingRuns sets how often each size is timed.
+    if (project.hasProperty("scalingTarget")) {
+        filter.includeTestsMatching("org.assemblyengine.cli.ScalingTargetTest")
+        maxParallelForks = 1
+        maxHeapSize = "8g"
+        testLogging.showStandardStreams = true
+        systemProperty("assembly.scalingRuns", findProperty("scalingRuns") ?: "3")
+        outputs.upToDateWhen { false }
+    } else {
+        filter.excludeTestsMatching("org.assemblyengine.cli.ScalingTargetTest")
+    }
     dependsOn(prepareReplay, tasks.jar, tasks.named("libraryJars"), tasks.testClasses)
     dependsOn(
         ":authoring:jar", ":authoring-api:jar", ":lsp:jar", ":serve:jar",
