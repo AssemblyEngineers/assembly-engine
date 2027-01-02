@@ -355,6 +355,11 @@
     "causes": ["duplicate_input", "unknown_input", "unused_input"],
     "message": "The template input cannot be used: {cause}.",
     "remedy": "Keep one declaration for each input. Use the input in the template or remove it.",
+    "steps": {
+      "duplicate_input": "Keep one declaration.",
+      "unknown_input": "Declare the input or use a declared input.",
+      "unused_input": "Use the input in the template or remove it."
+    },
     "explanation": "The second declaration, unknown reference or unused declaration is marked in the template.",
     "example": "template cells column(n) { block = $material }"
   },
@@ -366,6 +371,10 @@
     "causes": ["conflict", "invalid_default"],
     "message": "The template input has an invalid type: {cause}.",
     "remedy": "Give incompatible uses separate inputs. Supply a default of the required type or remove it.",
+    "steps": {
+      "conflict": "Give the two uses separate inputs.",
+      "invalid_default": "Supply a default of the required type or remove it."
+    },
     "explanation": "Every use, including one through a call, constrains the same input. The conflicting use or default links to the requirement.",
     "example": "template cells column(at = soft) { box = { at = $at size = [1, 2, 1] } }"
   },
@@ -388,6 +397,10 @@
     "causes": ["unknown_template", "wrong_type"],
     "message": "The template cannot be used here: {cause}.",
     "remedy": "Choose a visible template of the required kind.",
+    "steps": {
+      "unknown_template": "Choose a visible template of the required kind.",
+      "wrong_type": "Use a template that makes the required kind."
+    },
     "explanation": "The call names no visible definition or names one that supplies another kind.",
     "example": "cells amber = missing"
   },
@@ -399,6 +412,11 @@
     "causes": ["duplicate", "missing", "unknown_input"],
     "message": "The template argument cannot be used: {cause}.",
     "remedy": "Give each required input once. Use a declared input name or remove the argument.",
+    "steps": {
+      "duplicate": "Keep one argument.",
+      "missing": "Give the required input a value in this call.",
+      "unknown_input": "Use a declared input name or remove this argument."
+    },
     "explanation": "The call lacks a required input, repeats an argument or names an undeclared input.",
     "example": "cells amber = column(at = [0, 0, 0], at = [1, 0, 0])"
   },
@@ -432,6 +450,10 @@
     "causes": ["duplicate_name", "duplicate_element"],
     "message": "The row name conflicts with another name: {cause}.",
     "remedy": "Give the row a distinct name or change the block name and update references.",
+    "steps": {
+      "duplicate_name": "Give the row a distinct name.",
+      "duplicate_element": "Change the row or block name and update references."
+    },
     "explanation": "A repeated row or a generated name that collides with another declaration links to the first origin.",
     "example": "cells amber = column { each west {} each west {} }"
   },

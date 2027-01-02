@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -48,8 +49,7 @@ class TemplateAdviceConformanceTest {
     var context = context(design, definition);
     var explanation = context.explain(finding);
     assertEquals(
-        "The instance `amber` gives `at` a list, but `dot` needs a position.",
-        finding.message());
+        "The instance `amber` gives `at` a list, but `dot` needs a position.", finding.message());
     assertEquals(
         new Explanation.Related(new Range("main/design.ae", 23, 29), "Argument"),
         explanation.primary().orElseThrow());
@@ -99,7 +99,63 @@ class TemplateAdviceConformanceTest {
     var explanation = new FindingContext(FindingContext.sources(Map.of())).explain(finding);
     assertEquals("Give `n` a whole number in this call.", explanation.steps().getFirst().text());
     assertEquals(List.of(), explanation.related());
-    assertEquals(java.util.Optional.empty(), explanation.primary());
+    assertEquals(Optional.empty(), explanation.primary());
+  }
+
+  @Test
+  void aForwardedConflictMarksTheLaterWrittenReference() {
+    String design =
+        "template glint tint(n) { weight = $n }\n"
+            + "template glint dot(at) = tint(n = $at) { points = [$at] }";
+    var finding = fixtures.inspect(design, "", "").findings().getFirst();
+    var explanation = context(design, "").explain(finding);
+    int start = design.lastIndexOf("$at");
+    assertEquals(
+        new Range("main/design.ae", start, start + 3), explanation.primary().orElseThrow().range());
+    assertEquals(
+        List.of(new Explanation.Related(new Range("main/design.ae", 34, 36), "Use")),
+        explanation.related());
+  }
+
+  @Test
+  void aWholeListCannotBeSuppliedByOneInput() {
+    String design = "template glint dot(at) { weight = $at points = $at }";
+    var finding = fixtures.inspect(design, "", "").findings().getFirst();
+    var explanation = context(design, "").explain(finding);
+    assertEquals("`at` cannot supply a whole record or list.", explanation.summary());
+    assertEquals(
+        "Write the record or list and use the input for an individual value.",
+        explanation.steps().getFirst().text());
+  }
+
+  @Test
+  void anOverrideLinksTheOriginalAssignmentAndItsOwner() {
+    String design = "glint amber = dot { weight = 2 }";
+    String definition = "template glint dot { weight = 1 }";
+    var finding = fixtures.inspect(design, definition, "").findings().getFirst();
+    var explanation = context(design, definition).explain(finding);
+    assertEquals("`dot` already sets `weight` for `amber`.", explanation.summary());
+    assertEquals(
+        List.of(
+            new Explanation.Related(new Range("main/wash.ae", 21, 27), "Assignment"),
+            new Explanation.Related(new Range("main/wash.ae", 15, 18), "Definition")),
+        explanation.related());
+  }
+
+  @Test
+  void aLimitLinksTheCrossingCallAndItsDefinition() throws IOException {
+    String design = TemplateLimitsConformanceTest.total(9999, 1);
+    var finding = fixtures.inspect(design, "", "").findings().getFirst();
+    var explanation = context(design, "").explain(finding);
+    assertEquals(
+        "Expanding `group` exceeds the limit of 10,000 units for this instance.",
+        explanation.summary());
+    assertEquals(
+        "Reduce the number of instances or the size of the templates.",
+        explanation.steps().getFirst().text());
+    assertEquals(
+        List.of(new Explanation.Related(new Range("main/design.ae", 15, 20), "Definition")),
+        explanation.related());
   }
 
   @Test
@@ -116,12 +172,16 @@ class TemplateAdviceConformanceTest {
         "Give the row a distinct name.",
         fallback
             .explain(new Finding.Plain(Code.TEMPLATE_ROW, Cause.DUPLICATE_NAME, Place.NONE))
-            .steps().getFirst().text());
+            .steps()
+            .getFirst()
+            .text());
     assertEquals(
         "Change the row or block name and update references.",
         fallback
             .explain(new Finding.Plain(Code.TEMPLATE_ROW, Cause.DUPLICATE_ELEMENT, Place.NONE))
-            .steps().getFirst().text());
+            .steps()
+            .getFirst()
+            .text());
   }
 
   private static FindingContext context(String design, String definition) {

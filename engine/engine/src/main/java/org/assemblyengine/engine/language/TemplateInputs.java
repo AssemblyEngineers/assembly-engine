@@ -84,7 +84,13 @@ final class TemplateInputs {
   }
 
   /// One written constraint and its source, including constraints reached through calls.
-  record Use(Field field, Type type, Origin origin, Extent extent) {}
+  record Use(Field field, Type type, Origin origin, Extent extent) {
+    String requirement() {
+      return field.choices().isEmpty()
+          ? type.description
+          : "one of " + String.join(", ", field.choices());
+    }
+  }
 
   /// A declaration accumulates the intersection of all accepted values.
   static final class Input {
@@ -115,6 +121,20 @@ final class TemplateInputs {
       }
       uses.add(use);
       return true;
+    }
+
+    String requirement() {
+      return choices.isEmpty() ? type.description : "one of " + String.join(", ", choices);
+    }
+
+    /// Point to the use that narrowed the type or introduced the conflicting choices.
+    Origin conflictingUse(Use next) {
+      boolean choicesConflict = type == next.type();
+      for (var earlier : uses) {
+        if (choicesConflict && !earlier.field().choices().isEmpty()) return earlier.origin();
+        if (!choicesConflict && earlier.type() == type) return earlier.origin();
+      }
+      return uses.getFirst().origin();
     }
   }
 
@@ -182,13 +202,15 @@ final class TemplateInputs {
           Code.TEMPLATE_INPUT,
           Cause.UNKNOWN_INPUT,
           "`" + owner.name() + "` has no input named `" + name + "`.",
+          "Declare `" + name + "` or use a declared input.",
           mark);
     } else if (!input.require(use)) {
-      if (input.uses.isEmpty()) {
+      if (use.type() == Type.INVALID) {
         sources.finding(
             Code.TEMPLATE_TYPE,
             Cause.CONFLICT,
             "`" + name + "` cannot supply a whole record or list.",
+            "Write the record or list and use the input for an individual value.",
             mark);
       } else {
         sources.finding(
@@ -199,12 +221,12 @@ final class TemplateInputs {
                 + "` needs `"
                 + name
                 + "` as both "
-                + input.type.description
+                + input.requirement()
                 + " and "
-                + use.type().description
+                + use.requirement()
                 + ".",
             mark,
-            input.uses.getFirst().origin());
+            input.conflictingUse(use));
       }
     }
   }
@@ -222,6 +244,7 @@ final class TemplateInputs {
             Code.TEMPLATE_INPUT,
             Cause.UNUSED_INPUT,
             "`" + owner.name() + "` never uses its input `" + name + "`.",
+            "Use `$" + name + "` in the template or remove the input.",
             declaration(input.declaration));
       } else if (!input.uses.isEmpty()) {
         input
@@ -254,6 +277,7 @@ final class TemplateInputs {
             Code.TEMPLATE_INPUT,
             Cause.UNKNOWN_INPUT,
             "`" + owner.name() + "` has no input named `" + placeholder.text() + "`.",
+            "Declare `" + placeholder.text() + "` or use a declared input.",
             value(owner.source(), placeholder, "Use"));
     } else if (value instanceof ListValue list) {
       list.items().forEach(this::used);
@@ -304,6 +328,7 @@ final class TemplateInputs {
                 + "` and needs `"
                 + name
                 + "`.",
+            "Give `" + name + "` " + input.requirement() + " in this call.",
             sources.mark(owner.source(), call.name(), "Call"),
             target.declaration(input.declaration));
       }
@@ -406,14 +431,14 @@ final class TemplateInputs {
   private void bad(
       Input input, Value value, String instance, String template, Supply supply, Use use) {
     String name = input.declaration.name().text();
-    String expected = use.type().description;
-    if (!use.field().choices().isEmpty())
-      expected = "one of " + String.join(", ", use.field().choices());
+    String expected = use.requirement();
+    String literal = use.type() == Type.POSITION ? "three integers in brackets" : expected;
     if (supply == Supply.DEFAULT) {
       sources.finding(
           Code.TEMPLATE_TYPE,
           Cause.INVALID_DEFAULT,
           "The default for `" + name + "` in `" + template + "` must be " + expected + ".",
+          "Supply " + literal + " or remove the default.",
           value(owner.source(), value, "Default"),
           use.origin());
     } else {
@@ -431,6 +456,7 @@ final class TemplateInputs {
               + "` needs "
               + expected
               + ".",
+          "Write " + literal + ".",
           value(owner.source(), value, "Argument"),
           use.origin());
     }

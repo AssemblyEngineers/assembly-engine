@@ -161,7 +161,10 @@ public final class CheckpointCodec {
       }
     }
     switch (finding) {
-      case Finding.Plain plain -> members.put("expectation", scalarString(plain.expectation()));
+      case Finding.Plain plain -> {
+        members.put("expectation", scalarString(plain.expectation()));
+        if (!plain.advice().isEmpty()) members.put("advice", scalarString(plain.advice()));
+      }
       case Finding.Named named -> {
         members.put("name", scalarString(named.name()));
         members.put("reason", scalarString(named.reason()));
@@ -515,7 +518,8 @@ public final class CheckpointCodec {
             ? array(finding, "marks").stream().map(CheckpointCodec::readOrigin).toList()
             : List.<Origin>of();
     if (!finding.members().containsKey("name")) {
-      return new Finding.Plain(code, cause, place, text(finding, "expectation"), "", marks);
+      String advice = finding.members().containsKey("advice") ? text(finding, "advice") : "";
+      return new Finding.Plain(code, cause, place, text(finding, "expectation"), "", marks, advice);
     }
     return new Finding.Named(
         code,

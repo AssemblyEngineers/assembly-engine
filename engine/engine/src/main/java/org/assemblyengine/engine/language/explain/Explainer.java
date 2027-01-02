@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -183,7 +184,8 @@ public final class Explainer {
           TEMPLATE_OVERRIDE,
           TEMPLATE_ROW,
           TEMPLATE_LIMIT,
-          TEMPLATE_EACH -> {}
+          TEMPLATE_EACH ->
+          template(draft);
       case PHYSICAL_COMPONENT, PHYSICAL_FLOATING_BUILD -> {}
       case PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
       case PHYSICAL_SEAM, PHYSICAL_SUPPORT, PHYSICAL_MISSING_SEAM -> {}
@@ -221,6 +223,31 @@ public final class Explainer {
       draft.step("Run `ae update --yes`.");
     } else if (cause == Cause.NOT_INSTALLED) {
       draft.step("The old version is still in use.");
+    }
+  }
+
+  /// A template's written value and the uses that constrain it can span different files.
+  private void template(Draft draft) {
+    var finding = draft.finding();
+    if (finding instanceof Finding.Plain plain && !plain.advice().isEmpty()) {
+      draft.step(FindingCatalog.boundedStep(plain.code(), plain.advice()));
+    }
+    for (int i = 0; i < finding.marks().size(); i++) {
+      var mark = finding.marks().get(i);
+      var source = mark.range();
+      var document = queries.documents().get(source.start().path());
+      if (document == null) continue;
+      var written =
+          range(
+              source.start().path(),
+              EditorQueries.offset(document, source.start()),
+              EditorQueries.offset(document, source.end()));
+      if (i == 0 && source.start().equals(finding.place())) {
+        draft.primary(written);
+        draft.label(mark.label());
+      } else {
+        draft.related(written, mark.label());
+      }
     }
   }
 
