@@ -4,7 +4,7 @@ The guides on the website show [how to write an extension](https://assemblyengin
 This page covers the newest calls and what each one requires.
 
 Use `org.assemblyengine:extension-api:0.5.34` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.20` for tools and solvers. Published versions
+and `org.assemblyengine:authoring-api:0.2.21` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
@@ -28,8 +28,9 @@ with `warningOnUnmatchedName()` when its scope has no matching definition
 in the assembly or its effective kits. Each method returns a copy. Omitted
 optional fields stay optional.
 
-The [whole-element ownership](../contracts/whole-ownership.md) query lets a
-solver ask `Problem.ownBlocks()` for all its target's writes in the snapshot dimension.
+For [whole-element ownership](../contracts/whole-ownership.md), declare
+`"api": "0.2.21"` inside `authoring` in `component.json`.
+A solver can ask `Problem.ownBlocks()` for all its target's writes in the snapshot dimension.
 The result is either a complete list or a reason the engine could not answer in full.
 
 For [aspect picks](../contracts/aspect-picks.md), declare `"api": "0.5.32"` and

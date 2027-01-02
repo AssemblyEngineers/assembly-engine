@@ -1,6 +1,6 @@
 # Whole-element ownership
 
-The proposed authoring API adds `Problem.ownBlocks()`. A solver can discover its target's
+Authoring API 0.2.21 adds `Problem.ownBlocks()`. A solver can discover its target's
 writes after a move was undone, even when its saved payload lists only the new place. The
 list overload and its replay rules remain available.
 
