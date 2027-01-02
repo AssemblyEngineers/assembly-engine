@@ -986,6 +986,7 @@ public final class Engine {
         world, request.dimension(), store -> store.fetchTiles(servers, server, request, listener));
   }
 
+  /// A registry, snapshot or tile operation on the checked world store.
   @FunctionalInterface
   private interface Fetch<T> {
     /// Run the request against the store while its world remains selected.

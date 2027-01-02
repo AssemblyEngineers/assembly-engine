@@ -37,9 +37,8 @@ class FetchConformanceTest {
 
     assertFalse(cases.isEmpty(), "the fetch fixtures hold no case");
     return cases.stream()
-        .map(
-            directory ->
-                dynamicTest(directory.getFileName().toString(), () -> run(directory, false)));
+        .map(directory ->
+            dynamicTest(directory.getFileName().toString(), () -> run(directory, false)));
   }
 
   @Test
@@ -65,8 +64,8 @@ class FetchConformanceTest {
     }
   }
 
-  /// Sort the sibling first and invoke fetch from its directory. Only the other assembly
-  /// declares the requested dimension.
+  /// Sort the sibling first and invoke fetch from its directory. Only the other assembly declares
+  /// the requested dimension.
   static void addSibling(Path root) throws IOException {
     var sibling = Files.createDirectory(root.resolve("amber"));
     Files.writeString(
