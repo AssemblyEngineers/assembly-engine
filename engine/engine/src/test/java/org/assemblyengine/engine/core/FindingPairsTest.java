@@ -47,6 +47,7 @@ class FindingPairsTest {
     }
   }
 
+  /// Inspect constructors and helper calls alike, without resolving or executing the source.
   private static final class Pairs extends TreeScanner<Void, String> {
     private int checked;
 
@@ -62,6 +63,7 @@ class FindingPairsTest {
       return super.visitMethodInvocation(tree, file);
     }
 
+    /// Only adjacent, explicitly qualified constants establish a pair without type resolution.
     private void check(List<? extends ExpressionTree> arguments, String file) {
       for (int i = 1; i < arguments.size(); i++) {
         if (arguments.get(i - 1) instanceof MemberSelectTree code
