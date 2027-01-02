@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -83,7 +84,7 @@ final class FieldAdvice {
           .filter(kind.rules()::containsKey)
           .filter(
               name -> kind.presentation().member(name).text("default").equals(Optional.of(word)))
-          .map(name -> new Reference(name, kind.rules().get(name)))
+          .map(name -> new Reference(name, Objects.requireNonNull(kind.rules().get(name))))
           .findFirst();
     }
     Member member = at.member().orElseThrow();
