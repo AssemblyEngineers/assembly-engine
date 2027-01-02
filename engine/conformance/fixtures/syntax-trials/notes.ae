@@ -1,0 +1,18 @@
+# The bells use the same marks as the score: [ ] { } ( ) ,
+chime dawn {
+  tone = "🔔, [echo] {quiet}"
+  beats = [
+    { key = high count = 1 },
+    # Pause, then repeat.
+    { key = low count = 2 }
+  ]
+  notes = [[1, 2], [3, 4]]
+  pulse west {
+    count = 3
+  }
+}
+
+bell dusk {
+  pitch = 1/2
+  shade = "sample:blue"
+}
