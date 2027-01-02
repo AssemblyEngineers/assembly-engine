@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -259,6 +261,19 @@ class SharedPlanningTest {
     assertTrue(refused.message().contains("coverage"));
     assertEquals(plan.planId(), publishWithReview(stage).plan().planId());
     assertTrue(Files.exists(coverage(plan.planId())));
+  }
+
+  /// An existing publication lock must be acquired only once during a preview.
+  @Test
+  void previewsAnAlreadyPublishedPlan() throws IOException {
+    var id = publish();
+    var before = SiteInventory.converted(acting).entries();
+    var preview =
+        assertTimeoutPreemptively(
+            Duration.ofSeconds(15),
+            () -> SharedPlanning.preview(planner, snapshot, registry, OptionalInt.empty()));
+    assertEquals(id, assertInstanceOf(SharedPlanning.Preview.class, preview).planId());
+    assertEquals(before, SiteInventory.converted(acting).entries());
   }
 
   /// Require a published result even when the plan itself blocks.

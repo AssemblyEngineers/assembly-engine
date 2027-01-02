@@ -514,7 +514,9 @@ public final class Planner {
         opened,
         () ->
             reopenShared(
-                opened, comparisonWork(snapshot, registry, stage, comparison -> comparison)));
+                opened,
+                comparisonWork(
+                    snapshot, registry, stage, SharedPublication::read, comparison -> comparison)));
   }
 
   /// Only a shared world can supply the assembly selected by the caller.
@@ -530,18 +532,33 @@ public final class Planner {
   private <T> T lockedShared(
       DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage, ComparisonWork<T> work)
       throws IOException {
-    return withSharedLocks(sharedAssembly(), comparisonWork(snapshot, registry, stage, work));
+    return withSharedLocks(
+        sharedAssembly(),
+        comparisonWork(snapshot, registry, stage, SharedPublication::readCommitted, work));
+  }
+
+  /// Preview already holds the publication lock or will recheck its absence. Ordinary planning
+  /// needs a separate committed read before it can publish.
+  @FunctionalInterface
+  private interface PublicationRead {
+    /// Read the shares under the caller's lock discipline.
+    ProtectionShares read(SharedPublication publication) throws IOException;
   }
 
   /// Preview and publication compile the same inputs under their respective locks.
   private <T> SharedWork<T> comparisonWork(
-      DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage, ComparisonWork<T> work) {
+      DigestPrefix snapshot,
+      DigestPrefix registry,
+      OptionalInt stage,
+      PublicationRead publication,
+      ComparisonWork<T> work) {
     return (views, acting) -> {
       var planner =
           new Planner(acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
       var comparison =
           HistoryReads.planning(
-              acting, () -> planner.compileShared(views, acting, snapshot, registry, stage));
+              acting,
+              () -> planner.compileShared(views, acting, snapshot, registry, stage, publication));
       return work.finish(comparison);
     };
   }
@@ -773,10 +790,11 @@ public final class Planner {
       OpenedWorld acting,
       DigestPrefix snapshot,
       DigestPrefix registry,
-      OptionalInt stage)
+      OptionalInt stage,
+      PublicationRead publication)
       throws IOException {
     requireSettled(views);
-    var published = new SharedPublication(acting, FileDurability.SYSTEM).readCommitted();
+    var published = publication.read(new SharedPublication(acting, FileDurability.SYSTEM));
     var inputs = StoredInputs.load(new SnapshotStore(acting), snapshot, registry);
     if (inputs instanceof Outcome.Refused<StoredInputs.Loaded> refused)
       throw unproved(acting, refused);
