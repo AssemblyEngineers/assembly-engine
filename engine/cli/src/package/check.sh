@@ -201,7 +201,8 @@ done
 releases=AE_RELEASES=${address}newer.json
 
 release_newer "echo ae $newer"
-not_updated no_answer ae update --yes
+# Without the variable this would ask the public file.
+not_updated no_answer env AE_RELEASES= ae update --yes
 not_updated no_answer env "AE_RELEASES=${address}missing.json" ae update --yes
 not_updated no_terminal env "$releases" ae update
 printf '%064d  %s\n' 0 "$newer_name" >"$work/release/SHA256SUMS"

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -114,7 +115,13 @@ class ReleasesFileTest {
             "https://example.org/a b")) {
       assertEquals(Optional.empty(), at(refused), refused);
     }
-    assertEquals(Optional.empty(), ReleasesFile.in(Map.of()));
+  }
+
+  @Test
+  void thePublicFileIsAskedUnlessTheVariableIsSet() {
+    assertEquals(
+        Optional.of(new ReleasesFile(URI.create("https://assemblyengine.org/releases.json"))),
+        ReleasesFile.in(Map.of()));
   }
 
   @Test

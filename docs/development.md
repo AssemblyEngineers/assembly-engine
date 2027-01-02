@@ -126,5 +126,5 @@ with its install script and let it read the public file. It must say that this v
 one. The rules for the file are in [New versions of `ae`](../contracts/new-versions.md).
 
 ```sh
-AE_RELEASES=https://assemblyengine.org/releases.json ae update
+ae update
 ```

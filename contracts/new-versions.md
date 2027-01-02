@@ -10,7 +10,7 @@ One static JSON file names the newest version of each product:
 {"format": "releases-1", "releases": {"ae": "0.7.0"}}
 ```
 
-- The address is `https://assemblyengine.org/releases.json`. The variable `AE_RELEASES` names another one, for a mirror or a test. Only an https address is accepted, or an http address whose host is `localhost`, `127.0.0.1` or `[::1]`. Any other value gives no answer, and `ae` contacts nobody. The fixed address enters the code only when the file is public. Until then `ae update` without the variable makes no request and gets no answer.
+- The address is `https://assemblyengine.org/releases.json`. The variable `AE_RELEASES` names another one, for a mirror or a test. Only an https address is accepted, or an http address whose host is `localhost`, `127.0.0.1` or `[::1]`. Any other value, an empty one included, gives no answer, and `ae` contacts nobody.
 - `ae` reads the entry `ae` and ignores every other entry and field. The whole file still has to be JSON that the engine reads: UTF-8 without a byte order mark, no key twice in an object, and only whole numbers that fit in 64 bits. A file that breaks this gives no answer to any installed version, so the check of a release reads the public file with `ae` itself.
 - A version is three numbers separated by periods, such as `0.7.0`. Each number has one to six digits and no leading zero. Versions are compared number by number.
 - The file changes as the last step of a release, when the downloads are public. While the file is behind, `ae update` finds nothing newer.

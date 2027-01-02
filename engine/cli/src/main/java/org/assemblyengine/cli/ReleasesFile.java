@@ -24,17 +24,20 @@ import org.assemblyengine.canonical.json.ReadResult;
 /// answer is not trusted: only a checked number leaves this class, and whatever goes wrong is the
 /// same missing answer.
 record ReleasesFile(URI address) {
-  /// The variable that names the file.
+  /// The variable that names another file.
   static final String VARIABLE = "AE_RELEASES";
+
+  private static final String PUBLIC = "https://assemblyengine.org/releases.json";
 
   // Hosts on this machine, where a file can be read without https.
   private static final List<String> THIS_MACHINE = List.of("localhost", "127.0.0.1", "[::1]");
 
   private static final int MOST_BYTES = 4_096;
 
-  /// The file the environment names, or empty when it names none that `ae` may ask.
+  /// The public file, or the one the environment names instead. Empty when `ae` may not ask that
+  /// one: a mistake in the variable never leads back to the public file.
   static Optional<ReleasesFile> in(Map<String, String> environment) {
-    String written = environment.getOrDefault(VARIABLE, "");
+    String written = environment.getOrDefault(VARIABLE, PUBLIC);
     try {
       var address = new URI(written);
       String host = address.getHost();
