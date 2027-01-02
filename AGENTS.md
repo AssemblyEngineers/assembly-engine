@@ -21,6 +21,8 @@ Before changing module boundaries, review `engine/module-table.txt` and the modu
 1. Nothing writes to a world except applying a plan compiled from a design. Do not add a
    command, endpoint, test helper or debugging path that writes cells any other way.
 2. The design language has no loops, conditionals, user-defined functions or world reads.
+   The only exception for loops is a finite list of explicitly named `each` rows in
+   a template instance. Each row makes one block. No counters, ranges or expressions.
    A template may substitute a declared input for a whole value in a block of one kind.
    When a design needs logic, it is a kernel primitive or an extension feature, in Java,
    with tests.
