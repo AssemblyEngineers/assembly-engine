@@ -166,3 +166,24 @@ The advice is left out where another mistake is more likely: if a `]` closes the
 Count the fixtures with an AE1003 line before changing any, with and without `--json`, and give both numbers in the pull request. A fixture with `--json` that changes outside the catalog entry is a fault.
 
 Pin every row of the table in both text forms, and check in the same test that the line with `--json` still has its old bytes. Cover a wrong value for every form, every command with everything left out, and controls, wide characters and a very long word in what was typed. Generate the tests that walk all commands from the command model, so that a new command is covered without being listed.
+
+## A full heap
+
+A command that runs once and fills its Java heap ends with exit status 3 and writes one line to standard error. For `ae plan` with its usual limit the line is:
+
+```
+engine fault fits-in-memory: This command used all of its 6144 MiB of Java memory. A large snapshot is the usual cause. Run it again with more, for example AE_PLAN_MAX_HEAP=12g, but less than this computer has, or use a snapshot of a smaller area.
+```
+
+- The number is the limit in force, in MiB.
+- `ae plan` and `ae batch` name `AE_PLAN_MAX_HEAP` with twice the limit as the example, in `g` when that is a whole number of GiB and else in `m`. When twice the limit is more than the memory of the computer, the last sentence is `Use a snapshot of a smaller area.` and gives no example.
+- Every other command ends with `Use a snapshot of a smaller area.` and names no setting.
+- With `--json`, standard output also gets the `failed` event, with an engine fault whose invariant is `fits-in-memory` and whose message is that of the line. `ae batch` writes no event of its own, since its standard output carries the replies.
+- `ae render` keeps its invariant `render-fits-in-memory` and its first words, which say what did not fit, and goes on with the limit and the way out: `engine fault render-fits-in-memory: the heap cannot hold the top view's drawing. This command used all of its 6144 MiB of Java memory. Use a snapshot of a smaller area.`
+- When the helper process fills its heap while the solver runs, also under `ae batch`, the finding is AE8026 as for any failed solver. The summary of its report is `The solver ran out of memory. Use a snapshot of a smaller area.` The report is saved, so it names neither the limit nor a setting. A helper that fills its heap before or after the solver's run, for example while it reads the captured design, still ends as a worker fault or an I/O failure and doesn't name memory.
+
+Only a full heap counts, which Java reports as `Java heap space` or `GC overhead limit exceeded`. Other errors about memory, such as `unable to create native thread` or a full direct buffer memory, keep their text. `ae lsp` and `ae serve` run many requests in one process and keep theirs too.
+
+The text is built as soon as the command line has been read, since building it with a full heap can fail. A heap that fills before that ends with Java's own words.
+
+The fixtures under `engine/conformance/fixtures/full-heap/` pin the text for each kind of command and limit.

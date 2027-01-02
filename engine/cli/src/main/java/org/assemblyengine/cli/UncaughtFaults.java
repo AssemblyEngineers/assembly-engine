@@ -62,7 +62,7 @@ final class UncaughtFaults implements Thread.UncaughtExceptionHandler {
     if (session && thrown instanceof Error error) {
       halt(error);
     } else {
-      print(Lines.fault(Faults.of(thrown)));
+      if (!FullHeap.report(thrown)) print(Lines.fault(Faults.of(thrown)));
       try {
         CommandLog.uncaught(thrown);
       } finally {
@@ -77,7 +77,7 @@ final class UncaughtFaults implements Thread.UncaughtExceptionHandler {
     HALTING.countDown();
     try {
       try {
-        print(cut(Lines.fault(Faults.of(error))));
+        if (!FullHeap.report(error)) print(cut(Lines.fault(Faults.of(error))));
       } catch (Error _) {
         writeUnbuilt(err, error);
       }

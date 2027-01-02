@@ -49,6 +49,8 @@ final class BatchSession {
     } catch (InterruptedException interrupted) {
       if (!ended) throw new IOException("batch session interrupted", interrupted);
     } catch (ExecutionException failure) {
+      // A full heap is the process's fault to name, with its limit and the way out.
+      if (failure.getCause() instanceof OutOfMemoryError full && FullHeap.is(full)) throw full;
       if (!(failure.getCause() instanceof IOException)) {
         throw new IllegalStateException("batch command failed", failure.getCause());
       }

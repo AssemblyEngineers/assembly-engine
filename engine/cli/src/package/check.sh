@@ -2,14 +2,15 @@
 # Installs a package of ae with its install script and works on a site with it, as a person would on
 # a machine that has no Java. Writes what ran to the report.
 #
-#   check.sh <archive> <install.sh> <plan directory fixture> <version> <report>
+#   check.sh <archive> <install.sh> <plan directory fixture> <full heap world> <version> <report>
 set -eu
 
 archive=$1
 installer=$2
 fixture=$3
-version=$4
-report=$5
+heap_world=$4
+version=$5
+report=$6
 
 work=$(mktemp -d)
 web=
@@ -150,6 +151,28 @@ run ae component add --file "$versions/$(basename "$name" .tar.gz)/packs/vanilla
 run ae plan --assembly bay --snapshot "$snapshot" --registry "$registry"
 run ae fmt
 run ae fmt --check
+
+# A plan that fills its heap says how much it had and names the setting that gives it more, and the
+# same plan goes through with the value it names.
+cp -R "$heap_world" "$work/full"
+cd "$work/full"
+heap_snapshot=$(basename .ae-world/snapshots/*.json .json)
+heap_registry=$(basename .ae-world/registry/*.json .json)
+plan_with_heap() {
+  clean env AE_PLAN_MAX_HEAP="$1" ae plan --assembly bay --snapshot "$heap_snapshot" \
+    --registry "$heap_registry" >"$work/full.txt" 2>&1
+}
+status=0
+plan_with_heap 64m || status=$?
+cat "$work/full.txt" >>"$report"
+same "the status of a plan with a full heap" "$status" 3
+same "what a plan with a full heap says" "$(cat "$work/full.txt")" "engine fault fits-in-memory: \
+This command used all of its 64 MiB of Java memory. A large snapshot is the usual cause. Run it \
+again with more, for example AE_PLAN_MAX_HEAP=128m, but less than this computer has, or use a \
+snapshot of a smaller area."
+plan_with_heap 128m \
+  || fail "the plan failed with the setting the message names: $(cat "$work/full.txt")"
+cd "$work/site"
 
 # Puts a newer version in the release: a package whose ae runs the given lines.
 newer=999999.0.0

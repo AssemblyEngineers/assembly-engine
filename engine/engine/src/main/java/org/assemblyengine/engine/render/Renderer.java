@@ -233,8 +233,9 @@ public final class Renderer {
       throws EngineIoException {
     try {
       return RendersDirectory.read(directory, shown, inputs);
-    } catch (OutOfMemoryError _) {
-      throw new EngineFault("render-fits-in-memory", "the heap cannot hold the check of " + shown);
+    } catch (OutOfMemoryError full) {
+      throw new EngineFault(
+          "render-fits-in-memory", "the heap cannot hold the check of " + shown, full);
     }
   }
 
@@ -311,10 +312,11 @@ public final class Renderer {
               scene.counts(),
               Fingerprint.of(png).text()),
           png);
-    } catch (OutOfMemoryError _) {
+    } catch (OutOfMemoryError full) {
       throw new EngineFault(
           "render-fits-in-memory",
-          "the heap cannot hold the " + drawing.view() + " view's drawing");
+          "the heap cannot hold the " + drawing.view() + " view's drawing",
+          full);
     }
   }
 

@@ -62,13 +62,9 @@ class WorkerSessionConformanceTest {
       assertEquals(1, failed.status(), failed::printed);
       var terminal = JSON.readTree(failed.out().lines().toList().getLast());
       assertEquals("solver_failed", terminal.path("findings").path(0).path("cause").asString());
-      assertTrue(
-          terminal
-              .path("result")
-              .path("report")
-              .path("summary")
-              .asString()
-              .contains("OutOfMemoryError"),
+      assertEquals(
+          "The solver ran out of memory. Use a snapshot of a smaller area.",
+          terminal.path("result").path("report").path("summary").asString(),
           failed::printed);
       assertArrayEquals(solution, Files.readAllBytes(saved));
       assertArrayEquals(binding, Files.readAllBytes(table));
@@ -352,9 +348,11 @@ class WorkerSessionConformanceTest {
         var result = terminal.path("result");
         assertEquals("failed", result.path("outcome").asString());
         var message = result.path("report").path("summary").asString();
-        assertTrue(
-            message.contains(request.equals("heap") ? "OutOfMemoryError" : "fixture failure"),
-            message);
+        var expected =
+            request.equals("heap")
+                ? "The solver ran out of memory. Use a snapshot of a smaller area."
+                : "fixture failure";
+        assertTrue(message.contains(expected), message);
         var folder = ".ae-world/jobs/" + result.path("job").asString() + "/";
         assertEquals(
             List.of(folder + "result.json", folder + "worker.log", ".ae-world/jobs/serve-1"), jobs);
