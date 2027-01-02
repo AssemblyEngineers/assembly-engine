@@ -103,6 +103,10 @@ final class CommandLog {
       refused("the world has no assembly of the name that was given");
       return;
     }
+    if (invalid instanceof WorldView.InvalidYield) {
+      refused("a yield in world.ae is invalid");
+      return;
+    }
     invalid
         .finding()
         .ifPresentOrElse(

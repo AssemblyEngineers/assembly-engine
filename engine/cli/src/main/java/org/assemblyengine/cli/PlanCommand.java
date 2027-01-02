@@ -125,7 +125,7 @@ final class PlanCommand implements SiteCommand {
   private ExitCode open(Path directory, EventSink events, Started started) {
     WorldView layout;
     try {
-      layout = WorldPlanning.discover(directory, assembly);
+      layout = WorldLayout.discoverAssembly(directory, assembly);
     } catch (WorldView.Invalid invalid) {
       started.decideWithoutStarting();
       events.worldFailure(invalid);
