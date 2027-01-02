@@ -48,6 +48,8 @@ final class HoverDocs {
     Optional<Token> found = EditorQueries.tokenAt(document, offset);
     if (found.isEmpty()) return Optional.empty();
     Token token = found.orElseThrow();
+    var template = queries.templates().hover(path, token);
+    if (template.isPresent()) return template;
     for (Block block : document.blocks()) {
       if (block.kind().equals(token)) return kind(path, token);
       if (block.name().equals(token)) return element(path, block, token);

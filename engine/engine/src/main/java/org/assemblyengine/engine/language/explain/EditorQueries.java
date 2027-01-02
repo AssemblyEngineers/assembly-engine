@@ -40,6 +40,7 @@ public final class EditorQueries {
   private final Map<String, Document> documents;
   private final List<String> siteUses;
   private final String assembly;
+  private final TemplateQueries templates;
 
   /// Builds an index of the effective source bytes of one compile.
   public EditorQueries(EditorResult result) {
@@ -54,6 +55,7 @@ public final class EditorQueries {
     assembly = scope(read).map(ElementScope::assembly).orElse("");
     siteUses =
         Optional.ofNullable(read.get(worldHeader)).map(EditorQueries::uses).orElse(List.of());
+    templates = new TemplateQueries(this);
   }
 
   /// Use only the selected top-level assembly directory, even when a buffer is incomplete.
@@ -126,6 +128,17 @@ public final class EditorQueries {
     return documents;
   }
 
+  TemplateQueries templates() {
+    return templates;
+  }
+
+  /// A library sees only its own declarations. A design sees its assembly and locked libraries.
+  boolean visible(String path, String target) {
+    if (header(target)) return false;
+    if (library(path).isPresent()) return library(path).equals(library(target));
+    return library(target).isPresent() || assembly.isEmpty() || target.startsWith(assembly + "/");
+  }
+
   /// The compile these queries answer from.
   EditorResult result() {
     return result;
@@ -181,7 +194,9 @@ public final class EditorQueries {
       if (enclosing.isEmpty() || offset <= enclosing.get().kind().end()) {
         if (enclosing.isEmpty() && !header(document, offset)) return List.of();
         if (cursor.acceptsName()) completeHeader(path, cursor, items);
-      } else if (offset > enclosing.get().open()) {
+      } else if (offset <= enclosing.get().open()) {
+        templates.complete(path, enclosing.get(), enclosing.get(), cursor, items);
+      } else {
         completeBody(path, enclosing.get(), cursor, items);
       }
     }
@@ -201,7 +216,7 @@ public final class EditorQueries {
   }
 
   /// A cursor may sit just past a token or an incomplete block while its value is being typed.
-  private record Cursor(Document document, int offset, Optional<Token> under) {
+  record Cursor(Document document, int offset, Optional<Token> under) {
     /// A comment reaching the end of the document still owns the insertion point.
     boolean suppressesCompletion() {
       if (under.isPresent()) {
@@ -225,9 +240,11 @@ public final class EditorQueries {
     Optional<Block> enclosingBlock() {
       return document.blocks().stream()
           .filter(block ->
-              block.kind().start() <= offset
+              block.start() <= offset
                   && (offset < block.end()
-                      || (!block.complete() && offset == block.end() && atEnd())))
+                      || (offset == block.end()
+                          && (block.header().call().isPresent() && block.open() == block.end()
+                              || (!block.complete() && atEnd())))))
           .findFirst();
     }
 
@@ -263,6 +280,7 @@ public final class EditorQueries {
   /// A recovered value takes precedence over field names even when its type is unknown.
   private void completeBody(
       String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
+    if (templates.inReservedRow(block, cursor.offset())) return;
     var kind = registered(path, block);
     var rows = kind.map(found -> NestedQueries.rows(found, block)).orElse(List.of());
     if (kind.isPresent()) {
@@ -273,6 +291,7 @@ public final class EditorQueries {
       }
     }
     Map<String, String> fields = members(path, block);
+    var supplied = templates.supplied(path, block);
     for (int i = 0; i < block.members().size(); i++) {
       Member member = block.members().get(i);
       String type = fields.get(member.name().spelling());
@@ -286,9 +305,11 @@ public final class EditorQueries {
     var presentation = presentation(path, block);
     var optional = optional(path, block);
     var assigned = assigned(block.members(), rows);
+    assigned.addAll(supplied);
     kind.ifPresent(found -> {
       for (var word : found.nestedBlocks()) {
         if (word.root()
+            && !supplied.contains(word.member().text())
             && block.members().stream()
                 .noneMatch(member -> member.name().spelling().equals(word.member().text()))) {
           add(
@@ -336,7 +357,10 @@ public final class EditorQueries {
       Cursor cursor,
       Map<String, EditorQuery.Completion> items) {
     var block = row.block();
-    if (cursor.offset() <= block.open()) return;
+    if (cursor.offset() <= block.open()) {
+      templates.complete(path, root, block, cursor, items);
+      return;
+    }
     var fields = row.fields(kind);
     var facts = kind.presentation().member(row.word().member().text());
     for (int index = 0; index < block.members().size(); index++) {
@@ -367,6 +391,7 @@ public final class EditorQueries {
     if (!cursor.acceptsName()) return;
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
     var assigned = assigned(block.members(), List.of());
+    assigned.addAll(templates.supplied(path, block));
     for (var field : fields) {
       String name = field.name();
       if (row.inferred(name) || !name.startsWith(prefix) || assigned.contains(name)) {
@@ -430,7 +455,7 @@ public final class EditorQueries {
   }
 
   /// A choice offers every declared word, whatever part of one has been typed.
-  private static void offerChoices(
+  static void offerChoices(
       Map<String, EditorQuery.Completion> items,
       List<String> words,
       EditorResult.MemberPresentation facts) {
@@ -460,18 +485,7 @@ public final class EditorQueries {
     int offset = cursor.offset();
     String prefix = valuePrefix(document, offset);
     if ("RESOURCE_ID".equals(type)) {
-      result
-          .metadata()
-          .ifPresent(metadata ->
-              metadata
-                  .blockIds()
-                  .forEach(id ->
-                      add(
-                          items,
-                          prefix,
-                          id,
-                          EditorQuery.CompletionKind.RESOURCE_ID,
-                          "RESOURCE_ID")));
+      offerResources(prefix, items);
     } else if ("ELEMENT".equals(type) || ("ELEMENTS".equals(type) && inList(member, offset))) {
       String field = member.name().spelling();
       var rule =
@@ -502,6 +516,17 @@ public final class EditorQueries {
       propertiesCompletion(document, block, member, offset, items);
     }
   }
+
+  void offerResources(String prefix, Map<String, EditorQuery.Completion> items) {
+    result
+        .metadata()
+        .ifPresent(metadata ->
+            metadata
+                .blockIds()
+                .forEach(id ->
+                    add(items, prefix, id, EditorQuery.CompletionKind.RESOURCE_ID, "RESOURCE_ID")));
+  }
+
 
   /// The id a `cells` block's `block` member names, when its value is one complete string.
   static Optional<String> blockId(Block block) {
@@ -646,7 +671,7 @@ public final class EditorQueries {
   }
 
   /// A reference sees its own element's definitions. An open field sees the assembly and its kits.
-  private void offerNames(
+  void offerNames(
       EditorResult.LocalNames names,
       List<LocalNameQueries.Written> element,
       String prefix,
@@ -704,7 +729,7 @@ public final class EditorQueries {
   }
 
   /// Match the prefix against local spellings only after ordering all permitted elements.
-  private void offerElements(
+  void offerElements(
       Block block,
       String field,
       EditorResult.NameRule rule,
@@ -852,7 +877,7 @@ public final class EditorQueries {
   }
 
   /// Adds one matching completion, retaining the first occurrence of a label.
-  private static void add(
+  static void add(
       Map<String, EditorQuery.Completion> items,
       String prefix,
       String label,
@@ -864,7 +889,7 @@ public final class EditorQueries {
 
   /// The characters of the word or the string the cursor is in that stand before it, and none when
   /// nothing is written yet at the cursor.
-  private static String valuePrefix(Document document, int offset) {
+  static String valuePrefix(Document document, int offset) {
     String word = prefix(document, offset, Tokens.Kind.NAME);
     return word.isEmpty() ? prefix(document, offset, Tokens.Kind.STRING) : word;
   }
@@ -946,6 +971,8 @@ public final class EditorQueries {
   /// name.
   public List<EditorQuery.Range> definition(String path, int offset) {
     if (result.kits().containsKey(path)) return new KitQueries(this, path).definition(offset);
+    var template = templates.definition(path, offset);
+    if (template.isPresent()) return template.orElseThrow();
     Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
     if (local.isPresent()) return LocalNameQueries.definition(local.orElseThrow());
     Optional<Declaration> declaration = selected(path, offset, EditorQuery.Declaration.OMIT);
@@ -1016,6 +1043,8 @@ public final class EditorQueries {
     if (result.kits().containsKey(path)) {
       return new KitQueries(this, path).references(offset, include);
     }
+    var template = templates.references(path, offset, include);
+    if (template.isPresent()) return template.orElseThrow();
     Optional<LocalNameQueries.Selected> local = LocalNameQueries.selected(this, path, offset);
     if (local.isPresent()) return LocalNameQueries.references(local.orElseThrow(), include);
     Optional<Declaration> selected = selected(path, offset, EditorQuery.Declaration.INCLUDE);
@@ -1029,15 +1058,13 @@ public final class EditorQueries {
       locations.add(range(declaration.path(), token.start(), token.end()));
     }
 
+    var values = new TemplateValues(this);
     documents.forEach((file, document) ->
         document
             .blocks()
             .forEach(block -> {
-              Map<String, String> fields = members(file, block);
-              block.members().stream()
-                  .flatMap(member ->
-                      elementNames(fields.getOrDefault(member.name().spelling(), ""), member)
-                          .stream())
+              if (scoped(block) && !visible(file, declaration.path())) return;
+              elementNames(file, block, values).stream()
                   .filter(
                       token -> named(token).map(this::identity).filter(name::equals).isPresent())
                   .forEach(token -> locations.add(range(file, token.start(), token.end())));
@@ -1050,8 +1077,21 @@ public final class EditorQueries {
         .toList();
   }
 
+  private List<Token> elementNames(String path, Block block, TemplateValues values) {
+    var names = new ArrayList<>(values.elementNames(path, block));
+    Map<String, String> fields = members(path, block);
+    for (var member : block.members()) {
+      names.addAll(elementNames(fields.getOrDefault(member.name().spelling(), ""), member));
+    }
+    return names;
+  }
+
   /// A declaration and the document that contains it.
   record Declaration(String path, Block block) {}
+
+  private static boolean scoped(Block block) {
+    return block.header().definition() || block.header().call().isPresent();
+  }
 
   /// Lists complete declarations from all captured files.
   private List<Declaration> declarations() {
@@ -1087,24 +1127,23 @@ public final class EditorQueries {
     if (selected.isEmpty()) return Optional.empty();
 
     Token token = selected.orElseThrow();
-    String name = null;
-    for (Block block : document.blocks()) {
-      if (allowDeclaration == EditorQuery.Declaration.INCLUDE
-          && block.name().equals(token)
-          && element(path, block).isPresent()) name = token.spelling();
-      Map<String, String> fields = members(path, block);
-      for (Member member : block.members()) {
-        if (elementNames(fields.getOrDefault(member.name().spelling(), ""), member)
-            .contains(token)) {
-          name = named(token).orElse(name);
-        }
-      }
-    }
-    if (name == null) return Optional.empty();
-
-    String target = identity(name);
+    var enclosing =
+        EditorSyntax.firstPassing(document.blocks(), block -> offset < block.end())
+            .filter(block -> block.start() <= offset);
+    if (enclosing.isEmpty()) return Optional.empty();
+    var block = enclosing.orElseThrow();
+    boolean declaration =
+        allowDeclaration == EditorQuery.Declaration.INCLUDE
+            && block.name().equals(token)
+            && element(path, block).isPresent();
+    if (!declaration && !elementNames(path, block, new TemplateValues(this)).contains(token))
+      return Optional.empty();
+    var name = named(token);
+    if (name.isEmpty()) return Optional.empty();
+    String target = identity(name.orElseThrow());
     List<Declaration> matches =
         declarations().stream()
+            .filter(value -> declaration || !scoped(block) || visible(path, value.path()))
             .filter(value -> identity(value.block().name().spelling()).equals(target))
             .toList();
     return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
@@ -1225,6 +1264,7 @@ public final class EditorQueries {
 
   /// Only cells and extension blocks are named elements.
   Optional<String> element(String path, Block block) {
+    if (block.header().definition()) return Optional.empty();
     return component(path, block.kind().spelling())
         .filter(owner -> !owner.equals("kernel") || block.kind().spelling().equals("cells"));
   }
