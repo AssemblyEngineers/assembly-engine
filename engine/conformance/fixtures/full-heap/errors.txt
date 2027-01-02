@@ -1,0 +1,8 @@
+heap-space|full|Java heap space
+heap-space-with-detail|full|Java heap space: failed reallocation of scalar replaced objects
+gc-overhead|full|GC overhead limit exceeded
+native-thread|other|unable to create native thread: possibly out of memory or process/resource limits reached
+direct-buffer|other|Cannot reserve 1048576 bytes of direct buffer memory (allocated: 0, limit: 1024)
+metaspace|other|Metaspace
+class-space|other|Compressed class space
+array-size|other|Requested array size exceeds VM limit
