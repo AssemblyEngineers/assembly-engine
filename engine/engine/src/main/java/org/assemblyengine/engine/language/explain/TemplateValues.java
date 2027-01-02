@@ -235,7 +235,8 @@ final class TemplateValues {
       var definition = input.definition();
       String placeholder = "$" + input.name();
       for (var block : TemplateQueries.blocks(definition.block())) {
-        for (var member : block.members()) {
+        if (block.header().row()) continue;
+        for (var member : writtenMembers(block)) {
           if (contains(member.value(), placeholder)) {
             fields.addAll(fields(definition.path(), block, member, placeholder));
           }
@@ -252,6 +253,17 @@ final class TemplateValues {
       }
     }
     return fields;
+  }
+
+  /// Row additions use the call's kind. Read each written member once, even when several rows
+  /// share the common body.
+  private static List<Member> writtenMembers(Block block) {
+    if (!block.hasRows()) return block.members();
+    var members = new ArrayList<>(block.members());
+    for (var child : block.children()) {
+      if (child.header().row()) members.addAll(child.members());
+    }
+    return members;
   }
 
   private static boolean contains(List<Token> tokens, String placeholder) {
