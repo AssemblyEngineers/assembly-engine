@@ -89,6 +89,9 @@ class WorldSchemaTest {
     files.putNull(chunk + ".own").putNull(chunk + ".claims.json");
     assertFalse(pending.validate(change).isEmpty());
     files.put("accepted/a-000000000001.json", HASH);
+    assertFalse(pending.validate(change).isEmpty());
+    change.put("before", HASH);
+    files.put("heads/a-000000000001.json", HASH);
     assertTrue(pending.validate(change).isEmpty());
     change.put("receipt", "r-000000000001");
     assertFalse(pending.validate(change).isEmpty());
@@ -108,6 +111,9 @@ class WorldSchemaTest {
     var files = change.putObject("files").put("manifest.json", HASH);
     String chunk = "minecraft/overworld/r.0.0/c.0.0";
     files.put(chunk + ".own", HASH).putNull(chunk + ".claims.json");
+    assertFalse(pending.validate(change).isEmpty());
+    change.put("before", HASH);
+    files.put("heads/r-000000000001.json", HASH);
     assertTrue(pending.validate(change).isEmpty());
     files.putNull(chunk + ".own");
     assertTrue(pending.validate(change).isEmpty());
@@ -115,6 +121,8 @@ class WorldSchemaTest {
     files.remove(chunk + ".claims.json");
     assertFalse(pending.validate(change).isEmpty());
     change.put("rolls_back", "r-000000000001").put("receipt", "r-000000000002");
+    files.remove("heads/r-000000000001.json");
+    files.put("heads/r-000000000002.json", HASH);
     assertTrue(pending.validate(change).isEmpty());
     files.putNull(chunk + ".own").putNull(chunk + ".claims.json");
     assertTrue(pending.validate(change).isEmpty());
