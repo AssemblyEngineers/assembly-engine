@@ -139,7 +139,7 @@ public record PendingOperation(String operation, String path) {
     if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
         .isDirectory()) {
 
-      throw new InvalidReceipt(base, Cause.WRONG_FILES, "is not a directory");
+      throw invalidDirectory(layout, base, "is not a directory");
     }
     int count = 0;
     try (var files = Files.list(entries)) {
@@ -151,8 +151,7 @@ public record PendingOperation(String operation, String path) {
             || !Files.readAttributes(
                     directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
                 .isDirectory()) {
-          throw new InvalidReceipt(
-              base + "/" + id, Cause.WRONG_FILES, "is not a receipt directory");
+          throw invalidDirectory(layout, base + "/" + id, "is not a receipt directory");
         }
         String expected = ReceiptStore.idOf(++count);
         if (!id.equals(expected)) {
@@ -165,6 +164,15 @@ public record PendingOperation(String operation, String path) {
     }
     checkImported(base, count, last);
     return Optional.empty();
+  }
+
+  /// Ordinary worlds report directory faults as pending-work I/O errors. Feature readers also need
+  /// the offending path to identify invalid history evidence.
+  private static IOException invalidDirectory(WorldView layout, String path, String reason) {
+    if (layout.features().isEmpty()) {
+      return new IOException("Invalid receipt directory at " + layout.root().resolve(path));
+    }
+    return new InvalidReceipt(path, Cause.WRONG_FILES, reason);
   }
 
   /// An interrupted publication or index change can affect the receipt sequence itself.
