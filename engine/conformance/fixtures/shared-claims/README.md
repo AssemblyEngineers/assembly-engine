@@ -455,10 +455,11 @@ it. Repeat with the spatial cache removed and with a stale cache restored.
 
 ### Disconnected changes
 
-Use A at P and the 24 distant dabs from the isolation case. Apply each
-distant dab separately, then A. Move A to Q and plan amber. Use the same
-snapshot and designs for the full comparison. Expect the same plan
-as with no distant history and otherwise identical inputs. Require
+Use A at P and the 24 distant dabs from the isolation case. Apply A
+first in both runs so its source is `r-000000000001`. In one run
+append a separate apply for each distant dab. Move A to Q and plan
+amber in both runs with the same snapshot and designs. Expect identical
+plan bytes and ID. In the run with distant applies require
 25 receipt records, 25 heads, the manifest and all 25 pairs of numerical
 and companion files. Read the request and claims for A once each and
 none of the 24 distant requests or receipt claim files. Check each
@@ -478,6 +479,10 @@ x = -512 with a change at x = -513. Require distinct chunks and
 no separate body read in either run. Move the change into the
 plan's chunk and require the read. Use the recorded dimension and
 floor division throughout.
+
+In a fresh world apply all 24 distant dabs separately before A.
+Move A to Q and expect A's source to be `r-000000000025`. Compare
+the plan only with full replay of that same history.
 
 ### Reaching more evidence
 
