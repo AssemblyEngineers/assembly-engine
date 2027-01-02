@@ -1,13 +1,13 @@
-name: Windows survey
+name: Windows folder probe
 
-# Runs the existing tests on Windows to see what fails there. It is started by a push to its own
-# branch and is not meant for main.
+# Shows what a held folder prevents on Windows. It is started by a push to its own branch and is not
+# meant for main.
 on:
   push:
-    branches: [windows-tests]
+    branches: [windows-folder-probe]
 
 concurrency:
-  group: windows-survey
+  group: windows-folder-probe
   cancel-in-progress: true
 
 permissions:
@@ -31,59 +31,3 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/held"
           java --enable-native-access=ALL-UNNAMED engine/tools/HeldFolderProbe.java "$RUNNER_TEMP/held"
-  windows:
-    strategy:
-      fail-fast: false
-      # The jobs are shared with every other repository.
-      max-parallel: 3
-      matrix:
-        include:
-          - part: modules
-            tasks: >-
-              :logging:check :canonical-json:check :extension-api:check :authoring-api:check
-              :authoring:check :world:check :workspace:check :lsp:check :serve:check
-              :sync-protocol:check :sync-core:check
-          - part: engine
-            tasks: ":engine:test :engine:conformance"
-          - part: cli
-            tasks: ":cli:test"
-          - part: conformance-1-of-2
-            tasks: ":cli:conformance -PconformancePart=1/2"
-          - part: conformance-2-of-2
-            tasks: ":cli:conformance -PconformancePart=2/2"
-          - part: build-logic
-            tasks: ":build-logic:test"
-          - part: package
-            tasks: ":cli:packageFolder :cli:hostClient"
-    name: ${{ matrix.part }}
-    runs-on: windows-2025
-    timeout-minutes: 90
-    steps:
-      # Fixtures are compared byte for byte, some are links, and some paths are longer than 260
-      # characters once they are below a build folder.
-      - name: Keep files as they are in Git
-        shell: bash
-        run: |
-          git config --global core.autocrlf false
-          git config --global core.symlinks true
-          git config --global core.longpaths true
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-      - name: Run the tests
-        shell: bash
-        working-directory: engine
-        run: ./gradlew ${{ matrix.tasks }} --continue
-      - name: Keep the test results
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: results-${{ matrix.part }}
-          path: |
-            engine/*/build/test-results/**/*.xml
-          if-no-files-found: ignore
-          retention-days: 7

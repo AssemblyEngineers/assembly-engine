@@ -56,6 +56,20 @@ public final class HeldFolderProbe {
           "GetFileInformationByHandleEx",
           FunctionDescriptor.of(INT, ValueLayout.ADDRESS, INT, ValueLayout.ADDRESS, INT));
 
+  private static final MethodHandle CONTROL =
+      bind(
+          "DeviceIoControl",
+          FunctionDescriptor.of(
+              INT,
+              ValueLayout.ADDRESS,
+              INT,
+              ValueLayout.ADDRESS,
+              INT,
+              ValueLayout.ADDRESS,
+              INT,
+              ValueLayout.ADDRESS,
+              ValueLayout.ADDRESS));
+
   private interface Step {
     void run() throws Throwable;
   }
@@ -118,6 +132,83 @@ public final class HeldFolderProbe {
     } finally {
       close(handle);
     }
+  }
+
+  /// Turns an existing folder into a junction, as another program with the right to write could.
+  private static void turnIntoJunction(Path folder, Path target) throws Throwable {
+    byte[] name = ("\\??\\" + target).getBytes(StandardCharsets.UTF_16LE);
+    byte[] shown = target.toString().getBytes(StandardCharsets.UTF_16LE);
+    int paths = name.length + 2 + shown.length + 2;
+    MemorySegment data = ARENA.allocate(16 + paths, 8);
+    ValueLayout.OfShort number = ValueLayout.JAVA_SHORT;
+    data.set(INT, 0, 0xA0000003);
+    data.set(number, 4, (short) (8 + paths));
+    data.set(number, 10, (short) name.length);
+    data.set(number, 12, (short) (name.length + 2));
+    data.set(number, 14, (short) shown.length);
+    MemorySegment.copy(name, 0, data, ValueLayout.JAVA_BYTE, 16, name.length);
+    MemorySegment.copy(shown, 0, data, ValueLayout.JAVA_BYTE, 16 + name.length + 2, shown.length);
+    MemorySegment writer = open(folder, GENERIC_WRITE, SHARE_ALL);
+    try {
+      int set =
+          (int)
+              CONTROL.invokeExact(
+                  LAST,
+                  writer,
+                  0x000900A4,
+                  data,
+                  (int) data.byteSize(),
+                  MemorySegment.NULL,
+                  0,
+                  ARENA.allocate(8),
+                  MemorySegment.NULL);
+      if (set == 0) throw new IOException("setting the link failed with " + lastError());
+    } finally {
+      close(writer);
+    }
+  }
+
+  private static boolean isLink(MemorySegment handle) throws Throwable {
+    return (info(handle, ATTRIBUTE_TAG_INFO, 8).get(INT, 0) & 0x400) != 0;
+  }
+
+  /// Tries to turn folders into junctions while they are held in different ways.
+  private static void junctions(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== turning a folder into a junction");
+    Path free = Files.createDirectory(parent.resolve("free"));
+    show("an empty folder nobody holds", () -> turnIntoJunction(free, elsewhere));
+    show(
+        "  a file created through it lands elsewhere",
+        () -> {
+          Files.writeString(free.resolve("x.json"), "x");
+          Files.delete(elsewhere.resolve("x.json"));
+        });
+
+    Path empty = Files.createDirectory(parent.resolve("empty"));
+    MemorySegment shared = open(empty, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    show("an empty folder held with read and write sharing", () -> turnIntoJunction(empty, elsewhere));
+    System.out.println("  the held handle says it is a link: " + isLink(shared));
+    close(shared);
+
+    Path full = Files.createDirectory(parent.resolve("full"));
+    Path child = Files.createDirectory(full.resolve("child"));
+    MemorySegment outer = open(full, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    show("a folder with a child, held the same way", () -> turnIntoJunction(full, elsewhere));
+    MemorySegment inner = open(child, LIST | READ_ATTRIBUTES, 0x1);
+    show("its empty child, held with read sharing", () -> turnIntoJunction(child, elsewhere));
+    show("  a file in the child", () -> Files.writeString(child.resolve("a.json"), "a"));
+    show("  list the child", () -> Files.list(child).close());
+    show("  delete the file", () -> Files.delete(child.resolve("a.json")));
+    show("  delete the child", () -> Files.delete(child));
+    close(inner);
+
+    MemorySegment writing = open(child, LIST | READ_ATTRIBUTES | GENERIC_WRITE, 0x1);
+    show("the child, held for writing with read sharing", () -> turnIntoJunction(child, elsewhere));
+    show("  flush through the held handle", () -> flush(writing));
+    show("  a file in the child", () -> Files.writeString(child.resolve("a.json"), "a"));
+    show("  list the child", () -> Files.list(child).close());
+    close(writing);
+    close(outer);
   }
 
   private static void show(String what, Step step) {
@@ -223,6 +314,10 @@ public final class HeldFolderProbe {
             close(folder);
           }
         });
+
+    junctions(
+        Files.createDirectory(root.resolve("links")),
+        Files.createDirectory(root.resolve("elsewhere")));
 
     System.out.println("== flushing a folder");
     show(
