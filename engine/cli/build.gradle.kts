@@ -302,13 +302,15 @@ val installer = tasks.register<Copy>("installer") {
 // Installs the package with the script a person runs and works on a site with it.
 val packageCheck = tasks.register<Exec>("packageCheck") {
     val site = file("$rootDir/conformance/fixtures/plan-directory/one-box")
+    val heapWorld = file("$rootDir/conformance/fixtures/full-heap/world")
     val report = layout.buildDirectory.file("package-check/output.txt").get().asFile
     inputs.files(packageAe, installer, "src/package/check.sh").withPropertyName("package")
     inputs.dir(site).withPropertyName("site")
+    inputs.dir(heapWorld).withPropertyName("heapWorld")
     outputs.file(report).withPropertyName("report")
     commandLine(
         "sh", file("src/package/check.sh"), packageAe.get().archiveFile.get().asFile,
-        installer.get().destinationDir.resolve("install.sh"), site, version, report
+        installer.get().destinationDir.resolve("install.sh"), site, heapWorld, version, report
     )
 }
 tasks.check { dependsOn(packageCheck) }

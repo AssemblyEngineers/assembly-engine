@@ -8,6 +8,7 @@ module org.assemblyengine.cli {
   requires org.assemblyengine.serve;
   requires info.picocli;
   requires java.net.http;
+  requires jdk.management;
   requires static org.jspecify;
 
   // Picocli builds the commands, binds their options and reads their converters by reflection.

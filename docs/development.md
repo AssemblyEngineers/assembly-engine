@@ -17,6 +17,8 @@ when set, selects the Java runtime.
 `ae plan` (including `ae --json plan`) defaults to a 6 GiB maximum Java heap. For a
 larger workload, run `AE_PLAN_MAX_HEAP=8g ae plan ...`, using Java's heap size syntax.
 The override also applies to `ae batch`. The process also uses memory outside the Java heap.
+A command that fills its heap says how much it had, and `ae plan` and `ae batch` name this
+setting with twice that limit.
 
 Each run writes a log file that says which command ran, how it ended and why it failed.
 The files are in `~/Library/Logs/Assembly Engine` on macOS, in
