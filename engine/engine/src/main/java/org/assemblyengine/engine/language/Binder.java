@@ -693,17 +693,19 @@ public final class Binder {
     };
   }
 
-  /// Only a value that passed its own shape check can contribute references.
+  /// A quoted item has its own finding. Each word alongside it still names a target.
   private Optional<Site.MemberValue> checkElement(SourceText source, Field field, Member member) {
     var value =
         field.kind() == Kind.ELEMENT
             ? taken(MemberChecks.name(source, member, Site.MemberValue.ElementValue::new))
             : taken(MemberChecks.elements(source, member));
-    if (value.isEmpty() || field.rule().kinds().isEmpty()) return value;
-    if (member.value() instanceof ListValue list) {
-      for (var item : list.items()) reference(source, field.rule(), (WordValue) item);
-    } else {
-      reference(source, field.rule(), (WordValue) member.value());
+    if (field.rule().kinds().isEmpty()) return value;
+    if (field.kind() == Kind.ELEMENTS && member.value() instanceof ListValue list) {
+      for (var item : list.items()) {
+        if (item instanceof WordValue word) reference(source, field.rule(), word);
+      }
+    } else if (field.kind() == Kind.ELEMENT && member.value() instanceof WordValue word) {
+      reference(source, field.rule(), word);
     }
     return value;
   }
