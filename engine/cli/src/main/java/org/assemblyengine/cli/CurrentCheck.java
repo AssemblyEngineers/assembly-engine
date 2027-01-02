@@ -127,14 +127,17 @@ final class CurrentCheck {
   /// The first failed prerequisite is chosen in solve order across all named publishers.
   private static Optional<Blocked> check(EditorResult result, Map<String, List<String>> required) {
     if (required.isEmpty()) return Optional.empty();
-    var graph =
-        StaleOrder.of(result.bound().orElseThrow().elements(), result.metadata().orElseThrow());
-    for (String name : graph.prerequisites(required.keySet())) {
+    for (String name : prerequisites(result, required.keySet())) {
       var element = SolveChanges.element(result, name);
       var blocked = check(result, element, required.getOrDefault(name, List.of()));
       if (blocked.isPresent()) return blocked;
     }
     return Optional.empty();
+  }
+
+  private static List<String> prerequisites(EditorResult result, Set<String> publishers) {
+    return StaleOrder.of(result.bound().orElseThrow().elements(), result.metadata().orElseThrow())
+        .prerequisites(publishers);
   }
 
   /// A present file can be stale even when the lowerer would otherwise accept its payload.
@@ -180,14 +183,30 @@ final class CurrentCheck {
         || !proposal.members().contains(input.member())
         || SolveChanges.element(after, publisher).solved().get(input.member())
             != EditorResult.SolveState.CURRENT) return false;
-    var prior = inputs(before, publisher);
-    for (var prerequisite : inputs(after, publisher)) {
-      if (prerequisite.publisher().equals(blocked.name())
-          && prior.contains(prerequisite)
+    var prior = prerequisiteInputs(before, publisher, blocked.name());
+    for (var prerequisite : prerequisiteInputs(after, publisher, blocked.name())) {
+      if (prior.contains(prerequisite)
           && failure(before, prerequisite).isEmpty()
-          && failure(after, prerequisite).filter(Blocked::stale).isPresent()) return true;
+          && failure(after, prerequisite)
+              .filter(Blocked::stale)
+              .map(Blocked::name)
+              .filter(blocked.name()::equals)
+              .isPresent()) return true;
     }
     return false;
+  }
+
+  /// The first blocker may be beyond an intermediate reader. Match the exact marked edge on the
+  /// publisher's chain in both captures, including its required solved member.
+  private static Set<Input> prerequisiteInputs(
+      EditorResult result, String publisher, String blocked) {
+    var required = new LinkedHashSet<Input>();
+    for (String reader : prerequisites(result, Set.of(publisher))) {
+      for (var input : inputs(result, reader)) {
+        if (input.publisher().equals(blocked)) required.add(input);
+      }
+    }
+    return required;
   }
 
   /// Reproduce the transition at the exact proposal that caused it. A preexisting stale input
