@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.WorldSettlement;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.world.WorldSubmission;
 import picocli.CommandLine.Command;
 
 /// Commands for inspecting and managing a world.
@@ -49,12 +51,50 @@ final class WorldCommand {
         });
   }
 
+  /// Plans and receipts select their own assembly, independently of the working directory.
+  @FunctionalInterface
+  interface Submission {
+    /// Run against the selected world, preserving refusals from its checked evidence.
+    ExitCode run(WorldSubmission target) throws EngineIoException, WorldView.Invalid;
+  }
+
+  /// A shared submission can refuse evidence after its started event.
+  static ExitCode runSubmission(Path directory, EventSink events, Submission operation) {
+    return run(
+        directory,
+        events,
+        WorldSubmission::discover,
+        submission -> {
+          events.inWorld(submission.root());
+          try {
+            return operation.run(submission);
+          } catch (WorldView.Invalid invalid) {
+            CommandLog.refused("the shared submission was refused");
+            events.worldFailure(invalid.path(), invalid.getMessage());
+            return ExitCode.REFUSED;
+          }
+        });
+  }
+
   /// Settlement alone can finish a shared publication.
   static ExitCode runSettlement(Path directory, EventSink events, Operation<WorldView> operation) {
     return run(
         directory,
         events,
         WorldLayout::discoverForSettlement,
+        layout -> {
+          events.inWorld(layout.root());
+          return operation.run(layout);
+        });
+  }
+
+  /// Settlement can address a closed root before attempting ordinary discovery.
+  static ExitCode runWorldSettlement(
+      Path directory, EventSink events, Operation<WorldSettlement> operation) {
+    return run(
+        directory,
+        events,
+        WorldSettlement::select,
         layout -> {
           events.inWorld(layout.root());
           return operation.run(layout);

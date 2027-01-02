@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Assembly addition or protection removal",
+  "description": "The fingerprint covers only the canonical preview. A refusal never offers a confirmation.",
+  "type": "object",
+  "required": ["preview"],
+  "additionalProperties": false,
+  "properties": {
+    "preview": {"$ref": "#/$defs/Preview"},
+    "fingerprint": {"$ref": "#/$defs/Fingerprint"},
+    "confirmed": {"type": "boolean"},
+    "next": {"type": "string", "minLength": 1}
+  },
+  "if": {"properties": {"preview": {"properties": {"refusals": {"minItems": 1}}}}},
+  "then": {"maxProperties": 1},
+  "else": {
+    "required": ["fingerprint", "confirmed"],
+    "if": {
+      "properties": {
+        "confirmed": {"const": true},
+        "preview": {"properties": {"operation": {"const": "add-assembly"}}}
+      }
+    },
+    "then": {"maxProperties": 3},
+    "else": {"required": ["next"]}
+  },
+  "$defs": {
+    "Fingerprint": {"$ref": "world-format.schema.json#/$defs/Fingerprint"},
+    "Name": {"$ref": "world-format.schema.json#/$defs/Name"},
+    "Position": {"$ref": "protections.schema.json#/$defs/Position"},
+    "Dimension": {"$ref": "protections.schema.json#/$defs/ResourceId"},
+    "Boxes": {"type": "array", "items": {"$ref": "protections.schema.json#/$defs/Box"}},
+    "Files": {"type": "object", "additionalProperties": {"$ref": "#/$defs/Fingerprint"}},
+    "Messages": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "Preview": {
+      "type": "object",
+      "required": ["operation", "root", "world", "assembly", "inputs", "changes", "warnings", "refusals"],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {"enum": ["add-assembly", "drop-protections"]},
+        "root": {"type": "string", "minLength": 1},
+        "world": {"$ref": "#/$defs/Name"},
+        "assembly": {"$ref": "#/$defs/Name"},
+        "dimension": {"$ref": "#/$defs/Dimension"},
+        "min": {"$ref": "#/$defs/Position"},
+        "max": {"$ref": "#/$defs/Position"},
+        "inputs": {"type": "object"},
+        "changes": {"type": "object"},
+        "warnings": {"$ref": "#/$defs/Messages"},
+        "refusals": {"$ref": "#/$defs/Messages"}
+      },
+      "if": {"properties": {"operation": {"const": "add-assembly"}}},
+      "then": {"required": ["dimension", "min", "max"]},
+      "else": {"maxProperties": 8},
+      "allOf": [
+        {
+          "if": {"properties": {"refusals": {"minItems": 1}}},
+          "then": {"properties": {"inputs": {"maxProperties": 0}, "changes": {"maxProperties": 0}}},
+          "else": {
+            "if": {"properties": {"operation": {"const": "add-assembly"}}},
+            "then": {"$ref": "#/$defs/Addition"},
+            "else": {"$ref": "#/$defs/Removal"}
+          }
+        }
+      ]
+    },
+    "Addition": {
+      "properties": {
+        "inputs": {
+          "required": ["files"],
+          "additionalProperties": false,
+          "properties": {
+            "files": {"$ref": "#/$defs/Files"},
+            "design": {"$ref": "#/$defs/Fingerprint"},
+            "retained": {"$ref": "#/$defs/Fingerprint"}
+          }
+        },
+        "changes": {
+          "required": ["header", "files"],
+          "additionalProperties": false,
+          "properties": {
+            "header": {"type": "string", "minLength": 1},
+            "files": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "object",
+                "required": ["before", "after"],
+                "additionalProperties": false,
+                "properties": {
+                  "before": {"$ref": "world-format.schema.json#/$defs/OptionalFingerprint"},
+                  "after": {"$ref": "world-format.schema.json#/$defs/OptionalFingerprint"}
+                }
+              }
+            },
+            "existing": {"$ref": "#/$defs/Name"},
+            "features": {
+              "type": "object",
+              "required": ["before", "after"],
+              "additionalProperties": false,
+              "properties": {
+                "before": {"enum": [[], ["published_values"]]},
+                "after": {"enum": [["shared_claims"], ["published_values", "shared_claims"]]}
+              }
+            },
+            "protections": {
+              "type": "object",
+              "required": ["share", "added", "retained"],
+              "additionalProperties": false,
+              "properties": {
+                "share": {"$ref": "#/$defs/Share"},
+                "added": {"$ref": "#/$defs/Boxes"},
+                "retained": {"$ref": "#/$defs/Boxes"}
+              }
+            }
+          }
+        }
+      },
+      "if": {"properties": {"changes": {"required": ["existing"]}}},
+      "then": {
+        "properties": {
+          "inputs": {"required": ["design", "retained"]},
+          "changes": {"required": ["features", "protections"]}
+        }
+      },
+      "else": {"properties": {"inputs": {"maxProperties": 1}, "changes": {"maxProperties": 2}}}
+    },
+    "Share": {
+      "type": "object",
+      "required": ["dimension", "protections"],
+      "additionalProperties": false,
+      "properties": {
+        "dimension": {"$ref": "#/$defs/Dimension"},
+        "previous": {"$ref": "#/$defs/Boxes"},
+        "protections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "min", "max"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {"$ref": "#/$defs/Name"},
+              "min": {"$ref": "#/$defs/Position"},
+              "max": {"$ref": "#/$defs/Position"},
+              "allows": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    "Removal": {
+      "properties": {
+        "inputs": {"$ref": "#/$defs/Files", "minProperties": 1},
+        "changes": {
+          "required": ["files", "built_blocks", "planning", "server"],
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "$ref": "#/$defs/Files",
+              "required": [".ae-world/protection-shares.json", ".ae-world/protections.json"],
+              "maxProperties": 2
+            },
+            "built_blocks": {"type": "integer", "minimum": 0},
+            "planning": {"$ref": "#/$defs/Boxes"},
+            "server": {"$ref": "#/$defs/Boxes"}
+          }
+        }
+      }
+    }
+  }
+}

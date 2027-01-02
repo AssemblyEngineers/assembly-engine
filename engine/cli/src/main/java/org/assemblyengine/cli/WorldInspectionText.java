@@ -72,11 +72,17 @@ final class WorldInspectionText {
     return lines.toString();
   }
 
-  /// A journal that cannot be read leaves open which of the two was interrupted.
+  /// An unreadable conversion journal leaves its direction unknown.
   private static String interrupted(Map<String, JsonValue> fields) {
     String operation = "A conversion or its undo";
+    String next = " to go on.\n";
     if (fields.get("operation") instanceof JsonString(var direction)) {
-      operation = direction.equals("convert") ? "A conversion" : "The undo of a conversion";
+      if (direction.equals("activation")) {
+        operation = "Activation";
+        next = " at the world root.\n";
+      } else {
+        operation = direction.equals("convert") ? "A conversion" : "The undo of a conversion";
+      }
     }
     return CLOSED
         + operation
@@ -84,7 +90,7 @@ final class WorldInspectionText {
         + text(fields.get("path"))
         + "\nRun "
         + code(fields.get("settlement"))
-        + " to go on.\n";
+        + next;
   }
 
   /// The reasons about the format and the features cover both a world from a newer `ae` and a

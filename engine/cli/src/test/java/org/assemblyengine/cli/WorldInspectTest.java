@@ -105,7 +105,7 @@ class WorldInspectTest {
   }
 
   @Test
-  void refusesInterruptedActivationWithoutOfferingRecoveryOrChangingFiles() throws IOException {
+  void directsAnInterruptedActivationToSettlementWithoutChangingFiles() throws IOException {
     Files.createDirectories(root.resolve("bay"));
     Files.createDirectories(root.resolve(".ae-world"));
     Files.writeString(root.resolve("world.ae"), "world hall { language = 1 format = 2 }");
@@ -119,18 +119,17 @@ class WorldInspectTest {
     var path = ".ae-world/.activation-pending";
     var marker = Files.writeString(root.resolve(path), "pending");
     var verdict = response().members();
-    var reason = "This version of ae cannot recover an interrupted activation.";
-    assertEquals(new JsonString("invalid"), verdict.get("kind"));
+    assertEquals(new JsonString("interrupted"), verdict.get("kind"));
     assertEquals(new JsonString(path), verdict.get("path"));
-    assertEquals(new JsonString(reason), verdict.get("reason"));
-    assertEquals(JsonNull.NULL, verdict.get("operation"));
-    assertEquals(JsonNull.NULL, verdict.get("settlement"));
+    assertEquals(new JsonString("Interrupted activation."), verdict.get("reason"));
+    assertEquals(new JsonString("activation"), verdict.get("operation"));
+    assertEquals(new JsonString("ae world settle"), verdict.get("settlement"));
     var bytes = new ByteArrayOutputStream();
     var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
     assertEquals(1, Ae.run(List.of("--json", "world", "settle"), root, output, output));
     var refusal = bytes.toString(StandardCharsets.UTF_8);
     assertTrue(refusal.contains(path), refusal);
-    assertTrue(refusal.contains(reason), refusal);
+    assertTrue(refusal.contains("ae world settle"), refusal);
     assertEquals("pending", Files.readString(marker));
     assertEquals(declaration, Files.readString(format));
     try (var files = Files.list(format.getParent())) {

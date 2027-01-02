@@ -137,11 +137,17 @@ Every assembly has a line, in the order of the object. What follows depends on t
 | It has unfinished work | The operation and its path, what has to wait, and `ae world settle` |
 | It is a site from before worlds | The name of the site and the message every command gives for it |
 | A conversion or its undo was interrupted | Which of them, the path, and `ae world recover` |
+| Activation was interrupted | The marker path and `ae world settle` at the exact world root |
 | It cannot be opened | `` There is a world here that `ae` cannot open. ``, then the path and the reason |
 | It cannot be opened, and the reason is `Expected format 2.` or `Expected an empty list of supported features.` | The same, and that either the world needs a newer `ae` or the file is damaged |
 | There is none here or above | The text other commands give, which names `ae world create` |
 
 Names and paths are escaped as in every other text.
+
+For a shared world with no unfinished work, `ae world settle` prints
+`Nothing to do.` and its JSON finished event is
+`{"event":"finished","result":"idle"}`. A completed recovery prints
+`World settled.` and ends with `{"event":"finished"}`.
 
 ## The catalog
 

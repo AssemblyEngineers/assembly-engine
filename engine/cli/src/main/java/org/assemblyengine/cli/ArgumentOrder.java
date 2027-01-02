@@ -1168,9 +1168,10 @@ final class ArgumentOrder {
         options.containsKey(ASSEMBLY)
             && options.get(ASSEMBLY).required()
             && !given.contains(ASSEMBLY);
-    // A conversion also has to say which of its two forms it is, which no option alone requires.
+    // A world change also needs a mode, which no option alone requires.
     UsageText.Text text =
-        line.command().userObject() instanceof WorldConversionCommand.Convert
+        (line.command().userObject() instanceof WorldConversionCommand.Convert
+                    || line.command().userObject() instanceof WorldAssemblyCommand)
                 && !WorldConversionCommand.Choice.isGiven(given)
             ? WorldConversionCommand.Choice.needed(line, wanted)
             : needsAll(line, wanted);

@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.apply;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -18,6 +19,21 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 ///
 /// @param applied whether each stage is applied, in the order of `stages.json`
 record StageProgress(List<Boolean> applied) {
+  /// An indexed inverse retires its apply even while the original receipt still says done.
+  static List<StoredReceipt> surviving(List<StoredReceipt> receipts) {
+    var indexed = new LinkedHashMap<String, StoredReceipt>();
+    for (var receipt : receipts) {
+      if (!(receipt.status() instanceof StoredReceipt.Status.Done)
+          || receipt.indexAfter().isEmpty()) continue;
+      if (receipt.kind() instanceof StoredReceipt.Kind.Rollback inverse) {
+        indexed.remove(inverse.rollsBack());
+      } else {
+        indexed.put(receipt.id(), receipt);
+      }
+    }
+    return List.copyOf(indexed.values());
+  }
+
   /// The progress of the plan's `stages` stages on `server` in the receipts, which are in the order
   /// of their ids, so the last receipt of a stage is its latest. The caller checks that the stage
   /// receipts match the plan before using their progress.

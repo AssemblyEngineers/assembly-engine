@@ -19,6 +19,7 @@ import org.assemblyengine.engine.editor.EditorResult.RegistrySelection;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.ownership.OriginalHistory;
@@ -323,12 +324,17 @@ public final class CapturedPhysics {
     @Override
     public OriginalBlocks.History originalHistory(WorldView layout, String dimension) {
       OpenedWorld.requireValidated(layout);
+      var reads = ownership(layout);
       return snapshot
           .filter(view -> dimension.equals(view.dimension()))
-          .map(view ->
-              OriginalHistory.open(
-                  layout, ElementWrites.Reads.of(layout), dimension, view.tick(), cells::at))
-          .orElseGet(() -> OriginalHistory.withoutSnapshot(layout, dimension));
+          .map(view -> OriginalHistory.open(layout, reads, dimension, view.tick(), cells::at))
+          .orElseGet(() -> OriginalHistory.withoutSnapshot(layout, reads, dimension));
+    }
+
+    private static ElementWrites.Reads ownership(WorldView layout) {
+      return layout.features().contains(WorldFormat.SHARED_CLAIMS)
+          ? StoreReads.editor(layout)
+          : ElementWrites.Reads.of(layout);
     }
 
     @Override
@@ -337,12 +343,7 @@ public final class CapturedPhysics {
       return snapshot.map(view ->
           new StoreCells(
               new ElementWrites(
-                  layout,
-                  ElementWrites.Reads.of(layout),
-                  view.dimension(),
-                  cells::at,
-                  elements,
-                  _ -> true),
+                  layout, ownership(layout), view.dimension(), cells::at, elements, _ -> true),
               () -> originalHistory(layout, view.dimension())));
     }
 

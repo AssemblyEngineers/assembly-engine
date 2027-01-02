@@ -203,7 +203,7 @@ with the changes below. A digest in a path is 64 lowercase hex digits.
 | `.ae-world/reviews/<id>.json`, `.ae-world/reviews/<id>.rollback.json` | inspection-record | Preserve, create notes through the Engine |
 | Both plan directories under `renders/` | renders and PNG files | Rebuild only unreferenced images |
 | `.ae-world/history/entries/<id>/` | receipt, receipt-request, inspection-record | Keep intact with the world |
-| `.ae-world/ownership/` | index-manifest, index-acceptance, scope and AEO1 chunks | Keep intact with receipts |
+| `.ae-world/ownership/` | index-manifest, index-acceptance, index-head for shared claims, scope and AEO1 chunks | Keep intact with receipts |
 | `.ae-world/protections.json` | protections | Keep with publication |
 | `.ae-world/conversion.json`, `.ae-world/undo.pack` | Inventory and archive below | Preserve locally for undo |
 | `servers.json` | servers | Belongs to the machine and holds keys, so keep it outside the world, such as at `../servers.json`. Leave one inside alone, and do not track it |
@@ -441,11 +441,13 @@ A later standalone acceptance uses the same checks and writing order.
 ## Plans and history
 
 With [shared claims](shared-claims.md#planning), a distant assembly can
-cost just a header read and the nested-world check. Its past applies still
-count toward the world history. Each plan reads that evidence once under
-the lock, so the volume read grows linearly with the history on disk.
-Planning shares evidence only for that run. Apply checks for changes under
-the lock before starting a transaction.
+cost just a header read and the nested-world check for design inputs.
+For history, a new shared plan checks the entire inventory under the
+lock and can omit disconnected requests and claim files under the
+[selection rules](shared-claims.md#history-selection-for-planning).
+Planning shares evidence only for that run. Apply checks the full
+history again under the lock before starting a transaction. Worlds
+without shared claims keep their existing history checks.
 
 Use the existing plan schemas with these changes for format 2. Require
 `format:2`, `world` and `assembly` in the manifest. Use full names for every typed
@@ -991,7 +993,7 @@ The `kind` is `world`,
 `convertible`, `interrupted` or `invalid`. For a site return its name
 in `world`, empty assemblies, path `site.ae` and the conversion message.
 For an interruption return the affected path, reason and operation
-(`convert` or `undo`). For an invalid root return its first reason and
+(`convert`, `undo` or `activation`). For an invalid root return its first reason and
 path. Use null for unknown identity or absent reason or operation, and
 empty arrays for absent lists. A world with unsettled work identifies
 the operation and pending path, such as `apply`, `rollback`, `index`
@@ -1002,6 +1004,19 @@ or rollback. Unsettled work blocks planning, applying, rolling back
 and converting. Studio can still open the world for editing, checking
 and solving, including when the server is offline. Those operations
 retain their own input checks and do not require settlement first.
+
+An interrupted activation closes the entire root, including editing,
+checking and solving. While `.ae-world/.activation-pending` exists,
+report `interrupted` with operation `activation`, the marker path,
+unknown world identity, empty assemblies and features, and settlement
+`ae world settle`. Commands that encounter the marker direct the user
+to run that command at the exact world root. Only there may settlement
+resume the recorded activation before ordinary discovery. It uses the
+existing locks and checks the complete decision and retained evidence
+before making changes. Refuse damaged or competing evidence. Recovery
+loads no extension and contacts no server. After successful recovery,
+another settlement with no pending work reports nothing to do.
+
 Use `ae world recover` only for an interrupted conversion or undo.
 That root remains closed until recovery completes. Otherwise set
 `settlement` to null.

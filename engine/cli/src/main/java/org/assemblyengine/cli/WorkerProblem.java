@@ -539,6 +539,11 @@ final class WorkerProblem implements Problem {
   synchronized void captureStore(Path site, String component, Map<String, byte[]> staged)
       throws IOException {
     if (store != null) throw new IllegalStateException("solver store already captured");
+    if (printing.sources().containsKey("world.ae")) {
+      var selected = WorldLayout.capturedForSolve(site, printing.sources().keySet());
+      selected.scope().requireFull(printing.target().name());
+      layout = selected;
+    }
     var captured =
         SolverStore.capture(
             WorkerBinding.dataRoot(site, printing.target().name()), component, staged);
@@ -546,7 +551,6 @@ final class WorkerProblem implements Problem {
     store = captured;
     // The receipts and the index of the same site answer which element built a block.
     this.site = site;
-    if (printing.sources().containsKey("world.ae")) layout = WorldLayout.open(site);
     values =
         new WorkerValues(
             printing.capture(), printing.kind(), printing.target(), binding, component, layout);

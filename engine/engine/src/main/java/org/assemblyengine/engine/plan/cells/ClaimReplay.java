@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
@@ -39,6 +40,7 @@ final class ClaimReplay {
   private int nextAcceptance;
   private boolean sharedAcceptance;
   private final int earlierLimit;
+  private final Predicate<String> selected;
   private final Map<String, Map<Position, State>> current = new TreeMap<>();
   private final Map<String, Map<Position, Long>> retiredAt = new TreeMap<>();
   private final Map<String, Change> reversible = new TreeMap<>();
@@ -46,6 +48,9 @@ final class ClaimReplay {
 
   /// Retain the exact transition for applies named by a successful or failed inverse.
   private record Change(String assembly, String dimension, ClaimFiles.Receipt claims) {}
+
+  /// Acceptance numbers and the activation boundary always refer to the original sequence.
+  record Scope(int earlierLimit, Predicate<String> ids, Predicate<String> paths) {}
 
   /// Start from the independently checked earlier boundary, never from the final companion.
   ClaimReplay(
@@ -56,12 +61,33 @@ final class ClaimReplay {
       List<StoredReceipt> earlier,
       List<StoredReceipt> shared)
       throws IOException {
+    this(
+        world,
+        index,
+        store,
+        roles,
+        earlier,
+        shared,
+        new Scope(earlier.size(), _ -> true, _ -> true));
+  }
+
+  /// Keep the original receipt numbers and acceptance pointers across gaps in the selected history.
+  ClaimReplay(
+      OpenedWorld world,
+      IndexView index,
+      ReceiptStore store,
+      Map<String, Role> roles,
+      List<StoredReceipt> earlier,
+      List<StoredReceipt> shared,
+      Scope scope)
+      throws IOException {
     directory = IndexReader.directory(world) + "/";
     this.index = index;
     this.roles = roles;
-    ownership = new ClaimOwnership(index, roles, directory, world.assembly());
-    ownership.seed(store, earlier, current);
-    earlierLimit = earlier.size();
+    earlierLimit = scope.earlierLimit();
+    selected = scope.ids();
+    ownership = new ClaimOwnership(index, roles, directory, world.assembly(), scope.paths());
+    ownership.seed(store, earlier, earlierLimit, current);
     for (var receipt : shared) {
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
         targets.add(rollback.rollsBack());
@@ -82,6 +108,7 @@ final class ClaimReplay {
       return;
     }
     sharedAcceptance = true;
+    if (!selected.test(IndexAcceptance.id(nextAcceptance))) return;
     try {
       retire(path, acceptance);
     } catch (Abort | IllegalArgumentException e) {
@@ -265,6 +292,19 @@ final class ClaimReplay {
   }
 
   /// Check the full request before publishing a proposal or advancing the chain.
+  static void checkProposal(
+      String path, StoredReceipt receipt, List<HistoryRow> rows, Map<Position, Cell> writes)
+      throws Refusal {
+    boolean inverse = receipt.kind() instanceof StoredReceipt.Kind.Rollback;
+    if (!inverse && rows.isEmpty()) throw refusal(path, "missing changed rows");
+    if (!receipt.indexOnly()) checkWater(path, receipt, rows, writes);
+    if (!inverse) {
+      for (var row : rows)
+        checkApply(path, receipt.id(), receipt.claimEntry().orElseThrow().assembly(), row);
+    }
+    checkWrites(path, rows, writes, inverse ? Direction.INVERSE : Direction.APPLY);
+  }
+
   static void checkWrites(String path, List<? extends Transition> rows, Map<Position, Cell> writes)
       throws Refusal {
     checkWrites(path, rows, writes, Direction.APPLY);

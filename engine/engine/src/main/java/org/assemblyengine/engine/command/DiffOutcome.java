@@ -18,11 +18,26 @@ public sealed interface DiffOutcome
   /// @param read the count of live records read
   /// @param receipts the ids of the `since` receipts of the drifted records, each once, ascending
   /// @param unread the count of live records not read
-  record Drifted(long drifted, long read, List<String> receipts, long unread)
+  /// @param records the drifting records of a shared world, in index order
+  record Drifted(long drifted, long read, List<String> receipts, long unread, List<Cell> records)
       implements DiffOutcome {
-    /// Copies the receipts.
+    /// Ordinary worlds report the aggregate verdict.
+    public Drifted(long drifted, long read, List<String> receipts, long unread) {
+      this(drifted, read, receipts, unread, List.of());
+    }
+
+    /// Copies the receipts and records.
     public Drifted {
       receipts = List.copyOf(receipts);
+      records = List.copyOf(records);
+    }
+  }
+
+  /// The visible record and all its applied contributors, including hidden claims.
+  record Cell(
+      String dimension, long x, long y, long z, String assembly, List<String> contributors) {
+    public Cell {
+      contributors = List.copyOf(contributors);
     }
   }
 

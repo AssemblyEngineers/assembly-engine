@@ -14,11 +14,16 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.command.SnapshotBox;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Yields;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -86,7 +91,68 @@ class WorldLayoutTest {
     var unchecked = new WorldView(validated) {};
     assertThrows(IllegalArgumentException.class, () -> PendingOperation.read(unchecked));
     assertThrows(IllegalArgumentException.class, () -> WorldLayout.checked(unchecked));
+    assertThrows(IllegalArgumentException.class, () -> WorldLayout.forSolve(unchecked));
+    assertThrows(
+        IllegalArgumentException.class, () -> Engine.fetchRegistry(unchecked, "missing", "main"));
     assertThrows(WorldView.Invalid.class, () -> WorldLayout.open(root));
+  }
+
+  @Test
+  void sharedFetchRefusesAnUndeclaredDimensionBeforeReadingServers() throws IOException {
+    var box = new SnapshotBox("minecraft:the_end", 0, 0, 1, 1);
+    var ordinary = Engine.fetchSnapshot(WorldLayout.open(root), "missing", "main", box);
+    assertTrue(ordinary instanceof Outcome.Refused<?>);
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var shared = WorldLayout.discoverForSettlement(root);
+    assertEquals(ordinary, Engine.fetchSnapshot(shared, "missing", "main", box));
+    assertTrue(Files.notExists(root.resolve(".ae-world/snapshots")));
+  }
+
+  @Test
+  void sharedFetchRequiresTheCurrentDeclarationAndWorldLock() throws IOException {
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var world = WorldLayout.discoverForSettlement(root);
+    var shared = (OpenedWorld) world;
+    try (var _ = IndexFiles.planningLock(shared)) {
+      assertThrows(EngineIoException.class, () -> Engine.fetchRegistry(world, "missing", "main"));
+    }
+    Files.delete(root.resolve(".ae-world/ownership/lock"));
+    write(IDENTITY, FORMAT);
+    assertThrows(EngineIoException.class, () -> Engine.fetchRegistry(world, "missing", "main"));
+    assertTrue(Files.notExists(root.resolve(".ae-world/ownership/lock")));
+  }
+
+  @Test
+  void solvingRequiresOneCheckedAssemblyAndCannotAuthorizeOrdinaryPublication() throws IOException {
+    assertTrue(WorldLayout.discoverAssembly(root, "bay") instanceof WorldLayout);
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var view = WorldLayout.discoverAssembly(root.resolve("amber"), "bay");
+    assertEquals("bay", view.assembly());
+    assertTrue(view instanceof OpenedWorld);
+    assertThrows(WorldView.Invalid.class, () -> WorldLayout.discoverAssembly(root, "other"));
+    var solver = WorldLayout.forSolve(view);
+    assertThrows(
+        org.assemblyengine.engine.core.EngineIoException.class,
+        () -> OpenedWorld.requireWritable(solver));
+    assertEquals("bay", WorldLayout.capturedForSolve(root, Set.of("world.ae", HEADER)).assembly());
+    for (var headers :
+        List.of(
+            Set.of(HEADER),
+            Set.of("world.ae"),
+            Set.of("world.ae", "../assembly.ae"),
+            Set.of("world.ae", "other/assembly.ae"),
+            Set.of("world.ae", "bay/sub/assembly.ae"),
+            Set.of("world.ae", HEADER, "amber/assembly.ae"))) {
+      assertThrows(WorldView.Invalid.class, () -> WorldLayout.capturedForSolve(root, headers));
+    }
+    Files.delete(root.resolve(HEADER));
+    assertThrows(WorldView.Invalid.class, () -> solver.reopenForSolve(root));
+    assertThrows(
+        WorldView.Invalid.class,
+        () -> WorldLayout.capturedForSolve(root, Set.of("world.ae", HEADER)));
   }
 
   @Test
@@ -296,7 +362,10 @@ class WorldLayoutTest {
     assertEquals(features, fields.get("features"));
     assertEquals(features, engine.get("features"));
     assertEquals(new JsonArray(List.of()), engine.get("write"));
-    assertEquals(new JsonString(OpenedWorld.READ_ONLY), fields.get("reason"));
+    assertEquals(
+        new JsonString("This world uses shared claims. Some commands are unavailable."),
+        fields.get("reason"));
+    assertEquals(JsonNull.NULL, fields.get("settlement"));
     var assemblies = ((JsonArray) fields.get("assemblies")).elements();
     assertEquals(2, assemblies.size());
     assertEquals(

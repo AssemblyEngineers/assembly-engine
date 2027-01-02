@@ -62,11 +62,16 @@ public final class SharedPublication {
       }
       if (!present(publication.marker)) return new Outcome.Done<>(false);
       try (var _ = StoreLocks.recoverSharedPublication(world)) {
+        // A committed publication can outlive the history it was checked against.
+        SharedHistory.read(world).verify();
         publication.recover();
       }
       return new Outcome.Done<>(true);
     } catch (Refusal invalid) {
-      return refused(invalid.path().orElseThrow(), invalid.reason());
+      if (invalid.path().isPresent()) {
+        return refused(invalid.path().orElseThrow(), invalid.reason());
+      }
+      return refused(IndexReader.directory(opened), invalid.reason());
     } catch (PendingOperation.InvalidReceipt invalid) {
       return refused(invalid.path(), invalid.reason());
     } catch (WorldView.Invalid invalid) {
@@ -191,7 +196,7 @@ public final class SharedPublication {
   }
 
   /// Place the finding at the evidence that failed its check, even when it is a staged file.
-  private static Outcome<Boolean> refused(String path, String reason) {
+  static Outcome<Boolean> refused(String path, String reason) {
     return new Outcome.Refused<>(
         List.of(
             new Finding.Named(

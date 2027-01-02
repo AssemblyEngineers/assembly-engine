@@ -37,7 +37,8 @@ public record StoredReceipt(
     Request request,
     Status status,
     Optional<String> indexAfter,
-    Optional<ClaimEntry> claimEntry) {
+    Optional<ClaimEntry> claimEntry)
+    implements ReceiptIdentity {
   /// A shared world keeps the recorded assembly even when its header has disappeared. Only the
   /// earlier prefix can lack a claim fingerprint.
   public record ClaimEntry(String assembly, Optional<String> fingerprint) {}
@@ -89,6 +90,7 @@ public record StoredReceipt(
 
   /// The receipt's number, the 12 digits of its id as an integer, which the ownership index records
   /// as the receipt that merged or retired a record.
+  @Override
   public long number() {
     return Long.parseLong(id.substring(2));
   }

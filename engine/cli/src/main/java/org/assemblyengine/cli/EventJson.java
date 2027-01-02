@@ -49,18 +49,18 @@ final class EventJson {
       case Event.FixStarted _ -> started("fix");
       case Event.SettleStarted _ -> started("world settle");
       case Event.WorldConversion conversion -> conversion.result();
-      case Event.Settled _ -> object(Map.of("event", text("finished")));
+      case Event.Settled settled -> settled(settled);
       case Event.FixFinished finished -> fixed(finished);
       case Event.FetchStarted started ->
           started("fetch " + started.kind(), "server", text(started.server()));
       case Event.FetchProgress progress -> tileStored(progress);
-      case Event.Stored stored ->
-          object(Map.of("event", text("finished"), "path", text(stored.path())));
+      case Event.Stored stored -> stored(stored);
       case Event.PruneStarted started -> pruningSnapshots(started.request());
       case Event.SnapshotsPruned pruned -> snapshotsPruned(pruned.pruned());
       case Event.ScenePruneStarted _ -> started("prune scene");
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.PlanStarted started -> planning(started);
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Planned planned -> planned(planned);
       case Event.ApplyStarted started -> applying(started);
       case Event.Warned warned -> findingEvent("warned", warned.findings());
@@ -79,8 +79,8 @@ final class EventJson {
       case Event.DiffStarted started ->
           started("index diff", "snapshot", text(started.snapshot().digits()));
       case Event.Diffed diffed -> diffed(diffed.verdict());
-      case Event.AcceptStarted started ->
-          started("index accept-drift", "snapshot", text(started.snapshot().digits()));
+      case Event.AcceptStarted started -> acceptStarted(started);
+      case Event.DriftChoice choice -> driftChoice(choice);
       case Event.Accepted accepted -> accepted(accepted);
       case Event.RenderStarted started -> rendering(started);
       case Event.Rendered rendered -> rendered(rendered);
@@ -115,10 +115,23 @@ final class EventJson {
       case Event.ViewFailed failed -> findingEvent("finished", List.of(failed.finding()));
       case Event.Refused refused -> findingEvent("refused", refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
+      case Event.SharedRollbackBlocked blocked -> sharedRollbackBlocked(blocked.blocked());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting.findings());
-      case Event.Failed failed ->
-          object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
+      case Event.Failed failed -> failed(failed);
     };
+  }
+
+  private static JsonValue stored(Event.Stored stored) {
+    return object(Map.of("event", text("finished"), "path", text(stored.path())));
+  }
+
+  /// Keep the existing finished event when work was completed.
+  private static JsonValue settled(Event.Settled result) {
+    return result.changed() ? object(Map.of("event", text("finished"))) : finished(text("idle"));
+  }
+
+  private static JsonValue failed(Event.Failed failed) {
+    return object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
   }
 
   private static JsonValue finished(JsonValue result) {
@@ -224,6 +237,15 @@ final class EventJson {
             "event", text("started"),
             "registry", text(started.registry().digits()),
             "snapshot", text(started.snapshot().digits())));
+  }
+
+  /// Ordinary findings retain the same encoding and explanation pass as a single-assembly plan.
+  private static JsonValue sharedPlan(Event.SharedPlan shared) {
+    var report = shared.report();
+    var members = new LinkedHashMap<>(report.details().members());
+    members.put("event", text(report.refused() ? "refused" : "finished"));
+    members.put("findings", findings(report.findings()));
+    return object(members);
   }
 
   /// A finished plan includes its findings even when the compile produced no blocking finding.
@@ -339,14 +361,35 @@ final class EventJson {
             "records", number(verified.records())));
   }
 
-  /// Zero retired records have no acceptance file, which the stream represents with null.
-  private static JsonValue accepted(Event.Accepted accepted) {
+  /// A missing assembly offers the complete commands for each available assembly.
+  private static JsonValue driftChoice(Event.DriftChoice choice) {
     return object(
         Map.of(
-            "accepted", number(accepted.accepted()),
-            "acceptance",
-                accepted.acceptance().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL),
-            "event", text("finished")));
+            "event", text("refused"),
+            "reason", text(choice.reason()),
+            "commands", strings(choice.commands())));
+  }
+
+  /// Include the assembly only when the command line selected one.
+  private static JsonValue acceptStarted(Event.AcceptStarted started) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("command", text("index accept-drift"));
+    members.put("event", text("started"));
+    members.put("snapshot", text(started.snapshot().digits()));
+    started.assembly().ifPresent(name -> members.put("assembly", text(name)));
+    return object(members);
+  }
+
+  /// Zero retired records have no acceptance file, which the stream represents with null.
+  private static JsonValue accepted(Event.Accepted accepted) {
+    var result = accepted.result();
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("accepted", number(result.accepted()));
+    members.put(
+        "acceptance", result.acceptance().<JsonValue>map(EventJson::text).orElse(JsonNull.NULL));
+    members.put("event", text(result.blocked().isEmpty() ? "finished" : "refused"));
+    if (!result.blocked().isEmpty()) members.put("blocked", strings(result.blocked()));
+    return object(members);
   }
 
   /// The start reports the selected view and image kind even if rendering later fails.
@@ -651,6 +694,31 @@ final class EventJson {
 
   /// The finished event of `ae check`, whose members are those of its verdict.
   private static JsonValue checked(Event.Checked checked) {
+    var verdict = checkVerdict(checked);
+    if (checked.result().shared().isEmpty()) return verdict;
+    var shared = checked.result().shared().orElseThrow();
+    var members = new LinkedHashMap<>(verdict.members());
+    members.put("assembly", text(shared.assembly()));
+    if (shared.stage().isPresent()) members.put("stage", number(shared.stage().getAsInt()));
+    members.put(
+        "foreign_cells",
+        new JsonArray(
+            shared.foreignCells().stream()
+                .<JsonValue>map(cell -> {
+                  var at = cell.at();
+                  return object(
+                      Map.of(
+                          "at",
+                          new JsonArray(List.of(number(at.x()), number(at.y()), number(at.z()))),
+                          "assemblies",
+                          strings(cell.assemblies())));
+                })
+                .toList()));
+    return object(members);
+  }
+
+  /// Keep the verdict fields common to ordinary and shared checks.
+  private static JsonObject checkVerdict(Event.Checked checked) {
     JsonValue receipt = text(checked.receiptId());
     return switch (checked.verdict()) {
       case Verification.Landed landed -> {
@@ -668,10 +736,10 @@ final class EventJson {
               members.put("cells_claimed", number(claims.claimed()));
               members.put("cells_judged", number(claims.judged()));
             });
-        yield object(members);
+        yield new JsonObject(members);
       }
       case Verification.Differs differs ->
-          object(
+          new JsonObject(
               Map.of(
                   "cells_differing", number(differs.cellsDiffering()),
                   "event", text("finished"),
@@ -679,7 +747,7 @@ final class EventJson {
                   "receipt_id", receipt,
                   "verdict", text("differs")));
       case Verification.Floating floating ->
-          object(
+          new JsonObject(
               Map.of(
                   "event", text("finished"),
                   "physical_findings", number(floating.physicalFindings()),
@@ -687,7 +755,7 @@ final class EventJson {
                   "receipt_id", receipt,
                   "verdict", text("differs")));
       case Verification.NotChecked notChecked ->
-          object(
+          new JsonObject(
               Map.of(
                   "event", text("finished"),
                   "findings", findings(notChecked.findings()),
@@ -705,15 +773,7 @@ final class EventJson {
                   "event", text("finished"),
                   "read", number(agrees.read()),
                   "verdict", text("agrees")));
-      case DiffOutcome.Drifted drifted ->
-          object(
-              Map.of(
-                  "drifted", number(drifted.drifted()),
-                  "event", text("finished"),
-                  "read", number(drifted.read()),
-                  "receipts", strings(drifted.receipts()),
-                  "unread", number(drifted.unread()),
-                  "verdict", text("drifted")));
+      case DiffOutcome.Drifted drifted -> drifted(drifted);
       case DiffOutcome.NotChecked notChecked ->
           object(
               Map.of(
@@ -721,6 +781,34 @@ final class EventJson {
                   "findings", findings(List.of(notChecked.finding())),
                   "verdict", text("not_checked")));
     };
+  }
+
+  /// Preserve the aggregate verdict and add the individual records for shared worlds.
+  private static JsonValue drifted(DiffOutcome.Drifted drifted) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("drifted", number(drifted.drifted()));
+    members.put("event", text("finished"));
+    members.put("read", number(drifted.read()));
+    members.put("receipts", strings(drifted.receipts()));
+    members.put("unread", number(drifted.unread()));
+    members.put("verdict", text("drifted"));
+    if (!drifted.records().isEmpty()) {
+      members.put(
+          "records", new JsonArray(drifted.records().stream().map(EventJson::cell).toList()));
+    }
+    return object(members);
+  }
+
+  /// A position alone cannot identify a cell in a world with several dimensions.
+  private static JsonValue cell(DiffOutcome.Cell cell) {
+    return object(
+        Map.of(
+            "assembly", text(cell.assembly()),
+            "contributors", strings(cell.contributors()),
+            "dimension", text(cell.dimension()),
+            "x", number(cell.x()),
+            "y", number(cell.y()),
+            "z", number(cell.z())));
   }
 
   /// A file prune removed, by the kind of file and its digest.
@@ -758,6 +846,41 @@ final class EventJson {
 
   private static JsonValue findingEvent(String kind, List<Finding> findings) {
     return object(Map.of("event", text(kind), "findings", findings(findings)));
+  }
+
+  /// The shared reader supplies the exact causes and the latest reversible change.
+  private static JsonValue sharedRollbackBlocked(RollbackOutcome.SharedBlocked blocked) {
+    var blockers = new ArrayList<JsonValue>();
+    for (var blocker : blocked.blockers()) {
+      var at =
+          new JsonArray(List.of(number(blocker.x()), number(blocker.y()), number(blocker.z())));
+      blockers.add(
+          object(
+              Map.of(
+                  "receipt_id", text(blocker.receiptId()),
+                  "assembly", text(blocker.assembly()),
+                  "dimension", text(blocker.dimension()),
+                  "at", at,
+                  "cause", text(blocker.cause()),
+                  "owners", strings(List.of()),
+                  "retained", blocker.retained() ? JsonBoolean.TRUE : JsonBoolean.FALSE)));
+    }
+    var finding =
+        object(
+            Map.of(
+                "code", text("AE4408"),
+                "cause", text("blocked_undo"),
+                "message", text(blocked.message())));
+    return object(
+        Map.of(
+            "event",
+            text("refused"),
+            "findings",
+            new JsonArray(List.of(finding)),
+            "blockers",
+            new JsonArray(blockers),
+            "undo_first",
+            blocked.undoFirst().map(EventJson::text).orElse(JsonNull.NULL)));
   }
 
   /// One refusal event carries all dependencies and the latest receipt that must be undone first.

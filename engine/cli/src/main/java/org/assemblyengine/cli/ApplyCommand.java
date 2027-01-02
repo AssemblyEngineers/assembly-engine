@@ -62,26 +62,21 @@ final class ApplyCommand implements SiteCommand {
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.ApplyStarted(Engine.PLAN_ID_PREFIX + plan.digits(), server));
     ApplyMode mode = dryRun ? ApplyMode.DRY_RUN : ApplyMode.APPLY;
-    return WorldCommand.run(
+    return WorldCommand.runSubmission(
         site,
         events,
-        layout -> {
+        submission -> {
           ApplyOutcome outcome =
-              new Engine(layout)
-                  .apply(
-                      plan,
-                      servers,
-                      server,
-                      mode,
-                      found -> events.emit(new Event.Warned(found)),
-                      (planId, sent) ->
-                          events.emit(
-                              new Event.StageApplied(
-                                  planId,
-                                  sent.stage(),
-                                  sent.receiptId(),
-                                  sent.path(),
-                                  sent.cells())));
+              submission.apply(
+                  plan,
+                  servers,
+                  server,
+                  mode,
+                  found -> events.emit(new Event.Warned(found)),
+                  (planId, sent) ->
+                      events.emit(
+                          new Event.StageApplied(
+                              planId, sent.stage(), sent.receiptId(), sent.path(), sent.cells())));
           return report(outcome, events);
         });
   }

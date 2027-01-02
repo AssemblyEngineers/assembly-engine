@@ -189,6 +189,7 @@ public final class Conversion {
       throws EngineIoException {
     try {
       Path root = directory.toRealPath();
+      OpenedWorld.checkActivation(root);
       AcceptLock.checkPending(root);
       Path sibling = root.resolveSibling("." + root.getFileName() + Journal.MARKER);
       if (!Files.notExists(Completion.path(root), LinkOption.NOFOLLOW_LINKS)) {
@@ -289,6 +290,7 @@ public final class Conversion {
   /// handling in undo preparation.
   private static Optional<WorldView.Invalid> conflict(Path root) {
     try {
+      OpenedWorld.checkActivation(root);
       WorldLayout.checkOriginal(root);
       AcceptLock.checkPending(root);
       return Optional.empty();
@@ -375,6 +377,11 @@ public final class Conversion {
                     "bytes",
                     new JsonInteger(Files.size(archive)))));
       }
+      if (Files.notExists(root.resolve("site.ae"), LinkOption.NOFOLLOW_LINKS)) {
+        fields.put("world", JsonNull.NULL);
+        fields.put("dimension", JsonNull.NULL);
+        return;
+      }
       var original = Headers.original("site.ae", Files.readAllBytes(root.resolve("site.ae")));
       fields.put("world", new JsonString(original.name()));
       fields.put("dimension", new JsonString(original.dimension()));
@@ -411,8 +418,15 @@ public final class Conversion {
       throw new IOException("Expected a canonical and unambiguous source directory.");
     }
     Path root = absolute.toRealPath();
+    OpenedWorld.checkActivation(root);
     WorldLayout.checkOriginal(root);
     AcceptLock.checkPending(root);
+    if (Files.isRegularFile(root.resolve("world.ae"), LinkOption.NOFOLLOW_LINKS)
+        && Files.notExists(root.resolve("site.ae"), LinkOption.NOFOLLOW_LINKS)) {
+      OpenedWorld.checkFence(root);
+      throw new WorldView.Invalid(
+          "world.ae", "This folder is already a world. Run ae world inspect to see it.");
+    }
     ElementScope.of(assembly);
     try (var ledgers = LedgerLocks.acquire(root)) {
       return prepare(root, assembly, List.of(), ledgers);

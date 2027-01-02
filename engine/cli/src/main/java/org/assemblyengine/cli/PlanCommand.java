@@ -11,10 +11,12 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
+import org.assemblyengine.engine.command.SharedPlanReport;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.world.WorldPlanning;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -121,9 +123,9 @@ final class PlanCommand implements SiteCommand {
 
   /// Resolving the world is part of the timed operation, including a refusal to open it.
   private ExitCode open(Path directory, EventSink events, Started started) {
-    WorldLayout layout;
+    WorldView layout;
     try {
-      layout = WorldLayout.discover(directory);
+      layout = WorldLayout.discoverAssembly(directory, assembly);
     } catch (WorldView.Invalid invalid) {
       started.decideWithoutStarting();
       events.worldFailure(invalid);
@@ -134,16 +136,39 @@ final class PlanCommand implements SiteCommand {
       events.worldFailure(".", "Could not open the world.");
       return ExitCode.IO;
     }
-    if (!layout.assembly().equals(assembly)) {
+    if (layout instanceof WorldLayout single && !single.assembly().equals(assembly)) {
       started.decideWithoutStarting();
-      events.unknownAssembly(layout, assembly);
+      events.unknownAssembly(single, assembly);
       return ExitCode.REFUSED;
     }
     if (limit.duration().isEmpty()) {
       started.emit();
     }
 
-    return SiteCommand.reportingFailure(events, started::emit, () -> plan(layout, events, started));
+    return SiteCommand.reportingFailure(
+        events,
+        started::emit,
+        () ->
+            layout instanceof WorldLayout single
+                ? plan(single, events, started)
+                : sharedPlan(layout, events, started));
+  }
+
+  /// A blocking comparison is still a published plan. Only a refusal ends without a plan.
+  private ExitCode sharedPlan(WorldView layout, EventSink events, Started started)
+      throws EngineIoException {
+    var report =
+        WorldPlanning.run(
+            layout,
+            snapshot,
+            registry,
+            stage.cells(),
+            SharedPlanReport.Mode.PUBLISH,
+            started::emit,
+            events::capture);
+    started.emit();
+    events.emit(new Event.SharedPlan(report));
+    return report.refused() ? ExitCode.REFUSED : ExitCode.FINISHED;
   }
 
   /// Compiles and publishes the plan. The run is decided just before the first file is written, or

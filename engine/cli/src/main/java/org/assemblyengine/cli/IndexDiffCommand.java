@@ -1,8 +1,8 @@
 package org.assemblyengine.cli;
 
 import java.nio.file.Path;
-import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.world.IndexDrift;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -27,11 +27,11 @@ final class IndexDiffCommand implements SiteCommand {
   @Override
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.DiffStarted(snapshot));
-    return WorldCommand.run(
+    return WorldCommand.runSettlement(
         site,
         events,
         layout -> {
-          events.emit(new Event.Diffed(new Engine(layout).diffIndex(snapshot)));
+          events.emit(new Event.Diffed(IndexDrift.diff(layout, snapshot)));
           return ExitCode.FINISHED;
         });
   }

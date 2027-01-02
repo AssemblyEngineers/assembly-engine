@@ -28,7 +28,7 @@ final class FetchRegistryCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path site, EventSink events) {
-    return WorldCommand.run(
+    return WorldCommand.runSettlement(
         site,
         events,
         layout ->
@@ -36,6 +36,6 @@ final class FetchRegistryCommand implements SiteCommand {
                 events,
                 "registry",
                 server,
-                () -> new Engine(layout).fetchRegistry(servers, server).map(Event.Stored::new)));
+                () -> Engine.fetchRegistry(layout, servers, server).map(Event.Stored::new)));
   }
 }

@@ -17,8 +17,12 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.AssemblyConfirmation;
+import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.language.AssemblyCommands;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -28,15 +32,16 @@ import org.assemblyengine.engine.plan.SharedPublication.Mode;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.store.FileDurability;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 
 /// A command supplies only the requested header and, for confirmation, the fingerprint it showed.
-final class AddAssembly {
+public final class AddAssembly {
   private static final String OPERATION = "add-assembly";
 
   /// Text and JSON describe the same locked comparison.
-  record Report(JsonObject data, String text) {}
+  public record Report(JsonObject data, String text) {}
 
   private final OpenedWorld world;
   private final Headers.Assembly added;
@@ -55,17 +60,44 @@ final class AddAssembly {
     publication = new ActivationPublication(world.root(), FileDurability.SYSTEM);
   }
 
+  /// A malformed confirmation is a refusal, never an implicit preview.
+  public static Report change(
+      OpenedWorld world,
+      String assembly,
+      String dimension,
+      Box bounds,
+      AssemblyConfirmation request,
+      Progress progress)
+      throws IOException {
+    var confirmation = request.fingerprint();
+    var operation = new AddAssembly(world, new Headers.Assembly(assembly, dimension, bounds));
+    var fingerprint = confirmation.flatMap(Fingerprint::parse);
+    var report =
+        confirmation.isPresent() && fingerprint.isEmpty()
+            ? operation.refused("Invalid fingerprint. Run " + operation.command() + " --preview.")
+            : operation.run(fingerprint.orElse(null), Objects.requireNonNull(progress));
+    return report;
+  }
+
   static Report preview(OpenedWorld world, Headers.Assembly added) throws IOException {
-    return new AddAssembly(world, added).run(null);
+    return new AddAssembly(world, added).run(null, (_, _) -> {});
   }
 
   static Report confirm(OpenedWorld world, Headers.Assembly added, Fingerprint fingerprint)
       throws IOException {
-    return new AddAssembly(world, added).run(Objects.requireNonNull(fingerprint));
+    return confirm(world, added, fingerprint, (_, _) -> {});
+  }
+
+  /// Only the first addition has an activation to report.
+  static Report confirm(
+      OpenedWorld world, Headers.Assembly added, Fingerprint fingerprint, Progress progress)
+      throws IOException {
+    return new AddAssembly(world, added)
+        .run(Objects.requireNonNull(fingerprint), Objects.requireNonNull(progress));
   }
 
   /// The first addition commits a durable decision. A later addition only publishes a directory.
-  private Report run(@Nullable Fingerprint confirmation) throws IOException {
+  private Report run(@Nullable Fingerprint confirmation, Progress progress) throws IOException {
     try {
       // Reject stale declarations before the writer locks check their own access rules.
       SharedPublication.reopen(world);
@@ -79,7 +111,10 @@ final class AddAssembly {
           confirmation == null
               ? publication.preview(world, added)
               : publication.confirm(
-                  world, added, preview -> Fingerprint.of(first(preview)).equals(confirmation));
+                  world,
+                  added,
+                  preview -> Fingerprint.of(first(preview)).equals(confirmation),
+                  progress);
       return report(first(checked), confirmation == null ? Mode.PREVIEW : Mode.CONFIRM);
     } catch (Refusal invalid) {
       return refused(Objects.requireNonNull(invalid.getMessage()));
@@ -99,7 +134,7 @@ final class AddAssembly {
         && check.getCause() instanceof IOException access
         && (access.getCause() instanceof WorldView.Invalid
             || access.getCause() instanceof IllegalArgumentException)) {
-      return refused("The world declaration changed. Reopen the world and preview again.");
+      return refused("The world declaration changed. Run " + command() + " --preview again.");
     }
     throw failure;
   }
@@ -109,10 +144,16 @@ final class AddAssembly {
       ProtectionShares record, List<OpenedWorld> views, @Nullable Fingerprint confirmation)
       throws IOException {
     if (!Files.notExists(world.root().resolve(added.name()), LinkOption.NOFOLLOW_LINKS)) {
-      return refused(added.name() + " already exists or cannot be checked.");
+      return refused(added.name() + " already exists or cannot be checked. Run ae world inspect.");
     }
     if (record.shares().containsKey(added.name())) {
-      return refused("Assembly " + added.name() + " still has published protections.");
+      return refused(
+          "Assembly "
+              + added.name()
+              + " still has published protections. Run ae world drop-protections"
+              + " --assembly "
+              + added.name()
+              + " --preview.");
     }
     var history = SharedHistory.read(views.getFirst());
     history.verify();
@@ -159,8 +200,11 @@ final class AddAssembly {
         new JsonObject(changes),
         List.of(
             preview.deletionNotice(),
-            "Apply " + decision.existing() + " again before sharing its earlier cells.",
-            "Later work will depend on shared_claims. Undoing a conversion will be refused once it is enabled.",
+            "Apply "
+                + decision.existing()
+                + " again before sharing its earlier cells. "
+                + AssemblyCommands.planAndApply(decision.existing()),
+            "Later work will depend on shared cells. Undoing a conversion will be refused once sharing is enabled.",
             "Earlier boxes stay protected until "
                 + decision.existing()
                 + " publishes its next plan. The server keeps its list until the next apply."));
@@ -209,7 +253,7 @@ final class AddAssembly {
         + " in world "
         + world.world()
         + " at "
-        + world.root()
+        + ScalarText.printable(world.root().toString())
         + " for assembly "
         + added.name();
   }
@@ -222,11 +266,17 @@ final class AddAssembly {
     fields.put("warnings", strings(List.of()));
     fields.put("refusals", strings(List.of(reason)));
     return new Report(
-        new JsonObject(Map.of("preview", new JsonObject(fields))), heading() + "\n" + reason);
+        new JsonObject(Map.of("preview", new JsonObject(fields))),
+        heading() + "\n" + ScalarText.printable(reason));
   }
 
   /// Preserve the requested dimension and both inclusive corners.
   private String command() {
+    return command(added);
+  }
+
+  /// Reuse the same arguments when a checked preview has changed under the lock.
+  static String command(Headers.Assembly added) {
     return "ae world "
         + OPERATION
         + " --assembly "
@@ -262,7 +312,9 @@ final class AddAssembly {
     lines.add(new String(header, StandardCharsets.UTF_8).stripTrailing());
     lines.add("File changes");
     var files = (JsonObject) member(changes, "files");
-    files.members().forEach((file, change) -> lines.add(file + " " + json(change)));
+    files
+        .members()
+        .forEach((file, change) -> lines.add(ScalarText.printable(file) + " " + json(change)));
     if (changes.members().containsKey("protections")) {
       lines.add("Features " + json(member(changes, "features")));
       var boxes = (JsonObject) member(changes, "protections");
@@ -271,7 +323,8 @@ final class AddAssembly {
       lines.add("Earlier boxes still protected " + json(member(boxes, "retained")));
     }
     var warnings = (JsonArray) member(preview, "warnings");
-    for (var warning : warnings.elements()) lines.add(((JsonString) warning).value());
+    for (var warning : warnings.elements())
+      lines.add(ScalarText.printable(((JsonString) warning).value()));
     if (!confirmed) {
       var next = command() + " --confirm " + fingerprint.text();
       fields.put("next", new JsonString(next));
@@ -285,6 +338,6 @@ final class AddAssembly {
   }
 
   private static String json(JsonValue value) {
-    return new String(CanonicalJson.write(value), StandardCharsets.UTF_8);
+    return ScalarText.printable(new String(CanonicalJson.write(value), StandardCharsets.UTF_8));
   }
 }

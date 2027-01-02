@@ -81,7 +81,7 @@ record HelpExample(String line, Optional<Next> next) {
           alone("ae rollback", " r-000000000001" + SERVER),
           alone("ae index verify", ""),
           alone("ae index diff", " --snapshot 7d01c2aa"),
-          alone("ae index accept-drift", " --snapshot 7d01c2aa"),
+          alone("ae index accept-drift", " --assembly bay --snapshot 7d01c2aa"),
           alone("ae prune snapshots", " --dry-run"),
           alone("ae prune scene", " --dry-run"),
           alone("ae update", ""),

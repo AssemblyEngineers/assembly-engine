@@ -40,6 +40,28 @@ public final class IndexSites {
 
   private IndexSites() {}
 
+  /// Install the first checked apply and its live chunk from the shared history fixtures.
+  public static void installSharedApply(Path root) throws IOException {
+    var fixtures = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims");
+    var heads = Files.readAllLines(fixtures.resolve("heads.jsonl"));
+    var claims = Files.readAllLines(fixtures.resolve("first.jsonl"));
+    var store = root.resolve(".ae-world");
+    var receipt = Files.createDirectories(store.resolve("history/entries/r-000000000001"));
+    Files.writeString(receipt.resolve("request.json"), heads.getFirst());
+    Files.writeString(receipt.resolve("receipt.json"), heads.get(1));
+    Files.writeString(receipt.resolve("claims.json"), claims.get(1));
+    var index = store.resolve("ownership");
+    Files.createDirectories(index.resolve("heads"));
+    Files.writeString(index.resolve("heads/r-000000000001.json"), heads.get(2));
+    Files.writeString(index.resolve("manifest.json"), heads.get(3));
+    var at = new Position(1, 1, 1);
+    var chunk = Chunk.of(OVERWORLD, at);
+    Files.createDirectories(index.resolve(chunk.path()).getParent());
+    Files.writeString(index.resolve(chunk.claimsPath()), claims.get(2));
+    Files.write(
+        index.resolve(chunk.path()), ChunkFile.write(List.of(IndexRecord.live(at, 1, 1, 1))));
+  }
+
   static PlanReading.Accepted planOf(
       String planId,
       List<List<Cell>> units,

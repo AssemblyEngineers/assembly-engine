@@ -31,7 +31,9 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.SharedFindingExamples;
 import org.assemblyengine.engine.apply.DriftJudge;
 import org.assemblyengine.engine.command.ComponentsRemoved;
+import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.DriftAccepted;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.core.Cause;
@@ -70,9 +72,12 @@ import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.engine.world.IndexDrift;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Failure;
+import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -99,6 +104,7 @@ class ClaimHistoryTest {
   @TempDir Path root;
   private OpenedWorld world;
   private Path ownership;
+  private List<IndexAcceptance> acceptances = List.of();
   private Path entries;
   private State visible;
   private State hidden;
@@ -215,14 +221,29 @@ class ClaimHistoryTest {
     var manifest =
         new IndexManifest(
             new TreeMap<>(elements), roles, elements.size() + 1, roles.size() + 1, files, latest);
-    var fields = fields(manifest.bytes(world));
-    fields.put("features", FEATURES);
-    var claims = ClaimFiles.writeChunk(IDENTITY, declarations, rows);
-    Files.write(ownership.resolve(CHUNK.claimsPath()), claims);
-    fields.put(
-        "claims",
-        new JsonObject(Map.of(CHUNK.claimsPath(), new JsonString(Fingerprint.of(claims).text()))));
-    var bytes = CanonicalJson.write(new JsonObject(fields));
+    var companions = new TreeMap<String, String>();
+    var grouped = new TreeMap<String, List<ChunkRow>>();
+    for (var row : rows) {
+      var path = Chunk.of(DIMENSION, Coordinates.toSync(row.at())).claimsPath();
+      grouped.computeIfAbsent(path, _ -> new ArrayList<>()).add(row);
+    }
+    for (var entry : grouped.entrySet()) {
+      var claims = ClaimFiles.writeChunk(IDENTITY, declarations, entry.getValue());
+      var companion = ownership.resolve(entry.getKey());
+      Files.createDirectories(companion.getParent());
+      Files.write(companion, claims);
+      companions.put(entry.getKey(), Fingerprint.of(claims).text());
+    }
+    var shared =
+        new IndexManifest(
+            manifest.elements(),
+            roles,
+            manifest.nextElement(),
+            manifest.nextRole(),
+            files,
+            manifest.writtenBy(),
+            Optional.of(companions));
+    var bytes = HistoryFixtures.headed(world, shared, acceptances).bytes(world);
     Files.write(ownership.resolve("manifest.json"), bytes);
     var receipt = entries.resolve(latest).resolve("receipt.json");
     var metadata = fields(Files.readAllBytes(receipt));
@@ -248,6 +269,213 @@ class ClaimHistoryTest {
     return verify("").current();
   }
 
+  /// Capture checked inputs before exercising the replay boundary. Count only reads within replay,
+  /// after the fixture has supplied the accepted metadata, heads and request outlines.
+  private IndexReader.Inventory inventory() throws IOException {
+    return ((Reading.Accepted<IndexReader.Inventory>) IndexReader.inventory(world)).value();
+  }
+
+  /// Supply the sparse bodies in receipt order, preserving the boundary of the full history.
+  private Map<Position, State> selected(
+      IndexReader.Inventory inventory, List<HistoryHead> heads, Set<Chunk> seeds)
+      throws IOException {
+    var index = inventory.index();
+    var receipts = inventory.receipts();
+    var selection = HistorySelection.select(heads, receipts, index.acceptances(), seeds, Set.of());
+    var bodies = receipts.stream().filter(r -> selection.ids().contains(r.id())).toList();
+    int earlier =
+        (int)
+            receipts.stream()
+                .takeWhile(r -> r.claimEntry().orElseThrow().fingerprint().isEmpty())
+                .count();
+    return ClaimHistory.readSelected(world, index, bodies, heads, selection, earlier);
+  }
+
+  /// Replay the history reached from the fixture's primary chunk under the world lock.
+  private Map<Position, State> selected() throws IOException {
+    try (var _ = IndexFiles.planningLock(world)) {
+      var inventory = inventory();
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
+      return selected(inventory, heads, Set.of(CHUNK));
+    }
+  }
+
+  /// An ownerless clear has only a companion. Its request and claims can stay unread, but the
+  /// companion still belongs to the checked inventory.
+  @Test
+  void readsOnlyConnectedBodiesAndChecksEveryCompanion() throws IOException {
+    var at = new Position(256, 1, 1);
+    var far = Chunk.of(DIMENSION, Coordinates.toSync(at));
+    var state = installDistantClear(at);
+    assertEquals(Map.of(P, hidden, at, state), read());
+    try (var _ = IndexFiles.planningLock(world);
+        var _ = StoreLocks.sharedPlan(world)) {
+      var inventory = inventory();
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
+      var reads = new ArrayList<Path>();
+      var request = entries.resolve(THIRD).resolve("request.json");
+      var claims = entries.resolve(THIRD).resolve("claims.json");
+      var original = Files.readAllBytes(request);
+      Files.writeString(request, "damaged");
+      Files.writeString(claims, "damaged");
+      assertEquals(
+          Map.of(P, hidden),
+          PhysicalHistoryReads.observe(
+              reads,
+              () -> HistoryReads.planning(world, () -> selected(inventory, heads, Set.of(CHUNK)))));
+      assertFalse(reads.contains(request));
+      assertFalse(reads.contains(claims));
+      assertTrue(reads.contains(ownership.resolve(far.claimsPath())));
+      for (var id : List.of(FIRST, SECOND)) {
+        var file = entries.resolve(id).resolve("claims.json");
+        assertEquals(1, reads.stream().filter(file::equals).count());
+      }
+      var damaged =
+          assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, Set.of(far)));
+      assertTrue(damaged.getMessage().contains(THIRD + "/request.json"));
+      Files.write(request, original);
+      var damagedClaims =
+          assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, Set.of(far)));
+      assertTrue(damagedClaims.getMessage().contains(THIRD + "/claims.json"));
+      Files.writeString(ownership.resolve(far.claimsPath()), "damaged");
+      assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, Set.of(CHUNK)));
+    }
+  }
+
+  /// Add a separate request with a companion and no numerical span.
+  private State installDistantClear(Position at) throws IOException {
+    var clear = new Setter("blue.c", PlanData.AIR, Optional.empty(), Standing.AIR);
+    var claim =
+        new Contribution(clear, List.of(at), List.of(), Optional.of(THIRD), Optional.empty());
+    var state =
+        new State(
+            PlanData.STONE,
+            List.of(claim),
+            new Result(PlanData.AIR, Optional.empty(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    receipt(THIRD, "blue", "done", new HistoryRow(at, Optional.empty(), Optional.of(state)));
+    sent(THIRD, List.of(List.of(new Cell(Coordinates.toSync(at), PlanData.STONE, PlanData.AIR))));
+    install(
+        THIRD,
+        List.of(new ChunkRow(P, hidden), new ChunkRow(at, state)),
+        List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    return state;
+  }
+
+  @Test
+  void expandsCheckedHistoryWithoutReopeningBodiesOrCompanions() throws IOException {
+    var at = new Position(256, 1, 1);
+    var far = Chunk.of(DIMENSION, Coordinates.toSync(at));
+    var state = installDistantClear(at);
+    var reads = new ArrayList<Path>();
+    var request = entries.resolve(THIRD).resolve("request.json");
+    var claims = entries.resolve(THIRD).resolve("claims.json");
+    try (var _ = IndexFiles.planningLock(world);
+        var _ = StoreLocks.sharedPlan(world)) {
+      PhysicalHistoryReads.observe(
+          reads,
+          () ->
+              HistoryReads.planning(
+                  world,
+                  () -> {
+                    var history = PlanningHistory.open(world);
+                    var first = history.select(Set.of(P));
+                    assertEquals(Map.of(P, hidden), first.states());
+                    assertEquals(Set.of(CHUNK.path()), first.paths());
+                    assertEquals(
+                        List.of(FIRST, SECOND),
+                        first.receipts().stream().map(StoredReceipt::id).toList());
+                    assertFalse(reads.contains(request));
+                    assertFalse(reads.contains(claims));
+                    var extended = history.select(Set.of(at));
+                    assertEquals(Map.of(P, hidden, at, state), extended.states());
+                    assertEquals(Set.of(CHUNK.path(), far.path()), extended.paths());
+                    assertEquals(extended, history.full());
+                    return extended;
+                  }));
+    }
+    for (var file :
+        List.of(
+            request,
+            claims,
+            entries.resolve(FIRST).resolve("claims.json"),
+            entries.resolve(SECOND).resolve("claims.json"),
+            ownership.resolve(CHUNK.claimsPath()),
+            ownership.resolve(far.claimsPath()),
+            ownership.resolve(CHUNK.path()))) {
+      assertEquals(1, reads.stream().filter(file::equals).count(), file.toString());
+    }
+  }
+
+  @Test
+  void unboundedChecksRefuseDamageOutsideTheFootprint() throws IOException {
+    installDistantClear(new Position(256, 1, 1));
+    Files.writeString(entries.resolve(THIRD).resolve("claims.json"), "damaged");
+    try (var _ = IndexFiles.planningLock(world)) {
+      HistoryReads.planning(
+          world,
+          () -> {
+            var history = PlanningHistory.open(world);
+            assertEquals(Map.of(P, hidden), history.select(Set.of(P)).states());
+            var refused = assertThrows(ClaimDesign.Refusal.class, history::full);
+            assertTrue(refused.getMessage().contains(THIRD + "/claims.json"));
+            return refused;
+          });
+    }
+  }
+
+  /// A projection can still select the right position after losing an entire dependency list.
+  @Test
+  void refusesASelectedHeadWithAnOmittedDependency() throws IOException {
+    try (var _ = IndexFiles.planningLock(world)) {
+      var inventory = inventory();
+      var heads =
+          new ArrayList<>(
+              HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads());
+      var head = heads.getFirst();
+      heads.set(
+          0,
+          new HistoryHead(
+              head.world(),
+              head.id(),
+              head.kind(),
+              head.dimension(),
+              head.complete(),
+              head.chunks(),
+              List.of(),
+              head.previous(),
+              head.body(),
+              head.claims(),
+              head.request()));
+      var failure =
+          assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, Set.of(CHUNK)));
+      assertTrue(failure.getMessage().contains(head.path()));
+    }
+  }
+
+  /// A failure has no head. Its proposed before state still needs the committed chain at P.
+  @Test
+  void includesThePredecessorsOfAFailedProposal() throws IOException {
+    receipt(THIRD, "amber", "failed", new HistoryRow(P, Optional.of(hidden), Optional.of(visible)));
+    try (var _ = IndexFiles.planningLock(world)) {
+      var inventory = inventory();
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
+      var seeds = ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts());
+      assertEquals(Set.of(CHUNK), seeds);
+      assertEquals(Map.of(P, hidden), selected(inventory, heads, seeds));
+      var checked =
+          HistoryReads.planning(world, () -> PlanningHistory.open(world).select(Set.of()));
+      assertEquals(Map.of(P, hidden), checked.states());
+      assertEquals(
+          List.of(FIRST, SECOND, THIRD),
+          checked.receipts().stream().map(StoredReceipt::id).toList());
+      assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, Set.of()));
+      Files.writeString(entries.resolve(THIRD).resolve("claims.json"), "damaged");
+      assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, seeds));
+    }
+  }
+
   private SharedRollback.Result rollback(String id) throws IOException {
     try (var _ = IndexFiles.planningLock(world)) {
       return SharedRollback.check(world, id);
@@ -266,10 +494,63 @@ class ClaimHistoryTest {
     assertArrayEquals(expected, Files.readAllBytes(entries.resolve(THIRD).resolve("claims.json")));
     assertArrayEquals(before, Files.readAllBytes(path));
     assertEquals(Map.of(P, visible), read());
+    assertEquals(Map.of(P, visible), selected());
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
+    var heads = new HistoryHeads(world, ROLES);
+    var transition = new HistoryHeads.Transition(Optional.of(receipts.get(1)), Optional.empty());
+    var head = heads.receipt(receipts.getLast(), transition).orElseThrow();
+    assertTrue(head.complete());
+    assertTrue(head.request().isEmpty());
+    assertEquals(List.of(CHUNK.path()), head.chunks());
+    assertEquals(List.of(CHUNK.path()), head.dependencies());
     assertThrows(
         ClaimDesign.Refusal.class,
         () -> SharedRollback.offline(world, THIRD, FileDurability.SYSTEM));
     assertEquals(Map.of(P, visible), read());
+  }
+
+  /// Only the changed row belongs in chunks. Both sides of that row supply dependencies even where
+  /// a contribution is hidden and the support lies outside the assembly.
+  @Test
+  void includesOffChunkDependenciesOnBothSidesOfAHiddenChange() throws IOException {
+    var at = new Position(15, 1, 1);
+    var prior = visible.claims().getFirst();
+    var body =
+        new Contribution(
+            prior.setter(),
+            List.of(at),
+            List.of(new Position(-1, 1, 1)),
+            prior.source(),
+            prior.place());
+    var clear =
+        new Contribution(
+            hidden.claims().getFirst().setter(),
+            List.of(at, new Position(16, 1, 1)),
+            List.of(),
+            Optional.of(SECOND),
+            Optional.empty());
+    var before =
+        new State(
+            PlanData.STONE, List.of(body), visible.result(), Optional.empty(), Optional.empty());
+    var after =
+        new State(
+            PlanData.STONE,
+            List.of(clear, body),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(at, Optional.empty(), Optional.of(before)));
+    receipt(SECOND, "amber", "done", new HistoryRow(at, Optional.of(before), Optional.of(after)));
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
+    var head =
+        new HistoryHeads(world, ROLES)
+            .receipt(receipts.getLast(), HistoryHeads.Transition.APPLY)
+            .orElseThrow();
+    assertEquals(List.of(CHUNK.path()), head.chunks());
+    assertEquals(
+        List.of(
+            new Chunk(DIMENSION, -1, 0).path(), CHUNK.path(), new Chunk(DIMENSION, 1, 0).path()),
+        head.dependencies());
   }
 
   /// Neither the visible block nor the numerical record changes with the hidden clear.
@@ -466,7 +747,7 @@ class ClaimHistoryTest {
     if (history instanceof Reading.Refused<?> refused)
       throw new ClaimDesign.Refusal(refused.refusal().reason());
     var receipts = ((Reading.Accepted<List<StoredReceipt>>) history).value();
-    var index = IndexReader.whole(world, receipts);
+    var index = IndexReader.shared(world, receipts);
     if (index instanceof Reading.Refused<?> refused)
       throw new ClaimDesign.Refusal(refused.refusal().reason());
     return ClaimHistory.verify(
@@ -530,7 +811,7 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world)) {
       var receipts =
           ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
-      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(world, receipts)).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.shared(world, receipts)).value();
       assertEquals(1, ClaimHistory.ownedBlocks(world, index, receipts, "gone"));
       assertEquals(1, ClaimHistory.ownedBlocks(world, index, receipts, "amber"));
       assertEquals(0, ClaimHistory.ownedBlocks(world, index, receipts, "am"));
@@ -633,6 +914,24 @@ class ClaimHistoryTest {
     var finding = removalRefusal("fixture.other");
     assertEquals(Code.SHARED_EVIDENCE, finding.code());
     assertTrue(finding.message().contains(CHUNK.claimsPath()));
+  }
+
+  /// Both commands must identify the missing head before changing the index or the component lock.
+  @Test
+  void reportsTheMissingHeadForDriftAndComponentRemoval() throws IOException {
+    var missing = ownership.resolve("heads/" + FIRST + ".json");
+    Files.delete(missing);
+    var drift = (Outcome.Refused<?>) acceptAt(10, FileDurability.SYSTEM);
+    assertEquals(1, drift.findings().size());
+    var path = root.relativize(missing).toString();
+    for (var failure : List.of(drift.findings().getFirst(), removalRefusal("fixture.other"))) {
+      var finding = (Finding.Named) failure;
+      assertEquals(Code.SHARED_EVIDENCE, finding.code());
+      assertEquals(path, finding.name());
+      assertEquals("missing history head", finding.reason());
+    }
+    assertFalse(Files.exists(ownership.resolve("pending.json")));
+    assertFalse(Files.exists(ownership.resolve("accepted")));
   }
 
   /// A hidden change has the same owner and visible block as the earlier state.
@@ -788,14 +1087,28 @@ class ClaimHistoryTest {
   /// The selected capture can predate the write that established a later owner's content.
   private Outcome<SharedDrift.Decision> acceptAt(long tick, FileDurability durability)
       throws IOException {
+    try (var lock = IndexFiles.sharedLock(world, durability)) {
+      return DriftJudge.acceptShared(lock, airSnapshot(tick));
+    }
+  }
+
+  /// Store a snapshot in which every previously owned block in the chunk has disappeared.
+  private DigestPrefix airSnapshot(long tick) throws IOException {
     var air = PlanData.airChunk();
     var bytes = new Snapshot(DIMENSION, tick, 0, 16, air.box(), air.chunks()).toBytes();
     var digest = StoreReader.digest(bytes);
     var directory = Files.createDirectories(root.resolve(StoredKind.SNAPSHOT.directory(world)));
     Files.write(directory.resolve(digest + ".json"), bytes);
-    try (var lock = IndexFiles.sharedLock(world, durability)) {
-      return DriftJudge.acceptShared(lock, new DigestPrefix(digest));
-    }
+    return new DigestPrefix(digest);
+  }
+
+  /// Restore the removed assembly's header when its own records are the intended selection.
+  private void selectGone() throws IOException {
+    var folder = Files.createDirectories(root.resolve("gone"));
+    Files.writeString(
+        folder.resolve("assembly.ae"),
+        Files.readString(root.resolve("amber/assembly.ae")).replace("amber", "gone"));
+    world = OpenedWorld.readAssembly(root, "gone");
   }
 
   /// A write precedes an equal index-only handover. The new owner inherits its time boundary.
@@ -853,6 +1166,11 @@ class ClaimHistoryTest {
   void ordersAcceptanceBetweenAppliesAndNamesTheRetiredOwner() throws IOException {
     writtenHandover();
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
+    acceptances =
+        ((Reading.Accepted<IndexReader.Inventory>) IndexReader.inventory(world))
+            .value()
+            .index()
+            .acceptances();
     var replacement =
         new State(
             PlanData.STONE,
@@ -938,6 +1256,7 @@ class ClaimHistoryTest {
     var finding = removalRefusal("fixture.test");
     assertEquals(Cause.BUILT, finding.cause());
     assertTrue(finding.message().contains("gone.b, gone.c and gone.d"));
+    selectGone();
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
     assertEquals(Map.of(), read());
     var file = ownership.resolve(IndexAcceptance.path(1));
@@ -969,7 +1288,7 @@ class ClaimHistoryTest {
             "gone.b",
             "Put the block back",
             "change the designs and apply",
-            "ae index accept-drift --snapshot <hash>")) {
+            "ae index accept-drift --assembly <assembly> --snapshot <hash>")) {
       assertTrue(message.contains(part), message);
     }
     SharedFindingExamples.check(
@@ -1015,9 +1334,26 @@ class ClaimHistoryTest {
             IndexRecord.live(Coordinates.toSync(q), 1, 1, 3)));
     var receipt = entries.resolve(THIRD).resolve("receipt.json");
     var bytes = Files.readAllBytes(receipt);
-    var decision = accept(FileDurability.SYSTEM);
-    assertEquals(1, decision.accepted().accepted());
-    assertEquals(1, decision.findings().size());
+    var snapshot = airSnapshot(10);
+    var manifest = Files.readAllBytes(ownership.resolve("manifest.json"));
+    var diff = (DiffOutcome.Drifted) IndexDrift.diff(world, snapshot);
+    assertEquals(
+        List.of(
+            new DiffOutcome.Cell(DIMENSION, 1, 1, 1, "gone", List.of("amber.a", "gone.b")),
+            new DiffOutcome.Cell(DIMENSION, 2, 1, 1, "gone", List.of("gone.a", "gone.b"))),
+        diff.records());
+    assertArrayEquals(manifest, Files.readAllBytes(ownership.resolve("manifest.json")));
+    var sibling = ((Outcome.Done<DriftAccepted>) IndexDrift.accept(world, snapshot)).value();
+    assertEquals(0, sibling.accepted());
+    assertEquals(1, sibling.blocked().size());
+    assertTrue(sibling.blocked().getFirst().contains("amber.a"));
+    assertArrayEquals(manifest, Files.readAllBytes(ownership.resolve("manifest.json")));
+    assertFalse(Files.exists(ownership.resolve("accepted")));
+    selectGone();
+    var decision = ((Outcome.Done<DriftAccepted>) IndexDrift.accept(world, snapshot)).value();
+    assertEquals(1, decision.accepted());
+    assertEquals(Optional.of(IndexAcceptance.id(1)), decision.acceptance());
+    assertEquals(sibling.blocked(), decision.blocked());
     assertArrayEquals(bytes, Files.readAllBytes(receipt));
     assertEquals(Map.of(P, hidden), read());
     var blocked = (SharedRollback.Blocked) rollback(THIRD);
@@ -1041,6 +1377,7 @@ class ClaimHistoryTest {
         SECOND, "amber", "failed", new HistoryRow(P, Optional.of(visible), Optional.of(hidden)));
     install(FIRST, visible, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
     var marker = ownership.resolve("pending.json");
+    selectGone();
     FileDurability stop =
         (path, channel) -> {
           if (Files.exists(marker)) throw new IOException("Interrupted publication");
@@ -1295,7 +1632,7 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world)) {
       var receipts =
           ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
-      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(world, receipts)).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.shared(world, receipts)).value();
       var replay = new ClaimOwnership(index, ROLES, "ownership/", "gone");
       for (int i = 0; i < rows.size(); i++) replay.advance(DIMENSION, receipts.get(i), rows.get(i));
       assertEquals(records.size(), replay.retirementBits());
@@ -1348,15 +1685,121 @@ class ClaimHistoryTest {
 
   /// An earlier receipt records the visible owner without a complete contribution set.
   private State earlierOwner() throws IOException {
-    var old = entries.resolve(FIRST).resolve("receipt.json");
+    return earlierOwner(FIRST);
+  }
+
+  /// Use the original receipt number in the incomplete state and in its numerical span.
+  private State earlierOwner(String id) throws IOException {
+    var old = entries.resolve(id).resolve("receipt.json");
     var fields = fields(Files.readAllBytes(old));
     fields.remove("features");
     fields.remove("claims");
-    Files.delete(entries.resolve(FIRST).resolve("claims.json"));
+    fields.put("assembly", new JsonString("gone"));
+    Files.delete(entries.resolve(id).resolve("claims.json"));
     Files.write(old, CanonicalJson.write(new JsonObject(fields)));
-    sent(FIRST, PlanData.AIR, PlanData.STONE);
-    return new State(
-        PlanData.AIR, List.of(), visible.result(), Optional.of(FIRST), Optional.empty());
+    sent(id, PlanData.AIR, PlanData.STONE);
+    return new State(PlanData.AIR, List.of(), visible.result(), Optional.of(id), Optional.empty());
+  }
+
+  /// The sole live owner is at P. The failed ordinary request touches a different chunk, so
+  /// replaying its evidence alone leaves the activation boundary empty.
+  private void earlierFailure(String dimension, long written, Position skipped) throws IOException {
+    var earlier = earlierOwner();
+    earlierOwner(SECOND);
+    var directory = entries.resolve(SECOND);
+    var file = directory.resolve("receipt.json");
+    var metadata = fields(Files.readAllBytes(file));
+    var key = ((JsonString) metadata.get("plan_id")).value() + ":" + SECOND;
+    var at = Coordinates.toSync(new Position(256, 1, 1));
+    var request =
+        new TransactionRequest(
+            key,
+            dimension,
+            10,
+            Map.of(),
+            List.of(List.of(new Cell(at, PlanData.STONE, PlanData.AIR))));
+    var bytes = request.toBytes();
+    Files.write(directory.resolve("request.json"), bytes);
+    var print = Fingerprint.of(bytes).text();
+    var failure = new Failure(FailureCode.STOPPED, "stopped", List.of(), 0);
+    var progress = new Progress.Failed(failure, 3, List.of(Coordinates.toSync(skipped)));
+    var answer =
+        new TransactionState(
+            key, new TransactionState.Request.Recorded(print), 1, written, progress);
+    metadata.remove("index");
+    metadata.put("state", new JsonString("failed"));
+    metadata.put("request", new JsonString(print));
+    metadata.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
+    Files.write(file, CanonicalJson.write(new JsonObject(metadata)));
+    installEarlierOwner(earlier);
+  }
+
+  /// The failure remains mandatory even when its only surviving neighbor lies outside selection.
+  private void rejectsEarlierFailure(long written, Position skipped, String reason)
+      throws IOException {
+    earlierFailure(DIMENSION, written, skipped);
+    var full = assertThrows(ClaimDesign.Refusal.class, this::read);
+    assertTrue(full.getMessage().contains(reason), full.getMessage());
+    try (var _ = IndexFiles.planningLock(world)) {
+      var inventory = inventory();
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
+      var seeds = ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts());
+      var failure =
+          assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, seeds));
+      assertEquals(full.getMessage(), failure.getMessage());
+    }
+  }
+
+  @Test
+  void rejectsAnEarlierFailureWithMoreSkippedRestorationsThanWrites() throws IOException {
+    rejectsEarlierFailure(0, new Position(256, 1, 1), "invalid skipped restoration count");
+  }
+
+  @Test
+  void rejectsAnEarlierFailureWithASkippedCellOutsideItsRequest() throws IOException {
+    rejectsEarlierFailure(1, new Position(257, 1, 1), "skipped restoration outside the request");
+  }
+
+  /// A valid protocol dimension with an empty segment cannot identify an ownership directory.
+  @Test
+  void namesTheFailedRequestWithAnUnrepresentableChunkPath() throws IOException {
+    earlierFailure("test:a//b", 1, new Position(256, 1, 1));
+    try (var _ = IndexFiles.planningLock(world)) {
+      var inventory = inventory();
+      var failure =
+          assertThrows(
+              ClaimDesign.Refusal.class,
+              () -> ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts()));
+      assertTrue(failure.getMessage().contains("AE4407"));
+      assertTrue(failure.getMessage().contains(SECOND + "/request.json"));
+    }
+  }
+
+  /// The first ordinary request is disconnected. The second still establishes the original and the
+  /// numerical span at activation, before the first shared refresh.
+  @Test
+  void preservesTheActivationBoundaryAcrossAnOmittedOrdinaryReceipt() throws IOException {
+    earlierOwner();
+    var far = new Position(256, 1, 1);
+    sent(FIRST, List.of(List.of(new Cell(Coordinates.toSync(far), PlanData.STONE, PlanData.AIR))));
+    var earlier = earlierOwner(SECOND);
+    var old = visible.claims().getFirst();
+    var updated =
+        new Contribution(old.setter(), old.unit(), old.supports(), Optional.of(THIRD), old.place());
+    var refreshed =
+        new State(
+            PlanData.AIR, List.of(updated), visible.result(), Optional.empty(), Optional.of(THIRD));
+    receipt(THIRD, "gone", "done", new HistoryRow(P, Optional.of(earlier), Optional.of(refreshed)));
+    install(THIRD, refreshed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 2)));
+    assertEquals(Map.of(P, refreshed), read());
+    assertEquals(Map.of(P, refreshed), selected());
+    try (var _ = IndexFiles.planningLock(world)) {
+      var checked =
+          HistoryReads.planning(world, () -> PlanningHistory.open(world).select(Set.of(P)));
+      assertEquals(Map.of(P, refreshed), checked.states());
+      assertEquals(
+          List.of(SECOND, THIRD), checked.receipts().stream().map(StoredReceipt::id).toList());
+    }
   }
 
   @Test
@@ -1366,18 +1809,26 @@ class ClaimHistoryTest {
     Files.delete(second.resolve("claims.json"));
     Files.delete(second.resolve("receipt.json"));
     Files.delete(second);
+    installEarlierOwner(earlier);
+    assertEquals(Map.of(P, earlier), read());
+    selectGone();
+    assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
+    assertEquals(Map.of(), read());
+  }
+
+  /// The last ordinary receipt binds the manifest before activation added companions and links.
+  private void installEarlierOwner(State earlier) throws IOException {
     install(FIRST, earlier, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
     var manifest = fields(Files.readAllBytes(ownership.resolve("manifest.json")));
     manifest.remove("claims");
     manifest.remove("features");
+    manifest.remove("heads");
+    manifest.remove("last");
     var receipt = entries.resolve(FIRST).resolve("receipt.json");
     var fields = fields(Files.readAllBytes(receipt));
     var print = Fingerprint.of(CanonicalJson.write(new JsonObject(manifest))).text();
     fields.put("index", new JsonObject(Map.of("after", new JsonString(print))));
     Files.write(receipt, CanonicalJson.write(new JsonObject(fields)));
-    assertEquals(Map.of(P, earlier), read());
-    assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
-    assertEquals(Map.of(), read());
   }
 
   @Test
@@ -1400,6 +1851,7 @@ class ClaimHistoryTest {
     receipt(
         SECOND, "gone", "done", new HistoryRow(P, Optional.of(earlier), Optional.of(refreshed)));
     install(SECOND, refreshed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    selectGone();
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
     var empty =
         new State(
@@ -1409,6 +1861,7 @@ class ClaimHistoryTest {
             Optional.empty(),
             Optional.of(SECOND));
     assertEquals(Map.of(P, empty), read());
+    assertEquals(Map.of(P, empty), selected());
     assertFalse(Files.exists(ownership.resolve(CHUNK.path())));
     assertTrue(Files.exists(ownership.resolve(CHUNK.claimsPath())));
   }
@@ -1619,6 +2072,7 @@ class ClaimHistoryTest {
     var atP = read().get(P);
     partialInverse(reversed, P, atP);
     assertEquals(Map.of(P, atP), read());
+    assertEquals(Map.of(P, atP), selected());
   }
 
   /// A recorded rollback cannot strand a skipped dependent by restoring its support to air.
@@ -1781,6 +2235,8 @@ class ClaimHistoryTest {
     var prior = IndexRecord.live(Coordinates.toSync(P), 1, 1, 1);
     install(SECOND, valid, List.of(prior));
     assertEquals(Map.of(P, valid), read());
+    var current = IndexRecord.live(Coordinates.toSync(P), 1, 2, 2);
+    install(SECOND, valid, List.of(prior.withUntil(2), current));
     var file = entries.resolve(SECOND).resolve("claims.json");
     var bytes =
         Files.readString(file)
@@ -1791,8 +2247,6 @@ class ClaimHistoryTest {
     var metadata = fields(Files.readAllBytes(receipt));
     metadata.put("claims", new JsonString(Fingerprint.of(Files.readAllBytes(file)).text()));
     Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
-    var current = IndexRecord.live(Coordinates.toSync(P), 1, 2, 2);
-    install(SECOND, valid, List.of(prior.withUntil(2), current));
     var companion = ownership.resolve(CHUNK.claimsPath());
     Files.writeString(
         companion,

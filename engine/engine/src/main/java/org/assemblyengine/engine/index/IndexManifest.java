@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,9 +16,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -40,6 +43,8 @@ import org.jspecify.annotations.Nullable;
 ///   index that no receipt has written
 /// @param claims the checked companion fingerprints for a shared manifest, including hidden-only
 ///   chunks
+/// @param heads the history fingerprints in publication order, when the manifest carries heads
+/// @param last the newest head on each path in that history, including retired chunks
 public record IndexManifest(
     SortedMap<String, Integer> elements,
     SortedMap<String, Role> roles,
@@ -47,7 +52,9 @@ public record IndexManifest(
     int nextRole,
     SortedMap<String, String> files,
     Optional<String> writtenBy,
-    Optional<SortedMap<String, String>> claims) {
+    Optional<SortedMap<String, String>> claims,
+    Optional<List<Head>> heads,
+    Optional<Map<String, Head>> last) {
   /// The manifest's path relative to `index/`.
   public static final String NAME = "manifest.json";
 
@@ -60,7 +67,64 @@ public record IndexManifest(
               + "/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.own");
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
   private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
+  private static final Pattern HEAD = Pattern.compile("[ra]-[0-9]{12}");
   private static final long MAX_ID = 2147483646L;
+
+  /// One indexed change. The order of these pairs is independent of the order of the file paths.
+  public record Head(String id, Fingerprint fingerprint) {
+    /// Only receipt and acceptance IDs can name a head file.
+    public Head {
+      if (!HEAD.matcher(id).matches()) throw new IllegalArgumentException("Invalid head ID.");
+    }
+
+    /// The canonical pair shared by the ordered list and both link tables.
+    public JsonValue json() {
+      return new JsonArray(List.of(new JsonString(id), new JsonString(fingerprint.text())));
+    }
+
+    /// Check both members before a pair can identify a head.
+    private static Head parse(Tree entry) {
+      var pair = entry.array();
+      if (pair.size() != 2) throw entry.mismatch("must be an id and fingerprint pair");
+      var id = pair.getFirst().string(HEAD, "must be a receipt or acceptance id");
+      return new Head(
+          id, new Fingerprint(pair.getLast().string(FINGERPRINT, "must be a fingerprint")));
+    }
+
+    /// A null predecessor starts a chain. Even a retired path must be a canonical chunk.
+    public static Map<String, Predecessor> previous(Tree listed) {
+      var links = new LinkedHashMap<String, Predecessor>();
+      listed
+          .entries()
+          .forEach((path, node) -> {
+            checkPath(path, node);
+            links.put(
+                path,
+                node.value() instanceof JsonNull ? Predecessor.FIRST : Predecessor.of(parse(node)));
+          });
+      return links;
+    }
+
+    /// Both link tables use numerical paths even for companion-only chunks.
+    private static void checkPath(String path, Tree node) {
+      if (Chunk.parse(path).isEmpty()) throw node.mismatch("is not a history chunk path");
+    }
+  }
+
+  /// A present path with no earlier head starts a chain. An absent path is outside this change.
+  public record Predecessor(Optional<Head> head) {
+    public static final Predecessor FIRST = new Predecessor(Optional.empty());
+
+    /// Capture the previous value of the checked prefix before advancing the path.
+    public static Predecessor of(@Nullable Head head) {
+      return head == null ? FIRST : new Predecessor(Optional.of(head));
+    }
+
+    /// A first change has an explicit null rather than an omitted key.
+    public JsonValue json() {
+      return head.map(Head::json).orElse(JsonNull.NULL);
+    }
+  }
 
   /// A role's entry in `roles`.
   ///
@@ -94,7 +158,37 @@ public record IndexManifest(
       int nextRole,
       SortedMap<String, String> files,
       Optional<String> writtenBy) {
-    this(elements, roles, nextElement, nextRole, files, writtenBy, Optional.empty());
+    this(
+        elements,
+        roles,
+        nextElement,
+        nextRole,
+        files,
+        writtenBy,
+        Optional.empty(),
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  /// The companion table can be prepared before the history inventory is attached.
+  public IndexManifest(
+      SortedMap<String, Integer> elements,
+      SortedMap<String, Role> roles,
+      int nextElement,
+      int nextRole,
+      SortedMap<String, String> files,
+      Optional<String> writtenBy,
+      Optional<SortedMap<String, String>> claims) {
+    this(
+        elements,
+        roles,
+        nextElement,
+        nextRole,
+        files,
+        writtenBy,
+        claims,
+        Optional.empty(),
+        Optional.empty());
   }
 
   /// Copies the tables and the files into code point order.
@@ -103,6 +197,32 @@ public record IndexManifest(
     roles = sorted(roles);
     files = sorted(files);
     claims = claims.map(IndexManifest::sorted);
+    heads = heads.map(List::copyOf);
+    last = last.map(IndexManifest::sorted);
+    if (heads.isPresent() != last.isPresent())
+      throw new IllegalArgumentException("Expected both history heads and last links.");
+    if (heads.isPresent()) {
+      if (claims.isEmpty() || writtenBy.isEmpty())
+        throw new IllegalArgumentException("Expected a written shared index.");
+      var ids = new LinkedHashSet<String>();
+      for (var head : heads.orElseThrow()) {
+        if (!ids.add(head.id())) throw new IllegalArgumentException("Duplicate head ID.");
+      }
+    }
+  }
+
+  /// Attach the checked history without changing the receipt pointer or numerical tables.
+  public IndexManifest withHeads(List<Head> history, Map<String, Head> links) {
+    return new IndexManifest(
+        elements,
+        roles,
+        nextElement,
+        nextRole,
+        files,
+        writtenBy,
+        claims,
+        Optional.of(history),
+        Optional.of(links));
   }
 
   /// The manifest of an index that holds nothing yet, which no file holds: a merge into it writes
@@ -164,6 +284,11 @@ public record IndexManifest(
       var companions = new LinkedHashMap<String, JsonValue>();
       claims.orElseThrow().forEach((path, print) -> companions.put(path, new JsonString(print)));
       members.put("claims", new JsonObject(companions));
+      var history = heads.orElseThrow(() -> new IllegalStateException("Missing history heads."));
+      members.put("heads", new JsonArray(history.stream().map(Head::json).toList()));
+      var links = new LinkedHashMap<String, JsonValue>();
+      last.orElseThrow().forEach((path, head) -> links.put(path, head.json()));
+      members.put("last", new JsonObject(links));
     }
     return CanonicalJson.write(new JsonObject(members));
   }
@@ -214,8 +339,8 @@ public record IndexManifest(
   static IndexManifest parse(Tree tree, IndexScope scope) {
     boolean shared = scope.shared() && !scope.imported();
     var members = new ArrayList<>(MEMBERS);
-    if (shared) members.addAll(List.of("features", "claims"));
-    Tree root = scope.check(tree, members);
+    if (shared) members.addAll(List.of("features", "claims", "heads", "last"));
+    Tree root = scope.check(tree, members, List.of());
     if (shared
         && !root.member("features").array().stream()
             .map(Tree::string)
@@ -239,7 +364,33 @@ public record IndexManifest(
         counters.nextRole(),
         files,
         Optional.of(counters.receipt()),
-        claims);
+        claims,
+        root.optional("heads").map(IndexManifest::heads),
+        root.optional("last").map(IndexManifest::last));
+  }
+
+  /// Reject repeated IDs even when the two fingerprints differ.
+  private static List<Head> heads(Tree listed) {
+    var ids = new LinkedHashSet<String>();
+    var heads = new ArrayList<Head>();
+    for (var entry : listed.array()) {
+      var head = Head.parse(entry);
+      if (!ids.add(head.id())) throw entry.mismatch("repeated history head id");
+      heads.add(head);
+    }
+    return heads;
+  }
+
+  /// Each path in the manifest must name a head, even when its chunk has been removed.
+  private static Map<String, Head> last(Tree listed) {
+    var links = new LinkedHashMap<String, Head>();
+    listed
+        .entries()
+        .forEach((path, node) -> {
+          Head.checkPath(path, node);
+          links.put(path, Head.parse(node));
+        });
+    return links;
   }
 
   /// A companion may exist without a numerical chunk, but never outside its canonical path.

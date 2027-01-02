@@ -97,6 +97,11 @@ public record IndexAcceptance(
     this(after, dimension, receipt, records, snapshot, tick, Optional.empty());
   }
 
+  /// Bind the final manifest after projecting the acceptance into its history head.
+  public IndexAcceptance withAfter(String fingerprint) {
+    return new IndexAcceptance(fingerprint, dimension, receipt, records, snapshot, tick, claims);
+  }
+
   /// The path relative to `index/` of the acceptance file with the number.
   public static String path(long number) {
     return String.format(Locale.ROOT, "accepted/a-%012d.json", number);

@@ -309,6 +309,14 @@ settlement. Restore access and run the named command. It settles the
 pending work without starting a new apply or rollback. For an
 interrupted conversion or undo, require `ae world recover` instead.
 
+Interrupt activation after the marker and after each published target,
+including the scope removal in a converted world. Require inspection to
+report `interrupted`, operation `activation`, the marker path and
+`ae world settle` with no world identity or assemblies. Refuse recovery
+from a child directory, or with damaged or competing evidence, without
+changing any files. Settle from the root and compare every file with an
+uninterrupted confirmation. A second settlement reports nothing to do.
+
 Run the Studio module of the made-up `fixture.looks` component against
 a locked fixture with a library design and kit. Check `ae.lock`, the exact library
 digest, local names and exclusions in the virtual view. Verify that

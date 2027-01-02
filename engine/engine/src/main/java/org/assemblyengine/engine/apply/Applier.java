@@ -1,11 +1,13 @@
 package org.assemblyengine.engine.apply;
 
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -30,10 +32,13 @@ import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.ApplyPreparation;
+import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.ProtectionsFile;
+import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.directory.BlockFamily;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -100,10 +105,13 @@ public final class Applier {
 
   /// The store and its current receipts, under the index lock during a writing apply.
   private record Held(
-      Optional<IndexFiles.Lock> lock, ReceiptStore store, List<StoredReceipt> receipts) {
+      IndexFiles.@Nullable Lock lock,
+      IndexFiles.@Nullable SharedLock shared,
+      ReceiptStore store,
+      List<StoredReceipt> receipts) {
     /// The same lock and store with later receipts.
     Held withReceipts(List<StoredReceipt> later) {
-      return new Held(lock, store, later);
+      return new Held(lock, shared, store, later);
     }
   }
 
@@ -156,7 +164,64 @@ public final class Applier {
     return apply(prefix, serversFile, targetName, mode, warned, finished, null);
   }
 
-  /// The dry run takes no lock. A world writer already holds the lock before selecting its plan.
+  /// Select the first pending stage from the checked history before contacting the server.
+  ApplyOutcome applyShared(
+      IndexFiles.SharedReadLock lock,
+      SharedWriter.Selection selection,
+      String serversFile,
+      String targetName,
+      ApplyMode mode,
+      Consumer<List<Finding>> warned,
+      BiConsumer<String, ApplyOutcome.Sent> finished)
+      throws IOException {
+    var world = lock.world();
+    var pending = history.unsettled();
+    if (pending.isPresent()) return refuse(pending.orElseThrow());
+    var selected = selectPlan(selection.prefix());
+    if (!(selected instanceof Outcome.Done<String>(var id))) return refused(selected);
+    if (selection.expected().isPresent() && !selection.expected().orElseThrow().equals(id)) {
+      return refuse(
+          history.receipts().unreadablePlan(selection.expected().orElseThrow(), Cause.UNKNOWN));
+    }
+    if (PlanPaths.imported(world, id)) {
+      return refuse(history.receipts().unreadablePlan(id, Cause.UNKNOWN));
+    }
+    var files = SharedCells.files(world, id, PlanReader.Location.PUBLISHED);
+    var checked = SharedCells.checked(world, id, files);
+    var plan = checked.plan();
+    if (plan.blocking()) return refuse(planFinding(id, Cause.BLOCKING));
+    if (checked.rows().stream().allMatch(row -> row.before().equals(row.after()))) {
+      return refuse(planFinding(id, Cause.EMPTY));
+    }
+
+    var store = history.receipts();
+    var read = store.checked();
+    if (!(read instanceof Outcome.Done<List<StoredReceipt>>(var receipts))) return refused(read);
+    var start = firstStage(plan, targetName, store, receipts);
+    if (!(start instanceof Outcome.Done<OptionalInt>(var stage))) return refused(start);
+    plan = Planner.preflightShared(lock, id, stage.orElse(0)).plan();
+
+    var packs = ComponentRegistry.read(world);
+    if (!(packs instanceof Outcome.Done<Families>(var blockPacks))) return refused(packs);
+    var server = reach(plan, serversFile, targetName, warned);
+    if (!(server instanceof Outcome.Done<Reached>(var reached))) return refused(server);
+    var run =
+        new Run(
+            plan,
+            blockPacks.families(),
+            targetName,
+            mode,
+            reached.server(),
+            reached.review(),
+            finished);
+    var writer = lock instanceof IndexFiles.SharedLock shared ? shared : null;
+    var held = new Held(null, writer, store, receipts);
+    var preflight = serverChecks(run, stage, List.of());
+    if (!(preflight instanceof Outcome.Done<Preflight>(var passed))) return refused(preflight);
+    return sendStages(run, reached.info(), held, passed);
+  }
+
+  /// An ordinary dry run takes no lock. A world writer already holds the lock before selection.
   private ApplyOutcome apply(
       DigestPrefix prefix,
       String serversFile,
@@ -203,6 +268,14 @@ public final class Applier {
 
   /// Resolves the prefix before reading any block packs or contacting a server.
   private Outcome<PlanReading.Accepted> readPlan(DigestPrefix prefix) throws EngineIoException {
+    return switch (selectPlan(prefix)) {
+      case Outcome.Refused<String> refused -> refused.refusedAs();
+      case Outcome.Done<String> selected -> verified(selected.value());
+    };
+  }
+
+  /// Resolve a unique plan name before choosing the reader for its format.
+  public Outcome<String> selectPlan(DigestPrefix prefix) throws EngineIoException {
     String typed = PlanReader.ID_PREFIX + prefix.digits();
     var store = history.receipts();
     return switch (history.layout() == null
@@ -210,7 +283,7 @@ public final class Applier {
         : PlanReader.find(history.layout(), prefix)) {
       case NameMatch.None _ -> refusal(store.unreadablePlan(typed, Cause.UNKNOWN));
       case NameMatch.Several _ -> refusal(store.unreadablePlan(typed, Cause.AMBIGUOUS));
-      case NameMatch.One one -> verified(one.name());
+      case NameMatch.One one -> new Outcome.Done<>(one.name());
     };
   }
 
@@ -305,7 +378,7 @@ public final class Applier {
     }
 
     Info latest = done.infos().getOrDefault(run.targetName(), info);
-    return stages(run, latest, new Held(Optional.of(lock), store, done.receipts()));
+    return stages(run, latest, new Held(lock, null, store, done.receipts()));
   }
 
   /// Validates the dry run's receipt view without taking the lock or replaying pending work.
@@ -316,7 +389,7 @@ public final class Applier {
       return refused(read);
     }
 
-    return stages(run, info, new Held(Optional.empty(), store, receipts));
+    return stages(run, info, new Held(null, null, store, receipts));
   }
 
   /// Shares one whole-plan preflight across all selected requests in this run.
@@ -326,13 +399,20 @@ public final class Applier {
       return refused(checked);
     }
 
-    return sendStages(run, info, held, preflight);
+    try {
+      return sendStages(run, info, held, preflight);
+    } catch (EngineIoException failure) {
+      throw failure;
+    } catch (IOException failure) {
+      throw new EngineIoException(held.store().directory(), "applying the plan", failure);
+    }
   }
 
   /// Checks the whole plan before fidelity sampling, publication or submission for this apply.
   /// Earlier receipt recovery can already have changed the local store and index.
   private Outcome<Preflight> preflight(Run run, Held held) throws EngineIoException {
-    Outcome<OptionalInt> start = firstStage(run, held);
+    Outcome<OptionalInt> start =
+        firstStage(run.plan(), run.targetName(), held.store(), held.receipts());
     if (!(start instanceof Outcome.Done<OptionalInt>(var stage))) {
       return new Outcome.Refused<>(Refusals.findings(start));
     }
@@ -342,6 +422,13 @@ public final class Applier {
       return new Outcome.Refused<>(Refusals.findings(owned));
     }
 
+    return serverChecks(run, stage, releaseChunks);
+  }
+
+  /// Shared plans derive release chunks from the checked index during receipt preparation.
+  private Outcome<Preflight> serverChecks(
+      Run run, OptionalInt stage, List<StoredReceipt.ConfirmChunk> releaseChunks)
+      throws EngineIoException {
     Outcome<ProtectionsFile.Content> unprotected = protections(run.plan());
     if (!(unprotected instanceof Outcome.Done<ProtectionsFile.Content>(var file))) {
       return new Outcome.Refused<>(Refusals.findings(unprotected));
@@ -358,21 +445,28 @@ public final class Applier {
   /// Resumes at the first unapplied stage after validating the target's stage receipts. An applied
   /// stage after a gap prevents resume. Zero stages select a whole-plan request, even when an empty
   /// `stages.json` is present.
-  private Outcome<OptionalInt> firstStage(Run run, Held held) throws EngineIoException {
-    PlanReading.Accepted plan = run.plan();
+  private Outcome<OptionalInt> firstStage(
+      PlanReading.Accepted plan,
+      String targetName,
+      ReceiptStore store,
+      List<StoredReceipt> receipts)
+      throws EngineIoException {
     if (plan.staging().isEmpty() || plan.cells().units().isEmpty()) {
       return new Outcome.Done<>(OptionalInt.empty());
     }
 
-    var mismatch =
-        StageProgress.firstRequestMismatch(held.store(), plan, run.targetName(), held.receipts());
+    var mismatch = StageProgress.firstRequestMismatch(store, plan, targetName, receipts);
     if (mismatch.isPresent()) {
-      return refusal(Reconciler.reconcileFinding(held.store(), mismatch.get(), Cause.WRONG_PLAN));
+      return refusal(Reconciler.reconcileFinding(store, mismatch.get(), Cause.WRONG_PLAN));
     }
 
+    var layout = history.layout();
+    var active =
+        layout != null && layout.features().contains(WorldFormat.SHARED_CLAIMS)
+            ? StageProgress.surviving(receipts)
+            : receipts;
     StageProgress progress =
-        StageProgress.of(
-            plan.planId(), run.targetName(), plan.staging().get().stages().size(), held.receipts());
+        StageProgress.of(plan.planId(), targetName, plan.staging().get().stages().size(), active);
     if (progress.firstUnapplied() == progress.applied().size()) {
       return refusal(planFinding(plan.planId(), Cause.APPLIED));
     }
@@ -517,7 +611,7 @@ public final class Applier {
   /// receipt. The first request publishes protections, including on resume. Later requests refresh
   /// server info for expiry. The next stage starts only after the current stage merges.
   private ApplyOutcome sendStages(Run run, Info start, Held first, Preflight preflight)
-      throws EngineIoException {
+      throws IOException {
     PlanReading.Accepted plan = run.plan();
     boolean withoutUnits = plan.cells().units().isEmpty();
     var sent = new ArrayList<ApplyOutcome.Sent>();
@@ -532,16 +626,9 @@ public final class Applier {
 
     while (true) {
       PlanReading.Request request = plan.request(stage).orElseThrow();
-      Map<String, Mask> masks = readMasks(run.families(), request, info);
-      List<Finding> refusals = ConfirmRead.check(request, run.server(), masks, directory);
-      if (!refusals.isEmpty()) {
-        return stopped(plan, sent, refusals);
-      }
-
-      List<Position> external = supports.external(request);
-      refusals = supports.checkEarlier(run.server(), request, external, masks);
-      if (!refusals.isEmpty()) {
-        return stopped(plan, sent, refusals);
+      var checked = checkRequest(run, request, info, directory, supports);
+      if (!(checked instanceof Outcome.Done<List<Position>>(var external))) {
+        return stopped(plan, sent, Refusals.findings(checked));
       }
 
       if (run.mode() == ApplyMode.DRY_RUN) {
@@ -603,7 +690,22 @@ public final class Applier {
       supports.landed(request.cells().units());
       stage = OptionalInt.of(following);
       held = held.withReceipts(landed.receipts());
+      var shared = held.shared();
+      if (shared != null) Planner.preflightShared(shared, plan.planId(), following);
     }
+  }
+
+  /// Check live confirmations and earlier supports under the same masks used for the request.
+  private static Outcome<List<Position>> checkRequest(
+      Run run, PlanReading.Request request, Info info, String directory, RequestSupports supports)
+      throws EngineIoException {
+    Map<String, Mask> masks = readMasks(run.families(), request, info);
+    List<Finding> refusals = ConfirmRead.check(request, run.server(), masks, directory);
+    if (!refusals.isEmpty()) return new Outcome.Refused<>(refusals);
+
+    List<Position> external = supports.external(request);
+    refusals = supports.checkEarlier(run.server(), request, external, masks);
+    return refusals.isEmpty() ? new Outcome.Done<>(external) : new Outcome.Refused<>(refusals);
   }
 
   /// The masks that the reads before a request compare under. A server that takes `predicted` is
@@ -641,8 +743,17 @@ public final class Applier {
       Held held,
       PlanReading.Request request,
       List<StoredReceipt.ConfirmChunk> releaseChunks)
-      throws EngineIoException {
+      throws IOException {
     ReceiptStore store = held.store();
+    var shared = held.shared();
+    if (shared != null) {
+      var receipt =
+          Planner.refreshShared(
+              shared, request.planId(), run.targetName(), new ReceiptStore.Review(run.review()));
+      if (receipt.isEmpty()) return refuse(planFinding(request.planId(), Cause.EMPTY));
+      var id = receipt.orElseThrow().id();
+      return new ApplyOutcome.Applied(request.planId(), id, store.directory() + "/" + id, 0);
+    }
     StoredReceipt prepared =
         store.prepareIndexOnly(
             new ReceiptStore.IndexOnlyInputs(
@@ -687,18 +798,11 @@ public final class Applier {
   /// Persists the request before submission and records the chunk locations, external supports and
   /// undo order that rollback needs without the plan directory. Only a request that carries
   /// releases records release chunks.
-  private StoredReceipt prepareReceipt(Run run, Info info, Held held, Transaction transaction)
+  private StoredReceipt prepareReceipt(
+      Run run, Held held, Transaction transaction, ApplyPreparation preparation)
       throws EngineIoException {
     ReceiptStore store = held.store();
     PlanReading.Request request = transaction.request();
-    var preparation =
-        new ApplyPreparation(
-            run.targetName(),
-            info.tick() + ServerRules.EXPIRY_TICKS,
-            RequestMasks.Form.of(info),
-            transaction.registry(),
-            run.families(),
-            new ReceiptStore.Review(run.review()));
     var inputs = preparation.inputs(request, transaction.releaseChunks(), transaction.supports());
     var builder = preparation.builder(request);
 
@@ -716,8 +820,23 @@ public final class Applier {
   /// lookup. A completed transaction whose merge is interrupted leaves a `done` receipt to recover
   /// without resubmitting the request.
   private Outcome<Landed> send(Run run, Info info, Held held, Transaction transaction)
-      throws EngineIoException {
-    StoredReceipt prepared = prepareReceipt(run, info, held, transaction);
+      throws IOException {
+    var preparation =
+        new ApplyPreparation(
+            run.targetName(),
+            info.tick() + ServerRules.EXPIRY_TICKS,
+            RequestMasks.Form.of(info),
+            transaction.registry(),
+            run.families(),
+            new ReceiptStore.Review(run.review()));
+    var shared = held.shared();
+    if (shared != null) {
+      var request = transaction.request();
+      return SharedWriter.send(
+              shared, request.planId(), request.stageNumber(), preparation, run.server())
+          .map(receipt -> new Landed(receipt, held.receipts()));
+    }
+    StoredReceipt prepared = prepareReceipt(run, held, transaction, preparation);
     byte[] request = held.store().requestBytes(prepared);
 
     return switch (Submission.run(
@@ -775,7 +894,7 @@ public final class Applier {
           new Outcome.Done<>(
               List.copyOf(
                   IndexFiles.commit(
-                      held.lock().orElseThrow(),
+                      Objects.requireNonNull(held.lock()),
                       site,
                       held.store(),
                       receipts,

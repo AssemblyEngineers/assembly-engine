@@ -274,6 +274,12 @@ public final class SnapshotStore {
     return loadSnapshot(prefix, LoadCheckpoint.NONE);
   }
 
+  /// An index comparison takes its dimension from the checked snapshot. Its coverage check counts
+  /// live records in other dimensions as unread.
+  public Outcome<SnapshotLoad> loadForIndex(DigestPrefix prefix) throws EngineIoException {
+    return resolve(prefix, LoadCheckpoint.NONE);
+  }
+
   /// Loads a stored snapshot by the same rules as [#loadSnapshot].
   ///
   /// @throws InterruptedException when cancellation is observed while loading the selected file or
@@ -285,6 +291,12 @@ public final class SnapshotStore {
 
   /// A cached load is only relevant once the selector names a unique file in the store.
   private <E extends Exception> Outcome<SnapshotLoad> loadSnapshot(
+      DigestPrefix prefix, LoadCheckpoint<E> checkpoint) throws EngineIoException, E {
+    return selected(resolve(prefix, checkpoint), prefix);
+  }
+
+  /// Resolve a unique snapshot before deciding which dimension rules apply to the caller.
+  private <E extends Exception> Outcome<SnapshotLoad> resolve(
       DigestPrefix prefix, LoadCheckpoint<E> checkpoint) throws EngineIoException, E {
     checkpoint.check();
     List<Selectable> named = selectable(prefix);
@@ -299,18 +311,18 @@ public final class SnapshotStore {
     Selectable one = named.getFirst();
     SnapshotCache kept = cache;
     if (kept == null) {
-      return selected(load(one, prefix, checkpoint), prefix);
+      return load(one, prefix, checkpoint);
     }
 
     Optional<SnapshotLoad> reused = kept.reuse(site, one.path());
     checkpoint.check();
     if (reused.isPresent()) {
-      return selected(new Outcome.Done<>(reused.orElseThrow()), prefix);
+      return new Outcome.Done<>(reused.orElseThrow());
     }
 
-    Outcome<SnapshotLoad> loaded = selected(load(one, prefix, checkpoint), prefix);
+    Outcome<SnapshotLoad> loaded = load(one, prefix, checkpoint);
     checkpoint.check();
-    if (loaded instanceof Outcome.Done<SnapshotLoad> done) {
+    if (selected(loaded, prefix) instanceof Outcome.Done<SnapshotLoad> done) {
       kept.keep(site, done.value());
     }
     return loaded;

@@ -201,6 +201,28 @@ public final class PlanReader {
     return rawFiles(directory, relative, PlanScope.sharedWorld(world));
   }
 
+  /// Read the routing hint only. The locked reader checks the complete manifest, including the
+  /// computed ID, world, assembly and dimension, before using the plan.
+  public static String sharedAssembly(OpenedWorld world, String id) throws IOException {
+    if (!PLAN_ID.matcher(id).matches() || PlanPaths.imported(world, id)) {
+      throw new IOException("Expected a new shared plan ID.");
+    }
+    var file = world.root().resolve(PlanPaths.directory(world, id)).resolve(PlanPaths.MANIFEST);
+    WorldView.checkManagedParent(world.root(), file);
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      throw new IOException("Expected a regular manifest.json");
+    }
+    var bytes = HistoryReads.read(file);
+    try {
+      var manifest = canonical(PlanPaths.MANIFEST, bytes);
+      return Tree.of(manifest, PlanReading.Stage.SCHEMA.cause(), PlanPaths.MANIFEST)
+          .member("assembly")
+          .string();
+    } catch (Abort invalid) {
+      throw new IOException(invalid.refusal().reason(), invalid);
+    }
+  }
+
   /// The ordinary disk reader still refuses this feature's files.
   public static Reading<Shared> readShared(
       OpenedWorld world, String id, Map<String, byte[]> bytes) {

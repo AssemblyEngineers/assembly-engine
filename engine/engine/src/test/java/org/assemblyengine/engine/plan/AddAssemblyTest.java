@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -133,6 +134,43 @@ class AddAssemblyTest {
   private static org.assemblyengine.sync.protocol.Box box(int x) {
     var at = new org.assemblyengine.sync.protocol.Position(x, 1, 1);
     return new org.assemblyengine.sync.protocol.Box(DIMENSION, at, at);
+  }
+
+  @Test
+  void reportsCompletedChecksAndPublicationOnlyForTheFirstConfirmation() throws IOException {
+    var print = fingerprint(AddAssembly.preview(world, LOFT));
+    var stage = world.store().resolve(".activation-next");
+    var marker = root.resolve(OpenedWorld.ACTIVATION);
+    var events = new ArrayList<Integer>();
+    var confirmed =
+        AddAssembly.confirm(
+            world,
+            LOFT,
+            print,
+            (done, total) -> {
+              assertEquals(12, total);
+              assertEquals(events.size() + 1, done);
+              events.add(done);
+              assertEquals(done >= 5 && done < 11, Files.exists(stage));
+              assertEquals(done >= 8 && done < 12, Files.exists(marker));
+              assertEquals(done >= 11, Files.exists(root.resolve("loft/assembly.ae")));
+            });
+    assertEquals(print, fingerprint(confirmed));
+    assertEquals(12, events.size());
+    var shared = OpenedWorld.readAssembly(root, "loft");
+    var further = fingerprint(AddAssembly.preview(shared, ROOF));
+    fingerprint(AddAssembly.confirm(shared, ROOF, further, (done, _) -> events.add(done)));
+    assertEquals(12, events.size());
+  }
+
+  @Test
+  void reportsOnlyCompletedChecksWhenThePreviewChanges() throws IOException {
+    var print = fingerprint(AddAssembly.preview(world, LOFT));
+    var events = new ArrayList<Integer>();
+    refused(AddAssembly.confirm(world, ROOF, print, (done, _) -> events.add(done)));
+    assertEquals(List.of(1, 2, 3), events);
+    assertFalse(Files.exists(world.store().resolve(".activation-next")));
+    assertFalse(Files.exists(root.resolve(OpenedWorld.ACTIVATION)));
   }
 
   @Test

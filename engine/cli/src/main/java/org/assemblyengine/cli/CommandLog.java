@@ -58,6 +58,14 @@ final class CommandLog {
     LOG.info("request ended with status {}", status);
   }
 
+  /// Record the outcome without quoting the assembly name or the preview.
+  static void assemblyChangeEnded(int status) {
+    if (status == ExitCode.REFUSED.status()) {
+      refused("the assembly change was refused");
+    }
+    LOG.info("assembly change ended with status {}", status);
+  }
+
   /// This process is a child of another `ae` process, with the role it was started for.
   static void child(String role) {
     LOG.info("running as the {} child process", role);
@@ -91,6 +99,14 @@ final class CommandLog {
 
   /// The world could not be opened. Its reason is fixed text unless a finding gave it.
   static void refused(WorldView.Invalid invalid) {
+    if (invalid instanceof WorldView.UnknownAssembly) {
+      refused("the world has no assembly of the name that was given");
+      return;
+    }
+    if (invalid instanceof WorldView.InvalidYield) {
+      refused("a yield in world.ae is invalid");
+      return;
+    }
     invalid
         .finding()
         .ifPresentOrElse(
@@ -181,6 +197,18 @@ final class CommandLog {
     LOG.error("nothing caught this error, so the process ends: {}", new WithoutMessages(thrown));
   }
 
+  /// The review can quote designs and block data. Log only the outcome and ordinary finding codes.
+  private static void sharedPlan(Event.SharedPlan shared) {
+    var report = shared.report();
+    if (report.refused()) {
+      refused("the assembly plan was refused");
+      refused(report.findings());
+    } else {
+      findings(Level.INFO, "warning", report.findings());
+      LOG.info("assembly plan published");
+    }
+  }
+
   /// Logs the findings of an event and the verdict of a comparison. Every other event is the result
   /// the exit status stands for, or is logged by the code that creates it: a failure because the
   /// event no longer has the exception, and a conversion because only its command knows whether it
@@ -192,11 +220,18 @@ final class CommandLog {
       case Event.SolveRefused refused -> refused(refused.findings());
       case Event.StaleSolveRefused refused -> refused(refused.findings());
       case Event.RollbackBlocked blocked -> refused(blocked.declined().findings());
+      case Event.SharedRollbackBlocked _ -> refused("a later shared change blocks rollback");
       case Event.ViewFailed failed -> refused(List.of(failed.finding()));
       case Event.Warned warned -> findings(Level.INFO, "warning", warned.findings());
       case Event.Planned planned -> findings(Level.INFO, "warning", planned.findings());
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Checked checked -> checked(checked.verdict());
       case Event.Diffed diffed -> diffed(diffed.verdict());
+      case Event.DriftChoice _ -> refused("the drift acceptance needs an assembly");
+      case Event.Accepted accepted -> {
+        if (!accepted.result().blocked().isEmpty())
+          refused("shared cells blocked drift acceptance");
+      }
       case Event.Started _,
           Event.SettleStarted _,
           Event.Progress _,
@@ -243,7 +278,6 @@ final class CommandLog {
           Event.RolledBack _,
           Event.StageRolledBack _,
           Event.Verified _,
-          Event.Accepted _,
           Event.Rendered _,
           Event.Built _,
           Event.Informed _,

@@ -21,6 +21,7 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
+import org.assemblyengine.engine.receipt.ReceiptIdentity;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
 import org.assemblyengine.extension.api.space.Position;
@@ -37,6 +38,7 @@ import org.jspecify.annotations.Nullable;
 /// @param site the directory of the site
 /// @param takeOuts the take-out of each loaded component that declares one, by component id
 /// @param receipts the receipts of the store
+/// @param sequence the complete receipt order for the snapshot's rollback boundary
 /// @param index the index, with every chunk of the plan's dimension when the plan releases anything
 /// @param snapshot the snapshot the plan is made against
 /// @param present the names of the elements of the design
@@ -46,6 +48,7 @@ record StillBuilt(
     @Nullable WorldView layout,
     Map<String, TakeOutDeclaration> takeOuts,
     List<StoredReceipt> receipts,
+    List<? extends ReceiptIdentity> sequence,
     IndexView index,
     SnapshotTiles snapshot,
     Set<String> present,
@@ -60,7 +63,7 @@ record StillBuilt(
       SnapshotTiles snapshot,
       Set<String> present,
       Set<String> releases) {
-    this(site, null, takeOuts, receipts, index, snapshot, present, releases);
+    this(site, null, takeOuts, receipts, receipts, index, snapshot, present, releases);
   }
 
   /// The owner table and release set use the same qualified names for a world plan.
@@ -68,11 +71,12 @@ record StillBuilt(
       WorldView layout,
       Map<String, TakeOutDeclaration> takeOuts,
       List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> sequence,
       IndexView index,
       SnapshotTiles snapshot,
       Set<String> present,
       Set<String> releases) {
-    this(layout.root(), layout, takeOuts, receipts, index, snapshot, present, releases);
+    this(layout.root(), layout, takeOuts, receipts, sequence, index, snapshot, present, releases);
   }
 
   /// The records a released element is judged by, of the listed roles, and whether it owns them.
@@ -181,7 +185,8 @@ record StillBuilt(
     asked.removeAll(
         layout == null
             ? RecordedContent.gone(site, receipts, index, snapshot, List.copyOf(asked))
-            : RecordedContent.gone(layout, receipts, index, snapshot, List.copyOf(asked)));
+            : RecordedContent.gone(
+                layout, receipts, sequence, index, snapshot, List.copyOf(asked)));
     return asked;
   }
 
