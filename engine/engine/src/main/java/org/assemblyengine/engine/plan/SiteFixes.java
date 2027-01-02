@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,27 +12,36 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.CanonicalText;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Kinds;
+import org.assemblyengine.engine.language.Language;
+import org.assemblyengine.engine.language.Parsed;
 import org.assemblyengine.engine.language.SiteCheck;
+import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.explain.Explainer;
+import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax;
+import org.assemblyengine.engine.language.syntax.Utf8;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
-/// Applies the fixes the finding catalog marks mechanical to a site's own design files, in passes,
+/// Applies certain member separator repairs before the mechanical passes on a site's own files,
 /// and gives each file in canonical form. It reads and writes no file and loads no component: the
 /// caller gives the design files and the kinds they bind against, so the same fixes apply to a site
 /// on disk, to files in an editor and to files whose components are described, not built.
 ///
 /// A pass binds the files as the passes before it left them and takes the preferred fix of each
-/// finding whose fix the catalog marks mechanical, the fix a code action offers. Nothing refuses
-/// because a finding remains.
+/// finding whose fix the catalog marks mechanical, the fix a code action offers. Remaining
+/// semantic findings do not prevent the fixes.
 public final class SiteFixes {
   private SiteFixes() {}
 
@@ -111,19 +121,35 @@ public final class SiteFixes {
       Function<Map<String, byte[]>, SiteCheck.Inspection> binding,
       @Nullable WorldView layout) {
     var own = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+    var locked = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     designs.forEach((path, bytes) -> {
-      if (kinds.library(path).isEmpty()) {
+      if (kinds.library(path).isPresent()) {
+        if (layout != null
+            && Language.editorDesign(layout.assembly(), kinds.libraries().keySet(), path)) {
+          locked.put(path, bytes);
+        }
+      } else if (layout == null
+          || path.equals("world.ae")
+          || path.equals(layout.assembly() + "/assembly.ae")
+          || Language.editorDesign(layout.assembly(), List.of(), path)) {
         own.put(path, bytes);
       }
     });
-    List<Finding> syntax = syntax(own, layout);
-    if (!syntax.isEmpty()) {
-      return new Outcome.Refused<>(syntax);
-    }
-
+    List<Finding> lockedSyntax = syntax(locked, layout);
+    if (!lockedSyntax.isEmpty()) return new Outcome.Refused<>(lockedSyntax);
     EditorResult.Metadata metadata = EditorProjection.metadata(kinds);
     var current = new LinkedHashMap<String, byte[]>(designs);
     int fixed = 0;
+    List<Finding> syntax = syntax(own, layout);
+    if (!syntax.isEmpty()) {
+      if (layout == null) return new Outcome.Refused<>(syntax);
+      var findings = binding.apply(current).findings();
+      fixed = repair(layout, own, findings, explainer(current, metadata));
+      if (fixed == 0) {
+        return new Outcome.Refused<>(syntax);
+      }
+      current.putAll(own);
+    }
     while (true) {
       Map<String, List<Explanation.Edit>> edits =
           mechanical(binding.apply(current).findings(), current, metadata, own.keySet());
@@ -143,6 +169,109 @@ public final class SiteFixes {
     return new Outcome.Done<>(new Result(edited, fixed));
   }
 
+  /// A trial covers a single block. Collect its edits against the original bytes and refuse the
+  /// batch if two findings claim the same token or a replacement is not a member assignment.
+  private static int repair(
+      WorldView layout,
+      Map<String, byte[]> own,
+      List<Finding> findings,
+      Explainer explainer) {
+    var edits = new TreeMap<String, List<Explanation.Edit>>(CodePointOrder.INSTANCE);
+    var sources = new LinkedHashMap<String, SourceText>();
+    for (Finding finding : findings) {
+      if (finding.code() != Code.SYNTAX
+          || finding.cause() != Cause.UNEXPECTED_CHARACTER
+          || !(finding.place() instanceof Place.Position point)
+          || !own.containsKey(point.path())
+          || !Language.editorDesign(layout.assembly(), List.of(), point.path())) {
+        continue;
+      }
+      var source = sources.get(point.path());
+      if (source == null) {
+        var bytes = Objects.requireNonNull(own.get(point.path()));
+        if (!(Utf8.decode(point.path(), bytes) instanceof Utf8.Decoded.Valid valid)) return 0;
+        source = valid.source();
+        sources.put(point.path(), source);
+      }
+      var candidate = separator(explainer.explain(finding), point, source);
+      if (candidate.isEmpty()) return 0;
+      edits.computeIfAbsent(point.path(), _ -> new ArrayList<>()).add(candidate.orElseThrow());
+    }
+    return combined(layout, own, edits);
+  }
+
+  private static Optional<Explanation.Edit> separator(
+      Explanation explanation, Place.Position point, SourceText source) {
+    var fixes = explanation.fixes();
+    if (fixes.size() != 1) return Optional.empty();
+    var fix = fixes.getFirst();
+    if (!fix.sure().equals(Optional.of("certain")) || fix.edits().size() != 1) {
+      return Optional.empty();
+    }
+    var edit = fix.edits().getFirst();
+    int start = source.offset(point.line(), point.column());
+    if (!edit.text().equals("=")
+        || !edit.range().path().equals(point.path())
+        || start >= source.length()
+        || edit.range().start() != start
+        || edit.range().end() != start + 1
+        || !source.spelling(start, start + 1).equals(":")) {
+      return Optional.empty();
+    }
+    return Optional.of(edit);
+  }
+
+  /// Strictly read every editable file with the complete batch in memory before binding again.
+  private static int combined(
+      WorldView layout,
+      Map<String, byte[]> own,
+      Map<String, List<Explanation.Edit>> edits) {
+    int count = 0;
+    for (var file : own.entrySet()) {
+      var changes = edits.get(file.getKey());
+      if (changes == null) {
+        if (format(layout, file.getKey(), file.getValue()) instanceof Outcome.Refused<?>) return 0;
+        continue;
+      }
+      var offsets = new HashSet<Integer>();
+      for (var edit : changes) {
+        if (!offsets.add(edit.range().start())) return 0;
+      }
+      var bytes = apply(file.getValue(), changes);
+      if (!(SourceReader.readDesign(file.getKey(), bytes) instanceof Outcome.Done<Parsed> done)) {
+        return 0;
+      }
+      for (var block : done.value().blocks()) {
+        assignments(block.body(), offsets);
+      }
+      if (!offsets.isEmpty()) return 0;
+      file.setValue(bytes);
+      count += changes.size();
+    }
+    return count;
+  }
+
+  /// A colon in a nested block header could also produce a readable call. Only a separator
+  /// between a written member name and its value can authorize this repair.
+  private static void assignments(Syntax.Value value, Set<Integer> offsets) {
+    if (value instanceof Syntax.ListValue list) {
+      for (var item : list.items()) assignments(item, offsets);
+    } else if (value instanceof Syntax.RecordValue record) {
+      for (var entry : record.entries()) {
+        if (entry instanceof Syntax.Member member) {
+          int start = member.name().offset() + member.name().text().length();
+          int end = member.value().offset();
+          for (int at = start; at < end; at++) offsets.remove(at);
+          assignments(member.value(), offsets);
+        } else if (entry instanceof Syntax.Block block) {
+          assignments(block.body(), offsets);
+        } else if (entry instanceof Syntax.Each row) {
+          assignments(row.body(), offsets);
+        }
+      }
+    }
+  }
+
   /// The edits of the fixes one pass applies, by the file they are in: the preferred fix of each
   /// finding whose fix the catalog marks mechanical, in one of the site's own files.
   private static Map<String, List<Explanation.Edit>> mechanical(
@@ -150,24 +279,10 @@ public final class SiteFixes {
       Map<String, byte[]> files,
       EditorResult.Metadata metadata,
       Set<String> own) {
-    var sources = new LinkedHashMap<String, EditorResult.Source>();
-    files.forEach((path, bytes) -> sources.put(path, new EditorResult.Source(bytes)));
-    var result =
-        new EditorResult(
-            List.of(),
-            sources,
-            List.of(),
-            Optional.empty(),
-            Optional.of(metadata),
-            Optional.empty(),
-            new EditorResult.Status(
-                new EditorResult.Stored.Unselected(),
-                new EditorResult.Stored.Unselected(),
-                List.of()));
-    var explainer = new Explainer(result);
-
+    var explainer = explainer(files, metadata);
     var edits = new TreeMap<String, List<Explanation.Edit>>(CodePointOrder.INSTANCE);
     for (Finding finding : findings) {
+      if (finding.code() == Code.SYNTAX || finding.code() == Code.NUMBER_SYNTAX) continue;
       Optional<FindingCatalog.Fix> listed = FindingCatalog.fix(finding.code(), finding.cause());
       if (listed.isEmpty() || !listed.orElseThrow().mechanical()) {
         continue;
@@ -183,6 +298,24 @@ public final class SiteFixes {
       }
     }
     return edits;
+  }
+
+  private static Explainer explainer(Map<String, byte[]> files, EditorResult.Metadata metadata) {
+    var sources = new LinkedHashMap<String, EditorResult.Source>();
+    files.forEach((path, bytes) -> sources.put(path, new EditorResult.Source(bytes)));
+    var result =
+        new EditorResult(
+            List.of(),
+            sources,
+            List.of(),
+            Optional.empty(),
+            Optional.of(metadata),
+            Optional.empty(),
+            new EditorResult.Status(
+                new EditorResult.Stored.Unselected(),
+                new EditorResult.Stored.Unselected(),
+                List.of()));
+    return new Explainer(result);
   }
 
   /// The text with each edit made, from the last to the first so that an offset stays where it was
@@ -210,6 +343,11 @@ public final class SiteFixes {
 
   private static Outcome<CanonicalText> format(
       @Nullable WorldView layout, String path, byte[] bytes) {
-    return layout == null ? Formatter.format(path, bytes) : Formatter.formatDesign(path, bytes);
+    if (layout == null
+        || path.equals("world.ae")
+        || path.equals(layout.assembly() + "/assembly.ae")) {
+      return Formatter.format(path, bytes);
+    }
+    return Formatter.formatDesign(path, bytes);
   }
 }
