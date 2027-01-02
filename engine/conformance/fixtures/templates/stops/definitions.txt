@@ -8,5 +8,5 @@ template platform band {
   pulse echo = pair
   pulse fixed { level = 3 }
   pulse empty {}
-  level = 8
 }
+template pulse bare {}
