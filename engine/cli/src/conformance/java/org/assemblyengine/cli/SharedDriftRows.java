@@ -22,8 +22,7 @@ record SharedDriftRows(
     // The earlier snapshot still has bay's stone, but shows air where loft placed its block.
     var diff = run(0, "index diff --snapshot " + snapshot);
     assertTrue(
-        diff.out().contains("(1, 64, 0) assembly loft, contributors loft.floor"),
-        diff::printed);
+        diff.out().contains("(1, 64, 0) assembly loft, contributors loft.floor"), diff::printed);
     assertTrue(diff.out().contains("drifted: 1 of 2 records read"), diff::printed);
     report.accept("index diff on drift", diff);
 
@@ -34,8 +33,7 @@ record SharedDriftRows(
     // Expose the surviving record to identify its owner and contributors, not just its count.
     var missing = run(0, "index diff --snapshot " + site.laterSnapshot(List.of()));
     assertTrue(
-        missing.out().contains("(0, 64, 0) assembly bay, contributors bay.base"),
-        missing::printed);
+        missing.out().contains("(0, 64, 0) assembly bay, contributors bay.base"), missing::printed);
     assertTrue(missing.out().contains("drifted: 1 of 1 records read"), missing::printed);
     report.accept("index accept-drift --assembly loft", accepted);
   }
@@ -43,7 +41,9 @@ record SharedDriftRows(
   void sharedCell() throws IOException {
     placeLoftStone(0);
     Files.writeString(
-        site.root().resolve("world.ae"), "\nyields loft { to = [bay] }\n", StandardOpenOption.APPEND);
+        site.root().resolve("world.ae"),
+        "\nyields loft { to = [bay] }\n",
+        StandardOpenOption.APPEND);
     // Refresh the visible owner before applying loft's hidden claim at the same cell.
     apply("bay", 0);
     apply("loft", 0);
