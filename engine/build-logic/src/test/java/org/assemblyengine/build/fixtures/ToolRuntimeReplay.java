@@ -661,17 +661,14 @@ public final class ToolRuntimeReplay {
       try (var descendants = front.descendants()) {
         return descendants
             .filter(ProcessHandle::isAlive)
-            .filter(
-                child -> child.info().arguments().filter(WorkerLifetime::workerCommand).isPresent())
+            .filter(child -> workerCommand(ProcessCommandLine.of(child)))
             .toList();
       }
     }
 
-    private static boolean workerCommand(String[] arguments) {
-      int count = arguments.length;
-      return count >= 2
-          && arguments[count - 2].equals(WORKER_MAIN)
-          && arguments[count - 1].equals("worker");
+    private static boolean workerCommand(List<String> words) {
+      int count = words.size();
+      return count >= 2 && words.subList(count - 2, count).equals(List.of(WORKER_MAIN, "worker"));
     }
   }
 

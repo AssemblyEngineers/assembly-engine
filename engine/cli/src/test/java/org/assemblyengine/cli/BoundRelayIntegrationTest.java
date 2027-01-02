@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
+import org.assemblyengine.build.fixtures.ProcessCommandLine;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -621,6 +622,7 @@ class BoundRelayIntegrationTest {
                           child = launcher.start(role);
                           if (role == Launcher.Role.COMPILE && seedChange != SeedChange.NONE) {
                             compileCommand.addAll(ProcessCommandLine.of(child.toHandle()));
+                            assertFalse(compileCommand.isEmpty(), "no command line to start again");
                           }
                         }
                         return role == Launcher.Role.COMPILE ? gate.wrap(child) : child;
