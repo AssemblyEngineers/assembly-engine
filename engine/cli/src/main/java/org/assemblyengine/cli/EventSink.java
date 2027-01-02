@@ -209,6 +209,10 @@ final class EventSink {
     out.print("\n");
   }
 
+  private void settled(boolean changed) {
+    out.print(changed ? "World settled.\n" : "Nothing to do.\n");
+  }
+
   /// Draws the human-readable outcome. Starts, progress and staged transaction totals are
   /// machine-readable events. The text stream reports the individual stage receipts.
   private void text(Event event) {
@@ -255,8 +259,7 @@ final class EventSink {
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
       case Event.SharedPlan shared -> sharedPlan(shared);
-      case Event.Settled(var changed) ->
-          out.print(changed ? "World settled.\n" : "Nothing to do.\n");
+      case Event.Settled(var changed) -> settled(changed);
       case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
       case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");
