@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -510,9 +511,9 @@ public final class Binder {
         var declared = kinds.members(extension.component(), extension.kind()).orElseThrow();
         var owner = extension.block().name();
         defaults
-            .get(owner.text())
+            .getOrDefault(owner.text(), Map.of())
             .forEach((member, value) -> {
-              NameRule rule = declared.get(member).rule();
+              NameRule rule = Objects.requireNonNull(declared.get(member)).rule();
               if (rule.kinds().isPresent()) {
                 references.add(
                     new Reference(

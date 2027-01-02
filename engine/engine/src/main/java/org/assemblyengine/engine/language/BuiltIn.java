@@ -88,6 +88,7 @@ public enum BuiltIn {
       fields = List.copyOf(fields);
     }
 
+    /// A field with no additional name requirement.
     Field(
         String name,
         Kind kind,
