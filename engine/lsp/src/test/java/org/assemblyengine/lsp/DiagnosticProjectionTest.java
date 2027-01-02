@@ -46,7 +46,7 @@ class DiagnosticProjectionTest {
             _ -> RANGE,
             spans::range,
             new DiagnosticProjection.Stamp(7, 2),
-            false);
+            DiagnosticProjection.FixConfidence.OMIT);
     var publications =
         projection.project(
             List.of(new Diagnostic(finding, Finding.Standing.ERROR)),
@@ -277,7 +277,7 @@ class DiagnosticProjectionTest {
             _ -> RANGE,
             _ -> RANGE,
             new DiagnosticProjection.Stamp(7, 2),
-            true);
+            DiagnosticProjection.FixConfidence.INCLUDE);
     var edits = List.of(new Explanation.Edit(new EditorQuery.Range("a.ae", 0, 1), ","));
     var syntax = new Explanation.Fix("Separate", "Two items", edits, true, Optional.of("likely"));
     var semantic = new Explanation.Fix("Rename", "New name", edits, true);
@@ -292,7 +292,7 @@ class DiagnosticProjectionTest {
         _ -> RANGE,
         span -> range(span.start(), span.end()),
         new DiagnosticProjection.Stamp(7, 2),
-        false);
+        DiagnosticProjection.FixConfidence.OMIT);
   }
 
   /// An explanation that adds nothing to the finding.

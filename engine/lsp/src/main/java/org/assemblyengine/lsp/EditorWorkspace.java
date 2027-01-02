@@ -256,7 +256,9 @@ final class EditorWorkspace implements AutoCloseable {
         diagnosticRanges(result)::range,
         spans::range,
         new DiagnosticProjection.Stamp(ready.compile(), ready.result().context()),
-        config.fixConfidence());
+        config.fixConfidence()
+            ? DiagnosticProjection.FixConfidence.INCLUDE
+            : DiagnosticProjection.FixConfidence.OMIT);
   }
 
   /// The converter of one result's finding places into protocol ranges, which reads each file once.

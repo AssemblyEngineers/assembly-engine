@@ -37,7 +37,13 @@ final class DiagnosticProjection {
   private final Function<Place.Position, JsonObject> range;
   private final Function<EditorQuery.Range, JsonObject> span;
   private final Stamp stamp;
-  private final boolean fixConfidence;
+  private final FixConfidence fixConfidence;
+
+  /// Whether the client asked for confidence on tested syntax fixes.
+  enum FixConfidence {
+    INCLUDE,
+    OMIT
+  }
 
   /// The compile a publication belongs to.
   ///
@@ -51,7 +57,7 @@ final class DiagnosticProjection {
       Function<Place.Position, JsonObject> range,
       Function<EditorQuery.Range, JsonObject> span,
       Stamp stamp,
-      boolean fixConfidence) {
+      FixConfidence fixConfidence) {
     this.uri = uri;
     this.range = range;
     this.span = span;
@@ -250,7 +256,7 @@ final class DiagnosticProjection {
   JsonObject actionData(Explanation.Fix fix) {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("effect", new JsonString(fix.effect()));
-    if (fixConfidence) {
+    if (fixConfidence == FixConfidence.INCLUDE) {
       fix.sure().ifPresent(sure -> members.put("sure", new JsonString(sure)));
     }
     return new JsonObject(members);
