@@ -69,9 +69,11 @@ public final class ExpansionIndex {
       if (namespace == Namespace.ELEMENT) elements.put(element, immutable);
     }
 
-    void name(SourceChain written, String name) {
+    void name(SourceChain written, String name, Namespace namespace) {
       instances.computeIfAbsent(written.token(), _ -> new ArrayList<>()).add(name);
-      if (ExpansionIndex.generated(written)) generated.putIfAbsent(name, written);
+      if (namespace == Namespace.ELEMENT && ExpansionIndex.generated(written)) {
+        generated.putIfAbsent(name, written);
+      }
     }
 
     ExpansionIndex build() {

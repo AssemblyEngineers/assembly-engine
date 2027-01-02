@@ -16,6 +16,7 @@ import java.util.Set;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.MemberEdit;
@@ -69,6 +70,10 @@ class TemplateWritesConformanceTest {
   TemplateWritesConformanceTest() throws IOException {}
 
   private EditorResult.Element element(int index) {
+    return element(inspection, index);
+  }
+
+  private static EditorResult.Element element(SiteCheck.Inspection inspection, int index) {
     var bound = inspection.elements().orElseThrow().get(index);
     return new EditorResult.Element(
         bound.name().substring("main.".length()),
@@ -86,7 +91,7 @@ class TemplateWritesConformanceTest {
   }
 
   @Test
-  void generatedNamesKeepTheirOwnCallEvenWhenTheValueTokenIsShared() {
+  void generatedNamesKeepTheirOwnCallEvenWhenTheValueTokenIsShared(@TempDir Path root) {
     var expansion = inspection.boundSite().orElseThrow().expansion();
     assertEquals(
         expansion.origins("first").get("beats[0].count").token(),
@@ -97,8 +102,32 @@ class TemplateWritesConformanceTest {
         expected,
         Engine.reservations(
             Set.of("first", "second"), metadata, List.of(element(0), element(1), element(2))));
-    var refused = Engine.refusedName(metadata, List.of(element(0), element(1)), "second_high");
+    var refused =
+        new Engine(root)
+            .refusedName(Map.of(), metadata, List.of(element(0), element(1)), "second_high");
     assertTrue(refused.orElseThrow().reason().contains(PATH + ":4:"));
+  }
+
+  @Test
+  void scratchChecksDeclarationsOutsideItsDestination(@TempDir Path root) {
+    var engine = new Engine(root);
+    String definitions =
+        """
+        template protection rule { box = { at = [0, 0, 0] size = [1, 1, 1] } }
+        protection edge = rule
+        template downgrade warning { code = "AE4090" reason = "example" }
+        """;
+    var sources =
+        Map.of(
+            PATH,
+            new EditorResult.Source(source),
+            "main/other.ae",
+            new EditorResult.Source(definitions.getBytes(UTF_8)));
+    for (String name : List.of("rule", "edge", "warning")) {
+      var refused = engine.refusedName(sources, metadata, List.of(), name).orElseThrow();
+      assertTrue(refused.reason().contains("main/other.ae:"));
+    }
+    assertTrue(engine.refusedName(sources, metadata, List.of(), "fresh").isEmpty());
   }
 
   @Test
@@ -149,16 +178,101 @@ class TemplateWritesConformanceTest {
   }
 
   private DesignRewrite.Request request(int target, List<DesignChange> changes) {
+    return request(source, element(target), changes, Optional.empty());
+  }
+
+  private DesignRewrite.Request request(
+      byte[] bytes,
+      EditorResult.Element target,
+      List<DesignChange> changes,
+      Optional<EditorResult.SiteConstraints> constraints) {
     return new DesignRewrite.Request(
-        Map.of(PATH, new EditorResult.Source(source)),
+        Map.of(PATH, new EditorResult.Source(bytes)),
         metadata,
         new EditorResult.RegisteredLoad(Map.of(), List.of(), Optional.empty()),
-        new EditorResult.AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of()),
+        new EditorResult.AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of(), constraints),
         List.of(),
-        new DesignRewrite.Origin.Solved(element(target), List.of()),
+        new DesignRewrite.Origin.Solved(target, List.of()),
         Set.of(COMPONENT),
         changes,
         Map.of());
+  }
+
+  @Test
+  void movingAProtectionKeepsItsWrittenBoxForm(@TempDir Path root) throws IOException {
+    var old = new EditorResult.Box(0, 0, 0, 0, 0, 0);
+    var constraints =
+        new EditorResult.SiteConstraints(
+            new EditorResult.Box(-16, -16, -16, 16, 16, 16),
+            Map.of("edge", old),
+            Optional.empty(),
+            Optional.empty(),
+            Map.of("edge", Set.of("plain")));
+    var moved = new EditorResult.Box(-2, 3, 4, 1, 3, 6);
+    var guard = new DesignChange.Guard("edge", moved, Optional.empty(), List.of());
+    var forms =
+        Map.of(
+            "at = [0, 0, 0] size = [1, 1, 1]", "at = [-2, 3, 4] size = [4, 1, 3]",
+            "min = [0, 0, 0] max = [0, 0, 0]", "min = [-2, 3, 4] max = [1, 3, 6]");
+    for (var form : forms.entrySet()) {
+      String protection = "protection edge { box = { " + form.getKey() + " } allows = [plain] }";
+      var batch =
+          request(protection.getBytes(UTF_8), element(3), List.of(guard), Optional.of(constraints));
+      var result = assertInstanceOf(DesignRewrite.Written.class, DesignPrinter.print(root, batch));
+      var text = new String(result.files().getFirst().after().bytes(), UTF_8);
+      assertTrue(text.contains(form.getValue()), text);
+    }
+  }
+
+  @Test
+  void aTemplatedDowngradeLeavesTheOrdinaryElementEditable(@TempDir Path root) throws IOException {
+    String design =
+        """
+        template downgrade warning { code = "AE4090" reason = "example" }
+        chime plain { pulse low { count = 3 } }
+        downgrade plain = warning
+        """;
+    var captured = new TemplateFixtures().inspect(design, "", "");
+    var expansion = captured.boundSite().orElseThrow().expansion();
+    var members = new DesignChange.Members(Map.of("beats", "[{ key = plain_low count = 4 }]"), "");
+    var batch =
+        request(design.getBytes(UTF_8), element(captured, 0), List.of(members), Optional.empty());
+    var result =
+        assertInstanceOf(
+            DesignRewrite.Written.class,
+            DesignPrinter.print(root, batch, null, expansion.generated()));
+    String text = new String(result.files().getFirst().after().bytes(), UTF_8);
+    assertEquals(design.replace("count = 3", "count = 4"), text);
+    var range = new SourceRange(new Place.Position(PATH, 3, 1), new Place.Position(PATH, 3, 26));
+    assertEquals(List.of("plain"), expansion.names(range));
+    assertTrue(expansion.origins(range).containsKey("code"));
+  }
+
+  @Test
+  void aLiteralRecordKeyIsNotAnInferredPath() throws IOException {
+    String design =
+        "template chime band { beats = [{ key = occupied count = 2 }] } chime first = band";
+    var captured = new TemplateFixtures().inspect(design, "", "");
+    var written = Set.of("band", "first");
+    var reserved = Engine.reservations(written, metadata, List.of(element(captured, 0)));
+    assertEquals(written, reserved);
+    assertEquals(
+        Set.of("first"), captured.boundSite().orElseThrow().expansion().generated().keySet());
+  }
+
+  @Test
+  void aMixedBlockIdentifiesItsWrittenNestedCall() throws IOException {
+    String design = "chime mixed {\n  pulse low = note\n}\n";
+    var bytes = new EditorResult.Source(design.getBytes(UTF_8));
+    for (int line : List.of(1, 2)) {
+      var refused = Engine.refusedMember(bytes, new Place.Position(PATH, line, 3)).orElseThrow();
+      assertTrue(refused.reason().contains("pulse low"), refused.reason());
+      assertTrue(refused.reason().contains("note"), refused.reason());
+      assertTrue(refused.reason().contains(PATH + ":2:"), refused.reason());
+    }
+    var captured = new TemplateFixtures().inspect(design, "template pulse note { count = 2 }", "");
+    var generated = captured.boundSite().orElseThrow().expansion().generated().get("mixed_low");
+    assertTrue(TemplateWrites.reason("mixed_low", generated).contains(PATH + ":2:"));
   }
 
   @Test

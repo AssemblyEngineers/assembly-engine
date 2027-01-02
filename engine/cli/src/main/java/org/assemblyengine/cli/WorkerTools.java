@@ -297,8 +297,12 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     EditorResult.Element element = selected.orElseThrow();
-    var refused =
-        Engine.refusedMember(binding.sources().get(element.start().path()), element.start());
+    var source = binding.sources().get(element.start().path());
+    if (source == null) {
+      error(channel, message, -32801, "Content modified", Map.of());
+      return;
+    }
+    var refused = Engine.refusedMember(source, element.start());
     if (refused.isPresent()) {
       error(channel, message, -32803, refused.orElseThrow().reason(), Map.of());
       return;
@@ -374,8 +378,11 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     var refused =
-        Engine.refusedName(
-            binding.metadata().orElseThrow(), binding.facts().elements(), request.name());
+        engine.refusedName(
+            binding.sources(),
+            binding.metadata().orElseThrow(),
+            binding.facts().elements(),
+            request.name());
     if (refused.isPresent()) {
       error(channel, message, -32803, refused.orElseThrow().reason(), Map.of());
       return;

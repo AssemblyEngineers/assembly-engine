@@ -158,7 +158,7 @@ public final class DesignPrinter {
       var read = SourceReader.readDesign(path, bytes);
       if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       for (Syntax.Block block : done.value().blocks()) {
-        if (!UNNAMED.contains(block.type().text())) {
+        if (block.declaration().isPresent() || !UNNAMED.contains(block.type().text())) {
           String written = block.name().text();
           var name = world ? localName(path, written, layout) : Optional.of(written);
           if (name.isEmpty()) continue;
@@ -259,6 +259,7 @@ public final class DesignPrinter {
   /// Reserve each generated row name at its first occurrence so a new block cannot claim it.
   private static void reserveRows(
       Map<String, SourceChain> names, EditorResult.Value member, String field) {
+    if (member.rowSources().isEmpty()) return;
     if (!(member.value() instanceof JsonArray rows)) return;
     for (int index = 0; index < rows.elements().size(); index++) {
       var chain = member.origins().get("[" + index + "]");
@@ -271,11 +272,19 @@ public final class DesignPrinter {
     }
   }
 
-  /// A scratch tool must refuse a generated name before asking the tool to create a proposal.
+  /// Check the whole captured namespace before a scratch tool opens. Definitions and kernel blocks
+  /// can reserve a name without contributing an editor element.
   public static Optional<MemberEdit.Template> refusedName(
-      EditorResult.Metadata metadata, List<EditorResult.Element> elements, String name) {
-    return Optional.ofNullable(generated(metadata, elements).get(name))
-        .map(chain -> new MemberEdit.Template(TemplateWrites.reason(name, chain)));
+      Map<String, EditorResult.Source> sources,
+      @Nullable WorldView layout,
+      EditorResult.Metadata metadata,
+      List<EditorResult.Element> elements,
+      String name) {
+    var chain = generated(metadata, elements).get(name);
+    if (chain != null)
+      return Optional.of(new MemberEdit.Template(TemplateWrites.reason(name, chain)));
+    var held = index(sources, layout, List.copyOf(metadata.libraries().keySet())).get(name);
+    return held == null ? Optional.empty() : TemplateWrites.refusal(held.file(), held.block());
   }
 
   /// Why a new block cannot go to a file, or nothing. A file that the capture has takes it, unless
@@ -663,12 +672,11 @@ public final class DesignPrinter {
     var block =
         added.isEmpty() ? existing.block() : BlockEdit.appended(existing.block(), ALLOWS, added);
     if (!moved) return replace(existing, BlockEdit.text(block));
+    var proposed = Shapes.only(written.body(), BOX).orElseThrow().value();
     var value =
-        Shapes.members(written.body()).stream()
-            .filter(member -> member.name().text().equals(BOX))
-            .map(Syntax.Member::value)
-            .toList();
-    return replace(existing, BlockEdit.edit(block, BOX, value).block());
+        BoxEdits.retain(block.body(), BOX, Kinds.Declared.required(Kinds.Type.BOX), proposed);
+    if (value.isEmpty()) return "the protection box cannot be represented exactly";
+    return replace(existing, BlockEdit.edit(block, BOX, List.of(value.orElseThrow())).block());
   }
 
   /// Deletes a protection that lets the solved element through. A site that has no block of the

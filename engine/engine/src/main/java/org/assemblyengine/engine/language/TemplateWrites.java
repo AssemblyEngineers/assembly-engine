@@ -30,22 +30,32 @@ final class TemplateWrites {
   /// A direct edit has only the source of the file it would change.
   static Optional<MemberEdit.Template> refusal(Parsed file, Syntax.Block block) {
     if (!TemplateExpansion.needed(block)) return Optional.empty();
-    var start = Positions.at(file.source(), block.name().offset());
-    String owner = block.type().text() + " " + block.name().text();
-    String detail = block.call().map(call -> " uses template " + call.name().text()).orElse("");
+    var written = firstCall(block);
+    var start = Positions.at(file.source(), written.name().offset());
+    String owner = written.type().text() + " " + written.name().text();
+    String detail = written.call().map(call -> " uses template " + call.name().text()).orElse("");
     return Optional.of(
         new MemberEdit.Template(
             "cannot edit template source in " + owner + " at " + location(start) + detail));
+  }
+
+  /// An ordinary owner can contain a protected row several levels down.
+  private static Syntax.Block firstCall(Syntax.Block block) {
+    if (block.call().isPresent() || block.declaration().isPresent()) return block;
+    for (var entry : block.body().entries()) {
+      if (entry instanceof Syntax.Block child && TemplateExpansion.needed(child)) {
+        return firstCall(child);
+      }
+    }
+    return block;
   }
 
   /// A generated path may share a definition token with another instance. Identify its own call.
   static String reason(String name, SourceChain chain) {
     var written = new StringBuilder("cannot edit ").append(name);
     for (var origin : chain.origins()) {
-      if (origin.label().equals("Instance") || origin.label().equals("Definition")) {
-        written.append(", ").append(origin.label()).append(" at ");
-        written.append(location(origin.range().start()));
-      }
+      written.append(", ").append(origin.label()).append(" at ");
+      written.append(location(origin.range().start()));
     }
     return written.toString();
   }
