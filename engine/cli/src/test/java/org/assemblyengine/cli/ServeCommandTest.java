@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
-import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,7 +35,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -1825,32 +1823,8 @@ class ServeCommandTest {
 
   /// Starts the packaged CLI so each session owns its children and uses the real launch options.
   private Process startServeProcess(ProcessBuilder.Redirect error) throws IOException {
-    SourceLauncher.assumeRunnable();
     Path engine = Path.of(System.getProperty("assembly.fixtureRoot")).getParent().getParent();
-    String modules =
-        Stream.concat(
-                Stream.of(
-                        "cli",
-                        "authoring",
-                        "authoring-api",
-                        "lsp",
-                        "serve",
-                        "workspace",
-                        "engine",
-                        "canonical-json",
-                        "extension-api",
-                        "logging",
-                        "sync-protocol",
-                        "world")
-                    .map(name -> engine.resolve(name + "/build/libs/" + name + ".jar")),
-                Stream.of(engine.resolve("cli/build/library-jars")))
-            .map(Path::toString)
-            .collect(Collectors.joining(File.pathSeparator));
-    return new ProcessBuilder(
-            engine.resolveSibling("bin").resolve("ae-java").toString(),
-            Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-            modules,
-            "serve")
+    return new ProcessBuilder(SourceLauncher.command(engine, List.of("serve")))
         .directory(site.toFile())
         .redirectError(error)
         .start();
