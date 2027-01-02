@@ -18,10 +18,9 @@ import org.jspecify.annotations.Nullable;
 /// Walk the written graph in binding order. Each visit consumes a unit before descent, so even an
 /// unused exponential graph costs at most the compile limit plus the first excess.
 final class TemplateBudget {
-  static final int COMPILE_LIMIT = 100_000;
+  private static final int COMPILE_LIMIT = 1_000_000;
   private static final int ELEMENT_LIMIT = 10_000;
   private final TemplateGraph graph;
-  private final int limit;
   private int total;
   private int work;
   private int rows;
@@ -35,10 +34,8 @@ final class TemplateBudget {
   /// Rows and expansion units have independent limits within an element.
   private record Charge(boolean row, boolean expanded) {}
 
-  TemplateBudget(TemplateGraph graph, int limit) {
-    if (limit < 1 || limit > 1_000_000) throw new IllegalArgumentException("Invalid trial limit");
+  TemplateBudget(TemplateGraph graph) {
     this.graph = graph;
-    this.limit = limit;
   }
 
   /// Count the complete graph or stop at its first excess.
@@ -129,8 +126,7 @@ final class TemplateBudget {
     else if (charge.row() && ++rows > ELEMENT_LIMIT) excess(call, "10,000 rows for this element");
     else if (charge.expanded() && ++work > ELEMENT_LIMIT)
       excess(call, "10,000 units for this instance");
-    else if (++total > limit)
-      excess(call, (limit == COMPILE_LIMIT ? "100,000" : "1,000,000") + " units for this compile");
+    else if (++total > COMPILE_LIMIT) excess(call, "1,000,000 units for this compile");
     return !failed;
   }
 

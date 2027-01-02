@@ -202,8 +202,7 @@ public final class Binder {
 
     Optional<Parsed> site = files.stream().filter(Binder::isSiteFile).findFirst();
     site.ifPresentOrElse(binder::siteFile, binder::missingSiteFile);
-    binder.expand(
-        files.stream().filter(file -> !isSiteFile(file)).toList(), TemplateBudget.COMPILE_LIMIT);
+    binder.expand(files.stream().filter(file -> !isSiteFile(file)).toList());
 
     for (Parsed file : files) {
       bound.add(isSiteFile(file) ? new BoundFile(file, List.of()) : binder.designFile(file));
@@ -218,17 +217,6 @@ public final class Binder {
       Kinds kinds,
       Predicate<String> dataFile,
       List<SolvedFiles.Entry> solvedEntries) {
-    return bindWorld(layout, files, kinds, dataFile, solvedEntries, TemplateBudget.COMPILE_LIMIT);
-  }
-
-  /// A bounded trial uses the same binding path as production.
-  static Outcome<BoundSite> bindWorld(
-      WorldView layout,
-      List<Parsed> files,
-      Kinds kinds,
-      Predicate<String> dataFile,
-      List<SolvedFiles.Entry> solvedEntries,
-      int limit) {
     var binder = new Binder(kinds, dataFile, solvedEntries);
     binder.world = layout;
     binder.siteName = layout.world();
@@ -255,8 +243,7 @@ public final class Binder {
         files.stream()
             .filter(file ->
                 !file.source().path().equals("world.ae") && !file.source().path().equals(assembly))
-            .toList(),
-        limit);
+            .toList());
     for (Parsed file : files) {
       String path = file.source().path();
       boolean header = path.equals("world.ae") || path.equals(assembly);
@@ -266,13 +253,13 @@ public final class Binder {
   }
 
   /// Ordinary designs bypass template validation and allocation.
-  private void expand(List<Parsed> designs, int limit) {
+  private void expand(List<Parsed> designs) {
     if (designs.stream()
         .flatMap(file -> file.blocks().stream())
         .noneMatch(TemplateExpansion::needed)) {
       return;
     }
-    expansion = new TemplateExpansion(designs, this, limit);
+    expansion = new TemplateExpansion(designs, this);
   }
 
   TemplateSources sources() {

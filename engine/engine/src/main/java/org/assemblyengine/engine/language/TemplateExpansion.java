@@ -46,12 +46,12 @@ final class TemplateExpansion {
   private final boolean refused;
 
   /// Check the graph and its budget before creating any expanded syntax nodes.
-  TemplateExpansion(List<Parsed> designs, Binder binder, int limit) {
+  TemplateExpansion(List<Parsed> designs, Binder binder) {
     sources = binder.sources();
     graph = new TemplateGraph(designs, binder);
     for (var root : graph.roots) written.put(new TemplateSources.Node(root.block()), root);
     int before = sources.findings.size();
-    new TemplateBudget(graph, limit).check();
+    new TemplateBudget(graph).check();
     refused = sources.findings.size() > before;
     if (!refused) new TemplateChecks(graph, binder).check();
   }
