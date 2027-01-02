@@ -184,6 +184,15 @@ public record Member(
   }
 
   /// Creates a member with the given local names and no lookup requirement or warning request.
+  ///
+  /// @param name the member name in the enclosing declaration
+  /// @param type the value or feature type
+  /// @param presence whether the value can be omitted
+  /// @param choices the declared words for a choice, otherwise empty
+  /// @param fields the record fields in declaration order, otherwise empty
+  /// @param dataFileKind how to read a data file
+  /// @param peerArea whether a box is visible to peer solvers
+  /// @param names the scope and use of a name, otherwise empty
   public Member(
       Name name,
       Type type,

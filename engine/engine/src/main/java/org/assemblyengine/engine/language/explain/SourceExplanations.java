@@ -990,7 +990,11 @@ final class SourceExplanations {
       var words = choices.getOrDefault(fixed, List.of());
       var value = at.member().map(Member::value).orElse(List.of());
       draft.summary(owner + " has no member `" + name + "`. Did you mean `" + fixed + "`?");
-      if (!writeField(draft, fixed, words, value)) return;
+      if (words.isEmpty()) {
+        draft.step("Rename `" + name + "` to `" + fixed + "`.");
+      } else if (!writeField(draft, fixed, words, value)) {
+        return;
+      }
       draft
           .summary(
               owner
