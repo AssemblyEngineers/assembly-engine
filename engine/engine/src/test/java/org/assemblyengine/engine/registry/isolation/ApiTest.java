@@ -90,6 +90,13 @@ class ApiTest {
     assertEquals("fixture.common", Api.packageOf("fixture.common.Left"));
   }
 
+  @Test
+  void anEngineAtTheTemplateLevelRefusesTheNamedRowLevel() {
+    assertTrue(Api.accepts(0, 5, 36, 36));
+    assertFalse(Api.accepts(0, 5, 37, 36));
+    assertTrue(Api.accepts(0, 5, 37));
+  }
+
   // The same major and minor, and a patch at most the engine's.
   @Test
   void aLevelIsAcceptedOnlyWithTheSameMajorAndMinorAndNoLaterPatch() {
