@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -13,6 +17,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine.Help.Ansi;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /// Both assemblies have the same local element. Only the sibling has an unreadable answer.
@@ -59,6 +65,7 @@ class SharedSolveConformanceTest {
           solved.path("newUri").asString());
       assertTrue(result.toString().contains("/bindings/bay.json"), run::printed);
       assertFalse(run.out().contains("amber"), run::printed);
+      checkReview(sibling, result);
       assertFalse(Files.exists(root.resolve("bay/data/solved/main.answer")));
       CaseFiles.assertSameFiles(before, CaseFiles.read(sibling));
     }
@@ -78,6 +85,28 @@ class SharedSolveConformanceTest {
       assertFalse(Files.exists(root.resolve(".ae-world/jobs")));
       CaseFiles.assertSameFiles(before, CaseFiles.read(root));
     }
+  }
+
+  /// The job selects the assembly even if check-solve starts in a sibling's directory.
+  private void checkReview(Path directory, JsonNode result) throws IOException {
+    var json = new ObjectMapper();
+    var request = json.createObjectNode();
+    request.putObject("open");
+    request.putArray("offers").add(result);
+    var output = new ByteArrayOutputStream();
+    var error = new ByteArrayOutputStream();
+    int status =
+        Ae.run(
+            LinkSite.command(root, "--json", "check-solve"),
+            directory,
+            new ByteArrayInputStream(json.writeValueAsBytes(request)),
+            new Ae.Output(
+                new PrintStream(output, true, StandardCharsets.UTF_8),
+                new PrintStream(error, true, StandardCharsets.UTF_8),
+                Ansi.OFF));
+    var text = output.toString(StandardCharsets.UTF_8);
+    assertEquals(0, status, () -> text + error.toString(StandardCharsets.UTF_8));
+    assertEquals("approved", json.readTree(text).path("event").asString(), text);
   }
 
   private CaseFiles.Run solve(Path directory, List<String> arguments) throws IOException {
