@@ -22,7 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1393,10 +1392,7 @@ class ServeCommandTest {
                 .toHandle()
                 .descendants()
                 .filter(ProcessHandle::isAlive)
-                .anyMatch(child ->
-                    child.info().arguments().stream()
-                        .flatMap(Arrays::stream)
-                        .anyMatch("worker"::equals)));
+                .anyMatch(child -> ProcessCommandLine.of(child).contains("worker")));
         assertEquals("", Files.readString(site.resolve(".ae-world/jobs/serve-1")));
         assertTrue(Files.notExists(site.resolve("roads-registered")));
       } finally {
@@ -1644,10 +1640,8 @@ class ServeCommandTest {
       List<ProcessHandle> first =
           children("compile").stream()
               .filter(child ->
-                  child.info().arguments().stream()
-                      .map(List::of)
-                      .anyMatch(args ->
-                          args.containsAll(List.of("--snapshot", "bda5", "--registry", "505d"))))
+                  ProcessCommandLine.of(child)
+                      .containsAll(List.of("--snapshot", "bda5", "--registry", "505d")))
               .toList();
       assertEquals(1, first.size());
       ProcessHandle original = first.getFirst();
@@ -1815,8 +1809,7 @@ class ServeCommandTest {
         .children()
         .filter(ProcessHandle::isAlive)
         .filter(child ->
-            child.info().arguments().stream()
-                .flatMap(Arrays::stream)
+            ProcessCommandLine.of(child).stream()
                 .anyMatch(argument -> List.of(roles).contains(argument)))
         .toList();
   }
