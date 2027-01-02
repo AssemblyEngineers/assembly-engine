@@ -44,6 +44,9 @@ val hostClient = tasks.register<Exec>("hostClient") {
     val program = layout.buildDirectory.file("host-client/ae-host-client").get().asFile
     inputs.file(source).withPropertyName("source")
     outputs.file(program).withPropertyName("program")
+    // The client is written for Unix sockets and threads. Only EngineHostTest needs it.
+    val windows = System.getProperty("os.name").startsWith("Windows")
+    onlyIf { !windows }
     commandLine("cc", "-std=c11", "-pthread", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-O2", "-Wall",
         "-Wextra", "-Werror", "-o", program, source)
 }
