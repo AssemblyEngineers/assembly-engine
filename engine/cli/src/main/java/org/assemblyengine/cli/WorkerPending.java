@@ -136,7 +136,7 @@ final class WorkerPending {
     // The parts are registered only when there is a solver to pick, as a run asks for its listing.
     var listing =
         order.elements().isEmpty()
-            ? new StaleSchedule.Listing(List.of(), Set.of())
+            ? new StaleSchedule.Listing(List.of(), Set.of(), List.of())
             : StaleSchedule.Listing.of(WorkerSolve.loadCatalog(capture));
     var refused = order.refused();
     List<StaleSchedule.Alone> alone = List.of();
@@ -145,7 +145,7 @@ final class WorkerPending {
       Path assembly = JobPaths.captured(site, capture.binding()).assembly();
       var selection =
           StaleSchedule.select(assembly, elements, order.elements(), listing, authoring);
-      refused = selection.refused().stream().toList();
+      refused = selection.refused();
       alone = selection.alone();
     }
 

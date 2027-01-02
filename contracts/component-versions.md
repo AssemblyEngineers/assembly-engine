@@ -74,6 +74,8 @@ For an index request, keep `--version` as an exact pin for a single ID. Reject i
 
 For disk requests, use exactly the supplied jars and the other locked jars. Refuse conflicting files for the same ID. If no set fits, name the blocking requirement and the pinned or highest available release, or say that no release is available. Give the applicable command for changing a pin or supplying the missing jars together. A new or worsened conflict must refuse the operation even when another requirement of the same component was already unmet. Keep the existing repair behavior for unrelated preexisting findings. Never publish a partial lock.
 
+On either form, refuse a jar the run would add or replace whose `authoring.api` the Engine's authoring worker does not accept, with `AE8022 unsupported_api` and the levels it does accept. One such part keeps every authoring part of the world from loading. As for an extension API the Engine does not accept, do not choose an older release in its place. The refusal is for a jar that changes the lock, by being added or by replacing another, so a jar the lock already names stays locked, and is stored again when its file is missing.
+
 ## The library of a replaced component
 
 A jar can carry one library, which the lock names under the component's own ID. An update often changes both. The lock does not say where a library came from, and does not need to: the locked jar shows it.

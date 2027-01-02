@@ -33,10 +33,13 @@ public sealed interface PartsLoad {
   /// constructed or while it registered, so no part is loaded.
   ///
   /// @param thrown what it threw: what the constructor threw rather than the reflection's wrapper
-  record Threw(Throwable thrown) implements PartsLoad {
-    /// Checks the throwable.
+  /// @param finding the AE8022 that names the component and its jar, and the type of what was
+  ///   thrown but not its message, which an extension writes and which may quote anything
+  record Threw(Throwable thrown, Finding finding) implements PartsLoad {
+    /// Checks the throwable and the finding.
     public Threw {
       Objects.requireNonNull(thrown, "a failed load needs what was thrown");
+      Objects.requireNonNull(finding, "a failed load needs the finding of its part");
     }
   }
 }

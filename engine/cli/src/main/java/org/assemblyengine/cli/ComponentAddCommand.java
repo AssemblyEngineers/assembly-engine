@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.authoring.AuthoringParts;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.ComponentSource;
 import picocli.CommandLine.Command;
@@ -108,7 +109,7 @@ final class ComponentAddCommand implements SiteCommand {
         layout ->
             SiteCommand.finish(
                 events,
-                new Engine(layout).addComponents(source, readTimeout),
+                new Engine(layout).addComponents(source, readTimeout, AuthoringParts::levelRefusal),
                 Event.ComponentsMet::new));
   }
 }

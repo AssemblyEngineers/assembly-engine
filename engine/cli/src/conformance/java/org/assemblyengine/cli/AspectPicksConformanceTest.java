@@ -358,7 +358,7 @@ class AspectPicksConformanceTest {
       var finding = findings.getFirst();
       throw new AssertionError(finding.code().text() + " " + finding.cause().text());
     }
-    if (loaded instanceof PartsLoad.Threw(var failure)) throw new AssertionError(failure);
+    if (loaded instanceof PartsLoad.Threw(var failure, _)) throw new AssertionError(failure);
     assertInstanceOf(PartsLoad.Loaded.class, loaded);
   }
 

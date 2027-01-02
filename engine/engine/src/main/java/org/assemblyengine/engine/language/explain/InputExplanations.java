@@ -318,7 +318,20 @@ final class InputExplanations {
 
   /// The worker refuses an authoring part and loads none of the site's authoring parts.
   static void authoringPart(Draft draft) {
-    String name = draft.finding() instanceof Finding.Named named ? named.name() : "";
+    String name = "";
+    String reason = "";
+    if (draft.finding() instanceof Finding.Named named) {
+      name = named.name();
+      reason = named.reason();
+    }
+    // Text for a terminal shows the summary and the first step, so the reason is part of the
+    // summary.
+    String consequence =
+        reason.isEmpty()
+            ? ", so it loads no authoring part of the world and no tool or solver runs."
+            : ". "
+                + reason
+                + " The worker loads no authoring part of the world, so no tool or solver runs.";
     draft
         .category(Category.COMPONENT)
         .summary(
@@ -326,8 +339,24 @@ final class InputExplanations {
                 + name
                 + "` ("
                 + Prose.words(draft.finding().cause())
-                + "), so it loads no authoring part of the world and no tool or solver runs. Plans"
-                + " are not affected.")
+                + ")"
+                + consequence
+                + " Plans are not affected.");
+    // Whoever meets these two most often holds another author's jar and cannot rebuild it.
+    if (draft.finding().cause() == Cause.UNSUPPORTED_API) {
+      draft.step(
+          "Update `ae`, or lock a release of the component built for an authoring API level this"
+              + " `ae` loads.");
+      return;
+    }
+    // Only a part that threw has a reason under another cause.
+    if (!reason.isEmpty()) {
+      draft.step(
+          "Lock a release of the component that loads, or report this finding to its author. No"
+              + " change to a design file fixes it.");
+      return;
+    }
+    draft
         .step(
             "Rebuild the authoring part as the cause says, against the authoring API level the"
                 + " worker accepts, with its entry and exports named in the `authoring` member of"

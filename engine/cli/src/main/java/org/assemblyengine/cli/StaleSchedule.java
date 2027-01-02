@@ -38,7 +38,9 @@ final class StaleSchedule {
   record Offered(String component, String name, Set<String> kinds) {}
 
   /// The solvers of a captured generation and the elements declared in its locked libraries.
-  record Listing(List<Offered> solvers, Set<String> locked) {
+  ///
+  /// @param unloaded the findings of the parts that kept every solver from loading
+  record Listing(List<Offered> solvers, Set<String> locked, List<Finding> unloaded) {
     /// Lists a captured generation whose parts are registered.
     static Listing of(WorkerSolve.Capture capture) {
       var uses = capture.binding().facts().load().orElseThrow().uses();
@@ -61,7 +63,7 @@ final class StaleSchedule {
           .filter(element ->
               libraries.stream().anyMatch(root -> element.start().path().startsWith(root + "/")))
           .forEach(element -> locked.add(element.name()));
-      return new Listing(solvers, locked);
+      return new Listing(solvers, locked, capture.unloaded());
     }
 
     /// The members of the message a standalone worker gives the listing to its owner in.
@@ -78,7 +80,13 @@ final class StaleSchedule {
                     "kinds",
                     strings(solver.kinds()))));
       }
-      return Map.of("solvers", new JsonArray(offered), "locked", strings(locked));
+      return Map.of(
+          "solvers",
+          new JsonArray(offered),
+          "locked",
+          strings(locked),
+          "unloaded",
+          UnloadedParts.message(unloaded));
     }
 
     /// Reads [#message]; empty when the worker sent something else instead.
@@ -94,7 +102,9 @@ final class StaleSchedule {
                 text(members.get(NAME)),
                 texts(members.get("kinds"))));
       }
-      return Optional.of(new Listing(offered, texts(reply.members().get("locked"))));
+      var unloaded = (JsonArray) Objects.requireNonNull(reply.members().get("unloaded"));
+      return Optional.of(
+          new Listing(offered, texts(reply.members().get("locked")), UnloadedParts.read(unloaded)));
     }
 
     /// The solvers that list the kind, of which exactly one must, for a run to solve it.
@@ -134,10 +144,12 @@ final class StaleSchedule {
   /// It is a step of the finding that refuses a run because it cannot choose.
   record Alone(String text, String command) {}
 
-  /// The steps of a run, or the first refusal that keeps it from its first job.
+  /// The steps of a run, or what keeps it from its first job.
   ///
+  /// @param refused the first refusal of an element, or every finding of the parts when they cannot
+  ///   be loaded, and empty when the run can start
   /// @param alone the commands of an `ambiguous_solver` refusal, empty for every other
-  record Selection(List<Step> steps, Optional<Finding> refused, List<Alone> alone) {}
+  record Selection(List<Step> steps, List<Finding> refused, List<Alone> alone) {}
 
   /// Orders the pending elements of a bound design.
   ///
@@ -179,6 +191,10 @@ final class StaleSchedule {
       Listing listing,
       EditorResult.AuthoringCapture authoring)
       throws IOException {
+    // With no part loaded every element would lack a solver, which names neither cause nor part.
+    if (!listing.unloaded().isEmpty()) {
+      return new Selection(List.of(), listing.unloaded(), List.of());
+    }
     var kinds = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     elements.forEach(element -> kinds.put(element.name(), element.kind()));
     var stores = new TreeMap<String, List<Finding>>(CodePointOrder.INSTANCE);
@@ -192,7 +208,7 @@ final class StaleSchedule {
             listing.locked().contains(element)
                 ? List.<Alone>of()
                 : alone(steps, element, matching, authoring);
-        return new Selection(List.of(), Optional.of(named(Cause.AMBIGUOUS_SOLVER, element)), alone);
+        return new Selection(List.of(), List.of(named(Cause.AMBIGUOUS_SOLVER, element)), alone);
       }
       if (listing.locked().contains(element)) return refused(solve(Cause.LOCKED_LIBRARY, element));
 
@@ -204,7 +220,7 @@ final class StaleSchedule {
       if (!store.isEmpty()) return refused(store.getFirst());
       steps.add(new Step(element, matching.getFirst()));
     }
-    return new Selection(steps, Optional.empty(), List.of());
+    return new Selection(steps, List.of(), List.of());
   }
 
   /// The commands that get past a choice of solver: one for each element the run had picked a
@@ -260,7 +276,7 @@ final class StaleSchedule {
   }
 
   private static Selection refused(Finding finding) {
-    return new Selection(List.of(), Optional.of(finding), List.of());
+    return new Selection(List.of(), List.of(finding), List.of());
   }
 
   /// The elements the compile reports as pending whose kind declares a solved member, in code point

@@ -71,6 +71,17 @@ class JarDeclarationTest {
   }
 
   @Test
+  void aPartsLevelIsReadOnlyWhereItHasTheFormOfALevel() throws IOException {
+    String declared = "{\"id\": \"example.apex\", \"authoring\": {\"api\": ";
+    assertEquals(
+        Optional.of("0.2.0"), read(declared + "\"0.2.0\"}}").orElseThrow().authoringLevel());
+    for (String api : List.of("\"abc\"", "\"0.2\"", "\"00.2.0\"", "\"0.2.0 \"", "2", "null")) {
+      assertEquals(
+          Optional.empty(), read(declared + api + "}}").orElseThrow().authoringLevel(), api);
+    }
+  }
+
+  @Test
   void aZipFileWithoutComponentJsonSaysNothing() throws IOException {
     assertTrue(JarDeclaration.read(jar("other.json", "{\"id\": \"example.apex\"}")).isEmpty());
   }

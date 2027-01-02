@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -256,7 +257,8 @@ class ChangedComponentTest {
         new Engine(layout())
             .addComponents(
                 new ComponentSource.Files(List.of(file.toString()), replace),
-                Engine.COMPONENT_READ_TIMEOUT);
+                Engine.COMPONENT_READ_TIMEOUT,
+                _ -> Optional.empty());
     assertInstanceOf(Outcome.Done.class, outcome, outcome.toString());
   }
 

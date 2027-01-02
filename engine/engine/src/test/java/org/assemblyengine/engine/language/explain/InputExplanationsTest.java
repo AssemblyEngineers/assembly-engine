@@ -181,6 +181,38 @@ class InputExplanationsTest {
         "Name a kit file, whose name ends in `.aekit`.", explanation.steps().getFirst().text());
   }
 
+  @Test
+  void aPartOfALevelThatIsNotLoadedSaysWhichLevelsAre() {
+    String reason = "It needs authoring API 0.3.0, and this ae loads 0.2.0 to 0.2.9.";
+
+    Explanation explanation = explain(part(Cause.UNSUPPORTED_API, reason));
+
+    assertTrue(explanation.summary().contains(reason), explanation::summary);
+    assertTrue(explanation.steps().getFirst().text().startsWith("Update `ae`"));
+  }
+
+  @Test
+  void aPartThatThrewWhileItLoadedSaysWhatItThrewAndThatNoDesignEditHelps() {
+    String reason = "Loading it threw java.lang.NoSuchMethodError.";
+
+    Explanation explanation = explain(part(Cause.INVALID_ENTRY, reason));
+
+    assertTrue(explanation.summary().contains(reason), explanation::summary);
+    assertTrue(
+        explanation.steps().getFirst().text().contains("No change to a design file"),
+        explanation.steps().getFirst()::text);
+  }
+
+  private static Finding part(Cause cause, String reason) {
+    return new Finding.Named(
+        Code.AUTHORING_PART,
+        cause,
+        new Place.WholeFile(".ae-world/components/" + "0".repeat(64) + ".jar"),
+        "fixture.pulses",
+        FindingCells.NONE,
+        reason);
+  }
+
   private static Explanation explain(Finding finding) {
     var result =
         new EditorResult(

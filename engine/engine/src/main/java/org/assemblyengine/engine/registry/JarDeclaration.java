@@ -26,11 +26,16 @@ import org.jspecify.annotations.Nullable;
 ///   or is not an array of strings
 /// @param minimumVersions the declared string minima, subject to the registry's full checks
 /// @param floor whether a provider floor is present
+/// @param authoringLevel the `api` of the `authoring` member, if it is a string of a level's form
 public record JarDeclaration(
-    String id, List<String> requires, Map<String, String> minimumVersions, boolean floor) {
-  /// A declaration without release constraints.
+    String id,
+    List<String> requires,
+    Map<String, String> minimumVersions,
+    boolean floor,
+    Optional<String> authoringLevel) {
+  /// A declaration without release constraints or an authoring part.
   public JarDeclaration(String id, List<String> requires) {
-    this(id, requires, Map.of(), false);
+    this(id, requires, Map.of(), false, Optional.empty());
   }
 
   private static final String COMPONENT_FILE = "component.json";
@@ -94,7 +99,8 @@ public record JarDeclaration(
             id.value(),
             requires(object.members().get("requires")),
             Map.copyOf(versions),
-            object.members().containsKey("compatibleSince")));
+            object.members().containsKey("compatibleSince"),
+            authoringLevel(object.members().get("authoring"))));
   }
 
   /// The name of the entry that keeps a jar from being read as a zip file, when one entry does.
@@ -125,6 +131,16 @@ public record JarDeclaration(
   /// Whether selection must account for a release constraint.
   public boolean constrained() {
     return floor || !minimumVersions.isEmpty();
+  }
+
+  /// The declaration is read before the registry checks the jar, and of a jar the registry does not
+  /// judge, so a string that is no level is left to its finding.
+  private static Optional<String> authoringLevel(@Nullable JsonValue member) {
+    return member instanceof JsonObject part
+            && part.members().get("api") instanceof JsonString api
+            && Jar.LEVEL.matcher(api.value()).matches()
+        ? Optional.of(api.value())
+        : Optional.empty();
   }
 
   /// The strings of the `requires` member, or none when it is not an array of strings.

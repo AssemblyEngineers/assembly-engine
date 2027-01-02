@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.ExecutionException;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -234,6 +235,10 @@ final class SolveCommand implements SiteCommand {
       JsonObject first = pipe.take();
       if (first.members().get("refused") instanceof JsonString refused)
         return refuse(events, Cause.valueOf(refused.value().toUpperCase(java.util.Locale.ROOT)));
+      if (first.members().get("unloaded") instanceof JsonArray unloaded) {
+        events.emit(new Event.SolveRefused(UnloadedParts.read(unloaded), Optional.empty()));
+        return ExitCode.REFUSED;
+      }
       String binding = ((JsonString) Objects.requireNonNull(first.members().get("ready"))).value();
       var refusal =
           SolverStore.admission(

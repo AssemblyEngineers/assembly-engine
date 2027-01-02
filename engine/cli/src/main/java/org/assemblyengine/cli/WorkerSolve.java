@@ -1,14 +1,17 @@
 package org.assemblyengine.cli;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.authoring.AuthoringParts;
 import org.assemblyengine.authoring.Catalog;
 import org.assemblyengine.authoring.OfferedSolver;
+import org.assemblyengine.authoring.PartsLoad;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.engine.CheckedInputs;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.extension.api.Name;
@@ -22,7 +25,13 @@ record WorkerSolve(
   }
 
   /// The common captured generation, before resolving a requested target or solver.
-  record Capture(ToolBinding binding, CapturedSolverInputs inputs, Optional<Catalog> catalog) {}
+  ///
+  /// @param unloaded the findings of the parts that kept the catalog from loading
+  record Capture(
+      ToolBinding binding,
+      CapturedSolverInputs inputs,
+      Optional<Catalog> catalog,
+      List<Finding> unloaded) {}
 
   /// The selected solver or the first refusal before a job may be allocated.
   sealed interface Selection {
@@ -31,6 +40,10 @@ record WorkerSolve(
 
     /// The first condition that prevents starting the job.
     record Refused(Cause cause) implements Selection {}
+
+    /// The parts cannot be loaded, which says more than any refusal of the solver would: with no
+    /// part loaded there is no solver to look for.
+    record Unloaded(List<Finding> findings) implements Selection {}
   }
 
   /// Resolves a standalone request against one retained checkpoint.
@@ -71,6 +84,7 @@ record WorkerSolve(
     }
 
     var registered = loadCatalog(capture);
+    if (!registered.unloaded().isEmpty()) return new Selection.Unloaded(registered.unloaded());
     var offered =
         registered
             .catalog()
@@ -95,7 +109,8 @@ record WorkerSolve(
   }
 
   private static Capture overlaid(Capture capture, StaleOverlay overlay) {
-    return new Capture(overlay.apply(capture.binding()), capture.inputs(), capture.catalog());
+    return new Capture(
+        overlay.apply(capture.binding()), capture.inputs(), capture.catalog(), capture.unloaded());
   }
 
   /// Validates and loads the common captured generation before resolving a target.
@@ -126,7 +141,7 @@ record WorkerSolve(
     Optional<Capture> fresh() {
       return inputs
           .flatMap(CheckedInputs::fresh)
-          .map(value -> new Capture(binding, value, Optional.empty()));
+          .map(value -> new Capture(binding, value, Optional.empty(), List.of()));
     }
   }
 
@@ -167,11 +182,16 @@ record WorkerSolve(
   /// Registers the parts of a validated capture.
   static Capture loadCatalog(Capture capture) {
     var metadata = capture.binding().metadata().orElseThrow();
-    var catalog =
-        WorkerLists.captured(
-            AuthoringParts.load(
-                capture.inputs().parts(), metadata.kinds(), metadata.registeredAspects()));
-    return new Capture(capture.binding(), capture.inputs(), catalog);
+    var load =
+        AuthoringParts.load(
+            capture.inputs().parts(), metadata.kinds(), metadata.registeredAspects());
+    List<Finding> unloaded =
+        switch (load) {
+          case PartsLoad.Loaded _ -> List.of();
+          case PartsLoad.Refused refused -> refused.findings();
+          case PartsLoad.Threw threw -> List.of(threw.finding());
+        };
+    return new Capture(capture.binding(), capture.inputs(), WorkerLists.captured(load), unloaded);
   }
 
   /// Prepares a solve without reading the site's current files.

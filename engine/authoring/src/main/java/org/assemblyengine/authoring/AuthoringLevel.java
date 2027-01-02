@@ -1,5 +1,6 @@
 package org.assemblyengine.authoring;
 
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,5 +30,23 @@ final class AuthoringLevel {
     return Long.parseLong(level.group(1)) == MAJOR
         && Long.parseLong(level.group(2)) == MINOR
         && Long.parseLong(level.group(3)) <= PATCH;
+  }
+
+  /// Why a part built against the level cannot run in this worker, or nothing when it can. It names
+  /// both sides, since only the level tells a reader whether to update `ae` or the component.
+  static Optional<String> refusal(String text) {
+    if (accepts(text)) {
+      return Optional.empty();
+    }
+    String minor = MAJOR + "." + MINOR + ".";
+    return Optional.of(
+        "It needs authoring API "
+            + text
+            + ", and this ae loads "
+            + minor
+            + "0 to "
+            + minor
+            + PATCH
+            + ".");
   }
 }

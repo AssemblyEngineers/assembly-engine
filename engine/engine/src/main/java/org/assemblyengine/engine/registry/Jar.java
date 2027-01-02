@@ -62,7 +62,7 @@ final class Jar {
   private static final List<String> MEMBERS = List.of("id", "api", "requires", "exports", "entry");
   private static final List<String> OPTIONAL_MEMBERS =
       List.of("authoring", "studio", "minimumVersions", "compatibleSince");
-  private static final Pattern LEVEL =
+  static final Pattern LEVEL =
       Pattern.compile("(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})");
   // Possessive for the reason `Forms` gives.
   static final Pattern JAVA_NAME =

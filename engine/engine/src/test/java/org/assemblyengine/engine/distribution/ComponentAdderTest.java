@@ -33,12 +33,14 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.command.AuthoringLevels;
 import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.registry.CarriedLibrary;
@@ -75,11 +77,14 @@ class ComponentAdderTest {
   private static final String KIT_BARE =
       "587297e98a93cdec90a354a2b18dca722a414a8e5a93b86d0ccffd9e903e1fbc";
 
+  // The engine loads no part, so what loads is the caller's word. Here any level does.
+  private static final AuthoringLevels ANY_LEVEL = _ -> Optional.empty();
+
   @TempDir Path site;
 
   private Outcome<ComponentsAdded> add(String... files) throws IOException {
     return new ComponentAdder(site, Duration.ofSeconds(1))
-        .add(new ComponentSource.Files(List.of(files)));
+        .add(new ComponentSource.Files(List.of(files)), ANY_LEVEL);
   }
 
   private void give(String name, String digest) throws IOException {
@@ -198,7 +203,7 @@ class ComponentAdderTest {
       disk.cutBefore(path -> forces.getAndIncrement() == boundary);
       try {
         new ComponentAdder(run, Duration.ofSeconds(1), disk)
-            .add(new ComponentSource.Files(List.of("kit.jar")));
+            .add(new ComponentSource.Files(List.of("kit.jar")), ANY_LEVEL);
         finished = true;
       } catch (ForcedFileSystem.PowerCut stopped) {
         assertEquals(boundary + 1, forces.get(), stopped.getMessage());
@@ -222,7 +227,7 @@ class ComponentAdderTest {
 
   private Outcome<ComponentsAdded> replace(String file) throws IOException {
     return new ComponentAdder(site, Duration.ofSeconds(1))
-        .add(new ComponentSource.Files(List.of(file), true));
+        .add(new ComponentSource.Files(List.of(file), true), ANY_LEVEL);
   }
 
   // A site with fixture.kit added, and the jar of its other version beside it.
@@ -285,7 +290,7 @@ class ComponentAdderTest {
 
       var outcome =
           new ComponentAdder(site, Duration.ofSeconds(1), editing)
-              .add(new ComponentSource.Files(List.of(file), true));
+              .add(new ComponentSource.Files(List.of(file), true), ANY_LEVEL);
 
       assertRefused(Cause.FINGERPRINT_MISMATCH, outcome);
       assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")), file);
@@ -451,7 +456,7 @@ class ComponentAdderTest {
 
     var outcome =
         new ComponentAdder(site, Duration.ofSeconds(1), recording(written))
-            .add(new ComponentSource.Files(List.of("twin.jar", "kit.jar")));
+            .add(new ComponentSource.Files(List.of("twin.jar", "kit.jar")), ANY_LEVEL);
 
     assertInstanceOf(Outcome.Done.class, outcome);
     var expected = new ArrayList<Written>();
@@ -564,6 +569,72 @@ class ComponentAdderTest {
     assertInstanceOf(Outcome.Done.class, add("bedrock.jar"));
 
     assertTrue(Files.readString(site.resolve("ae.lock")).contains("fixture.bedrock"));
+  }
+
+  // A part the worker cannot load keeps every part of the site from loading, so its jar is not
+  // stored. A jar the site already locks is the site's to keep.
+  @Test
+  void aJarWhosePartCannotBeLoadedIsRefusedUnlessTheSiteAlreadyLocksIt() throws IOException {
+    byte[] jar = withPart("fixture.kit", "0.3.0");
+    Files.write(site.resolve("kit.jar"), jar);
+    var source = new ComponentSource.Files(List.of("kit.jar"));
+    var adder = new ComponentAdder(site, Duration.ofSeconds(1));
+
+    var refused = adder.add(source, level -> Optional.of("It needs " + level + "."));
+
+    String stored = ".ae/components/" + Fingerprint.of(jar).digits() + ".jar";
+    assertEquals(
+        new Outcome.Refused<>(
+            List.of(
+                new Finding.Named(
+                    Code.AUTHORING_PART,
+                    Cause.UNSUPPORTED_API,
+                    new Place.WholeFile(stored),
+                    "fixture.kit",
+                    FindingCells.NONE,
+                    "It needs 0.3.0."))),
+        refused);
+    assertFalse(Files.exists(site.resolve(".ae/components")));
+    assertFalse(Files.exists(site.resolve("ae.lock")));
+
+    assertInstanceOf(Outcome.Done.class, adder.add(source, ANY_LEVEL));
+    assertInstanceOf(Outcome.Done.class, adder.add(source, _ -> Optional.of("No level.")));
+  }
+
+  // The refusal is for a jar that changes the lock, so one the lock already names is stored again
+  // when its file has gone missing.
+  @Test
+  void aLockedJarWhoseFileIsGoneIsPutBackWhateverItsPartNeeds() throws IOException {
+    byte[] jar = withPart("fixture.kit", "0.3.0");
+    Files.write(site.resolve("kit.jar"), jar);
+    var source = new ComponentSource.Files(List.of("kit.jar"));
+    var adder = new ComponentAdder(site, Duration.ofSeconds(1));
+    assertInstanceOf(Outcome.Done.class, adder.add(source, ANY_LEVEL));
+    Path stored = site.resolve(".ae/components/" + Fingerprint.of(jar).digits() + ".jar");
+    Files.delete(stored);
+
+    assertInstanceOf(Outcome.Done.class, adder.add(source, _ -> Optional.of("No level.")));
+
+    assertArrayEquals(jar, Files.readAllBytes(stored));
+  }
+
+  // The kit that carries no library, under this id with an authoring part of this level, which is
+  // empty.
+  private static byte[] withPart(String id, String level) throws IOException {
+    String descriptor =
+        "{\"id\": \""
+            + id
+            + "\", \"api\": \"0.5.24\", \"requires\": [], \"exports\": [], \"entry\":"
+            + " \"fixture.kit.Entry\", \"authoring\": {\"api\": \""
+            + level
+            + "\", \"entry\": \"fixture.kit.authoring.Entry\", \"exports\": []}}";
+    return rewritten(
+        Files.readAllBytes(jar(KIT_BARE)),
+        Map.of(
+            "component.json",
+            descriptor.getBytes(StandardCharsets.UTF_8),
+            "META-INF/assembly/authoring.jar",
+            new byte[0]));
   }
 
   private static Path jar(String digest) {

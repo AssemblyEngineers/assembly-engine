@@ -39,6 +39,7 @@ import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.command.AssetsBuilt;
 import org.assemblyengine.engine.command.AssetsRequest;
+import org.assemblyengine.engine.command.AuthoringLevels;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
@@ -906,13 +907,16 @@ public final class Engine {
   /// @param readTimeout how long a request waits for a byte of the host's answer before the run
   ///   ends as an I/O failure, [#COMPONENT_READ_TIMEOUT] for a caller that has no reason to change
   ///   it
-  public Outcome<ComponentsAdded> addComponents(ComponentSource source, Duration readTimeout)
+  /// @param levels the authoring API levels a part of an added jar may be built against, which the
+  ///   caller that loads parts knows
+  public Outcome<ComponentsAdded> addComponents(
+      ComponentSource source, Duration readTimeout, AuthoringLevels levels)
       throws EngineIoException {
     if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null
             ? new ComponentAdder(site, readTimeout)
             : new ComponentAdder(layout, readTimeout))
-        .add(source);
+        .add(source, levels);
   }
 
   /// Removes components from the world's lock, each with the library that came with it, or refuses
