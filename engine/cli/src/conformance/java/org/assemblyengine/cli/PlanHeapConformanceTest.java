@@ -16,6 +16,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Checks the JVM arguments from the source launcher, including the launch path the timer shares.
@@ -32,6 +34,9 @@ class PlanHeapConformanceTest {
   @TempDir Path work;
 
   @TestFactory
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The source launcher is a shell script, which Windows cannot start.")
   Stream<DynamicTest> everyCase() throws IOException {
     List<String> cases = Files.readAllLines(CASES);
     assertFalse(cases.isEmpty(), "the launcher fixtures hold no case");

@@ -33,6 +33,8 @@ import org.assemblyengine.lsp.LspProtocol;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Runs the scene recovery decisions and process scenarios from their fixtures.
@@ -140,6 +142,9 @@ class SceneRecoveryConformanceTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "Only Unix file permissions have a right to search a folder.")
   void recoveryNeedsOnlySearchPermissionOnParent() throws Exception {
     Path root = Files.createDirectories(work.resolve("search-only-site"));
     Path scene = Files.createDirectories(root.resolve(".ae/scene"));

@@ -233,8 +233,7 @@ class AssetsBuildConformanceTest {
     if (Files.isSymbolicLink(path)) {
       found.put(name, "link to " + Files.readSymbolicLink(path));
     } else if (Files.isDirectory(path)) {
-      found.put(
-          name, "folder " + PosixFilePermissions.toString(Files.getPosixFilePermissions(path)));
+      found.put(name, "folder " + permissions(path));
       if (Files.isReadable(path)) {
         try (Stream<Path> children = Files.list(path)) {
           for (Path child : children.sorted().toList()) {
@@ -247,6 +246,17 @@ class AssetsBuildConformanceTest {
     } else {
       found.put(name, "unreadable file");
     }
+  }
+
+  // Windows has no such permissions, so there is nothing of them a build could change.
+  private static String permissions(Path folder) throws IOException {
+    return hasPermissions(folder)
+        ? PosixFilePermissions.toString(Files.getPosixFilePermissions(folder))
+        : "";
+  }
+
+  private static boolean hasPermissions(Path path) {
+    return path.getFileSystem().supportedFileAttributeViews().contains("posix");
   }
 
   /// What the machine the test runs on can do.
@@ -289,18 +299,16 @@ class AssetsBuildConformanceTest {
       }
     }
 
-    // A process that is root reads a file whose mode refuses everyone.
+    // A process that is root reads a file whose mode refuses everyone, and Windows has no mode.
     private static boolean isRefusedWhatModeRefuses() throws IOException {
       Path folder = Files.createTempDirectory("assets-build-probe");
-      Path file = folder.resolve("locked");
       try {
-        Files.createFile(file);
+        if (!hasPermissions(folder)) return false;
+        Path file = Files.createFile(folder.resolve("locked"));
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
         return !Files.isReadable(file);
-      } catch (UnsupportedOperationException e) {
-        return false;
       } finally {
-        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        // Deleting a file needs rights to its folder only, so the mode can stay.
         CaseFiles.delete(folder);
       }
     }

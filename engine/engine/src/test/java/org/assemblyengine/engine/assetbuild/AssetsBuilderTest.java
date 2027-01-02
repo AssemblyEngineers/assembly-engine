@@ -34,6 +34,8 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins what the conformance cases cannot show, since a folder of files cannot hold them: a zip
@@ -482,6 +484,9 @@ class AssetsBuilderTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "Only Unix file permissions can keep new files out of the folder.")
   void theScratchFilesLieInTheFolderTheBuilderIsGiven() throws IOException {
     client();
     Set<PosixFilePermission> before = Files.getPosixFilePermissions(scratch);

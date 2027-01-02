@@ -14,6 +14,8 @@ import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins that the model hash of a site covers every block of its design files, an `owns` block and a
@@ -52,6 +54,9 @@ class ModelHashTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "Only Unix file permissions can make the design unreadable.")
   void unsafeSolvedInventoryIsRejectedBeforeOpeningAnyDesign() throws Exception {
     Path design = Files.writeString(site.resolve("site.ae"), SITE);
     Path solved = Files.createDirectories(site.resolve("data/solved"));
@@ -69,6 +74,9 @@ class ModelHashTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "Only Unix file permissions can make the files unreadable.")
   void unreadableRegularFilesRefuseReservedReplayButReportRawIoErrors() throws Exception {
     hash("");
     String solved = "data/solved/floor.grade";

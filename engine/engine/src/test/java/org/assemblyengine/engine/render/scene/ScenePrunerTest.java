@@ -17,6 +17,8 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins what `ae prune scene` does that the fixture cases cannot show: a store that is not there,
@@ -105,6 +107,9 @@ class ScenePrunerTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "Only Unix file permissions can make a folder keep its files.")
   void aFileThatCannotBeRemovedEndsThePruneNamingItAfterTheFilesBeforeIt() throws Exception {
     file(".ae/scene/cells/" + A + ".json");
     Path locked = file(".ae/scene/tiles/" + B + ".json");

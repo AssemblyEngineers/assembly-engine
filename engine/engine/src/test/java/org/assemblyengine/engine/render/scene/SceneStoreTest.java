@@ -22,6 +22,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins the scene store: a file is written whole under its own name or kept when it is there, no
@@ -130,6 +132,9 @@ class SceneStoreTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "Only Unix file permissions can keep new files out of the folder.")
   void theScratchFileIsMadeInTheSceneFolderAndNotInTheFolderTheFileIsMovedTo() throws Exception {
     Path scene = site.resolve(".ae/scene");
     Files.createDirectories(scene.resolve("cells"));
