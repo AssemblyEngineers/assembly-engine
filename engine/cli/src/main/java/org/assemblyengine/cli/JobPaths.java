@@ -24,14 +24,14 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
   /// directory may have a second spelling even when the world itself is an ordinary directory.
   static JobPaths world(WorldLayout layout) throws IOException {
     Path real = layout.root().toRealPath();
-    if (!real.equals(layout.root())) layout = WorldLayout.open(real);
+    if (!real.equals(layout.root())) layout = layout.reopenForSolve(real);
     return new JobPaths(layout.root(), layout.store().getFileName().toString(), layout);
   }
 
   /// A worker can receive an original direct capture or a verified world capture.
   static JobPaths captured(Path root, ToolBinding binding) throws IOException {
     return binding.sources().containsKey("world.ae")
-        ? world(WorldLayout.open(root))
+        ? world(WorldLayout.capturedForSolve(root, binding.sources().keySet()))
         : original(root);
   }
 
@@ -73,7 +73,7 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
         || !sources.containsKey(layout.assembly() + "/assembly.ae")) {
       return false;
     }
-    var current = WorldLayout.open(root);
+    var current = layout.reopenForSolve(root);
     return current.world().equals(layout.world())
         && current.assembly().equals(layout.assembly())
         && current.designPaths().equals(layout.designPaths());
