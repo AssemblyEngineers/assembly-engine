@@ -184,9 +184,12 @@ class SharedPlanCommandTest {
         root.resolve("bay/doorway.ae"));
     var bytes = new ByteArrayOutputStream();
     var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
-    var status = Ae.run(
-        List.of("plan", "--assembly", "bay", "--snapshot", "7bdb", "--registry", "f72c"),
-        root, output, output);
+    var status =
+        Ae.run(
+            List.of("plan", "--assembly", "bay", "--snapshot", "7bdb", "--registry", "f72c"),
+            root,
+            output,
+            output);
     var text = bytes.toString(StandardCharsets.UTF_8);
     assertEquals(0, status, text);
     assertTrue(text.contains("warning[AE4090]"), text);

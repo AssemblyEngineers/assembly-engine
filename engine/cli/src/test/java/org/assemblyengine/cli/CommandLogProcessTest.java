@@ -76,8 +76,7 @@ class CommandLogProcessTest {
   }
 
   @Test
-  void keepsUnknownAssemblyNamesOutOfTheSharedWorldLog()
-      throws IOException, InterruptedException {
+  void keepsUnknownAssemblyNamesOutOfTheSharedWorldLog() throws IOException, InterruptedException {
     var site = temp.resolve("site");
     SharedPlanCommandTest.sharedWorld(site);
     var command = "--json plan --assembly " + PRIVATE + INPUTS;

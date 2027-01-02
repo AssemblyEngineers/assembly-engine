@@ -220,9 +220,12 @@ public final class DropProtections {
     lines.add(heading());
     lines.add(confirmed ? "Removed protections." : "Preview");
     lines.add("Checked files");
-    preview.inputs().forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
+    preview
+        .inputs()
+        .forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
     lines.add("Resulting files");
-    new TreeMap<>(preview.changes()).forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
+    new TreeMap<>(preview.changes())
+        .forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
     boxes(lines, "Planning", preview.removal().lostPlanning());
     boxes(lines, "Server", preview.removal().lostServer());
     lines.add("Built blocks owned by " + assembly + " including shared blocks " + preview.built());

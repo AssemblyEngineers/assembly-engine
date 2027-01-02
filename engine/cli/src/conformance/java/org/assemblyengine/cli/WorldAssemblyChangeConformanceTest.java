@@ -217,8 +217,8 @@ class WorldAssemblyChangeConformanceTest {
     assertTrue(text.out().contains("line\\tbreak"), text::printed);
     assertFalse(text.out().contains("line\tbreak"), text::printed);
     var data = json.readTree(run(directory, ADD + " --preview --json", 0).out());
-    assertEquals(directory.toString(), data.path("preview").path("root").asText());
-    var confirmation = data.path("next").asText().substring(3);
+    assertEquals(directory.toString(), data.path("preview").path("root").asString());
+    var confirmation = data.path("next").asString().substring(3);
     run(directory, confirmation, 0);
     var refusal = run(directory, DROP + " --preview", 1);
     assertTrue(refusal.out().contains("line\\tbreak"), refusal::printed);

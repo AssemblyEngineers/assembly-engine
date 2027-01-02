@@ -57,7 +57,11 @@ public final class SharedPlanCommand {
     }
     var planner =
         new Planner(
-            opened, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache(), capture);
+            opened,
+            EngineBuild.current(),
+            new ComponentRegistry.Session(),
+            new SnapshotCache(),
+            capture);
     try {
       var response =
           mode == SharedPlanReport.Mode.PREVIEW

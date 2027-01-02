@@ -302,7 +302,10 @@ public final class Planner {
 
   /// The checked site and the complete inventory from which it was bound.
   private record ClaimCapture(
-      Site site, InspectedSources source, ClaimDesign.Inputs inputs, SiteDirectory.Capture designs) {}
+      Site site,
+      InspectedSources source,
+      ClaimDesign.Inputs inputs,
+      SiteDirectory.Capture designs) {}
 
   /// Fingerprint the same design and data inventory that supplied the checked headers, kits and
   /// bindings. A missing binding table is evidence too, even when no solver needs it today.
@@ -323,12 +326,17 @@ public final class Planner {
     }
     var inspection = source.inspection();
     if (inspection.outcome() instanceof Outcome.Refused<Site> refused) {
-      if (sharedFindings != null) {
+      var consumer = sharedFindings;
+      if (consumer != null) {
         var result =
             new SiteCompilation(
-                refused.refusedAs(), Map.of(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty());
-        sharedFindings.accept(EditorProjection.of(compilation(compiling, designs, source, result), view));
+                refused.refusedAs(),
+                Map.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+        consumer.accept(EditorProjection.of(compilation(compiling, designs, source, result), view));
       }
       for (var finding : refused.findings()) {
         if (finding.code() == Code.DATA_FILE
@@ -350,7 +358,8 @@ public final class Planner {
           java.util.Comparator.comparing(EditorResult.Input::kind, CodePointOrder.INSTANCE)
               .thenComparing(EditorResult.Input::path, CodePointOrder.INSTANCE));
     }
-    return new ClaimCapture(compiled, source, new ClaimDesign.Inputs(inputs, files.solved()), designs);
+    return new ClaimCapture(
+        compiled, source, new ClaimDesign.Inputs(inputs, files.solved()), designs);
   }
 
   /// The protection share comes from today's design. Only history can establish earlier ownership.
@@ -579,8 +588,7 @@ public final class Planner {
       PublicationRead publication,
       ComparisonWork<T> work) {
     return (views, acting) -> {
-      var planner =
-          new Planner(acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
+      var planner = comparisonPlanner(acting);
       planner.fullHistory = fullHistory;
       var comparison =
           HistoryReads.planning(
@@ -867,10 +875,7 @@ public final class Planner {
               views,
               design,
               view -> {
-                var candidate =
-                    new Planner(
-                            view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache(), sharedFindings)
-                        .readClaimDesign(view, compiling, reads);
+                var candidate = comparisonPlanner(view).readClaimDesign(view, compiling, reads);
                 candidates.put(
                     view.assembly(),
                     ProtectionShare.from(view.assembly(), candidate.input().site()));
@@ -911,18 +916,34 @@ public final class Planner {
     }
   }
 
+  /// The locked assembly and its candidates have separate component inputs but report to the same
+  /// command.
+  private Planner comparisonPlanner(OpenedWorld view) {
+    return new Planner(
+        view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache(), sharedFindings);
+  }
+
   /// Retain the actual placement diagnostics, including downgrades, without lowering again.
   private void captureSharedFindings(
-      OpenedWorld acting, Compiling compiling, ClaimCapture capture, Placement placement,
+      OpenedWorld acting,
+      Compiling compiling,
+      ClaimCapture capture,
+      Placement placement,
       Outcome<CompiledPlan> result) {
-    if (sharedFindings == null) return;
-    if (result instanceof Outcome.Done<CompiledPlan> done && done.value().findings().isEmpty()) return;
+    var consumer = sharedFindings;
+    if (consumer == null) return;
+    if (result instanceof Outcome.Done<CompiledPlan> done && done.value().findings().isEmpty())
+      return;
     var evidence =
         new SiteCompilation(
-            result, placement.solved(), Optional.of(capture.site()), placement.lowered(),
-            Optional.empty(), Optional.empty());
+            result,
+            placement.solved(),
+            Optional.of(capture.site()),
+            placement.lowered(),
+            Optional.empty(),
+            Optional.empty());
     var compiled = compilation(compiling, capture.designs(), capture.source(), evidence);
-    sharedFindings.accept(EditorProjection.of(compiled, acting));
+    consumer.accept(EditorProjection.of(compiled, acting));
   }
 
   /// Preserve the failing companion path when ownership and history disagree.
@@ -1721,7 +1742,10 @@ public final class Planner {
 
   /// Project the inspection and placement already performed, including effective downgrades.
   private static Compilation compilation(
-      Compiling compiling, SiteDirectory.Capture designs, InspectedSources source, SiteCompilation result) {
+      Compiling compiling,
+      SiteDirectory.Capture designs,
+      InspectedSources source,
+      SiteCompilation result) {
     var inspection = source.inspection();
     return new Compilation(
         result.outcome(),
