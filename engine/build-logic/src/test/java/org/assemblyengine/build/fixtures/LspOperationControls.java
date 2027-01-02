@@ -49,7 +49,8 @@ final class LspOperationControls {
                 engine.resolve("extension-api/build/libs/extension-api.jar").toString(),
                 engine.resolve("sync-protocol/build/libs/sync-protocol.jar").toString(),
                 engine.resolve("world/build/libs/world.jar").toString(),
-                engine.resolve("cli/build/library-jars/*").toString()));
+                // Windows has no path with a star in its name.
+                engine.resolve("cli/build/library-jars") + "/*"));
     String executable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     List<String> command =
         List.of(executable, "-cp", classpath, LspOperationControl.class.getName(), site.toString());

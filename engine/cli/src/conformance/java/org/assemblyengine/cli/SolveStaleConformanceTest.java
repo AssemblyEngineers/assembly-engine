@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -718,13 +719,24 @@ class SolveStaleConformanceTest {
   /// Every file and directory under the site by its path, each file with the fingerprint of its
   /// bytes, so that an empty directory left behind shows too.
   static Map<String, String> entries(Path site) throws IOException {
-    var entries = new TreeMap<String, String>(tree(site));
+    return entries(site, _ -> true);
+  }
+
+  /// The entries whose path is wanted. A file that is not wanted is not read: Windows refuses to
+  /// read the ledger of a session that still holds its lock.
+  static Map<String, String> entries(Path site, Predicate<String> wanted) throws IOException {
+    var entries = new TreeMap<String, String>(tree(site, wanted));
     try (var walk = Files.walk(site)) {
-      for (Path path : walk.filter(Files::isDirectory).toList()) {
-        entries.put(site.relativize(path) + "/", "directory");
+      for (Path directory : walk.filter(Files::isDirectory).toList()) {
+        String path = relative(site, directory) + "/";
+        if (wanted.test(path)) entries.put(path, "directory");
       }
     }
     return entries;
+  }
+
+  private static String relative(Path site, Path path) {
+    return site.relativize(path).toString().replace('\\', '/');
   }
 
   static String local(String qualified) {
@@ -734,11 +746,15 @@ class SolveStaleConformanceTest {
 
   /// Every file under the site by its path, with the fingerprint of its bytes.
   private static Map<String, String> tree(Path site) throws IOException {
+    return tree(site, _ -> true);
+  }
+
+  private static Map<String, String> tree(Path site, Predicate<String> wanted) throws IOException {
     var files = new TreeMap<String, String>();
     try (var walk = Files.walk(site)) {
-      for (Path path : walk.filter(Files::isRegularFile).toList()) {
-        files.put(
-            site.relativize(path).toString(), Fingerprint.of(Files.readAllBytes(path)).text());
+      for (Path file : walk.filter(Files::isRegularFile).toList()) {
+        String path = relative(site, file);
+        if (wanted.test(path)) files.put(path, Fingerprint.of(Files.readAllBytes(file)).text());
       }
     }
     return files;

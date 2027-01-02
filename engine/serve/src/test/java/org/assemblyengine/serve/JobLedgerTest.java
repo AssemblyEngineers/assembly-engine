@@ -135,7 +135,7 @@ class JobLedgerTest {
     try (var ledger = JobLedger.open(site)) {
       ledger.register(first);
       ledger.register(first);
-      assertEquals(first + "\n", Files.readString(jobs.resolve("serve-1")));
+      HeldLedger.assertRecords(first + "\n", jobs.resolve("serve-1"));
       assertFalse(Files.exists(jobs.resolve(first)));
       Files.createDirectories(jobs.resolve(first).resolve("nested"));
       Files.writeString(jobs.resolve(first).resolve("nested/data"), "result");
