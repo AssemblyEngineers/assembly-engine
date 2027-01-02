@@ -248,6 +248,11 @@ public final class ReceiptStore {
       read.add(readOne(receipts.resolve(name), name));
     }
 
+    return checkedBodies(read);
+  }
+
+  /// The selected sequence keeps the store's IDs even when earlier entries were skipped.
+  private List<StoredReceipt> checkedBodies(List<StoredReceipt> read) throws EngineIoException {
     CrossReceiptRules.check(read, this::cells, this::rollbackOrder)
         .ifPresent(broken -> {
           throw new Abort(broken);
@@ -263,7 +268,7 @@ public final class ReceiptStore {
     if (world == null || !world.features().contains(WorldFormat.SHARED_CLAIMS))
       throw new IllegalArgumentException("Expected shared_claims.");
     Path receipts = site.resolve(entriesPath);
-    var names = names(receipts);
+    var names = sequenceNames(receipts);
     var sequence = new ArrayList<ReceiptMetadata>();
     for (int i = 0; i < names.size(); i++) {
       var id = names.get(i);
@@ -286,11 +291,49 @@ public final class ReceiptStore {
       sequence.add(record);
     }
     var imported = world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L);
+    if (imported > 0) checkImportedEntries(world, sequence);
     CrossReceiptRules.metadata(sequence, imported)
         .ifPresent(reason -> {
           throw new Abort(reason);
         });
     return List.copyOf(sequence);
+  }
+
+  /// Use the same locked [HistoryReads] scope as the inventory and replay. Recheck the complete
+  /// sequence against its captured records, even when the caller selects no indexed receipt.
+  /// ClaimHistory checks the separate claims files against the returned requests and declarations.
+  public List<StoredReceipt> selected(List<ReceiptMetadata> sequence, Set<String> ids)
+      throws EngineIoException {
+    var checked = planningMetadata();
+    if (!checked.equals(sequence)) {
+      throw new Abort(
+          ReceiptReading.refusal(Cause.INCONSISTENT, entriesPath + " differs from the inventory"));
+    }
+    var required = new LinkedHashSet<>(ids);
+    for (var record : checked) {
+      if (record.indexAfter().isEmpty()) required.add(record.id());
+      if (required.contains(record.id())
+          && record.kind() instanceof StoredReceipt.Kind.Rollback inverse) {
+        required.add(inverse.rollsBack());
+      }
+    }
+    // A selected apply can owe its status to an indexed inverse, including across conversion.
+    var read = new ArrayList<StoredReceipt>();
+    var receipts = site.resolve(entriesPath);
+    for (var record : checked) {
+      if (record.kind() instanceof StoredReceipt.Kind.Rollback inverse
+          && required.contains(inverse.rollsBack())) {
+        required.add(record.id());
+      }
+      if (required.contains(record.id())) {
+        read.add(readOne(receipts.resolve(record.id()), record.id()));
+      }
+    }
+    if (read.size() != required.size()) {
+      throw new Abort(
+          ReceiptReading.refusal(Cause.INCONSISTENT, entriesPath + " lacks a selected receipt"));
+    }
+    return checkedBodies(read);
   }
 
   /// Failed proposals have no heads. A failed inverse also needs the request it tried to undo.
@@ -311,12 +354,16 @@ public final class ReceiptStore {
 
   /// A completed reversal is the only evidence allowed to change an imported apply's status.
   private static void projectReversals(WorldView layout, List<StoredReceipt> receipts) {
+    var positions = new LinkedHashMap<String, Integer>();
+    for (int i = 0; i < receipts.size(); i++) {
+      positions.put(receipts.get(i).id(), i);
+    }
     for (StoredReceipt reversal : receipts) {
       if (!(reversal.kind() instanceof StoredReceipt.Kind.Rollback rollback)
           || !(reversal.status() instanceof StoredReceipt.Status.Done)
           || reversal.indexAfter().isEmpty()
           || !imported(layout, rollback.rollsBack())) continue;
-      int index = Math.toIntExact(Long.parseLong(rollback.rollsBack().substring(2)) - 1);
+      int index = positions.get(rollback.rollsBack());
       StoredReceipt target = receipts.get(index);
       if (target.status() instanceof StoredReceipt.Status.Done done) {
         receipts.set(index, target.withStatus(new StoredReceipt.Status.RolledBack(done.result())));
@@ -326,6 +373,16 @@ public final class ReceiptStore {
 
   /// Missing imported entries are evidence gaps, never a reason to reuse a historical ID.
   private List<String> names(Path receipts) throws EngineIoException {
+    var names = sequenceNames(receipts);
+    var world = layout;
+    if (world != null
+        && world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L) > 0) {
+      checkImportedEntries(world, List.of());
+    }
+    return names;
+  }
+
+  private List<String> sequenceNames(Path receipts) throws EngineIoException {
     var world = layout;
     if (world != null
         && (Files.isSymbolicLink(receipts.getParent()) || Files.isSymbolicLink(receipts))) {
@@ -338,15 +395,12 @@ public final class ReceiptStore {
       throw new Abort(
           ReceiptReading.refusal(Cause.WRONG_FILES, entriesPath + " is missing imported receipts"));
     }
-    if (world != null
-        && world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L) > 0) {
-      checkImportedEntries(world);
-    }
     return names;
   }
 
   /// Match the entire immutable prefix, including the presence or absence of requests and reviews.
-  private void checkImportedEntries(WorldView world) throws EngineIoException {
+  private void checkImportedEntries(WorldView world, List<ReceiptMetadata> declarations)
+      throws EngineIoException {
     var inventory =
         ConversionInventory.read(world)
             .orElseThrow(() ->
@@ -367,7 +421,7 @@ public final class ReceiptStore {
         String expected = inventory.files().get(path);
         if (files.contains(name) != (expected != null)
             || (expected != null
-                && !ReceiptFiles.fingerprint(readFile(entry.resolve(name), path))
+                && !importedFingerprint(entry, name, path, declarations, number)
                     .equals(expected))) {
           throw new Abort(
               ReceiptReading.refusal(
@@ -375,6 +429,17 @@ public final class ReceiptStore {
         }
       }
     }
+  }
+
+  /// The sealed receipt binds the imported request to the conversion inventory. Only planning
+  /// can defer checking its bytes until the request is selected.
+  private static String importedFingerprint(
+      Path entry, String name, String path, List<ReceiptMetadata> declarations, int number)
+      throws EngineIoException {
+    if (name.equals(ReceiptFiles.REQUEST) && !declarations.isEmpty()) {
+      return declarations.get(number - 1).request().orElseThrow().text();
+    }
+    return ReceiptFiles.fingerprint(readFile(entry.resolve(name), path));
   }
 
   /// A receipt's path and sequence number agree before any file inside it can be trusted.
