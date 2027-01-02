@@ -73,11 +73,7 @@ sealed interface Invocation {
   /// Reads the arguments that follow `ae`.
   static Invocation parse(List<String> arguments) {
     if (arguments.isEmpty()) return new Start();
-    return parse(arguments, new Ae().commandLine());
-  }
-
-  /// Parse against the supplied root, including commands installed only for conformance checks.
-  static Invocation parse(List<String> arguments, CommandLine line) {
+    CommandLine line = new Ae().commandLine();
     Ae ae = line.getCommand();
     try {
       List<CommandLine> parsed =

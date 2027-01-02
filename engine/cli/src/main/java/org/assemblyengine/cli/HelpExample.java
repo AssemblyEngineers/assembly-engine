@@ -7,8 +7,8 @@ import java.util.Objects;
 import java.util.Optional;
 import picocli.CommandLine.Model.CommandSpec;
 
-/// The example that ends the help of a command. All of them tell one story, of the assembly `bay`
-/// in the world `hall`, so that a name or an id in one is the same thing in the next.
+/// The example that ends the help of a command. All of them use the world `hall` and its
+/// assemblies, so that a name or an id in one is the same thing in the next.
 ///
 /// @param line the command, which breaks after a backslash where it is wider than the help
 /// @param next the command that usually follows, for a command in the middle of a change
@@ -47,6 +47,12 @@ record HelpExample(String line, Optional<Next> next) {
               " hall --assembly bay --dimension minecraft:overworld"
                   + BREAK
                   + "--min 0,-64,0 --max 31,63,31"),
+          alone(
+              "ae world add-assembly",
+              " --assembly loft --dimension minecraft:overworld"
+                  + BREAK
+                  + "--min 0,64,0 --max 31,95,31 --preview"),
+          alone("ae world drop-protections", " --assembly loft --preview"),
           alone("ae world inspect", ""),
           alone("ae world settle", " --servers ../servers.json"),
           alone("ae world convert", " --assembly bay --preview"),

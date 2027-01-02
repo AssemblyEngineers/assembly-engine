@@ -113,6 +113,12 @@ A command under no heading fails the build, so a new one cannot be forgotten. Th
 
 The help of every command ends with one example that the command line accepts. The build parses each example. Names of worlds, assemblies and extensions in examples are invented. The help of `plan`, `render`, `receipt note`, `apply` and `check` ends with the command that usually follows. The help of `apply` says that a live apply needs a receipt note and a dry run does not.
 
+## Adding an assembly and dropping protections
+
+Run [both commands](shared-claims.md#commands) in the world root. The help for `ae world add-assembly` gives a preview with `--assembly <name>`, `--dimension <id>`, `--min <x,y,z>` and `--max <x,y,z>`. The help for `ae world drop-protections` gives a preview with `--assembly <name>` for an absent assembly.
+
+Each requires exactly one of `--preview` and `--confirm <fingerprint>`. A line missing both shows both ways to complete it, with any missing required options in each line. Either command accepts `--json` before or after the command words. A refused comparison exits with status 1. A refused command line exits with status 2.
+
 ## Outside a world, and names the world does not have
 
 A command that needs a world and finds none says that there is no world in this folder or above it, and names `ae world create`. An unknown assembly lists the assemblies the world has. Both keep their code, cause, exit status and JSON message.

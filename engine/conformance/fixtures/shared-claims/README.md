@@ -6,9 +6,16 @@ cells and expected observations. They need no live server or extension.
 
 ## Adding a second assembly
 
-Create an empty world and add a second assembly before the first fetch.
-Preview leaves every file untouched. Confirm the same fingerprint and
-expect both headers, an empty protection list and no invented ownership.
+Create an empty world and inspect it before the first fetch. Expect an
+empty feature list and the same files. Run `ae world add-assembly` with
+`--preview`. Preview leaves every file untouched. Confirm the same
+fingerprint and expect both headers, `shared_claims`, an empty protection
+list and no invented ownership. Add a third assembly and check that the
+feature list and existing headers stay unchanged.
+
+Run `ae world drop-protections` for a present assembly and expect refusal.
+Remove its directory and preview again. Confirm the displayed fingerprint
+and check that only the absent assembly's protections are removed.
 
 Repeat with a named protection whose box cannot be determined without
 a snapshot or solved file. Expect refusal naming the protection and no

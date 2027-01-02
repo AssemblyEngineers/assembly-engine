@@ -1,8 +1,9 @@
 # World files and shared history
 
-World format 2 stores one assembly in each world. The world owns the shared
-history, cell ownership index and component lock. The assembly defines the
-dimension and bounds for its designs. The [world fixtures](../engine/conformance/fixtures/worlds/)
+World format 2 stores one assembly by default. A world with [shared claims](shared-claims.md)
+can have several. The world owns the shared history, cell ownership index
+and component lock. Each assembly defines the dimension and bounds for its
+designs. The [world fixtures](../engine/conformance/fixtures/worlds/)
 specify byte checks, failure cases and package compatibility trials.
 
 ## Opening a world
@@ -10,10 +11,11 @@ specify byte checks, failure cases and package compatibility trials.
 A world is the directory containing `world.ae`. The opener identifies the root before
 reading commands, recovering files, opening a worker, loading extensions or writing.
 Use an explicit root or an unambiguous enclosing root. A nested world, a second
-assembly, an interrupted conversion, a missing header, a mismatched identity or an
-unsupported format or feature refuses the open with the path and reason. Never fall
-back to a legacy reader or infer a world from the presence of a lock, a plan or a
-directory. Opening a 0.5 site with a new client offers explicit conversion.
+assembly without shared claims, an interrupted conversion, a missing header, a
+mismatched identity or an unsupported format or feature refuses the open with
+the path and reason. Never fall back to a legacy reader or infer a world from
+the presence of a lock, a plan or a directory. Opening a 0.5 site with a new
+client offers explicit conversion.
 
 ```text
 hall/
@@ -92,10 +94,10 @@ in `format.json` and identify it in the diagnostic.
 {"features":[],"format":2,"world":"hall"}
 ```
 
-Creation and conversion write an empty feature list. No public command
-enables [shared claims](shared-claims.md) or [published values](published-values.md).
-Engine recognizes these flags in existing test worlds. Their records are
-internal proposals and may change before release.
+Creation and conversion write an empty feature list. Confirming the first
+[`ae world add-assembly`](shared-claims.md#commands) adds `shared_claims`
+to the list. Later additions preserve it. No public command enables
+[published values](published-values.md). The records may change before release.
 
 A converted world also has the required `legacy` record below. A reader must
 understand every feature in the sorted unique list. Keep this declaration, the

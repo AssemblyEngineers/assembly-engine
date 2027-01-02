@@ -1,15 +1,14 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,15 +19,13 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
-import org.assemblyengine.engine.Engine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import picocli.CommandLine.Help.Ansi;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/// Exercise the real parser and dispatch with two commands installed only on a fresh test root.
+/// Exercise both assembly changes through the public command line.
 class WorldAssemblyChangeConformanceTest {
   private static final String ADD =
       "world add-assembly --assembly loft --dimension minecraft:overworld"
@@ -64,29 +61,7 @@ class WorldAssemblyChangeConformanceTest {
   }
 
   private static CaseFiles.Run run(Path directory, String words, int expected) {
-    var line = new Ae().commandLine();
-    var world = line.getSubcommands().get("world");
-    world.addSubcommand("add-assembly", new WorldAssemblyCommand.Add());
-    world.addSubcommand("drop-protections", new WorldAssemblyCommand.Drop());
-    var invocation = Invocation.parse(List.of(words.split(" ")), line);
-    var out = new ByteArrayOutputStream();
-    var err = new ByteArrayOutputStream();
-    var output =
-        new Ae.Output(
-            new PrintStream(out, true, StandardCharsets.UTF_8),
-            new PrintStream(err, true, StandardCharsets.UTF_8),
-            Ansi.OFF);
-    int status =
-        Ae.run(
-            invocation,
-            directory,
-            InputStream.nullInputStream(),
-            output,
-            Engine.COMPONENT_READ_TIMEOUT,
-            null);
-    var result =
-        new CaseFiles.Run(
-            status, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+    var result = CaseFiles.run(List.of(words.split(" ")), directory);
     assertEquals(expected, result.status(), result::printed);
     return result;
   }
@@ -123,6 +98,18 @@ class WorldAssemblyChangeConformanceTest {
   }
 
   @Test
+  void openingAnOrdinaryWorldLeavesItsFilesUntouched() throws IOException {
+    var before = CaseFiles.read(root);
+    var inspection = run(root, "world inspect --json", 0);
+    var world = json.readTree(inspection.out());
+    assertEquals("world", world.path("kind").asString());
+    assertEquals(0, world.path("features").size());
+    assertEquals(1, world.path("assemblies").size());
+    assertTrue(inspection.err().isEmpty(), inspection::printed);
+    CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+  }
+
+  @Test
   void confirmsTheDisplayedFirstAndLaterAdditions() throws IOException {
     var before = CaseFiles.read(root);
     var text = run(root, ADD + " --preview", 0);
@@ -142,12 +129,27 @@ class WorldAssemblyChangeConformanceTest {
     assertTrue(Files.exists(root.resolve("loft/assembly.ae")));
     var format = root.resolve(".ae-world/format.json");
     var declaration = Files.readString(format);
+    assertEquals("{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}", declaration);
+    var afterFirst = CaseFiles.read(root);
+    for (var path : List.of("world.ae", "bay/assembly.ae")) {
+      assertArrayEquals(before.get(path), afterFirst.get(path), path);
+    }
     var later = report(ADD.replace("loft", "deck") + " --preview --json", 0);
+    CaseFiles.assertSameFiles(afterFirst, CaseFiles.read(root));
     var confirmed = run(root, next(later).substring(3), 0);
     assertTrue(confirmed.out().contains("Added assembly."));
     assertTrue(confirmed.err().isEmpty());
     assertEquals(declaration, Files.readString(format));
-    assertTrue(Files.exists(root.resolve("deck/assembly.ae")));
+    var afterLater = CaseFiles.read(root);
+    assertNotNull(afterLater.remove("deck/assembly.ae"));
+    CaseFiles.assertSameFiles(afterFirst, afterLater);
+    var world = json.readTree(run(root, "world inspect --json", 0).out());
+    assertEquals("world", world.path("kind").asString());
+    var assemblies = world.path("assemblies");
+    assertEquals(3, assemblies.size());
+    assertEquals("bay", assemblies.path(0).path("name").asString());
+    assertEquals("deck", assemblies.path(1).path("name").asString());
+    assertEquals("loft", assemblies.path(2).path("name").asString());
     report(ADD + " --preview --json", 1);
   }
 
@@ -188,6 +190,8 @@ class WorldAssemblyChangeConformanceTest {
             DROP,
             ADD + " --preview --confirm stale",
             DROP + " --preview --confirm stale",
+            ADD + " --preview --features published_values",
+            DROP + " --preview --features published_values",
             ADD.replace("loft", "index") + " --preview",
             ADD.replace("minecraft:overworld", "invalid") + " --preview",
             ADD.replace("0,16,0", "0,32,0") + " --preview",
@@ -226,7 +230,7 @@ class WorldAssemblyChangeConformanceTest {
   }
 
   @Test
-  void refusesInconsistentEnvelopesAndKeepsThePublicCommandsClosed() throws IOException {
+  void refusesInconsistentEnvelopes() throws IOException {
     var result = run(root, ADD + " --preview --json", 0);
     var data = (ObjectNode) json.readTree(result.out());
     data.remove("next");
@@ -237,10 +241,5 @@ class WorldAssemblyChangeConformanceTest {
     var refusal = (ObjectNode) json.readTree(run(root, DROP + " --preview --json", 1).out());
     refusal.put("fingerprint", "sha256:" + "0".repeat(64));
     assertFalse(schema.validate(refusal).isEmpty());
-    for (var words : List.of(ADD, DROP)) {
-      var publicRun = CaseFiles.run(List.of(("--json " + words + " --preview").split(" ")), root);
-      assertEquals(2, publicRun.status(), publicRun::printed);
-      assertTrue(publicRun.printed().contains("unknown_command"), publicRun::printed);
-    }
   }
 }

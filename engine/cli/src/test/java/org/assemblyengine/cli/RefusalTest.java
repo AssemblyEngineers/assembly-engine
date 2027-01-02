@@ -143,8 +143,19 @@ class RefusalTest {
         words("world"),
         cause("missing_command"),
         "`ae world` needs a command after it.",
-        "Write `ae world` and then `create`, `inspect`, `settle`, `convert`, `undo-conversion`"
-            + " or `recover`.");
+        "Write `ae world` and then `create`, `add-assembly`, `drop-protections`, `inspect`,"
+            + " `settle`, `convert`, `undo-conversion` or `recover`.");
+  }
+
+  @Test
+  void aWorldChangeNamesBothModesAlongsideMissingArguments() {
+    assertRefused(
+        words("world drop-protections"),
+        adds("add --assembly <name>"),
+        "`ae world drop-protections` needs `--assembly <name>`, and `--preview` or"
+            + " `--confirm <fingerprint>`.",
+        "Write `ae world drop-protections --assembly <name> --preview`.",
+        "Or write `ae world drop-protections --assembly <name> --confirm <fingerprint>`.");
   }
 
   @Test
@@ -611,6 +622,8 @@ class RefusalTest {
     for (String line :
         List.of(
             "help world inspect --json",
+            "help world add-assembly --json",
+            "help world drop-protections --json",
             "help world convert --json",
             "help world undo-conversion --preview --json",
             "help world recover --json")) {

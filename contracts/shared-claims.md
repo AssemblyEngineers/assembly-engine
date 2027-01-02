@@ -1,8 +1,7 @@
 # Separate assemblies and shared claims
 
-This is an internal proposal. The shared claim records and activation protocol
-may change before release. No public command enables `shared_claims`.
-The commands below describe proposed behavior.
+The shared claim records and activation protocol may change before release.
+Confirming the first `ae world add-assembly` enables `shared_claims`.
 
 Read with [world files and shared
 history](worlds.md) and the [synthetic cases](../engine/conformance/fixtures/shared-claims/README.md).
@@ -24,10 +23,10 @@ only within its own assembly.
 
 ## Commands
 
-Run these commands in the world root. Creating or opening a world with
-one assembly never asks to enable shared claims. Its files stay unchanged
-by this feature. Adding the second assembly enables it as part of the
-same operation. There is no separate enable command.
+Run these commands in the world root. Creating or opening an ordinary
+world with one assembly never asks to enable shared claims. Its files
+stay unchanged by this feature. Adding the second assembly enables it
+as part of the same operation. There is no separate enable command.
 
 ```sh
 ae world add-assembly --assembly loft --dimension minecraft:overworld --min 0,16,0 --max 15,31,15 --preview

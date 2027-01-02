@@ -21,7 +21,8 @@ import tools.jackson.databind.node.ObjectNode;
 /// Check the public command boundary, claim files, history heads and pending decision schemas.
 class SharedClaimsConformanceTest {
   @Test
-  void refusesAddingAnAssemblyWithoutChangingTheWorld(@TempDir Path root) throws IOException {
+  void previewsAndRefusesAnInvalidFingerprintWithoutChangingTheWorld(@TempDir Path root)
+      throws IOException {
     Path store = PendingSolveSite.installWorld(root, "");
     var add =
         List.of(
@@ -36,17 +37,23 @@ class SharedClaimsConformanceTest {
             "0,80,0",
             "--max",
             "15,95,15");
-    for (var option : List.of(List.of("--preview"), List.of("--confirm", "0".repeat(64)))) {
-      var command = new ArrayList<>(add);
-      command.addAll(option);
-      var before = CaseFiles.read(root);
-      var refusal = CaseFiles.run(command, root);
-      assertEquals(2, refusal.status(), refusal.printed());
-      assertTrue(refusal.printed().contains("unknown_command"), refusal::printed);
-      CaseFiles.assertSameFiles(before, CaseFiles.read(root));
-      assertFalse(Files.exists(root.resolve("loft")));
-      assertFalse(Files.exists(store.resolve(".activation-next")));
-    }
+    var before = CaseFiles.read(root);
+    var preview = new ArrayList<>(add);
+    preview.add("--preview");
+    var result = CaseFiles.run(preview, root);
+    assertEquals(0, result.status(), result::printed);
+    assertTrue(result.out().contains("\"confirmed\":false"), result::printed);
+    CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+
+    var confirm = new ArrayList<>(add);
+    confirm.addAll(List.of("--confirm", "0".repeat(64)));
+    var refusal = CaseFiles.run(confirm, root);
+    assertEquals(1, refusal.status(), refusal::printed);
+    assertTrue(refusal.out().contains("Invalid fingerprint"), refusal::printed);
+    assertFalse(refusal.out().contains("\"fingerprint\":"), refusal::printed);
+    CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+    assertFalse(Files.exists(root.resolve("loft")));
+    assertFalse(Files.exists(store.resolve(".activation-next")));
   }
 
   @Test

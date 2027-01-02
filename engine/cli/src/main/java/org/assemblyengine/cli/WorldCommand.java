@@ -11,9 +11,11 @@ import picocli.CommandLine.Command;
 /// Commands for inspecting and managing a world.
 @Command(
     name = "world",
-    description = "Create or inspect a world, convert a site or settle pending work.",
+    description = "Create or inspect worlds, add assemblies, convert or settle.",
     subcommands = {
       WorldCreateCommand.class,
+      WorldAssemblyCommand.Add.class,
+      WorldAssemblyCommand.Drop.class,
       WorldInspectCommand.class,
       WorldSettleCommand.class,
       WorldConversionCommand.Convert.class,

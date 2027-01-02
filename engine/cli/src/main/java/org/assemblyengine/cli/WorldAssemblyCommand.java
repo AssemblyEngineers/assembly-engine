@@ -19,6 +19,9 @@ import picocli.CommandLine.Option;
 /// Both commands address the given root directly, including when it already has several assemblies.
 abstract sealed class WorldAssemblyCommand implements SiteCommand
     permits WorldAssemblyCommand.Add, WorldAssemblyCommand.Drop {
+  private static final String MODE =
+      "Run in the world root with either --preview or --confirm <fingerprint>.";
+
   @Option(
       names = "--assembly",
       required = true,
@@ -75,7 +78,7 @@ abstract sealed class WorldAssemblyCommand implements SiteCommand
   /// Bind the new assembly's dimension and inclusive bounds before requesting its comparison.
   @Command(
       name = "add-assembly",
-      description = "Add an assembly and enable shared cells on the first addition.",
+      description = {"Add an assembly and enable shared cells on the first addition.", MODE},
       preprocessor = ArgumentOrder.Arguments.class)
   static final class Add extends WorldAssemblyCommand {
     @Option(
@@ -134,7 +137,7 @@ abstract sealed class WorldAssemblyCommand implements SiteCommand
   /// Remove only the protections left by an assembly that is no longer present.
   @Command(
       name = "drop-protections",
-      description = "Remove the protections of an absent assembly.",
+      description = {"Remove the protections of an absent assembly.", MODE},
       preprocessor = ArgumentOrder.Arguments.class)
   static final class Drop extends WorldAssemblyCommand {
     @Override
