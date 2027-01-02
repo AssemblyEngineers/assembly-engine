@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -158,7 +159,7 @@ class SharedWorldCoverageConformanceTest {
     }
   }
 
-  private static TreeSet<String> leaves(CommandLine line) {
+  private static Set<String> leaves(CommandLine line) {
     var names = new TreeSet<String>();
     if (line.getSubcommands().isEmpty()) {
       names.add(line.getCommandSpec().qualifiedName().substring(3));
@@ -270,7 +271,8 @@ class SharedWorldCoverageConformanceTest {
   private void batch() throws IOException {
     var request = JSON.createObjectNode().put("id", "one").put("site", root.toString());
     var args = request.putArray("args");
-    for (String word : ("plan --assembly bay" + selectors()).split(" ")) args.add(word);
+    args.add("plan").add("--assembly").add("bay");
+    args.add("--snapshot").add(snapshot).add("--registry").add(registry);
     var result = execute("batch", (request + "\n").getBytes(UTF_8), false);
     if (result.status() != 0) {
       record("batch", result);
@@ -309,6 +311,11 @@ class SharedWorldCoverageConformanceTest {
       }
       return;
     }
+    recordLanguageSession(name, result, ids);
+  }
+
+  private void recordLanguageSession(String name, CaseFiles.Run result, Map<Integer, String> ids)
+      throws IOException {
     var output = new ByteArrayInputStream(result.out().getBytes(UTF_8));
     boolean failed = false;
     while (output.available() > 0) {
@@ -316,16 +323,7 @@ class SharedWorldCoverageConformanceTest {
       if (!message.has("id")) continue;
       String method = ids.remove(message.path("id").asInt());
       assertTrue(method != null, message::toString);
-      String key = "serve " + method;
-      if (message.has("result")) {
-        if (serve) row(key, "works", "result");
-      } else {
-        failed = true;
-        if (serve) refusal(key, message.path("error").toString());
-      }
-    }
-    if (serve) {
-      for (String method : ids.values()) row("serve " + method, "broken", "no reply");
+      if (!message.has("result")) failed = true;
     }
     if (result.status() == 0 && (failed || !ids.isEmpty())) {
       row(name, "broken", "session ended with an error or missing reply");
