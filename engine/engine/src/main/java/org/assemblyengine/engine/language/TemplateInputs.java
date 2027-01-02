@@ -2,9 +2,11 @@ package org.assemblyengine.engine.language;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -314,8 +316,9 @@ final class TemplateInputs {
   }
 
   /// Match arguments by name before checking omitted required inputs.
-  void call(Block block, TemplateInputs target) {
+  Set<Origin> call(Block block, TemplateInputs target) {
     var call = block.call().orElseThrow();
+    var overridden = new LinkedHashSet<Origin>();
     var given = new LinkedHashMap<String, Name>();
     var values = new LinkedHashMap<String, Value>();
     for (var parameter : call.parameters().map(Parameters::items).orElse(List.of())) {
@@ -338,6 +341,9 @@ final class TemplateInputs {
             "`" + target.owner.name() + "` takes no input named `" + name + "`.",
             mark);
       } else {
+        if (owner.definition() && target.defaults.get(name) instanceof WordValue word) {
+          overridden.add(value(target.owner.source(), word, "Local name"));
+        }
         argument(block, target, input, parameter.value().orElseThrow());
         values.put(name, parameter.value().orElseThrow());
       }
@@ -371,6 +377,7 @@ final class TemplateInputs {
       var use = owner.definition() ? BoxConstraints.Use.DEFINITION : BoxConstraints.Use.INSTANCE;
       boxes.inherit(target.boxes, arguments, sources, use);
     }
+    return overridden;
   }
 
   /// Forward each constraint, or infer integer uses for individual coordinates.

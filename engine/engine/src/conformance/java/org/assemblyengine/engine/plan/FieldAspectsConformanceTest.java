@@ -48,7 +48,7 @@ class FieldAspectsConformanceTest {
   private static final Aspect.Id OTHER = new Aspect.Id(ECHO, new Name("tunable"));
   private static final List<String> FITTING = List.of("peal", "peak");
   private static final Member SOURCE = Member.optional(new Name("source"), Member.Type.ELEMENT);
-  private static final Loaded LOADED = loaded();
+  private static final Loaded LOADED = loaded(List.of(ECHO));
 
   private static Registration target(String component, String name, Aspect.Id... ids) {
     return new Registration(
@@ -67,7 +67,7 @@ class FieldAspectsConformanceTest {
         ValueDeclarations.none());
   }
 
-  private static Loaded loaded() {
+  private static Loaded loaded(List<String> libraryUses) {
     var source = SOURCE.needing(TUNABLE, PITCHED);
     var notes = Member.records(new Name("notes"), SOURCE.needing(PITCHED, QUIET, TUNABLE));
     var members =
@@ -128,7 +128,7 @@ class FieldAspectsConformanceTest {
         List.of(),
         Map.of(),
         Map.of(),
-        Map.of(LIBRARY, List.of(ECHO)),
+        Map.of(LIBRARY, libraryUses),
         Optional.empty(),
         Map.of(),
         Optional.empty(),
@@ -168,6 +168,10 @@ class FieldAspectsConformanceTest {
     }
 
     EditorResult editor(Map<String, byte[]> files) {
+      return editor(files, LOADED);
+    }
+
+    EditorResult editor(Map<String, byte[]> files, Loaded loaded) {
       var captured = new TreeMap<String, EditorResult.Source>();
       files.forEach((path, bytes) -> captured.put(path, new EditorResult.Source(bytes)));
       return new EditorResult(
@@ -175,7 +179,7 @@ class FieldAspectsConformanceTest {
           captured,
           List.of(),
           Optional.empty(),
-          Optional.of(EditorProjection.metadata(LOADED, List.of())),
+          Optional.of(EditorProjection.metadata(loaded, List.of())),
           Optional.empty(),
           new EditorResult.Status(
               new EditorResult.Stored.Unselected(),
@@ -256,6 +260,10 @@ class FieldAspectsConformanceTest {
 
   /// Only the world format accepts template syntax.
   private static List<Finding> worldFindings(Design design) {
+    return worldFindings(design, LOADED);
+  }
+
+  private static List<Finding> worldFindings(Design design, Loaded loaded) {
     var world =
         new WorldView(
             Path.of("."),
@@ -265,7 +273,7 @@ class FieldAspectsConformanceTest {
             "minecraft:overworld",
             new Box(new Position(0, 0, 0), new Position(9, 9, 9)),
             new WorldFormat(Optional.empty(), Map.of())) {};
-    return SiteCheck.inspect(world, worldFiles(design), LOADED.kinds(), path -> false, List.of())
+    return SiteCheck.inspect(world, worldFiles(design), loaded.kinds(), path -> false, List.of())
         .findings();
   }
 
@@ -330,6 +338,52 @@ class FieldAspectsConformanceTest {
         new EditorQuery.Range("main/a.ae", start, start + "other".length()),
         explanation.primary().orElseThrow().range());
     assertTrue(explanation.summary().contains("`voices` needs"), explanation.summary());
+  }
+
+  @Test
+  void adviceAndCompletionIntersectEveryUseOfTheInput() {
+    var design =
+        new Design(
+            """
+            template song theme(note = other) { source = $note lone = $note }
+            muted other {}
+            chime peak {}
+            bell peal {}
+            """);
+    checkInput(design, LOADED, "main/a.ae", design.text);
+  }
+
+  @Test
+  void aLibraryInputCanOnlySuggestItsOwnElements() {
+    var library =
+        """
+        template song theme(note = other) { source = $note }
+        muted other {}
+        bell peal {}
+        """;
+    String path = LIBRARY + "/saved.ae";
+    var design =
+        new Design("chime peak {}", Map.of(path, library.getBytes(StandardCharsets.UTF_8)));
+    checkInput(design, loaded(List.of(MUSIC)), path, library);
+  }
+
+  private static void checkInput(Design design, Loaded loaded, String path, String text) {
+    var findings = worldFindings(design, loaded);
+    assertEquals(List.of("AE2530"), findings.stream().map(f -> f.code().text()).toList());
+    var editor = design.editor(worldFiles(design), loaded);
+    int start = text.indexOf("other");
+    var explanation = new Explainer(editor).explain(findings.getFirst());
+    assertEquals(
+        new EditorQuery.Range(path, start, start + "other".length()),
+        explanation.primary().orElseThrow().range());
+    assertTrue(explanation.summary().contains("`source` needs"), explanation.summary());
+    var steps = explanation.steps().toString();
+    if (!path.startsWith(LIBRARY)) assertTrue(steps.contains("`peal`"), steps);
+    assertFalse(steps.contains("`peak`"), steps);
+    assertEquals(
+        List.of("peal"),
+        new EditorQueries(editor)
+            .completion(path, start).stream().map(EditorQuery.Completion::label).toList());
   }
 
   @Test

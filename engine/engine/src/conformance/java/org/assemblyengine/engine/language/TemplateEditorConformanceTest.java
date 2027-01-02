@@ -170,8 +170,9 @@ class TemplateEditorConformanceTest {
     String written = TemplateFixtures.read("nested/written");
     String before = written.substring(0, written.indexOf("pulse end"));
     assertEquals(List.of("note"), labels(before + "pulse end = no"));
-    assertEquals(List.of("pulse"), labels(before));
-    assertEquals(List.of(), labels("template chime band { beats = [] } chime dawn = band { "));
+    assertEquals(List.of("pulse", "taps"), labels(before));
+    assertEquals(
+        List.of("taps"), labels("template chime band { beats = [] } chime dawn = band { "));
     assertEquals(
         List.of("parent", "pitch", "pulse"), labels("template pulse note(n) { count = $n "));
   }
@@ -271,6 +272,49 @@ class TemplateEditorConformanceTest {
     assertEquals(
         List.of(new EditorQuery.Range(LIBRARY + "/design.ae", key, key + 4)),
         queries(text, library).definition(DESIGN, use));
+  }
+
+  @Test
+  void followsEffectiveDefiningInputsAcrossAliases() throws IOException {
+    String base =
+        """
+        template chime band(k = high, p) {
+          beats = [{ key = $k count = 1 }, { key = low parent = $p count = 2 }]
+        }
+        """;
+    for (String call :
+        List.of(
+            "chime dawn = band(p = high)",
+            "template chime alias(p) = band(p = $p)\nchime dawn = alias(p = high)",
+            "template chime alias(p) = band(k = high, p = $p)\nchime dawn = alias(p = high)",
+            "template chime alias(x = high, p) = band(k = $x, p = $p)\nchime dawn = alias(p = high)",
+            "template chime alias(x, p) = band(k = $x, p = $p)\nchime dawn = alias(x = high, p = high)")) {
+      String text = base + call;
+      assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text));
+      int use = text.lastIndexOf("high");
+      int key = text.lastIndexOf("high", use - 1);
+      var query = queries(text, "");
+      assertEquals(List.of("high", "low"), labels(query, DESIGN, use), call);
+      assertEquals(
+          List.of(new EditorQuery.Range(DESIGN, key, key + 4)),
+          query.definition(DESIGN, use),
+          call);
+    }
+  }
+
+  @Test
+  void anOpenUseCannotEraseAReferenceCandidate() throws IOException {
+    String text =
+        """
+        template chime band(n = high) {
+          pulse high { count = 1 parent = $n }
+          taps = [{ key = $n count = 2 }]
+        }
+        chime dawn = band(n = dawn_high)
+        """;
+    var query = queries(text, "");
+    assertEquals(List.of("high"), labels(query, DESIGN, text.indexOf("high")));
+    assertEquals(List.of("dawn_high"), labels(query, DESIGN, text.indexOf("dawn_high")));
   }
 
   @Test
@@ -407,13 +451,24 @@ class TemplateEditorConformanceTest {
     return new EditorResult.Kind(
         COMPONENT,
         "chime",
-        Map.of("beats", "RECORDS"),
+        Map.of("beats", "RECORDS", "taps", "RECORDS"),
         List.of(),
         List.of(),
         Optional.empty(),
-        Set.of("beats"),
+        Set.of("beats", "taps"),
         Map.of(),
-        Map.of("beats", fields),
+        Map.of(
+            "beats",
+            fields,
+            "taps",
+            List.of(
+                new EditorResult.Field(
+                    "key",
+                    "NAME",
+                    false,
+                    List.of(),
+                    Optional.of(new EditorResult.LocalNames("tap", EditorResult.NameUse.OPEN))),
+                new EditorResult.Field("count", "INTEGER", List.of()))),
         Optional.empty(),
         Map.of(),
         EditorResult.Presentation.EMPTY,

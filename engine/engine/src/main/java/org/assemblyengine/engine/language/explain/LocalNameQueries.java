@@ -62,6 +62,7 @@ final class LocalNameQueries {
   /// parent kind's record schema instead of that kind's top-level members.
   static List<Written> written(
       TemplateQueries templates,
+      TemplateValues values,
       String path,
       EditorResult.Kind kind,
       Block block,
@@ -86,7 +87,7 @@ final class LocalNameQueries {
       }
     }
     if (block.header().call().isPresent() || !rows.isEmpty()) {
-      inherited(templates, kind, path, block, parent, rows, written);
+      inherited(templates, values, kind, path, block, parent, rows, written);
     }
     return written;
   }
@@ -120,12 +121,17 @@ final class LocalNameQueries {
 
   /// A template contributes descendants, not a second header for the block that calls it.
   private record Body(
-      Declaration definition, @Nullable NestedBlock parent, String prefix, boolean leaving) {}
+      Declaration definition,
+      Declaration caller,
+      @Nullable NestedBlock parent,
+      String prefix,
+      boolean leaving) {}
 
   /// Follow each call in its own file and retain the instance path at that call. A repeated
   /// definition at another path is a separate instance. Bound work even for unfinished cycles.
   private static void inherited(
       TemplateQueries templates,
+      TemplateValues values,
       EditorResult.Kind kind,
       String path,
       Block root,
@@ -135,8 +141,14 @@ final class LocalNameQueries {
     var pending = new ArrayDeque<Body>();
     templates
         .target(path, root)
-        .ifPresent(
-            target -> pending.push(new Body(target, parent, NestedQueries.prefix(root), false)));
+        .ifPresent(target ->
+            pending.push(
+                new Body(
+                    target,
+                    new Declaration(path, root),
+                    parent,
+                    NestedQueries.prefix(root),
+                    false)));
     calls(templates, path, rows, pending);
     var active = new LinkedHashSet<Declaration>();
     int remaining = INSTANCE_LIMIT;
@@ -148,10 +160,19 @@ final class LocalNameQueries {
         continue;
       }
       if (!active.add(source)) continue;
-      pending.push(new Body(source, body.parent(), body.prefix(), true));
+      pending.push(new Body(source, body.caller(), body.parent(), body.prefix(), true));
       var children = NestedQueries.rows(kind, source.block(), body.parent(), body.prefix());
       remaining -= children.size() + 1;
       if (remaining < 0) return;
+      var arguments =
+          body.caller()
+              .block()
+              .header()
+              .call()
+              .flatMap(EditorHeaders.Call::arguments)
+              .map(EditorHeaders.Parameters::slots)
+              .orElse(List.of());
+      values.definingInputs(source, body.caller().path(), arguments, written);
       if (body.parent() == null) {
         members(source.path(), kind, source.block(), written, Contribution.DEFINITIONS);
       }
@@ -167,7 +188,8 @@ final class LocalNameQueries {
       }
       templates
           .target(source.path(), source.block())
-          .ifPresent(target -> pending.push(new Body(target, body.parent(), body.prefix(), false)));
+          .ifPresent(target ->
+              pending.push(new Body(target, source, body.parent(), body.prefix(), false)));
       calls(templates, source.path(), children, pending);
     }
   }
@@ -181,7 +203,10 @@ final class LocalNameQueries {
     for (var row : rows) {
       templates
           .target(path, row.block())
-          .ifPresent(target -> pending.push(new Body(target, row.word(), row.path(), false)));
+          .ifPresent(target ->
+              pending.push(
+                  new Body(
+                      target, new Declaration(path, row.block()), row.word(), row.path(), false)));
     }
   }
 

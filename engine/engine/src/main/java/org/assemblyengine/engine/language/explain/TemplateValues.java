@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.Field;
@@ -42,14 +43,14 @@ final class TemplateValues {
     return names;
   }
 
-  /// A supplied word can reach several fields through forwarding. Identify the failing use.
-  List<Field> elementFields(String path, Block root, int offset) {
+  /// A supplied word can reach several fields through forwarding. Keep every use at this token.
+  List<Field> fieldsAt(String path, Block root, int offset) {
     var fields = new ArrayList<Field>();
     writtenNames(
         path,
         root,
         (value, field) -> {
-          if (value.start() == offset && field.rule().requiresTarget()) fields.add(field);
+          if (value.start() == offset) fields.add(field);
         });
     return fields;
   }
@@ -63,8 +64,51 @@ final class TemplateValues {
         (value, field) ->
             field
                 .names()
+                .filter(scope -> scope.use() != EditorResult.NameUse.DEFINES)
                 .ifPresent(scope -> names.add(new LocalNameQueries.Written(path, value, scope))));
+    if (root.header().definition()) {
+      definingInputs(new Declaration(path, root), path, List.of(), names);
+    }
     return names.stream().distinct().toList();
+  }
+
+  /// Only one token supplies each defining input. An explicit argument replaces its default.
+  void definingInputs(
+      Declaration target,
+      String path,
+      List<EditorHeaders.Slot> arguments,
+      List<LocalNameQueries.Written> names) {
+    var supplied = new LinkedHashSet<String>();
+    for (var argument : arguments) {
+      argument.name().ifPresent(name -> supplied.add(name.spelling()));
+      definingInput(target, path, argument, names);
+    }
+    target
+        .block()
+        .header()
+        .parameters()
+        .ifPresent(parameters -> {
+          for (var slot : parameters.slots()) {
+            if (slot.name().isEmpty() || supplied.contains(slot.name().orElseThrow().spelling()))
+              continue;
+            definingInput(target, target.path(), slot, names);
+          }
+        });
+  }
+
+  private void definingInput(
+      Declaration target,
+      String path,
+      EditorHeaders.Slot slot,
+      List<LocalNameQueries.Written> names) {
+    collectName(
+        target,
+        slot,
+        (value, field) ->
+            field
+                .names()
+                .filter(scope -> scope.use() == EditorResult.NameUse.DEFINES)
+                .ifPresent(scope -> names.add(new LocalNameQueries.Written(path, value, scope))));
   }
 
   /// A literal default belongs to its definition, while an explicit argument belongs to the caller.
@@ -92,13 +136,16 @@ final class TemplateValues {
   /// Look up each written word's constraints once across repeated calls.
   private void collectNames(
       Declaration definition, Parameters parameters, BiConsumer<Token, Field> accept) {
-    for (var slot : parameters.slots()) {
-      if (slot.name().isEmpty() || slot.value().size() != 1) continue;
-      var value = slot.value().getFirst();
-      if (value.kind() != Tokens.Kind.NAME) continue;
-      var input = new Input(definition, slot.name().orElseThrow().spelling());
-      inputFields.computeIfAbsent(input, this::uses).forEach(field -> accept.accept(value, field));
-    }
+    for (var slot : parameters.slots()) collectName(definition, slot, accept);
+  }
+
+  private void collectName(
+      Declaration definition, EditorHeaders.Slot slot, BiConsumer<Token, Field> accept) {
+    if (slot.name().isEmpty() || slot.value().size() != 1) return;
+    var value = slot.value().getFirst();
+    if (value.kind() != Tokens.Kind.NAME) return;
+    var input = new Input(definition, slot.name().orElseThrow().spelling());
+    inputFields.computeIfAbsent(input, this::uses).forEach(field -> accept.accept(value, field));
   }
 
   /// Intersect the finite vocabularies required by all uses of the input.
@@ -111,6 +158,22 @@ final class TemplateValues {
       Map<String, EditorQuery.Completion> items) {
     var fields = uses(new Input(definition, name));
     String prefix = EditorQueries.valuePrefix(cursor.document(), cursor.offset());
+    offerWords(path, root, fields, prefix, items);
+  }
+
+  /// Advice uses the complete vocabulary, with the same intersection as completion.
+  List<String> candidates(String path, Block root, List<Field> fields) {
+    var items = new LinkedHashMap<String, EditorQuery.Completion>();
+    offerWords(path, root, fields, "", items);
+    return List.copyOf(items.keySet());
+  }
+
+  private void offerWords(
+      String path,
+      Block root,
+      List<Field> fields,
+      String prefix,
+      Map<String, EditorQuery.Completion> items) {
     if (fields.stream().anyMatch(field -> field.type().equals("RESOURCE_ID"))) {
       if (fields.stream()
           .allMatch(field -> field.type().equals("RESOURCE_ID") || field.type().equals("STRING"))) {
@@ -118,6 +181,7 @@ final class TemplateValues {
       }
       return;
     }
+    var open = new LinkedHashMap<String, EditorQuery.Completion>();
     boolean first = true;
     for (var field : fields) {
       var allowed = new LinkedHashMap<String, EditorQuery.Completion>();
@@ -131,7 +195,15 @@ final class TemplateValues {
           if (field.names().isEmpty()) continue;
           var names = field.names().orElseThrow();
           if (names.use() == EditorResult.NameUse.DEFINES) continue;
-          queries.offerNames(names, queries.localNames(path, root), prefix, allowed);
+          if (names.use() == EditorResult.NameUse.OPEN) {
+            queries.offerNames(names, List.of(), prefix, open);
+            continue;
+          }
+          queries.candidates(names, queries.localNames(path, root)).stream()
+              .sorted(CodePointOrder.INSTANCE)
+              .forEach(word ->
+                  EditorQueries.add(
+                      allowed, prefix, word, EditorQuery.CompletionKind.LOCAL_NAME, names.scope()));
         }
         default -> {
           items.clear();
@@ -142,6 +214,7 @@ final class TemplateValues {
       else items.keySet().retainAll(allowed.keySet());
       first = false;
     }
+    if (first) items.putAll(open);
   }
 
   /// A forwarded input can branch or rejoin. Visit each declaration and input pair just once.
