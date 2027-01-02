@@ -3,7 +3,7 @@ package org.assemblyengine.extension.api;
 import java.util.Objects;
 
 /// A socket identified by its owner and local name. The registry checks that all declarations for
-/// that identity use the same public interface exported by the owner.
+/// that identity use the same public, non-sealed interface exported by the owner.
 ///
 /// @param <T> the interface offered implementations must implement
 /// @param component the owner's full ID from `component.json`

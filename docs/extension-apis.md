@@ -12,7 +12,7 @@ that carries extension API 0.5.38 accepts components declaring 0.5.38 and earlie
 patches. The version of `ae` is counted on its own. `ae` 0.7.0 carries extension API 0.5.34.
 
 For [sockets](../contracts/sockets.md), declare `"api": "0.5.38"` in `component.json`.
-Export a public interface with its `Socket<T>` declaration and open it with
+Export a public, non-sealed interface with its `Socket<T>` declaration and open it with
 `Registry.socket`. Providers that require the owner directly can register a word
 with `Registry.offer`. The owner can offer words too. Keep the returned `Offers<T>`
 with the registered work and read it after the load succeeds. Use `words()` for

@@ -169,6 +169,10 @@ class SocketRegistrationConformanceTest {
     hidden.lock();
     assertFinding(refused().getFirst(), "socket_type", OWNER, "tone", "Hidden");
     assertOwnerRefused(Cases.ForeignType.class, "socket_type", OWNER, "tone", "Component");
+    var sealed = site();
+    sealed.add(OWNER, Cases.ClosedSocket.class, List.of(), exported, Cases.Closed.class);
+    sealed.lock();
+    assertFinding(refused().getFirst(), "socket_type", OWNER, "tone", "Closed", "non-sealed");
   }
 
   @Test
