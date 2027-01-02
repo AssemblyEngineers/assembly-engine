@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
@@ -15,7 +15,6 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.reader.Reading;
-import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 
 /// Under the world lock, compare an installed inventory with the full independently checked
@@ -26,31 +25,21 @@ final class HistoryInventory {
   /// An earlier inverse can have an empty checked selection. Only a missing selection leaves its
   /// affected paths unknown. The selections must come from the checked numerical transitions.
   static List<HistoryHead> read(OpenedWorld world, Map<String, Set<Chunk>> checkedInverseSpans)
-      throws Refusal {
+      throws IOException {
     String directory = IndexReader.directory(world);
-    try {
-      var receipts = checked(new ReceiptStore(world).read(), directory);
-      var index = checked(IndexReader.inventory(world, receipts), directory);
-      var history = derive(world, index, receipts, checkedInverseSpans);
-      var listed = index.manifest().heads().orElseGet(List::of);
-      if (!listed.equals(history.stream().map(HistoryHead::pair).toList())) {
-        throw ClaimHistory.refusal(
-            directory + "/manifest.json", "history heads differ from replay");
-      }
-      for (int i = 0; i < history.size(); i++) {
-        var head = history.get(i);
-        var fingerprint = listed.get(i).fingerprint();
-        var bytes = ClaimHistory.checked(world, directory + "/" + head.path(), fingerprint.text());
-        head.verify(bytes, fingerprint);
-      }
-      return history;
-    } catch (Refusal e) {
-      throw e;
-    } catch (EngineIoException e) {
-      throw ClaimHistory.refusal(e.path(), String.valueOf(e.getMessage()));
-    } catch (IOException e) {
-      throw ClaimHistory.refusal(directory, "cannot check ownership history");
+    var inventory = checked(IndexReader.inventory(world), directory);
+    var index = inventory.index();
+    var history = derive(world, index, inventory.receipts(), checkedInverseSpans);
+    var listed = index.manifest().heads().orElseGet(List::of);
+    if (!listed.equals(history.stream().map(HistoryHead::pair).toList())) {
+      throw ClaimHistory.refusal(directory + "/manifest.json", "history heads differ from replay");
     }
+    for (int i = 0; i < history.size(); i++) {
+      var head = history.get(i);
+      var file = world.root().resolve(directory).resolve(head.path());
+      head.verify(HistoryReads.read(file), listed.get(i).fingerprint());
+    }
+    return history;
   }
 
   /// Keep the reader's diagnosis and its path in the shared history refusal.

@@ -42,11 +42,16 @@ public record ArchiveEntry(String path, long size, Optional<Fingerprint> fingerp
 
   /// A second hard link would let a change outside the tree alter a managed file.
   public static void checkFile(Path file, BasicFileAttributes info) throws IOException {
-    if (!info.isRegularFile()
-        || (file.getFileSystem().supportedFileAttributeViews().contains("unix")
-            && !Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS).equals(1))) {
+    if (!singleFile(file, info)) {
       throw new IOException("Expected a single regular file: " + file.getFileName());
     }
+  }
+
+  /// Distinguish an unsafe input from a failure to inspect the file's link count.
+  public static boolean singleFile(Path file, BasicFileAttributes info) throws IOException {
+    return info.isRegularFile()
+        && (!file.getFileSystem().supportedFileAttributeViews().contains("unix")
+            || Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS).equals(1));
   }
 
   /// The common representation of original inputs and journal inventories.

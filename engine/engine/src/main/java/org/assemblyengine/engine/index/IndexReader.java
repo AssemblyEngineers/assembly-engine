@@ -38,6 +38,7 @@ import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.sync.protocol.Position;
@@ -208,13 +209,49 @@ public final class IndexReader {
     return new IndexReader(layout.root(), layout).whole(receipts);
   }
 
-  /// Read the entire shared index for history replay. The caller must also compare the head
-  /// projections against the checked bodies before using this inventory.
-  public static Reading<IndexView> inventory(WorldView layout, List<StoredReceipt> receipts)
-      throws EngineIoException {
+  /// The checked inputs to a shared history replay, before comparison with the head projections.
+  public record Inventory(List<StoredReceipt> receipts, IndexView index) {}
+
+  /// Check both file trees before reading any receipt, acceptance or manifest bytes. The caller
+  /// must still replay the checked bodies and compare the resulting heads under the world lock.
+  public static Reading<Inventory> inventory(WorldView layout) throws EngineIoException {
     if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
       throw new IllegalArgumentException("Expected shared_claims.");
-    return new IndexReader(layout.root(), layout, Heads.REQUIRED).whole(receipts);
+    var reader = new IndexReader(layout.root(), layout, Heads.REQUIRED);
+    var store = new ReceiptStore(layout);
+    try {
+      reader.checkTree(reader.indexPath);
+      reader.checkTree(store.directory());
+      return switch (store.read()) {
+        case Reading.Refused<List<StoredReceipt>>(var reason) -> new Reading.Refused<>(reason);
+        case Reading.Accepted<List<StoredReceipt>>(var receipts) ->
+            reader.whole(receipts).map(index -> new Inventory(receipts, index));
+      };
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// The walk never follows a directory link. Check the ancestors first because even a no-follow
+  /// walk would otherwise traverse a link above its starting directory.
+  private void checkTree(String directory) throws EngineIoException {
+    var tree = site.resolve(directory);
+    try {
+      WorldView.checkManagedParent(site, tree);
+      if (Files.notExists(tree, LinkOption.NOFOLLOW_LINKS)) return;
+      for (var file : DirectoryTree.paths(tree)) {
+        var info = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!info.isDirectory() && !ArchiveEntry.singleFile(file, info))
+          throw breaks(
+              Cause.WRONG_FILES,
+              SiteDirectory.relative(site, file),
+              "linked or irregular history file");
+      }
+    } catch (WorldView.Invalid invalid) {
+      throw breaks(Cause.WRONG_FILES, invalid.path(), "linked history directory");
+    } catch (IOException failure) {
+      throw new EngineIoException(directory, "checking history paths", failure);
+    }
   }
 
   /// A full read checks every file named by the manifest, including retired records.
@@ -569,20 +606,13 @@ public final class IndexReader {
   }
 
   /// Head paths share a namespace with dimension directories. Only exact head filenames can satisfy
-  /// the inventory, and each must be a single regular file.
+  /// the inventory.
   private void checkHeads(IndexManifest manifest, List<String> files) {
     var remaining = new TreeSet<>(files);
     for (var head : manifest.heads().orElseGet(List::of)) {
       String path = "heads/" + head.id() + ".json";
       String shown = indexPath + "/" + path;
       if (!remaining.remove(path)) throw breaks(Cause.WRONG_FILES, shown, "missing history head");
-      var file = site.resolve(shown);
-      try {
-        ArchiveEntry.checkFile(
-            file, Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
-      } catch (IOException e) {
-        throw breaks(Cause.WRONG_FILES, shown, "expected a single regular history head");
-      }
     }
     if (!remaining.isEmpty())
       throw breaks(Cause.WRONG_FILES, indexPath + "/" + remaining.first(), "unlisted history head");

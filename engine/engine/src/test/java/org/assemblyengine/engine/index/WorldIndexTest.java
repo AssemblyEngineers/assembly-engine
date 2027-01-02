@@ -105,6 +105,23 @@ class WorldIndexTest {
   }
 
   @Test
+  void ordinaryReadsKeepTheOriginalManifestWithoutAHeadInventory() throws IOException {
+    var layout = WorldLayout.open(root);
+    var store = new ReceiptStore(layout);
+    try (var lock = IndexFiles.lock(layout)) {
+      var first = done(store);
+      var initial = change("part.", first.id());
+      var committed = IndexFiles.commit(lock, root, store, List.of(first), initial);
+      var manifest = accepted(IndexReader.whole(layout, committed)).manifest();
+      assertTrue(manifest.heads().isEmpty());
+      assertArrayEquals(initial.manifest().bytes(layout), manifest.bytes(layout));
+      assertEquals(
+          manifest, accepted(IndexReader.part(layout, committed, List.of(CHUNK))).manifest());
+      assertThrows(IllegalArgumentException.class, () -> IndexReader.inventory(layout));
+    }
+  }
+
+  @Test
   void refusesAnOlderManifestEvenWhenItsOwnReceiptStillVouchesForIt() throws IOException {
     var layout = WorldLayout.open(root);
     var store = new ReceiptStore(layout);

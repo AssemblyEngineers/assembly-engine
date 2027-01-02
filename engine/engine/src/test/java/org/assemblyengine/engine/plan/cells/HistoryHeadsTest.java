@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,6 +22,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexFiles;
@@ -127,11 +129,45 @@ class HistoryHeadsTest {
     var history = inventory();
     assertEquals(
         List.of(FIRST, IndexAcceptance.id(1)), history.stream().map(HistoryHead::id).toList());
-    var index = assertInstanceOf(Reading.Accepted.class, IndexReader.inventory(world, checked()));
-    var manifest = assertInstanceOf(IndexView.class, index.value()).manifest();
+    var checked = assertInstanceOf(Reading.Accepted.class, IndexReader.inventory(world));
+    var manifest =
+        assertInstanceOf(IndexReader.Inventory.class, checked.value()).index().manifest();
     assertEquals(history.stream().map(HistoryHead::pair).toList(), manifest.heads().orElseThrow());
     assertArrayEquals(fixture.get(7).getBytes(UTF_8), manifest.bytes(world));
     assertInstanceOf(Reading.Refused.class, IndexReader.whole(world, checked()));
+  }
+
+  @Test
+  void refusesLinkedEvidenceBeforeReadingEvenIdenticalBytes() throws IOException {
+    var index = accepted();
+    var outside = root.resolve("outside");
+    try (var _ = IndexFiles.planningLock(world)) {
+      for (var path :
+          List.of(
+              index.resolve("manifest.json"),
+              index.resolve(IndexAcceptance.path(1)),
+              index.resolve("accepted"),
+              entries.resolve(FIRST).resolve("receipt.json"),
+              entries.resolve(FIRST).resolve("request.json"),
+              entries.resolve(FIRST).resolve("claims.json"),
+              entries.getParent(),
+              world.store())) {
+        Files.move(path, outside);
+        Files.createSymbolicLink(path, outside);
+        var reads = new ArrayList<Path>();
+        var error =
+            assertThrows(
+                ClaimDesign.Refusal.class,
+                () ->
+                    PhysicalHistoryReads.observe(
+                        reads, () -> HistoryInventory.read(world, Map.of())));
+        assertEquals(Optional.of(root.relativize(path).toString()), error.path());
+        assertTrue(reads.isEmpty());
+        Files.delete(path);
+        Files.move(outside, path);
+      }
+    }
+    assertEquals(2, inventory().size());
   }
 
   @Test
