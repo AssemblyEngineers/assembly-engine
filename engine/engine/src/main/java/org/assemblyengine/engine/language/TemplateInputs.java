@@ -472,7 +472,7 @@ final class TemplateInputs {
     String name = binder.localElement(word.text());
     var rule = field.rule();
     var cause =
-        graph.visibleElement(owner.source(), name)
+        graph.visibleElement(owner.source().path(), name)
             ? graph.refusal(rule, name)
             : Optional.of(Cause.UNKNOWN_ELEMENT);
     if (cause.isEmpty()) return true;

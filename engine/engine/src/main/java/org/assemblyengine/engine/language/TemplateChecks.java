@@ -235,6 +235,9 @@ final class TemplateChecks {
       inherited(call, assignments, inferredParent, prefix, overridden, generator);
     } else if (block.call().isPresent()) {
       inputs(root).unresolved(block);
+      if (!binder.unavailable().isEmpty()) {
+        unavailablePaths(block, shape, parent, prefix);
+      }
     }
     entries(
         root,
@@ -355,6 +358,27 @@ final class TemplateChecks {
     return true;
   }
 
+  /// A failed call can still establish the identities of written children. Only those names are
+  /// inherited, since no field or input can be inferred from a missing body.
+  private void unavailablePaths(
+      Block block, Shape shape, @Nullable NestedBlock parent, String prefix) {
+    var call = graph.call(block);
+    if (call != null) {
+      inheritPaths(call, prefix);
+      return;
+    }
+    var header = graph.unreadCall(block);
+    if (header == null) return;
+    for (var row : header.unread().nested()) {
+      if (row.row()) continue;
+      var match = shape.word(row.type().text());
+      if (match.isEmpty() || !NestedRows.permitted(match.orElseThrow(), parent)) continue;
+      var word = match.orElseThrow();
+      var mark = sources.mark(header.source(), row.name(), "Nested name");
+      paths.putIfAbsent(prefix + row.name().text(), new RowName(mark, rowNames(shape.row(word), word), null));
+    }
+  }
+
   private TemplateInputs inputs(Written root) {
     return Objects.requireNonNull(inputs.get(root));
   }
@@ -429,6 +453,10 @@ final class TemplateChecks {
           List.of(call.mark(sources), assignments.get(inferredParent).site()));
     }
     if (call.caller().definition()) inheritNames(call, overridden);
+    inheritPaths(call, prefix);
+  }
+
+  private void inheritPaths(TemplateGraph.Edge call, String prefix) {
     for (var entry : inheritedPaths.getOrDefault(call.target(), Map.of()).entrySet()) {
       String path = prefix + entry.getKey();
       var value = entry.getValue();
