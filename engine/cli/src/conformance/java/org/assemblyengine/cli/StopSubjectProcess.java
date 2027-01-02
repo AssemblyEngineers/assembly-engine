@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -15,8 +14,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.assemblyengine.lsp.LspProtocol;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -26,20 +23,6 @@ final class StopSubjectProcess implements AutoCloseable {
   static final ObjectMapper JSON = new ObjectMapper();
   private static final int TIMEOUT_SECONDS = 120;
   private static final Path ENGINE = Path.of(System.getProperty("assembly.engineDir"));
-  private static final List<String> MODULES =
-      List.of(
-          "cli",
-          "engine",
-          "lsp",
-          "serve",
-          "workspace",
-          "canonical-json",
-          "extension-api",
-          "authoring",
-          "authoring-api",
-          "logging",
-          "sync-protocol",
-          "world");
 
   private final Process process;
   private final Path error;
@@ -86,25 +69,12 @@ final class StopSubjectProcess implements AutoCloseable {
     }
   }
 
-  /// Uses the packaged modules, excluding the test fixtures beside the production jars.
+  /// A command on the fixture's captured registry and snapshot.
   private static ProcessBuilder command(Path root, List<String> arguments) {
-    SourceLauncher.assumeRunnable();
-    String modules =
-        Stream.concat(
-                MODULES.stream().map(name -> ENGINE.resolve(name + "/build/libs/" + name + ".jar")),
-                Stream.of(ENGINE.resolve("cli/build/library-jars")))
-            .map(Path::toString)
-            .collect(Collectors.joining(File.pathSeparator));
-    var command =
-        new ArrayList<>(
-            List.of(
-                ENGINE.resolve("../bin/ae-java").toString(),
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                modules));
-    command.addAll(arguments);
-    command.addAll(
+    var all = new ArrayList<>(arguments);
+    all.addAll(
         List.of("--snapshot", StopSubjectSite.SNAPSHOT, "--registry", StopSubjectSite.REGISTRY));
-    return new ProcessBuilder(command).directory(root.toFile());
+    return new ProcessBuilder(SourceLauncher.command(ENGINE, all)).directory(root.toFile());
   }
 
   /// Initializes the client, waits for a bound design and remembers its identity.

@@ -53,7 +53,7 @@ class CommandsTest {
   /// The plain help of a command as `ae` prints it. Picocli's own text ends lines as the system
   /// does.
   static String help(CommandLine command) {
-    return new Invocation.Help(command).text(Ansi.OFF);
+    return command.getUsageMessage(Ansi.OFF).replace(System.lineSeparator(), "\n");
   }
 
   @Test
