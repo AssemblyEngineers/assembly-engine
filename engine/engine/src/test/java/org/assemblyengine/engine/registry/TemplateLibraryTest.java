@@ -60,7 +60,7 @@ class TemplateLibraryTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"0.0.0", "0.4.0", "0.4.999999999", "0.5.32", "0.5.33"})
+  @ValueSource(strings = {"0.0.0", "0.4.0", "0.4.999999999", "0.5.32", "0.5.33", "0.5.34", "0.5.35"})
   void aSharedSegmentCannotHideTheLevelDuringRepair(String api) throws IOException {
     byte[] jar = archive(api, "tune.ae", DEFINITION);
     byte[] before = pinWithSharedSegment(jar);
@@ -70,7 +70,7 @@ class TemplateLibraryTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"0.5.34", "0.5.35", "0.6.0", "1.0.0"})
+  @ValueSource(strings = {"0.5.36", "0.5.37", "0.6.0", "1.0.0"})
   void sufficientLevelsPreserveTheExistingSegmentException(String api) throws IOException {
     byte[] jar = archive(api, "tune.ae", DEFINITION);
     pinWithSharedSegment(jar);
@@ -110,7 +110,7 @@ class TemplateLibraryTest {
 
   @Test
   void acceptsTheFirstLevelThatReadsTemplates() throws IOException {
-    assertInstanceOf(Outcome.Done.class, add(archive("0.5.34", "tune.ae", DEFINITION)));
+    assertInstanceOf(Outcome.Done.class, add(archive("0.5.36", "tune.ae", DEFINITION)));
   }
 
   @Test
@@ -139,7 +139,7 @@ class TemplateLibraryTest {
     assertEquals("AE8006", finding.code().text());
     String message = finding.message();
     assertTrue(message.contains("sample.music"), message);
-    assertTrue(message.contains("0.5.34"), message);
+    assertTrue(message.contains("0.5.36"), message);
     assertTrue(message.contains("component.json"), message);
     assertTrue(message.contains("rebuild"), message);
   }
