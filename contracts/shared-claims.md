@@ -432,7 +432,7 @@ the enclosing dimension.
 | Plan row | `at, stage, design, intended, yields, before, after` |
 | History row | `at, before, after` |
 | Plan file | `format, features, world, assembly, dimension, rows` |
-| Receipt file | `format, features, world, assembly, dimension, roles, rows` |
+| Receipt file | `format, features, world, assembly, dimension, roles, rows, states` |
 
 Each contribution has a full element name, role resource ID or null for
 an ownerless clear, and standing `yielding_earth`, `air`, `firm_earth`,
@@ -585,6 +585,38 @@ Recheck the exact rows for the selected stage at apply, using preceding committe
 stages for earlier changes. Check the same cells for new claims, including
 previously empty lookups. A changed projection blocks even an offline
 apply. Unrelated receipts do not invalidate the plan.
+
+### Packed receipt rows
+
+Only a shared receipt packs its history rows. Keep the plan, chunk and
+acceptance forms unchanged. Use the following encoding for every shared
+receipt, including an inverse or a failed proposal. There is no second
+receipt encoding. Earlier receipts without this feature keep their
+existing readers.
+
+Write each changed position as `[x,y,z,beforeId,afterId]` in the usual
+position order. Use integer IDs. Zero means an absent state. Positive
+IDs are one-based indices into the receipt's `states` array. Each entry
+is a recorded state as above, with one exception. In each contribution,
+write `unit` as null for a singleton unit consisting of the row's own
+position. For a larger unit keep the full sorted list of absolute
+positions. All other fields, including supports and source receipts,
+keep their exact values.
+
+Visit the rows in order, before then after. Assign the next ID on the
+first use of a distinct normalized state. Reuse that ID for every equal
+state in this receipt. Compare the canonical bytes after replacing the
+singleton unit with null. Never share a table between receipts. An
+empty change has empty rows and states.
+
+On reading, require the exact tuple shape and valid positions. Reject
+duplicate or unordered positions, negative or out-of-range IDs, unused
+or duplicate entries, noncanonical first use and explicit singleton
+units. Expand each null unit to the position in its row. Validate the
+expanded states, role coverage, unit membership, transitions and
+history exactly as for the logical rows. The receipt fingerprints the
+packed bytes. See the [byte-exact example](../engine/conformance/fixtures/shared-claims/first.jsonl),
+whose second line is the receipt evidence.
 
 ### History and recovery
 
