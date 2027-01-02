@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.solve.ValueCodec;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
@@ -60,6 +61,12 @@ final class RestartMetadata {
     written.put("libraries", new JsonObject(libraries));
     written.put("blocks", strings(metadata.blockIds()));
     metadata.aspects().ifPresent(facts -> written.put("aspects", aspects(facts)));
+    metadata
+        .sockets()
+        .openings()
+        .ifPresent(facts ->
+            written.put(
+                "sockets", new JsonArray(facts.stream().map(RestartMetadata::socket).toList())));
     if (!metadata.kitNames().isEmpty()) {
       var names = new LinkedHashMap<String, JsonValue>();
       metadata.kitNames().forEach((scope, words) -> names.put(scope, strings(words)));
@@ -72,6 +79,39 @@ final class RestartMetadata {
       written.put("libraryIds", new JsonObject(ids));
     }
     return new JsonObject(written);
+  }
+
+  /// Preserve the opening even when it has no providers.
+  private static JsonValue socket(SocketFacts socket) {
+    var providers = new LinkedHashMap<String, JsonValue>();
+    socket
+        .providers()
+        .forEach((word, provider) -> providers.put(word.text(), new JsonString(provider)));
+    return new JsonObject(
+        Map.of(
+            "owner", new JsonString(socket.owner()),
+            "name", new JsonString(socket.name().text()),
+            "providers", new JsonObject(providers)));
+  }
+
+  /// Missing facts and a checked empty batch have different meanings.
+  static SocketFacts.Batch readSockets(JsonObject metadata) {
+    var section = metadata.members().get("sockets");
+    if (section == null) return SocketFacts.Batch.UNAVAILABLE;
+    var result = new ArrayList<SocketFacts>();
+    var seen = new TreeSet<String>(CodePointOrder.INSTANCE);
+    for (var value : array(section)) {
+      var socket = object(value);
+      var owner = text(socket, "owner");
+      var name = new Name(text(socket, "name"));
+      if (!seen.add(owner + ":" + name.text())) throw refused();
+      var providers = new LinkedHashMap<Name, String>();
+      object(member(socket, "providers"))
+          .members()
+          .forEach((word, provider) -> providers.put(new Name(word), string(provider)));
+      result.add(new SocketFacts(owner, name, providers));
+    }
+    return new SocketFacts.Batch(Optional.of(result));
   }
 
   /// A definition is present even when its list of claimants is empty.
@@ -410,7 +450,8 @@ final class RestartMetadata {
               EditorResult.BlockStates.NONE,
               libraryIds,
               readAspects(metadata),
-              readKitNames(metadata));
+              readKitNames(metadata),
+              readSockets(metadata));
       checkAspectRequirements(restored);
       return restored;
     } catch (IllegalArgumentException invalid) {

@@ -81,7 +81,9 @@ public final class CapturedRegistration {
         metadata.kinds().stream().filter(kind -> !kind.component().equals("kernel")).toList();
     if (!retainedKinds.equals(actual.kinds())
         || !metadata.groups().equals(actual.groups())
-        || (metadata.aspects().isPresent() && !metadata.aspects().equals(actual.aspects()))) {
+        || (metadata.aspects().isPresent() && !metadata.aspects().equals(actual.aspects()))
+        || (metadata.sockets().openings().isPresent()
+            && !metadata.sockets().equals(actual.sockets()))) {
       return false;
     }
     for (int i = 0; i < retainedKinds.size(); i++) {

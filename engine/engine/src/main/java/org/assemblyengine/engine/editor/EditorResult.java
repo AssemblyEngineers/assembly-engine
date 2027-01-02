@@ -370,6 +370,7 @@ public record EditorResult(
   /// @param libraryIds the path of each locked library's directory by the library's id, which a
   ///   data member that names a library's file looks up
   /// @param aspects checked aspect facts, absent for captures predating their retention
+  /// @param sockets checked openings and word providers, absent for older captures
   public record Metadata(
       List<Kind> kinds,
       Map<String, List<String>> libraries,
@@ -378,7 +379,30 @@ public record EditorResult(
       BlockStates blockStates,
       Map<String, String> libraryIds,
       Optional<Aspects> aspects,
-      Map<String, List<String>> kitNames) {
+      Map<String, List<String>> kitNames,
+      SocketFacts.Batch sockets) {
+    /// Metadata captured before the socket summary was retained.
+    public Metadata(
+        List<Kind> kinds,
+        Map<String, List<String>> libraries,
+        List<String> blockIds,
+        List<Group> groups,
+        BlockStates blockStates,
+        Map<String, String> libraryIds,
+        Optional<Aspects> aspects,
+        Map<String, List<String>> kitNames) {
+      this(
+          kinds,
+          libraries,
+          blockIds,
+          groups,
+          blockStates,
+          libraryIds,
+          aspects,
+          kitNames,
+          SocketFacts.Batch.UNAVAILABLE);
+    }
+
     /// Registration metadata before the effective kits are read.
     public Metadata(
         List<Kind> kinds,
@@ -388,18 +412,28 @@ public record EditorResult(
         BlockStates blockStates,
         Map<String, String> libraryIds,
         Optional<Aspects> aspects) {
-      this(kinds, libraries, blockIds, groups, blockStates, libraryIds, aspects, Map.of());
+      this(
+          kinds,
+          libraries,
+          blockIds,
+          groups,
+          blockStates,
+          libraryIds,
+          aspects,
+          Map.of(),
+          SocketFacts.Batch.UNAVAILABLE);
     }
 
     /// Names contributed by the successfully parsed kits of this assembly.
     public Metadata withKitNames(Map<String, List<String>> names) {
       return new Metadata(
-          kinds, libraries, blockIds, groups, blockStates, libraryIds, aspects, names);
+          kinds, libraries, blockIds, groups, blockStates, libraryIds, aspects, names, sockets);
     }
 
     /// Copies the captured metadata, including each library's uses.
     public Metadata {
       Objects.requireNonNull(aspects, "aspects");
+      Objects.requireNonNull(sockets, "sockets");
       kitNames = Map.copyOf(copyLists(kitNames));
       libraryIds = Map.copyOf(libraryIds);
       Objects.requireNonNull(blockStates, "blockStates");

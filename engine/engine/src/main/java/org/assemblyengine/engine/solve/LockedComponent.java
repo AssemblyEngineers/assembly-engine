@@ -3,6 +3,8 @@ package org.assemblyengine.engine.solve;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.editor.SocketFacts;
 
 /// One component of a load, as its jar gives the worker what it reads of the component: the
 /// packages of its engine part, its closure, its authoring part, and a class loader for its engine
@@ -18,13 +20,44 @@ import java.util.Optional;
 /// @param authoring its authoring part, when its `component.json` declares one
 /// @param engine the class loader of its engine part, which finds a class of its own jar and an
 ///   export of a component of its closure, as a load's class loader does
+/// @param source the component's checked direct requirements and locked identity
+/// @param sockets the Engine openings of this owner, absent when only archives were read
 public record LockedComponent(
     String id,
     String path,
     List<String> packages,
     List<String> closure,
     Optional<AuthoringPart> authoring,
-    ClassLoader engine) {
+    ClassLoader engine,
+    Optional<Source> source,
+    SocketFacts.Batch sockets) {
+  /// The checked descriptor and archive identity, without any executable registration.
+  public record Source(List<String> requires, Fingerprint fingerprint, Optional<String> version) {
+    /// Preserve only direct requirements.
+    public Source {
+      requires = List.copyOf(requires);
+    }
+  }
+
+  /// A component without retained socket facts.
+  public LockedComponent(
+      String id,
+      String path,
+      List<String> packages,
+      List<String> closure,
+      Optional<AuthoringPart> authoring,
+      ClassLoader engine) {
+    this(
+        id,
+        path,
+        packages,
+        closure,
+        authoring,
+        engine,
+        Optional.empty(),
+        SocketFacts.Batch.UNAVAILABLE);
+  }
+
   /// Copies the lists and checks the parts.
   public LockedComponent {
     Objects.requireNonNull(id, "a component needs its id");
@@ -33,6 +66,8 @@ public record LockedComponent(
     closure = List.copyOf(closure);
     Objects.requireNonNull(authoring, "a component needs its authoring part, empty for none");
     Objects.requireNonNull(engine, "a component needs the class loader of its engine part");
+    Objects.requireNonNull(source, "source");
+    Objects.requireNonNull(sockets, "sockets");
   }
 
   /// The `authoring` member of a component's `component.json` and its part's data read as a jar.

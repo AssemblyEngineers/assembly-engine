@@ -12,6 +12,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
@@ -55,6 +56,7 @@ import org.assemblyengine.extension.api.TakeOutDeclaration;
 ///   component id
 /// @param requires the components in each registered component's transitive closure
 /// @param aspects the checked definitions, claims and direct requirements
+/// @param sockets every checked opening, absent when registration facts are unavailable
 public record Loaded(
     List<Registration> registrations,
     List<String> components,
@@ -71,11 +73,13 @@ public record Loaded(
     Map<String, EditorResult.LibraryCapture> capturedLibraries,
     Map<String, TakeOutDeclaration> takeOuts,
     Map<String, List<String>> requires,
-    Optional<EditorResult.Aspects> aspects) {
+    Optional<EditorResult.Aspects> aspects,
+    SocketFacts.Batch sockets) {
   /// Copies the registrations, the ids, the families, the rules, the contributors, the roles, the
   /// groups of settings, the libraries, the take-outs and the requirements.
   public Loaded {
     java.util.Objects.requireNonNull(aspects, "aspects");
+    java.util.Objects.requireNonNull(sockets, "sockets");
     registrations = List.copyOf(registrations);
     components = List.copyOf(components);
     families = List.copyOf(families);
@@ -92,6 +96,44 @@ public record Loaded(
     var closure = new TreeMap<String, List<String>>(CodePointOrder.INSTANCE);
     requires.forEach((id, ids) -> closure.put(id, List.copyOf(ids)));
     requires = Collections.unmodifiableMap(closure);
+  }
+
+  /// A load constructed before socket facts were retained.
+  public Loaded(
+      List<Registration> registrations,
+      List<String> components,
+      List<Family> families,
+      Conditions conditions,
+      List<Rules.Registered> rules,
+      List<Reports.Registered> reports,
+      Map<String, Set<String>> roles,
+      Map<String, SettingsDeclaration> settings,
+      Map<String, List<String>> libraries,
+      Optional<byte[]> lockBytes,
+      Map<String, byte[]> jarBytes,
+      Optional<Map<String, Fingerprint>> fingerprints,
+      Map<String, EditorResult.LibraryCapture> capturedLibraries,
+      Map<String, TakeOutDeclaration> takeOuts,
+      Map<String, List<String>> requires,
+      Optional<EditorResult.Aspects> aspects) {
+    this(
+        registrations,
+        components,
+        families,
+        conditions,
+        rules,
+        reports,
+        roles,
+        settings,
+        libraries,
+        lockBytes,
+        jarBytes,
+        fingerprints,
+        capturedLibraries,
+        takeOuts,
+        requires,
+        aspects,
+        SocketFacts.Batch.UNAVAILABLE);
   }
 
   /// A load constructed without captured component fingerprints or take-outs.
@@ -123,7 +165,8 @@ public record Loaded(
         Map.of(),
         Map.of(),
         Map.of(),
-        Optional.empty());
+        Optional.empty(),
+        SocketFacts.Batch.UNAVAILABLE);
   }
 
   @Override

@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.registry;
+package org.assemblyengine.engine.solve;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -31,7 +31,7 @@ import org.jspecify.annotations.Nullable;
 /// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `Kit`, `WorldView`, `Registry` and
 /// `Offers` that cross the proxy, as an argument or a result, cross as proxies too, so that a
 /// component holds none of the engine's own objects.
-final class Guarded implements InvocationHandler {
+public final class Guarded implements InvocationHandler {
   /// The hash code of every proxy, a constant so that it does not depend on where the proxy is in
   /// memory.
   private static final int HASH = 0;
@@ -40,13 +40,20 @@ final class Guarded implements InvocationHandler {
   private final Object target;
   private final String text;
   private final @Nullable String offer;
+  private final @Nullable ClassLoader provider;
 
   /// Keep the public dispatch type and, for an offered implementation, its attribution.
-  private Guarded(Class<?> type, Object target, String text, @Nullable String offer) {
+  private Guarded(
+      Class<?> type,
+      Object target,
+      String text,
+      @Nullable String offer,
+      @Nullable ClassLoader provider) {
     this.type = type;
     this.target = target;
     this.text = text;
     this.offer = offer;
+    this.provider = provider;
   }
 
   /// A proxy of an API interface over an object that implements it.
@@ -54,19 +61,27 @@ final class Guarded implements InvocationHandler {
   /// @param type the interface, which the proxy implements
   /// @param target the object that answers the calls
   /// @param text what the proxy's `toString` gives
-  static <T> T over(Class<T> type, T target, String text) {
+  public static <T> T over(Class<T> type, T target, String text) {
     return type.cast(
         Proxy.newProxyInstance(
-            type.getClassLoader(), new Class<?>[] {type}, new Guarded(type, target, text, null)));
+            type.getClassLoader(),
+            new Class<?>[] {type},
+            new Guarded(type, target, text, null, null)));
   }
 
   /// A provider crosses the boundary only as the owner's interface. Keep the attribution separate
   /// from the constant text a component can read from the proxy.
-  static Object offered(Class<?> type, Object target, String attribution) {
+  public static Object offered(Class<?> type, Object target, String attribution) {
+    return offered(type, target, attribution, null);
+  }
+
+  /// An authoring provider runs under its own part's context, even inside another part's solver.
+  static Object offered(
+      Class<?> type, Object target, String attribution, @Nullable ClassLoader provider) {
     return Proxy.newProxyInstance(
         type.getClassLoader(),
         new Class<?>[] {type},
-        new Guarded(type, target, "offer", attribution));
+        new Guarded(type, target, "offer", attribution, provider));
   }
 
   /// Answers a call on the proxy: `equals`, `hashCode` and `toString` itself, and any other method
@@ -105,7 +120,16 @@ final class Guarded implements InvocationHandler {
   /// Keep a downstream provider's attribution when an offer calls another offer.
   private Object callProvider(Method method, Object[] args, String attribution) throws Throwable {
     var handle = providerMethod(method, attribution);
-    return exposed(handle.invokeWithArguments(exposedAll(args)));
+    var arguments = exposedAll(args);
+    if (provider == null) return exposed(handle.invokeWithArguments(arguments));
+    var thread = Thread.currentThread();
+    var previous = thread.getContextClassLoader();
+    try {
+      thread.setContextClassLoader(provider);
+      return exposed(handle.invokeWithArguments(arguments));
+    } finally {
+      thread.setContextClassLoader(previous);
+    }
   }
 
   /// The handler always throws. Preserve a fault already attributed to a downstream provider.

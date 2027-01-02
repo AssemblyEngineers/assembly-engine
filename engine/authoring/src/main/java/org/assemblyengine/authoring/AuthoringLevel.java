@@ -10,12 +10,18 @@ import java.util.regex.Pattern;
 final class AuthoringLevel {
   static final long MAJOR = 0;
   static final long MINOR = 2;
-  static final long PATCH = 22;
+  static final long PATCH = 23;
+  static final long SOCKETS = 23;
 
   private static final Pattern LEVEL =
       Pattern.compile("(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})");
 
   private AuthoringLevel() {}
+
+  /// The worker has already checked the major, minor and spelling before registration.
+  static boolean supportsSockets(String level) {
+    return Long.parseLong(level.substring(level.lastIndexOf('.') + 1)) >= SOCKETS;
+  }
 
   /// Whether a part built against the level can run in this worker: the same major and minor, and a
   /// patch at most this one's, since a part built against an earlier patch names nothing a later

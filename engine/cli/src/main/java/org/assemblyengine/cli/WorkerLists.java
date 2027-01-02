@@ -33,10 +33,12 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
+import org.assemblyengine.serve.ToolBinding;
 import org.assemblyengine.serve.Worker;
 
 /// Reads and lists a registered load in the worker process.
@@ -44,6 +46,7 @@ final class WorkerLists implements Worker.Lists {
   private final Engine engine;
   private Map<String, String> fingerprints = Map.of();
   private EditorResult.Aspects aspects = EditorResult.Aspects.UNAVAILABLE;
+  private SocketFacts.Batch sockets = SocketFacts.Batch.UNAVAILABLE;
   private boolean loaded;
   private Registration registration = new Unavailable();
 
@@ -118,8 +121,12 @@ final class WorkerLists implements Worker.Lists {
     return sameRegistration(load) && registration instanceof Unavailable;
   }
 
+  /// Reuse a catalog only for the checked declarations that produced it.
   private boolean sameRegistration(Delivery.Load load) {
-    return loaded && fingerprints.equals(load.fingerprints()) && aspects.equals(load.aspects());
+    return loaded
+        && fingerprints.equals(load.fingerprints())
+        && aspects.equals(load.aspects())
+        && sockets.equals(load.sockets());
   }
 
   /// Creates a catalog from one retained generation, independent of discovery's current load.
@@ -136,7 +143,10 @@ final class WorkerLists implements Worker.Lists {
         ? Optional.empty()
         : captured(
             AuthoringParts.load(
-                parts.orElseThrow(), metadata.kinds(), metadata.registeredAspects()));
+                parts.orElseThrow(),
+                metadata.kinds(),
+                metadata.registeredAspects(),
+                metadata.sockets()));
   }
 
   /// Returns the retained catalog or reports the registration refusal.
@@ -162,8 +172,23 @@ final class WorkerLists implements Worker.Lists {
     ordered.putAll(mapping);
     fingerprints = Map.copyOf(mapping);
     aspects = load.aspects();
+    sockets = load.sockets();
     loaded = true;
     registration = new Unavailable();
+    // Older checkpoints need the original archives for a comparison. A new registration from
+    // the current lock could silently change which provider supplied a word.
+    if (sockets.openings().isEmpty() && load.checkpoint().isPresent()) {
+      var binding = ToolBinding.read(load.checkpoint().orElseThrow());
+      var retained = binding.facts().load();
+      if (retained.isPresent()
+          && retained.orElseThrow().jars().isPresent()
+          && retained.orElseThrow().fingerprints().equals(fingerprints)
+          && binding.metadata().isPresent()) {
+        capturedCatalog(retained.orElseThrow(), binding.metadata().orElseThrow())
+            .ifPresent(catalog -> registration = new Available(catalog));
+        return;
+      }
+    }
     Outcome<List<LockedComponent>> outcome;
     try {
       outcome = engine.authoringParts(ordered);
@@ -174,7 +199,7 @@ final class WorkerLists implements Worker.Lists {
     switch (outcome) {
       case Outcome.Refused<List<LockedComponent>> refused -> report(refused.findings());
       case Outcome.Done<List<LockedComponent>> done ->
-          registered(AuthoringParts.load(done.value(), kinds, aspects));
+          registered(AuthoringParts.load(done.value(), kinds, aspects, sockets));
     }
   }
 

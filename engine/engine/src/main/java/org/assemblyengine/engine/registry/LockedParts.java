@@ -14,6 +14,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
@@ -64,7 +65,9 @@ public final class LockedParts {
     return switch (inspected) {
       case Outcome.Refused<Parts> refused -> ComponentRegistry.refused(refused.findings());
       case Outcome.Done<Parts>(var parts) ->
-          new Outcome.Done<>(parts.bind(ComponentRegistry.classLoaders(parts.held())));
+          new Outcome.Done<>(
+              parts.bind(
+                  ComponentRegistry.classLoaders(parts.held()), SocketFacts.Batch.UNAVAILABLE));
     };
   }
 
@@ -129,13 +132,17 @@ public final class LockedParts {
       return ComponentRegistry.refused(findings);
     }
 
-    return new Outcome.Done<>(new Parts(held, parts));
+    return new Outcome.Done<>(new Parts(held, parts, locked));
   }
 
   /// Only the checked archives and immutable authoring bytes survive a registration.
-  record Parts(SortedMap<String, Jar.Held> held, Map<String, LockedComponent.AuthoringPart> parts) {
+  record Parts(
+      SortedMap<String, Jar.Held> held,
+      Map<String, LockedComponent.AuthoringPart> parts,
+      Map<String, Fingerprint> fingerprints) {
     /// Match each part with its engine loader in the current registration.
-    List<LockedComponent> bind(SortedMap<String, ComponentClassLoader> loaders) {
+    List<LockedComponent> bind(
+        SortedMap<String, ComponentClassLoader> loaders, SocketFacts.Batch sockets) {
       var components = new ArrayList<LockedComponent>();
       held.forEach((id, jar) ->
           components.add(
@@ -145,7 +152,13 @@ public final class LockedParts {
                   List.copyOf(jar.packages()),
                   List.copyOf(ComponentRegistry.closure(held, id)),
                   Optional.ofNullable(parts.get(id)),
-                  ComponentRegistry.known(loaders, id))));
+                  ComponentRegistry.known(loaders, id),
+                  Optional.of(
+                      new LockedComponent.Source(
+                          jar.descriptor().requires(),
+                          ComponentRegistry.known(fingerprints, id),
+                          jar.compatibility().release())),
+                  sockets.forOwner(id))));
       return List.copyOf(components);
     }
   }

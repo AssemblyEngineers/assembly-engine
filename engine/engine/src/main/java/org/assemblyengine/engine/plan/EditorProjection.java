@@ -400,7 +400,9 @@ final class EditorProjection {
         groups,
         blockStates,
         kinds.libraryIds(),
-        components.aspects());
+        components.aspects(),
+        Map.of(),
+        components.sockets());
   }
 
   /// The kinds and groups of settings the editor sees for kinds declared with no registration

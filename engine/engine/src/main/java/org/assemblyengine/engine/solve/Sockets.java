@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.registry;
+package org.assemblyengine.engine.solve;
 
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -13,10 +13,11 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
-import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Offers;
 import org.assemblyengine.extension.api.Socket;
@@ -24,7 +25,24 @@ import org.jspecify.annotations.Nullable;
 
 /// One load's declarations. Identity excludes the type so a disagreement cannot create a second
 /// socket. Only the immutable handover, never this batch, belongs to the opener's view.
-final class Sockets {
+public final class Sockets {
+  /// The checked authority for one side of registration, independent of class loader reach.
+  public record Source(
+      String component,
+      String path,
+      List<String> requires,
+      List<String> exports,
+      ClassLoader loader,
+      Fingerprint fingerprint,
+      Optional<String> version,
+      boolean authoring) {
+    /// Keep the declaration's direct authority independent of later changes.
+    public Source {
+      requires = List.copyOf(requires);
+      exports = List.copyOf(exports);
+    }
+  }
+
   /// Two owners can use the same local name.
   private record Id(String owner, Name name) {
     String label() {
@@ -44,40 +62,47 @@ final class Sockets {
 
   private final Map<Id, Batch> batches = new TreeMap<>(IDS);
 
+  /// Start one unpublished batch for this registration.
+  public Sockets() {}
+
   private Batch batch(Socket<?> socket) {
     return batches.computeIfAbsent(new Id(socket.component(), socket.name()), Batch::new);
   }
 
-  <T> Offers<T> open(String component, Socket<T> socket) {
+  /// Keep the opener's view unpublished until the complete batch succeeds.
+  public <T> Offers<T> open(String component, Socket<T> socket) {
     var view = new View<>(socket.type());
     batch(socket).openings.add(new Opening(component, view));
     return view;
   }
 
   /// Retain all candidates until the owner and every competing offer are known.
-  void offer(String component, Socket<?> socket, Name word, Object implementation) {
+  public void offer(String component, Socket<?> socket, Name word, Object implementation) {
     batch(socket)
         .offers
         .computeIfAbsent(word, _ -> new ArrayList<>())
         .add(new Offer(component, socket.type(), implementation));
   }
 
-  boolean isEmpty() {
+  /// No part declared a socket or an offer.
+  public boolean isEmpty() {
     return batches.isEmpty();
   }
 
   /// Check every socket before exposing even the first one's words.
-  List<Finding> check(
-      Map<String, Jar.Held> held,
-      Map<String, ComponentClassLoader> loaders,
-      Map<String, Fingerprint> fingerprints) {
+  public List<Finding> check(Map<String, Source> sources) {
     var findings = new ArrayList<Finding>();
-    batches.values().forEach(batch -> batch.check(held, loaders, fingerprints, findings));
+    batches.values().forEach(batch -> batch.check(sources, findings));
     return findings;
   }
 
+  /// Read only after validation and before discarding the batch.
+  public List<SocketFacts> facts() {
+    return batches.values().stream().map(Batch::facts).toList();
+  }
+
   /// Called only after all registration and site checks have passed.
-  void publish() {
+  public void publish() {
     for (var batch : batches.values()) {
       var published = new Published(List.copyOf(batch.entries.keySet()), Map.copyOf(batch.entries));
       batch.openings.getFirst().view().published = published;
@@ -100,7 +125,7 @@ final class Sockets {
 
   /// The recorder catches only this exception. The view records the attempt before throwing so a
   /// component that catches it cannot make the load succeed.
-  static final class EarlyRead extends IllegalStateException {
+  public static final class EarlyRead extends IllegalStateException {
     private static final long serialVersionUID = 1L;
 
     EarlyRead() {
@@ -152,16 +177,18 @@ final class Sockets {
       this.id = id;
     }
 
+    SocketFacts facts() {
+      var providers = new TreeMap<Name, String>(WORDS);
+      entries.forEach((word, entry) -> providers.put(word, entry.provider()));
+      return new SocketFacts(id.owner(), id.name(), providers);
+    }
+
     /// Resolve the owner's declaration before checking the providers in word order.
-    void check(
-        Map<String, Jar.Held> held,
-        Map<String, ComponentClassLoader> loaders,
-        Map<String, Fingerprint> fingerprints,
-        List<Finding> findings) {
+    void check(Map<String, Source> held, List<Finding> findings) {
       var owners = new ArrayList<Class<?>>();
       for (var opening : openings) {
         String component = opening.component();
-        var jar = ComponentRegistry.known(held, component);
+        var jar = known(held, component);
         if (opening.view().early) {
           findings.add(
               problem(
@@ -171,7 +198,9 @@ final class Sockets {
                       + " reads "
                       + id.name().text()
                       + " before registration is complete. "
-                      + "Read the offers when lowering an element."));
+                      + (jar.authoring()
+                          ? "Read the offers when a tool or solver runs."
+                          : "Read the offers when lowering an element.")));
         }
         if (component.equals(id.owner())) {
           owners.add(opening.view().type);
@@ -190,21 +219,18 @@ final class Sockets {
                       + "."));
         }
       }
-      var type = declaration(owners, held, loaders, findings);
+      var type = declaration(owners, held, findings);
       if (type == null && !owners.isEmpty()) return;
       for (var word : offers.entrySet()) {
-        checkWord(word.getKey(), word.getValue(), type, held, fingerprints, findings);
+        checkWord(word.getKey(), word.getValue(), type, held, findings);
       }
     }
 
     /// Only the owner's loader and exported packages can establish the interface.
     private @Nullable Class<?> declaration(
-        List<Class<?>> owners,
-        Map<String, Jar.Held> held,
-        Map<String, ComponentClassLoader> loaders,
-        List<Finding> findings) {
+        List<Class<?>> owners, Map<String, Source> held, List<Finding> findings) {
       if (owners.isEmpty()) return null;
-      var jar = ComponentRegistry.known(held, id.owner());
+      var jar = known(held, id.owner());
       var type = owners.getFirst();
       if (owners.stream().anyMatch(other -> other != type)) {
         findings.add(
@@ -225,8 +251,8 @@ final class Sockets {
       } else if (!type.isInterface()
           || !Modifier.isPublic(type.getModifiers())
           || type.isSealed()
-          || type.getClassLoader() != ComponentRegistry.known(loaders, id.owner())
-          || !jar.descriptor().exports().contains(type.getPackageName())) {
+          || !jar.loader().equals(type.getClassLoader())
+          || !jar.exports().contains(type.getPackageName())) {
         findings.add(
             problem(
                 jar,
@@ -250,12 +276,11 @@ final class Sockets {
         Name word,
         List<Offer> declarations,
         @Nullable Class<?> type,
-        Map<String, Jar.Held> held,
-        Map<String, Fingerprint> fingerprints,
+        Map<String, Source> held,
         List<Finding> findings) {
       var accepted = new ArrayList<Offer>();
       for (var offer : declarations) {
-        var jar = ComponentRegistry.known(held, offer.component());
+        var jar = known(held, offer.component());
         if (valid(jar, word, offer, type, findings)) accepted.add(offer);
       }
       if (accepted.isEmpty()) return;
@@ -271,17 +296,15 @@ final class Sockets {
                 ? providers.first() + " offers " + word.text() + " twice to " + target
                 : String.join(", ", providers) + " offer " + word.text() + " to " + target;
         findings.add(
-            new Finding.Named(
-                Code.REGISTRATION,
+            problem(
+                known(held, providers.first()),
                 Cause.SOCKET_WORD,
-                new Place.WholeFile(ComponentRegistry.known(held, providers.first()).path()),
                 id.name().text(),
-                FindingCells.NONE,
                 message + ". Give the offers different words or remove one."));
         return;
       }
       var offer = accepted.getFirst();
-      var jar = ComponentRegistry.known(held, offer.component());
+      var jar = known(held, offer.component());
       String attribution =
           offer.component()
               + " failed while providing "
@@ -291,7 +314,12 @@ final class Sockets {
               + ".";
       Object proxy;
       try {
-        proxy = Guarded.offered(offer.type(), offer.implementation(), attribution);
+        proxy =
+            Guarded.offered(
+                offer.type(),
+                offer.implementation(),
+                attribution,
+                jar.authoring() ? jar.loader() : null);
       } catch (IllegalArgumentException _) {
         findings.add(
             problem(
@@ -307,21 +335,15 @@ final class Sockets {
                     + ". Export an interface whose methods can be proxied by the owner."));
         return;
       }
-      entries.put(
-          word,
-          new Entry(
-              offer.component(),
-              ComponentRegistry.known(fingerprints, offer.component()),
-              jar.compatibility().release(),
-              proxy));
+      entries.put(word, new Entry(offer.component(), jar.fingerprint(), jar.version(), proxy));
     }
 
     /// Direct requirements grant permission. Class loader reach alone does not.
     private boolean valid(
-        Jar.Held jar, Name word, Offer offer, @Nullable Class<?> type, List<Finding> findings) {
+        Source jar, Name word, Offer offer, @Nullable Class<?> type, List<Finding> findings) {
       String provider = offer.component();
       String subject = provider + " offers " + word.text();
-      if (!provider.equals(id.owner()) && !jar.descriptor().requires().contains(id.owner())) {
+      if (!provider.equals(id.owner()) && !jar.requires().contains(id.owner())) {
         findings.add(
             problem(
                 jar,
@@ -366,13 +388,25 @@ final class Sockets {
       return false;
     }
 
+    /// Only a registered component can record an opening or an offer.
+    private static Source known(Map<String, Source> held, String component) {
+      var source = held.get(component);
+      if (source == null) throw new EngineFault("component-known", component);
+      return source;
+    }
+
     /// Place the problem at the jar that made the declaration.
-    private Finding problem(Jar.Held jar, Cause cause, String detail) {
+    private Finding problem(Source jar, Cause cause, String detail) {
+      return problem(jar, cause, id.label(), detail);
+    }
+
+    /// Engine findings name the socket, authoring findings name the component.
+    private Finding problem(Source jar, Cause cause, String name, String detail) {
       return new Finding.Named(
-          Code.REGISTRATION,
+          jar.authoring() ? Code.AUTHORING_PART : Code.REGISTRATION,
           cause,
           new Place.WholeFile(jar.path()),
-          id.label(),
+          jar.authoring() ? jar.component() : name,
           FindingCells.NONE,
           detail);
     }

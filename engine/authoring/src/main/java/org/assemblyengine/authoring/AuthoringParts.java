@@ -16,6 +16,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.solve.LockedComponent;
 
 /// Loads the authoring parts of a load that registered: every part is judged by the part rules
@@ -43,6 +44,15 @@ public final class AuthoringParts {
       List<LockedComponent> components,
       List<EditorResult.Kind> kinds,
       EditorResult.Aspects aspects) {
+    return load(components, kinds, aspects, SocketFacts.Batch.UNAVAILABLE);
+  }
+
+  /// Pair the authoring batch with this registration's checked openings.
+  public static PartsLoad load(
+      List<LockedComponent> components,
+      List<EditorResult.Kind> kinds,
+      EditorResult.Aspects aspects,
+      SocketFacts.Batch sockets) {
     SortedMap<String, Cause> broken = PartRules.broken(components);
     if (!broken.isEmpty()) {
       var findings = new ArrayList<Finding>();
@@ -55,7 +65,7 @@ public final class AuthoringParts {
       findings.sort(ORDER);
       return new PartsLoad.Refused(findings);
     }
-    return register(components, PartLoaders.of(components), kinds, aspects);
+    return register(components, PartLoaders.of(components), kinds, aspects, sockets);
   }
 
   /// Why no part built against the level can be loaded, or nothing when one can, for the command
@@ -76,7 +86,19 @@ public final class AuthoringParts {
       SortedMap<String, PartClassLoader> loaders,
       List<EditorResult.Kind> kinds,
       EditorResult.Aspects aspects) {
+    return register(components, loaders, kinds, aspects, SocketFacts.Batch.UNAVAILABLE);
+  }
+
+  /// Check the level each registration claims before publishing any of the batch's offers.
+  private static PartsLoad register(
+      List<LockedComponent> components,
+      SortedMap<String, PartClassLoader> loaders,
+      List<EditorResult.Kind> kinds,
+      EditorResult.Aspects aspects,
+      SocketFacts.Batch engineSockets) {
     var calls = new Calls();
+    var sockets = new SocketBatch();
+    var findings = new ArrayList<Finding>();
     var tools = new ArrayList<OfferedTool>();
     var solvers = new ArrayList<OfferedSolver>();
     var surveys = new ArrayList<OfferedSurvey>();
@@ -86,10 +108,11 @@ public final class AuthoringParts {
         continue;
       }
       String entry = component.authoring().orElseThrow().entry();
-      var registrar = new Registrar(component.id(), kinds, aspects);
+      var registrar = new Registrar(component.id(), kinds, aspects, sockets);
       Calls.Called<Boolean> called = calls.call(loader, () -> registered(entry, loader, registrar));
       registrar.close();
-      if (called instanceof Calls.Called.Threw<Boolean>(Throwable thrown)) {
+      if (called instanceof Calls.Called.Threw<Boolean>(Throwable thrown)
+          && !SocketBatch.earlyRead(thrown)) {
         return new PartsLoad.Threw(
             thrown,
             finding(
@@ -97,10 +120,27 @@ public final class AuthoringParts {
                 component,
                 "Loading it threw " + thrown.getClass().getName() + "."));
       }
+      String level = component.authoring().orElseThrow().api();
+      if (registrar.usesSockets() && !AuthoringLevel.supportsSockets(level)) {
+        findings.add(
+            finding(
+                Cause.UNSUPPORTED_API,
+                component,
+                "It declares authoring API "
+                    + level
+                    + " but registers sockets. "
+                    + "Declare authoring API 0.2."
+                    + AuthoringLevel.SOCKETS
+                    + " and lock the corrected jar of "
+                    + component.id()
+                    + "."));
+      }
       tools.addAll(registrar.tools());
       solvers.addAll(registrar.solvers());
       surveys.addAll(registrar.surveys());
     }
+    if (findings.isEmpty()) findings.addAll(sockets.finish(components, loaders, engineSockets));
+    if (!findings.isEmpty()) return new PartsLoad.Refused(findings);
     return new PartsLoad.Loaded(
         new Catalog(List.copyOf(loaders.keySet()), tools, solvers, surveys, loaders, calls));
   }

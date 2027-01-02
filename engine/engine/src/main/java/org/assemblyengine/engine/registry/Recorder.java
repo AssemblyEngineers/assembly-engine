@@ -22,6 +22,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
+import org.assemblyengine.engine.solve.Sockets;
 import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.FinishedRuleDeclaration;

@@ -7,6 +7,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.workspace.CheckpointCodec;
 
 /// What the front hands a child process when the child takes its next input.
@@ -104,6 +105,11 @@ public sealed interface Delivery
     /// Registration facts travel with the checkpoint, including when the worker is replaced.
     public EditorResult.Aspects aspects() {
       return checkpoint.flatMap(CheckpointCodec::aspects).orElse(EditorResult.Aspects.UNAVAILABLE);
+    }
+
+    /// A legacy checkpoint can omit the section. An empty batch is still a checked registration.
+    public SocketFacts.Batch sockets() {
+      return checkpoint.map(CheckpointCodec::sockets).orElse(SocketFacts.Batch.UNAVAILABLE);
     }
 
     /// A load without a captured checkpoint.

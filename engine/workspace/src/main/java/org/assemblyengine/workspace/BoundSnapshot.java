@@ -393,7 +393,8 @@ public record BoundSnapshot(
         metadata.blockStates(),
         metadata.libraryIds(),
         metadata.aspects(),
-        metadata.kitNames());
+        metadata.kitNames(),
+        metadata.sockets());
   }
 
   /// Captures a binding without declaration metadata.

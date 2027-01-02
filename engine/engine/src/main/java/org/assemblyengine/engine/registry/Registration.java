@@ -192,9 +192,10 @@ public record Registration(
   }
 
   /// Calls the kind's lowerer for one element. A component's lowerer is registered behind a
-  /// [Guarded] proxy: a checked exception the class file throws although `lower` declares only a
-  /// refusal ends the plan as the cause of an [java.lang.reflect.UndeclaredThrowableException], and
-  /// an unchecked exception or an error propagates unchanged.
+  /// [org.assemblyengine.engine.solve.Guarded] proxy: a checked exception the class file throws
+  /// although `lower` declares only a refusal ends the plan as the cause of an
+  /// [java.lang.reflect.UndeclaredThrowableException], and an unchecked exception or an error
+  /// propagates unchanged.
   ///
   /// @param element the element as the lowerer reads it
   /// @return a copy of the forms the lowerer gave, in its order

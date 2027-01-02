@@ -350,7 +350,12 @@ final class InputExplanations {
               + " `ae` loads.");
       return;
     }
-    // Only a part that threw has a reason under another cause.
+    if (draft.finding().cause() == Cause.SOCKET_MISMATCH) {
+      draft
+          .reference("contracts/authoring-sockets.md")
+          .step("Correct the two registrations and lock the updated jar of `" + name + "`.");
+      return;
+    }
     if (!reason.isEmpty()) {
       draft.step(
           "Lock a release of the component that loads, or report this finding to its author. No"

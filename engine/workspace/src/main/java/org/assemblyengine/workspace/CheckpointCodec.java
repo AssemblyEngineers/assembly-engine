@@ -31,6 +31,7 @@ import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 
 /// The retained checkpoint value shared by compile processes and the front.
 public final class CheckpointCodec {
@@ -74,6 +75,15 @@ public final class CheckpointCodec {
       return RestartMetadata.readAspects(metadata);
     }
     return Optional.empty();
+  }
+
+  /// Reads the checked openings without decoding the retained archives.
+  public static SocketFacts.Batch sockets(JsonObject snapshot) {
+    if (!supported(snapshot)) return SocketFacts.Batch.UNAVAILABLE;
+    if (snapshot.members().get("metadata") instanceof JsonObject metadata) {
+      return RestartMetadata.readSockets(metadata);
+    }
+    return SocketFacts.Batch.UNAVAILABLE;
   }
 
   /// A bound snapshot: its identity, versions, sources, and each element with its runs. An

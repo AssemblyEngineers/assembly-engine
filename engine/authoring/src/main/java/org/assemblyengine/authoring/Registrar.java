@@ -14,6 +14,9 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Aspect;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Offers;
+import org.assemblyengine.extension.api.Socket;
 
 /// The registry one part declares its tools, solvers and surveys to. A name is unique among a
 /// part's tools, among its solvers and among its surveys, and the registry takes nothing once the
@@ -22,6 +25,8 @@ final class Registrar implements AuthoringRegistry {
   private final String component;
   private final List<EditorResult.Kind> kinds;
   private final EditorResult.Aspects aspects;
+  private final SocketBatch sockets;
+  private boolean usesSockets;
   private final SortedMap<String, ToolDeclaration> tools = new TreeMap<>(CodePointOrder.INSTANCE);
   private final SortedMap<String, SolverDeclaration> solvers =
       new TreeMap<>(CodePointOrder.INSTANCE);
@@ -35,9 +40,41 @@ final class Registrar implements AuthoringRegistry {
   }
 
   Registrar(String component, List<EditorResult.Kind> kinds, EditorResult.Aspects aspects) {
+    this(component, kinds, aspects, new SocketBatch());
+  }
+
+  /// Share the unpublished socket declarations across parts of this load.
+  Registrar(
+      String component,
+      List<EditorResult.Kind> kinds,
+      EditorResult.Aspects aspects,
+      SocketBatch sockets) {
     this.component = component;
     this.kinds = kinds;
     this.aspects = aspects;
+    this.sockets = sockets;
+  }
+
+  @Override
+  public synchronized <T> Offers<T> socket(Socket<T> socket) {
+    open();
+    Objects.requireNonNull(socket, "a socket is null");
+    usesSockets = true;
+    return sockets.open(component, socket);
+  }
+
+  @Override
+  public synchronized <T> void offer(Socket<T> socket, Name word, T implementation) {
+    open();
+    Objects.requireNonNull(socket, "a socket is null");
+    Objects.requireNonNull(word, "an offer needs a word");
+    Objects.requireNonNull(implementation, "an offer needs an implementation");
+    usesSockets = true;
+    sockets.offer(component, socket, word, implementation);
+  }
+
+  synchronized boolean usesSockets() {
+    return usesSockets;
   }
 
   @Override
@@ -80,7 +117,7 @@ final class Registrar implements AuthoringRegistry {
   }
 
   /// Takes no more declarations.
-  void close() {
+  synchronized void close() {
     closed = true;
   }
 

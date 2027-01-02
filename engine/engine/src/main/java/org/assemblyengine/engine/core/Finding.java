@@ -293,7 +293,10 @@ public sealed interface Finding {
     private static boolean jarRefusal(Code code, Cause cause) {
       return (code == Code.DISTRIBUTION_COMPONENT && cause == Cause.NOT_A_COMPONENT)
           || (code == Code.AUTHORING_PART
-              && (cause == Cause.UNSUPPORTED_API || cause == Cause.INVALID_ENTRY));
+              && (cause == Cause.UNSUPPORTED_API
+                  || cause == Cause.INVALID_ENTRY
+                  || cause == Cause.SOCKET_MISMATCH
+                  || REGISTRATION_DETAILS.contains(cause)));
     }
 
     /// A locked component can give the details of a class, descriptor or release failure.

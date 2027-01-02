@@ -4,7 +4,7 @@ The guides on the website show [how to write an extension](https://assemblyengin
 This page covers the newest calls and what each one requires.
 
 Use `org.assemblyengine:extension-api:0.5.38` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.22` for tools and solvers. Published versions
+and `org.assemblyengine:authoring-api:0.2.23` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
@@ -17,6 +17,13 @@ Export a public, non-sealed interface with its `Socket<T>` declaration and open 
 with `Registry.offer`. The owner can offer words too. Keep the returned `Offers<T>`
 with the registered work and read it after the load succeeds. Use `words()` for
 the available names in code point order and `find(word)` for an optional implementation.
+
+For [authoring sockets](../contracts/authoring-sockets.md), declare `"api": "0.2.23"`
+inside `authoring`. Export the authoring interface from that part and register it with
+`AuthoringRegistry.socket` and `AuthoringRegistry.offer`. When both parts open the
+same socket, each word must come from the same component on both sides. A mismatch
+refuses the authoring catalog with `AE8022`. Run a solve against the locked jars in
+a disposable world to check both registrations and exercise the provider.
 
 For a library that uses [templates](../contracts/templates.md), declare at least
 `"api": "0.5.36"` in `component.json`. For named `each` rows, declare at least

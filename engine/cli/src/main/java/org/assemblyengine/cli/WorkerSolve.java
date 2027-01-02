@@ -184,7 +184,10 @@ record WorkerSolve(
     var metadata = capture.binding().metadata().orElseThrow();
     var load =
         AuthoringParts.load(
-            capture.inputs().parts(), metadata.kinds(), metadata.registeredAspects());
+            capture.inputs().parts(),
+            metadata.kinds(),
+            metadata.registeredAspects(),
+            metadata.sockets());
     List<Finding> unloaded =
         switch (load) {
           case PartsLoad.Loaded _ -> List.of();

@@ -33,6 +33,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.Conditions;
@@ -43,7 +44,9 @@ import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.registry.ComponentArchives.CaptureMode;
 import org.assemblyengine.engine.registry.isolation.ComponentClassLoader;
 import org.assemblyengine.engine.schema.ReferencePlaceShape;
+import org.assemblyengine.engine.solve.Guarded;
 import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.Sockets;
 import org.assemblyengine.engine.store.RegistryFiles;
 import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Component;
@@ -277,7 +280,9 @@ public final class ComponentRegistry {
               loaders,
               List.of(WorldFormat.PUBLISHED_VALUES))
           instanceof Outcome.Done<Loaded> loaded)) return Optional.empty();
-      return Optional.of(new CapturedGeneration(loaded.value(), parts.value().bind(loaders)));
+      return Optional.of(
+          new CapturedGeneration(
+              loaded.value(), parts.value().bind(loaders, loaded.value().sockets())));
     });
   }
 
@@ -869,7 +874,8 @@ public final class ComponentRegistry {
             libraryCaptures,
             gathered.takeOuts,
             requirements(held),
-            Optional.of(gathered.checkedAspects()));
+            Optional.of(gathered.checkedAspects()),
+            new SocketFacts.Batch(Optional.of(gathered.sockets.facts())));
     gathered.sockets.publish();
     return new Outcome.Done<>(loaded);
   }
@@ -889,7 +895,22 @@ public final class ComponentRegistry {
     if (findings.isEmpty()) gathered.checkReferences(findings);
     findings.sort(ORDER);
     // Socket conflicts are ordered by owner, name and word, independent of the jar paths.
-    findings.addAll(gathered.sockets.check(held, loaders, fingerprints));
+    if (!gathered.sockets.isEmpty()) {
+      var sources = new TreeMap<String, Sockets.Source>(CodePointOrder.INSTANCE);
+      held.forEach((id, jar) ->
+          sources.put(
+              id,
+              new Sockets.Source(
+                  id,
+                  jar.path(),
+                  jar.descriptor().requires(),
+                  jar.descriptor().exports(),
+                  known(loaders, id),
+                  known(fingerprints, id),
+                  jar.compatibility().release(),
+                  false)));
+      findings.addAll(gathered.sockets.check(sources));
+    }
     if (findings.isEmpty()) {
       findings.addAll(
           AspectChecks.check(held, gathered.aspects, gathered.registrations, gathered.settings));

@@ -33,6 +33,7 @@ import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.plan.CapturedRegistration;
+import org.assemblyengine.engine.solve.Guarded;
 import org.assemblyengine.engine.store.RegistryFiles;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

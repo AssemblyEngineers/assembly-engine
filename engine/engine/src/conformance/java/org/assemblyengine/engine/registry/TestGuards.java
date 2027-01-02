@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.registry;
 
+import org.assemblyengine.engine.solve.Guarded;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.PartLowerer;
 import org.assemblyengine.extension.api.report.ReportContributor;
