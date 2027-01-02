@@ -53,7 +53,7 @@ public final class CapturedValues {
       if (index >= member.rowSources().size()) return Optional.empty();
       var origin = member.rowSources().get(index);
       if (field.isEmpty()) return span(offset(origin.block()), offset(origin.end()));
-      return origin.start(field).flatMap(value -> token(offset(value)));
+      return origin.start(field.orElseThrow()).flatMap(value -> token(offset(value)));
     }
     if (!member.origins().isEmpty()) return Optional.empty();
     var list = lists.get(offset(member.start()));

@@ -14,9 +14,7 @@ public record RowSource(
   }
 
   /// The block and its individual fields may have been supplied in different files.
-  public Optional<Place.Position> start(Optional<String> field) {
-    return field.isEmpty()
-        ? Optional.of(block)
-        : Optional.ofNullable(fields.get(field.orElseThrow()));
+  public Optional<Place.Position> start(String field) {
+    return Optional.ofNullable(fields.get(field));
   }
 }

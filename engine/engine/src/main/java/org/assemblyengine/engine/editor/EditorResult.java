@@ -1670,7 +1670,19 @@ public record EditorResult(
         Optional<Box> box,
         Optional<List<Cell>> cells,
         Map<String, Value> members) {
-      this(name, kind, component, start, end, nameStart, nameEnd, box, cells, members, Map.of());
+      this(
+          name,
+          kind,
+          component,
+          start,
+          end,
+          nameStart,
+          nameEnd,
+          box,
+          cells,
+          members,
+          Map.of(),
+          Optional.empty());
     }
 
     /// An element with no captured members.
@@ -1684,7 +1696,19 @@ public record EditorResult(
         Place.Position nameEnd,
         Optional<Box> box,
         Optional<List<Cell>> cells) {
-      this(name, kind, component, start, end, nameStart, nameEnd, box, cells, Map.of(), Map.of());
+      this(
+          name,
+          kind,
+          component,
+          start,
+          end,
+          nameStart,
+          nameEnd,
+          box,
+          cells,
+          Map.of(),
+          Map.of(),
+          Optional.empty());
     }
   }
 

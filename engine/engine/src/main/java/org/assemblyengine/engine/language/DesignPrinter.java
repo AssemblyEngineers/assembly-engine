@@ -256,6 +256,7 @@ public final class DesignPrinter {
     return names;
   }
 
+  /// Reserve each generated row name at its first occurrence so a new block cannot claim it.
   private static void reserveRows(
       Map<String, SourceChain> names, EditorResult.Value member, String field) {
     if (!(member.value() instanceof JsonArray rows)) return;
