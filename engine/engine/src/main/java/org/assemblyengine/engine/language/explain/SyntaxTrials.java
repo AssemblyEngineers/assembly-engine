@@ -17,8 +17,8 @@ import org.assemblyengine.engine.language.syntax.Recovery.Slip;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 
-/// One budget and one set of proven boundaries per captured file. Repeating an explanation
-/// reuses its answer, including a refusal, so rendering it twice cannot exhaust the budget.
+/// One budget and one set of proven boundaries per captured file. Repeating an explanation reuses
+/// its answer, including a refusal, so rendering it twice cannot exhaust the budget.
 final class SyntaxTrials {
   private static final int BLOCK_BYTES = 64 * 1024;
   private static final int FILE_BYTES = 1024 * 1024;
@@ -30,8 +30,8 @@ final class SyntaxTrials {
     return files.computeIfAbsent(document.source().path(), _ -> new FileTrials(document));
   }
 
-  /// Each candidate changes just one punctuation mark. Whitespace may accompany an insertion
-  /// but never replaces layout or comments already present in the source.
+  /// Each candidate changes just one punctuation mark. Whitespace may accompany an insertion but
+  /// never replaces layout or comments already present in the source.
   record Change(int start, int end, String text, String title, String effect, boolean preferred) {
     Explanation.Fix fix(String path) {
       var edit = new Explanation.Edit(Explainer.range(path, start, end), text);
@@ -68,7 +68,8 @@ final class SyntaxTrials {
     Optional<Explanation.Fix> tryEdits(int offset, List<Change> choices, boolean legacy) {
       return Recovery.provenAt(recovery, offset)
           .filter(slip -> slip.failure().offset() == offset && slip.missingValue().isEmpty())
-          .flatMap(slip -> answers.computeIfAbsent(slip.start(), _ -> tryBlock(slip, choices, legacy)));
+          .flatMap(
+              slip -> answers.computeIfAbsent(slip.start(), _ -> tryBlock(slip, choices, legacy)));
     }
 
     private Optional<Explanation.Fix> tryBlock(Slip slip, List<Change> choices, boolean legacy) {
@@ -78,8 +79,10 @@ final class SyntaxTrials {
       var reading = new ArrayList<Explanation.Fix>();
       for (Change choice : choices) {
         if (choice.start() < slip.start() || choice.end() > slip.end()) return Optional.empty();
-        int edited = original - source.utf8Length(choice.start(), choice.end(), BLOCK_BYTES)
-            + choice.text().getBytes(UTF_8).length;
+        int edited =
+            original
+                - source.utf8Length(choice.start(), choice.end(), BLOCK_BYTES)
+                + choice.text().getBytes(UTF_8).length;
         if (!budget.charge(slip.start(), edited)) return Optional.empty();
         if (reads(slip, choice, legacy)) reading.add(choice.fix(source.path()));
       }
@@ -93,8 +96,10 @@ final class SyntaxTrials {
               + change.text()
               + source.spelling(change.end(), slip.end());
       byte[] bytes = edited.getBytes(UTF_8);
-      var result = legacy ? SourceReader.read(source.path(), bytes)
-          : SourceReader.readDesign(source.path(), bytes);
+      var result =
+          legacy
+              ? SourceReader.read(source.path(), bytes)
+              : SourceReader.readDesign(source.path(), bytes);
       if (!(result instanceof Outcome.Done<Parsed> done)) return false;
       var parsed = done.value();
       var blocks = parsed.blocks();
@@ -104,12 +109,12 @@ final class SyntaxTrials {
     }
   }
 
-  /// Compare the exact tokens, including comments, at the offsets implied by the one edit.
-  /// In particular a deletion cannot join two names or change the spelling of a number.
+  /// Compare the exact tokens, including comments, at the offsets implied by the one edit. In
+  /// particular a deletion cannot join two names or change the spelling of a number.
   private static boolean preserves(
       List<Token> original, List<Token> edited, Slip slip, Change change) {
-    int delta = change.text().codePointCount(0, change.text().length())
-        - (change.end() - change.start());
+    int delta =
+        change.text().codePointCount(0, change.text().length()) - (change.end() - change.start());
     int index = 0;
     boolean inserted = change.text().isEmpty();
     for (var token : original) {
@@ -122,7 +127,8 @@ final class SyntaxTrials {
       }
       if (index >= edited.size()) return false;
       var found = edited.get(index++);
-      if (found.start() != expected || found.kind() != token.kind()
+      if (found.start() != expected
+          || found.kind() != token.kind()
           || !found.spelling().equals(token.spelling())) return false;
     }
     if (!inserted) {

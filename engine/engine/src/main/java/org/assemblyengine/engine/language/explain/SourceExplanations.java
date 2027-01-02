@@ -32,7 +32,6 @@ import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
 import org.assemblyengine.engine.language.explain.Explainer.Located;
 import org.assemblyengine.engine.language.explain.SyntaxTrials.Change;
 import org.assemblyengine.engine.language.syntax.Parser;
-import org.assemblyengine.engine.language.syntax.Recovery.Slip;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 import org.assemblyengine.engine.schema.Forms;
@@ -88,8 +87,8 @@ final class SourceExplanations {
     }
   }
 
-  /// Recovery places the failure at its cause. The marks supply the primary label and the
-  /// related boundary, which the explainer attaches after the handler returns.
+  /// Recovery places the failure at its cause. The marks supply the primary label and the related
+  /// boundary, which the explainer attaches after the handler returns.
   private static void recovered(Draft draft) {
     var marks = draft.finding().marks();
     draft.summary(marks.getFirst().label());
@@ -217,9 +216,14 @@ final class SourceExplanations {
       String member = previous.orElseThrow().spelling();
       draft.summary(
           "Members are written with `=`, so `" + member + ":` should be `" + member + " =`.");
-      var colon = new Change(at.offset(), at.offset() + 1, "=",
-          "Write `" + member + " =` instead of `" + member + ":`",
-          "Only the separator changes; the member and its value stay as written.", true);
+      var colon =
+          new Change(
+              at.offset(),
+              at.offset() + 1,
+              "=",
+              "Write `" + member + " =` instead of `" + member + ":`",
+              "Only the separator changes; the member and its value stay as written.",
+              true);
       if (!offer(explainer, draft, at, colon)) draft.step("Replace `:` with `=`.");
       return;
     }
@@ -281,8 +285,8 @@ final class SourceExplanations {
     return explainer.line(at.path(), list.next().start()) == explainer.line(at.path(), at.offset());
   }
 
-  /// A list must already have an item. An unfinished number or a comment inside a scalar
-  /// sublist can fail before the member that appears to follow it.
+  /// A list must already have an item. An unfinished number or a comment inside a scalar sublist
+  /// can fail before the member that appears to follow it.
   private static boolean plausibleEnd(Located at, List<Token> tokens, UnclosedList list) {
     int index = tokens.indexOf(list.next()) - (list.comma().isPresent() ? 2 : 1);
     if (index < 0 || !endsItem(tokens.get(index))) return false;
@@ -316,8 +320,14 @@ final class SourceExplanations {
         draft
             .summary("The comma is inside an open record.")
             .step("Check whether the record needs a closing `}` before the comma.");
-        var close = new Change(at.offset(), at.offset(), " }", "Close the record before `,`",
-            "The next record becomes a separate list item.", false);
+        var close =
+            new Change(
+                at.offset(),
+                at.offset(),
+                " }",
+                "Close the record before `,`",
+                "The next record becomes a separate list item.",
+                false);
         offer(explainer, draft, at, close);
         return;
       }
@@ -328,16 +338,23 @@ final class SourceExplanations {
         return;
       }
     }
-    draft.summary(shown + " does not separate members. Members of a block are separated by line breaks.");
-    var remove = new Change(at.offset(), at.offset() + 1, "", "Remove " + shown,
-        "Nothing else changes; the members stay as written.", true);
+    draft.summary(
+        shown + " does not separate members. Members of a block are separated by line breaks.");
+    var remove =
+        new Change(
+            at.offset(),
+            at.offset() + 1,
+            "",
+            "Remove " + shown,
+            "Nothing else changes; the members stay as written.",
+            true);
     if (!continuesRecord(next) || !offer(explainer, draft, at, remove)) {
       draft.step("Remove " + shown + ".");
     }
   }
 
-  /// Adjacent list items need a separator. Require a gap and a complete token on each side,
-  /// so an incomplete number or a word followed by an assignment cannot become a new item.
+  /// Adjacent list items need a separator. Require a gap and a complete token on each side, so an
+  /// incomplete number or a word followed by an assignment cannot become a new item.
   private static boolean missingComma(
       Explainer explainer, Draft draft, Located at, List<Token> tokens, int index) {
     if (index == 0 || index >= tokens.size()) return false;
@@ -348,8 +365,14 @@ final class SourceExplanations {
     }
     if (!scalar(next) && !next.spelling().equals("[") && !next.spelling().equals("{")) return false;
     if (index + 1 < tokens.size() && tokens.get(index + 1).spelling().equals("=")) return false;
-    var comma = new Change(previous.end(), previous.end(), ",", "Separate the list items with `,`",
-        "The two written values become separate items.", false);
+    var comma =
+        new Change(
+            previous.end(),
+            previous.end(),
+            ",",
+            "Separate the list items with `,`",
+            "The two written values become separate items.",
+            false);
     if (!offer(explainer, draft, at, comma)) return false;
     draft.summary("List items need a comma between them.");
     return true;
@@ -371,22 +394,39 @@ final class SourceExplanations {
     String written = token.spelling();
     String expected = closer(open.getFirst());
     if ((!written.equals("}") && !written.equals("]")) || written.equals(expected)) return false;
-    var replace = new Change(token.start(), token.end(), expected,
-        "Replace `" + written + "` with `" + expected + "`",
-        "The inner " + (expected.equals("]") ? "list" : "record") + " ends here.", false);
-    var remove = new Change(token.start(), token.end(), "", "Remove the extra `" + written + "`",
-        "The next closing delimiter ends the inner value.", false);
+    var replace =
+        new Change(
+            token.start(),
+            token.end(),
+            expected,
+            "Replace `" + written + "` with `" + expected + "`",
+            "The inner " + (expected.equals("]") ? "list" : "record") + " ends here.",
+            false);
+    var remove =
+        new Change(
+            token.start(),
+            token.end(),
+            "",
+            "Remove the extra `" + written + "`",
+            "The next closing delimiter ends the inner value.",
+            false);
     var choices = new ArrayList<>(List.of(replace, remove));
     if (expected.equals("]") && compactList(at, tokens, index, open.getFirst())) {
       int end = tokens.get(index - 1).end();
-      choices.add(new Change(end, end, "]", "Close the list before `}`",
-          "The written brace closes the block.", false));
+      choices.add(
+          new Change(
+              end,
+              end,
+              "]",
+              "Close the list before `}`",
+              "The written brace closes the block.",
+              false));
     }
     return offer(explainer, draft, at, choices);
   }
 
-  /// A compact list of several items has a visible separator pattern. A lone item could
-  /// instead be a scalar with a stray opening bracket, so leave that choice to the author.
+  /// A compact list of several items has a visible separator pattern. A lone item could instead be
+  /// a scalar with a stray opening bracket, so leave that choice to the author.
   private static boolean compactList(Located at, List<Token> tokens, int index, Token opening) {
     var source = at.document().orElseThrow().source();
     if (source.lineColumn(opening.start()).line() != source.lineColumn(at.offset()).line()) {
@@ -413,14 +453,15 @@ final class SourceExplanations {
     return offer(explainer, draft, at, List.of(change));
   }
 
-  private static boolean offer(
-      Explainer explainer, Draft draft, Located at, List<Change> choices) {
+  private static boolean offer(Explainer explainer, Draft draft, Located at, List<Change> choices) {
     String path = at.path();
-    if (!Language.editorDesign("", List.of(), path) || path.endsWith("/assembly.ae")
+    if (!Language.editorDesign("", List.of(), path)
+        || path.endsWith("/assembly.ae")
         || EditorQueries.isLibraryFile(path)) return false;
     var trials = explainer.trials().file(at.document().orElseThrow());
-    var fix = trials.tryEdits(at.offset(), choices,
-        explainer.result().sources().containsKey(Language.SITE_FILE));
+    var fix =
+        trials.tryEdits(
+            at.offset(), choices, explainer.result().sources().containsKey(Language.SITE_FILE));
     fix.ifPresent(draft::fix);
     return fix.isPresent();
   }

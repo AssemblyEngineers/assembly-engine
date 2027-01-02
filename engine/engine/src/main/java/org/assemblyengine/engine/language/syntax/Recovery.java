@@ -159,8 +159,8 @@ public final class Recovery {
     return index;
   }
 
-  /// A matched outer brace proves the extent even when several entries are malformed. Skip
-  /// complete nested groups as units so their internal headers cannot become declarations.
+  /// A matched outer brace proves the extent even when several entries are malformed. Skip complete
+  /// nested groups as units so their internal headers cannot become declarations.
   private int restart(int start, Trace trace) {
     int index = atOrAfter(start + 1, trace.headerEnd);
     int opening = atOrAfter(index, trace.opening);
@@ -197,8 +197,8 @@ public final class Recovery {
     return atEnd(start, trace, index, depth, ambiguous);
   }
 
-  /// A single missing or mistyped inner delimiter can leave the outer block unmatched.
-  /// Require a written outer brace and a balanced suffix. The grammar retains its failure.
+  /// A single missing or mistyped inner delimiter can leave the outer block unmatched. Require a
+  /// written outer brace and a balanced suffix. The grammar retains its failure.
   private int afterDelimiterSlip(int opening, int failure) {
     int at = atOrAfter(opening + 1, failure);
     if (at >= tokens.size() || tokens.get(at).start() != failure) return -1;
@@ -217,7 +217,8 @@ public final class Recovery {
       } else if (matches(stack.peek(), token)) {
         stack.pop();
         if (stack.isEmpty()) return index;
-      } else if (token.spelling().equals("}") || token.spelling().equals("]")
+      } else if (token.spelling().equals("}")
+          || token.spelling().equals("]")
           || token.spelling().equals(")")) {
         return -1;
       }
@@ -225,8 +226,8 @@ public final class Recovery {
     return -1;
   }
 
-  /// The written brace can close the block after a missing bracket only at EOF or before
-  /// an independent header, never just because the next token starts a new line.
+  /// The written brace can close the block after a missing bracket only at EOF or before an
+  /// independent header, never just because the next token starts a new line.
   private boolean endsBlock(int index) {
     int next = index + 1;
     while (next < tokens.size() && tokens.get(next).kind() == Kind.COMMENT) next++;
@@ -317,8 +318,8 @@ public final class Recovery {
     };
   }
 
-  /// Match only pairs with no unmatched opening between them. An unfinished inner record or
-  /// list cannot supply evidence for a closing brace on the outer block.
+  /// Match only pairs with no unmatched opening between them. An unfinished inner record or list
+  /// cannot supply evidence for a closing brace on the outer block.
   private static int[] delimiters(List<Token> tokens) {
     int[] closing = new int[tokens.size()];
     var stack = new ArrayDeque<Integer>();

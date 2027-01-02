@@ -67,8 +67,8 @@ class SyntaxTrialConformanceTest {
     return edited.append(broken, cursor, broken.length()).toString();
   }
 
-  /// Canonical form compares the parsed structure. Exact tokens also guard against a rewrite
-  /// that normalization could hide, including changes to number spellings or comments.
+  /// Canonical form compares the parsed structure. Exact tokens also guard against a rewrite that
+  /// normalization could hide, including changes to number spellings or comments.
   private record Reading(String tree, List<Token> tokens) {
     /// Ignore only the offsets moved by the edit.
     static Reading of(Parsed parsed) {
@@ -226,8 +226,8 @@ class SyntaxTrialConformanceTest {
     }
   }
 
-  /// Fill a block to a byte boundary with a multibyte comment. A character count would admit
-  /// both cases.
+  /// Fill a block to a byte boundary with a multibyte comment. A character count would admit both
+  /// cases.
   private static String block(String member, int bytes) {
     String head = "bell dawn { " + member + " # 🔔";
     String tail = "\n}";

@@ -19,8 +19,8 @@ import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.FileTree;
 import org.assemblyengine.engine.language.syntax.Utf8;
 
-/// Reads designs for diagnostics only. A partial tree is evidence for independent checks, never
-/// an input to planning. A refusal without a readable source supplies no declarations.
+/// Reads designs for diagnostics only. A partial tree is evidence for independent checks, never an
+/// input to planning. A refusal without a readable source supplies no declarations.
 final class DesignRecovery {
   private DesignRecovery() {}
 
@@ -60,8 +60,8 @@ final class DesignRecovery {
     return new Report(Optional.empty(), List.of(), refused.findings(), List.of());
   }
 
-  /// A number refusal makes only its own declaration unavailable. Use the strict range checks
-  /// on the original nodes, including defaults, arguments and nested entries.
+  /// A number refusal makes only its own declaration unavailable. Use the strict range checks on
+  /// the original nodes, including defaults, arguments and nested entries.
   private static Report checked(
       SourceText source,
       List<Block> blocks,
@@ -83,8 +83,7 @@ final class DesignRecovery {
     findings.sort(Comparator.comparingInt(finding -> offset(source, finding)));
     unavailable.sort(Comparator.comparingInt(block -> block.identity().type().offset()));
     var parsed = new Parsed(source, new FileTree(List.copyOf(complete)));
-    return new Report(
-        Optional.of(parsed), List.copyOf(unavailable), List.copyOf(findings), slips);
+    return new Report(Optional.of(parsed), List.copyOf(unavailable), List.copyOf(findings), slips);
   }
 
   private static int offset(SourceText source, Finding finding) {
