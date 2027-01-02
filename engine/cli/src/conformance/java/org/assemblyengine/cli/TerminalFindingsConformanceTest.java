@@ -481,7 +481,8 @@ class TerminalFindingsConformanceTest {
 
   @Test
   void closingBraceAdviceNamesTheLineButFixLeavesTheFileAlone() throws IOException {
-    var source = Files.readString(StopSubjectSite.FIXTURES.resolve("syntax-recovery/inner-brace.ae"));
+    var source =
+        Files.readString(StopSubjectSite.FIXTURES.resolve("syntax-recovery/inner-brace.ae"));
     Files.writeString(root.resolve(FILE), source);
     var fix = List.of("fix");
     var text = run(fix, "").out();

@@ -23,6 +23,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.BoundFile.Accepted;
 import org.assemblyengine.engine.language.BoundFile.Members;
 import org.assemblyengine.engine.language.BuiltIn.Field;
@@ -168,6 +169,69 @@ public final class Binder {
       throw new Headers.Refusal(binder.findings.getFirst());
     }
     return members;
+  }
+
+  /// Check a complete syntax trial against the same declarations as binding. A block that depends
+  /// on a template, an external name or a file cannot establish its members from this trial alone.
+  public static boolean acceptsTrial(Parsed file, EditorResult.@Nullable Kind registered) {
+    var block = file.blocks().getFirst();
+    if (TemplateExpansion.needed(block) || block.name().text().contains(".")) return false;
+    var binder = new Binder(Kinds.NONE, _ -> false, List.of());
+    var kind = BuiltIn.of(block.type().text());
+    if (kind.isPresent()) {
+      if (kind.get() == BuiltIn.SETTINGS) return false;
+      var members =
+          binder.checkBlockMembers(
+              file.source(), block, kind.get().fields(), new LinkedHashMap<>());
+      return binder.findings.isEmpty()
+          && kind.get().fields().stream()
+              .noneMatch(field -> external(field) && members.has(field.name()));
+    }
+    return registered != null
+        && registered.name().equals(block.type().text())
+        && binder.acceptsExtension(file, block, registered);
+  }
+
+  /// Reuse the editor's captured declaration, including any alternate spelling of record rows.
+  private boolean acceptsExtension(Parsed file, Block block, EditorResult.Kind kind) {
+    if (kind.solved().isEmpty() || !kind.solved().get().isEmpty()) return false;
+    var declarations = new LinkedHashMap<String, Kinds.Declared>();
+    kind.members()
+        .keySet()
+        .forEach(name ->
+            declarations.put(name, MemberPrinter.declared(MemberEdit.Declaration.of(kind, name))));
+    var fields = fields(declarations);
+    var expanded = NestedRows.expand(file.source(), block, kind.nestedBlocks(), fields, findings);
+    var members = extensionMembers(file.source(), expanded.block(), fields);
+    return findings.isEmpty()
+        && fields.stream().noneMatch(field -> external(field) && members.has(field.name()));
+  }
+
+  /// External references and files require facts beyond this block, even inside record fields.
+  private static boolean external(Field field) {
+    return switch (field.kind()) {
+      case ELEMENT, ELEMENTS, DATA_FILE, SOLVED_DATA_FILE, KIT_DATA_FILE, ROLES -> true;
+      case RECORDS -> field.fields().stream().anyMatch(Binder::external);
+      case LANGUAGE_VERSION,
+          WORLD_FORMAT,
+          COMPONENT_IDS,
+          STRING,
+          RESOURCE_ID,
+          SLOT,
+          POSITIONS,
+          CHOICE,
+          INTEGERS,
+          ADOPTION,
+          PROPERTIES,
+          LOOK,
+          USES,
+          INTEGER,
+          NUMBER,
+          BOX,
+          POINT,
+          NAME ->
+          false;
+    };
   }
 
   /// Project one block's written members through the same checks as a bound site. References need

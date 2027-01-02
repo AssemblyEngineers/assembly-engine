@@ -290,7 +290,8 @@ class SyntaxRecoveryConformanceTest {
           "`cells floor` is still open. Check its closing brace and those of its nested records.",
           explanation.steps().getFirst().text());
       assertEquals(
-          List.of("End of file"), explanation.related().stream().map(mark -> mark.message()).toList());
+          List.of("End of file"),
+          explanation.related().stream().map(mark -> mark.message()).toList());
     }
   }
 
@@ -304,6 +305,17 @@ class SyntaxRecoveryConformanceTest {
         "Add a closing `}` after column 47 on line 2.", explanation.steps().getFirst().text());
     var large = braceSource("inner").replace("11]", "11] #" + "x".repeat(65536));
     assertTrue(braceAdvice(large).steps().getFirst().text().contains("is still open"));
+    var many =
+        braceSource("inner")
+            .replace(
+                "\n}",
+                """
+
+                  properties = { a = 1 b = 2 c = 3 d = 4 e = 5 f = 6 g = 7 h = 8
+                                 i = 9 j = 10 k = 11 l = 12 m = 13 n = 14 o = 15 p = 16 }
+                }\
+                """);
+    assertTrue(braceAdvice(many).steps().getFirst().text().contains("is still open"));
   }
 
   private static String braceSource(String name) throws IOException {
@@ -318,7 +330,8 @@ class SyntaxRecoveryConformanceTest {
     var files = Map.of(A, text.getBytes(UTF_8));
     var findings = refused(files);
     assertEquals(List.of("AE1001 unexpected_end main/a.ae 1:13"), points(findings));
-    var explanation = new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
+    var explanation =
+        new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
     assertEquals(new Range(A, 12, 13), explanation.primary().orElseThrow().range());
     assertTrue(explanation.fixes().isEmpty());
     return explanation;
@@ -334,6 +347,8 @@ class SyntaxRecoveryConformanceTest {
         new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
     assertEquals(new Range(A, 9, 10), explanation.primary().orElseThrow().range());
     assertEquals(range(text, "bell two").start(), explanation.related().getFirst().range().start());
+    assertTrue(explanation.steps().getFirst().text().contains("`bell one` is still open"));
+    assertTrue(explanation.fixes().isEmpty());
   }
 
   @Test
