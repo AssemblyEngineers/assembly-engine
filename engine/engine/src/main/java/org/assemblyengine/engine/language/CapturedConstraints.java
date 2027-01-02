@@ -1,6 +1,6 @@
 package org.assemblyengine.engine.language;
 
-import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -9,11 +9,9 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
-import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.extension.api.space.Box;
-import org.jspecify.annotations.Nullable;
 
 /// Checks retained site geometry against the effective source bytes of the binding.
 public final class CapturedConstraints {
@@ -67,6 +65,7 @@ public final class CapturedConstraints {
       Map<String, EditorResult.Source> sources, EditorResult.SiteConstraints constraints) {
     var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
     var allows = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
+    var designs = new ArrayList<Parsed>();
     Optional<EditorResult.Box> bounds = Optional.empty();
     ElementScope scope = null;
     if (sources.containsKey("world.ae")) {
@@ -76,26 +75,38 @@ public final class CapturedConstraints {
       scope = ElementScope.of(header.name());
       bounds = Optional.of(box(header.bounds()));
     }
-    for (var entry : sources.entrySet()) {
+    for (String path : sources.keySet().stream().sorted(CodePointOrder.INSTANCE).toList()) {
+      if (scope != null
+          && (path.equals("world.ae") || path.equals(scope.assembly() + "/assembly.ae"))) {
+        continue;
+      }
+      byte[] bytes = sources.get(path).bytes();
       var read =
-          scope == null
-              ? SourceReader.read(entry.getKey(), entry.getValue().bytes())
-              : SourceReader.readDesign(entry.getKey(), entry.getValue().bytes());
+          scope == null ? SourceReader.read(path, bytes) : SourceReader.readDesign(path, bytes);
       if (!(read instanceof Outcome.Done<Parsed> done)) return false;
-      for (var item : done.value().tree().items()) {
-        if (!(item instanceof Block block)) continue;
-        if (entry.getKey().equals("site.ae") && block.type().text().equals("site")) {
+      if (!path.equals("site.ae")) {
+        designs.add(done.value());
+        continue;
+      }
+      for (var block : done.value().blocks()) {
+        if (block.type().text().equals("site")) {
           if (bounds.isPresent()) return false;
           bounds = box(block, "bounds");
           if (bounds.isEmpty()) return false;
-        } else if (block.type().text().equals("protection")
-            && !protection(done.value(), block, protections, allows, scope)) {
+        } else if (block.type().text().equals(BuiltIn.PROTECTION.type())) {
           return false;
         }
       }
     }
-    return bounds.filter(constraints.bounds()::equals).isPresent()
-        && sameProtections(constraints, protections, allows);
+    if (bounds.filter(constraints.bounds()::equals).isEmpty()) return false;
+    var captured = Binder.capturedProtections(designs, scope);
+    if (captured.isEmpty()) return false;
+    for (var protection : captured.orElseThrow()) {
+      String name = protection.block().name().text();
+      Box box = Sites.protection(name, protection.members(), allows);
+      if (protections.putIfAbsent(name, box(box)) != null) return false;
+    }
+    return sameProtections(constraints, protections, allows);
   }
 
   /// A protection with no allows member is distinct from one with an explicit empty list.
@@ -104,45 +115,6 @@ public final class CapturedConstraints {
       Map<String, EditorResult.Box> protections,
       Map<String, Set<String>> allows) {
     return constraints.protections().equals(protections) && constraints.allows().equals(allows);
-  }
-
-  /// Adds a protection's box and what it allows, and says whether both have a checked shape and no
-  /// protection before it has its name.
-  private static boolean protection(
-      Parsed parsed,
-      Block block,
-      Map<String, EditorResult.Box> protections,
-      Map<String, Set<String>> allows,
-      @Nullable ElementScope scope) {
-    String name = block.name().text();
-    Optional<EditorResult.Box> box = box(block, "box");
-    if (box.isEmpty() || protections.putIfAbsent(name, box.orElseThrow()) != null) return false;
-
-    List<Member> members =
-        Shapes.members(block.body()).stream()
-            .filter(member -> member.name().text().equals(Language.ALLOWS))
-            .toList();
-    if (members.isEmpty()) return true;
-    if (members.size() > 1
-        || !(MemberChecks.elements(parsed.source(), members.getFirst())
-            instanceof Outcome.Done<Site.MemberValue>(Site.MemberValue value))
-        || !(value instanceof Site.MemberValue.ElementsValue(List<String> names))) return false;
-
-    var local = localNames(names, scope);
-    if (local.isEmpty()) return false;
-    allows.put(name, local.orElseThrow());
-    return true;
-  }
-
-  /// A foreign qualifier makes the retained protection inconsistent with this assembly.
-  private static Optional<Set<String>> localNames(
-      List<String> names, @Nullable ElementScope scope) {
-    try {
-      return Optional.of(
-          Set.copyOf(scope == null ? names : names.stream().map(scope::local).toList()));
-    } catch (IllegalArgumentException _) {
-      return Optional.empty();
-    }
   }
 
   /// Reads the checked box shape in a block member.

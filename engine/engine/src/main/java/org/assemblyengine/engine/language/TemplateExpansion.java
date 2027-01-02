@@ -76,6 +76,11 @@ final class TemplateExpansion {
     return graph.failedElement(name);
   }
 
+  /// A failed definition or call cannot stand for an absent protection in a checkpoint.
+  boolean valid(Block block) {
+    return !refused && !graph.invalid.contains(written.get(new TemplateSources.Node(block)));
+  }
+
   /// Materialize one valid instance at its written position. Ordinary blocks need no copies.
   @Nullable Block materialize(Block block) {
     sources.nextBlock();
