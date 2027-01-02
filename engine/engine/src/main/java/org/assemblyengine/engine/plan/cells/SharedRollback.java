@@ -20,7 +20,6 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
-import org.assemblyengine.engine.plan.RollbackProtections;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
@@ -158,16 +157,23 @@ public final class SharedRollback {
       return ClaimFiles.writeReceipt(identity, assembly, inverse.roles(), inverse.rows());
     }
 
-    /// The recorded writer and restored state govern exceptions even when a sibling opens the world.
-    private void checkProtections(OpenedWorld world) throws IOException {
+    /// The recorded writer and restored state govern exceptions even when a sibling opens the
+    /// world.
+    public ProtectionWrites protectionWrites() {
       var inverse =
           claims.rows().stream()
               .filter(row -> writes.contains(row.at()))
               .map(row ->
                   new PlanRow(
-                      row.at(), 0, List.of(), Optional.empty(), List.of(), row.after(), row.before()))
+                      row.at(),
+                      0,
+                      List.of(),
+                      Optional.empty(),
+                      List.of(),
+                      /* before= */ row.after(),
+                      /* after= */ row.before()))
               .toList();
-      RollbackProtections.check(world, assembly, identity.dimension(), inverse);
+      return new ProtectionWrites(assembly, identity.dimension(), inverse);
     }
 
     /// A restored air write inherits its permission from the preceding recorded owner.
@@ -214,6 +220,9 @@ public final class SharedRollback {
   /// The sender must hold the lock until the inverse is committed or its outcome is unknown.
   public record Sent(StoredReceipt target, IndexView index, Ready ready) {}
 
+  /// The apply's original scope and the inverse writes subject to current protections.
+  public record ProtectionWrites(String assembly, String dimension, List<PlanRow> inverse) {}
+
   /// Check the entire history before a server read or a new receipt.
   public static Sent sent(IndexFiles.SharedLock lock, String id) throws IOException {
     return select(lock, id).sent();
@@ -244,26 +253,35 @@ public final class SharedRollback {
       this.checked = checked;
     }
 
+    /// The unreversed apply identified by the checked history.
     public StoredReceipt target() {
       return checked.target();
     }
 
+    /// Select the sent inverse for the caller's protection and server checks.
     public Sent sent() throws IOException {
       if (target().indexOnly()) throw refusal(target().id(), "expected a sent apply");
       var ready = (Ready) checked.result();
-      ready.checkProtections(lock.world());
       return new Sent(target(), checked.index(), ready);
     }
 
+    /// Commit an inverse of the recorded ownership changes without contacting a server.
     public StoredReceipt offline() throws IOException {
       if (!target().indexOnly()) throw refusal(target().id(), "expected an index-only apply");
       var world = lock.world();
       var ready = (Ready) checked.result();
       var inverse = ready.claims.inverse(Set.of());
-      var receipt = new ReceiptStore(world).prepareSharedInverse(target(), ready.serialize(inverse));
+      var receipt =
+          new ReceiptStore(world).prepareSharedInverse(target(), ready.serialize(inverse));
       var change =
           SharedRefresh.inverse(
-              world, ready.identity, checked.index(), checked.current(), target(), receipt, inverse);
+              world,
+              ready.identity,
+              checked.index(),
+              checked.current(),
+              target(),
+              receipt,
+              inverse);
       return lock.commit(change, new SharedRefresh());
     }
   }

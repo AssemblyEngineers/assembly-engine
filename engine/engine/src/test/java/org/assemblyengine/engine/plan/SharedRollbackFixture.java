@@ -81,7 +81,8 @@ public final class SharedRollbackFixture {
                 "blue", new ProtectionShare("blue", world.dimension(), guards)));
     Files.write(world.root().resolve(ProtectionShareFile.PATH), ProtectionShareFile.write(shares));
     Files.write(
-        world.root().resolve(".ae-world/protections.json"), ProtectionShareFile.serverBytes(shares));
+        world.root().resolve(".ae-world/protections.json"),
+        ProtectionShareFile.serverBytes(shares));
   }
 
   private DigestPrefix store(StoredKind kind, byte[] bytes) throws IOException {
@@ -102,7 +103,8 @@ public final class SharedRollbackFixture {
     var chunk =
         new SnapshotChunk.Ok(
             new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
-    return Planner.refreshShared(world, plan(chunk), "sandbox", FileDurability.SYSTEM).orElseThrow();
+    return Planner.refreshShared(world, plan(chunk), "sandbox", FileDurability.SYSTEM)
+        .orElseThrow();
   }
 
   public StoredReceipt sent() throws IOException {

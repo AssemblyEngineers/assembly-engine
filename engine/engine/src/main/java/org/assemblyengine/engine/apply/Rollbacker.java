@@ -35,6 +35,7 @@ import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.RestoredWater;
 import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.RollbackProtections;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.SharedRollback;
 import org.assemblyengine.engine.reader.Reading;
@@ -235,7 +236,10 @@ public final class Rollbacker {
   /// proof, retries and submission as an ordinary rollback.
   RollbackOutcome shared(
       IndexFiles.SharedLock lock, SharedRollback.Sent checked, String serversFile)
-      throws EngineIoException {
+      throws IOException {
+    var writes = checked.ready().protectionWrites();
+    RollbackProtections.check(
+        lock.world(), writes.assembly(), writes.dimension(), writes.inverse());
     var store = history.receipts();
     var applied = checked.target();
     var undo = new Undo(applied, cells(store, applied), checked.index(), store.directory());

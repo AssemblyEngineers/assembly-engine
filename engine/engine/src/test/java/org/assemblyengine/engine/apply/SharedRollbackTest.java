@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// Check shared inverses from a sibling assembly using the recorded apply and current protections.
 class SharedRollbackTest {
   @TempDir Path root;
   private SharedRollbackFixture fixture;
@@ -125,7 +126,8 @@ class SharedRollbackTest {
       assertInstanceOf(StoredReceipt.Status.RolledBack.class, history.getFirst().status());
       var inverse = history.getLast();
       assertEquals(
-          target.claimEntry().orElseThrow().assembly(), inverse.claimEntry().orElseThrow().assembly());
+          target.claimEntry().orElseThrow().assembly(),
+          inverse.claimEntry().orElseThrow().assembly());
       assertTrue(inverse.indexAfter().isPresent());
       assertEquals(2, mod.requests().size());
     }
