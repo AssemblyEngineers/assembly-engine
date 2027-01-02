@@ -26,6 +26,7 @@ final class PlanningHistory {
   private final HistoryInventory.Planning inventory;
   private final ReceiptStore store;
   private final Set<Chunk> seeds = new LinkedHashSet<>();
+  private final Set<String> required = new LinkedHashSet<>();
   private @Nullable Checked checked;
 
   private PlanningHistory(OpenedWorld world, HistoryInventory.Planning inventory) {
@@ -62,7 +63,7 @@ final class PlanningHistory {
       }
     }
     if (previous != null && !expanded) return previous;
-    return replay(Set.of());
+    return replay();
   }
 
   /// A check by name or another unbounded key needs every change, even one with empty path lists.
@@ -75,13 +76,13 @@ final class PlanningHistory {
         .states()
         .forEach((dimension, cells) ->
             cells.keySet().forEach(at -> seeds.add(Chunk.of(dimension, Coordinates.toSync(at)))));
-    var ids = new LinkedHashSet<String>();
-    for (var receipt : inventory.receipts()) ids.add(receipt.id());
-    return replay(ids);
+    // Later positions can extend the paths without dropping distant or pathless changes.
+    for (var receipt : inventory.receipts()) required.add(receipt.id());
+    return replay();
   }
 
   /// Publish a new selection only after all its transitions agree with the installed evidence.
-  private Checked replay(Set<String> required) throws IOException {
+  private Checked replay() throws IOException {
     var selection =
         HistorySelection.select(
             inventory.heads(),

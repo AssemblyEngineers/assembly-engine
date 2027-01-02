@@ -327,7 +327,7 @@ public final class ReceiptStore {
         required.add(record.id());
       }
       if (required.contains(record.id())) {
-        read.add(readOne(receipts.resolve(record.id()), record.id()));
+        read.add(selectedBody(receipts, record));
       }
     }
     if (read.size() != required.size()) {
@@ -335,6 +335,20 @@ public final class ReceiptStore {
           ReceiptReading.refusal(Cause.INCONSISTENT, entriesPath + " lacks a selected receipt"));
     }
     return checkedBodies(read);
+  }
+
+  /// Metadata and file declarations have already passed. A sent receipt now adds its request
+  /// bytes, so report that file when the body reader rejects the transaction.
+  private StoredReceipt selectedBody(Path receipts, ReceiptMetadata record)
+      throws EngineIoException {
+    try {
+      return readOne(receipts.resolve(record.id()), record.id());
+    } catch (Abort abort) {
+      if (record.request().isEmpty()) throw abort;
+      var failure = abort.refusal();
+      var path = entriesPath + "/" + record.id() + "/" + ReceiptFiles.REQUEST;
+      throw new Abort(new Refusal(failure.cause(), failure.reason(), Optional.of(path)), abort);
+    }
   }
 
   /// Failed proposals have no heads. A failed inverse also needs the request it tried to undo.

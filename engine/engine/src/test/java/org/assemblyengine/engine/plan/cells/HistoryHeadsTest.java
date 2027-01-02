@@ -152,6 +152,43 @@ class HistoryHeadsTest {
   }
 
   @Test
+  void keepsRetiredHistoryAfterFullReplayWhenReachingAnEmptyChunk() throws IOException {
+    accepted();
+    var at = new org.assemblyengine.extension.api.space.Position(256, 1, 1);
+    try (var _ = IndexFiles.planningLock(world)) {
+      HistoryReads.planning(
+          world,
+          () -> {
+            var history = PlanningHistory.open(world);
+            var full = history.full();
+            var extended = history.select(Set.of(at));
+            assertEquals(List.of(FIRST), full.receipts().stream().map(StoredReceipt::id).toList());
+            assertEquals(full.receipts(), extended.receipts());
+            assertEquals(
+                Set.of(new Chunk(DIMENSION, 0, 0).path(), new Chunk(DIMENSION, 16, 0).path()),
+                extended.paths());
+            return extended;
+          });
+    }
+  }
+
+  @Test
+  void namesTheDamagedRequestWhenSelectingARetiredChange() throws IOException {
+    accepted();
+    Files.writeString(entries.resolve(FIRST).resolve("request.json"), "{}");
+    var at = new org.assemblyengine.extension.api.space.Position(1, 1, 1);
+    try (var _ = IndexFiles.planningLock(world)) {
+      var refused =
+          assertThrows(
+              ClaimDesign.Refusal.class,
+              () ->
+                  HistoryReads.planning(
+                      world, () -> PlanningHistory.open(world).select(Set.of(at))));
+      assertEquals(Optional.of(store.directory() + "/" + FIRST + "/request.json"), refused.path());
+    }
+  }
+
+  @Test
   void checksAllMetadataOnceWithoutOpeningSeparateBodies() throws IOException {
     var index = accepted();
     var reads = new ArrayList<Path>();
