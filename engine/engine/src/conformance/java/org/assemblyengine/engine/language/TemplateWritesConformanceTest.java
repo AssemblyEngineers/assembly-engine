@@ -262,13 +262,15 @@ class TemplateWritesConformanceTest {
 
   @Test
   void aMixedBlockIdentifiesItsWrittenNestedCall() throws IOException {
-    String design = "chime mixed {\n  pulse low = note\n}\n";
+    String design = "chime mixed {\n  pulse low = note\n  pulse high = note\n}\n";
     var bytes = new EditorResult.Source(design.getBytes(UTF_8));
-    for (int line : List.of(1, 2)) {
+    for (int line : List.of(1, 2, 3)) {
       var refused = Engine.refusedMember(bytes, new Place.Position(PATH, line, 3)).orElseThrow();
-      assertTrue(refused.reason().contains("pulse low"), refused.reason());
+      String row = line == 3 ? "pulse high" : "pulse low";
+      int origin = line == 3 ? 3 : 2;
+      assertTrue(refused.reason().contains(row), refused.reason());
       assertTrue(refused.reason().contains("note"), refused.reason());
-      assertTrue(refused.reason().contains(PATH + ":2:"), refused.reason());
+      assertTrue(refused.reason().contains(PATH + ":" + origin + ":"), refused.reason());
     }
     var captured = new TemplateFixtures().inspect(design, "template pulse note { count = 2 }", "");
     var generated = captured.boundSite().orElseThrow().expansion().generated().get("mixed_low");
