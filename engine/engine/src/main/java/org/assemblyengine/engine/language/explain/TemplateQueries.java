@@ -105,8 +105,8 @@ final class TemplateQueries {
         String prefix = EditorQueries.prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
         definitions.forEach((name, sites) -> {
           if (sites.stream()
-              .anyMatch(
-                  definition -> visible(path, block, definition) && !definition.block().equals(root)))
+              .anyMatch(definition ->
+                  visible(path, block, definition) && !definition.block().equals(root)))
             EditorQueries.add(
                 items, prefix, name, EditorQuery.CompletionKind.BLOCK, block.kind().spelling());
         });
