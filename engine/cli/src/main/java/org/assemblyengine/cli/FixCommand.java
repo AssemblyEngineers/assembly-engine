@@ -18,7 +18,8 @@ import picocli.CommandLine.Command;
             + " world in canonical form. ae fmt formats kits.",
     description =
         "Applies the fixes the finding catalog marks mechanical, then writes every design file of"
-            + " the world in canonical form. ae fmt formats kits.",
+            + " the world in canonical form. ae fmt formats kits. Findings without such a fix are not"
+            + " shown. ae validate shows them.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class FixCommand implements SiteCommand, ArgumentOrder.DashWordIsAnOption {
   /// Runs the command and returns how it ended, after emitting the event that says so. Progress

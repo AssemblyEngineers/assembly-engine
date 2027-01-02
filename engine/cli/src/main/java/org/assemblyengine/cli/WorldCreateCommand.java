@@ -141,9 +141,7 @@ final class WorldCreateCommand implements SiteCommand {
                   + world
                   + ". Put designs in "
                   + assembly
-                  + "/, then run ae plan --assembly "
-                  + assembly
-                  + " --snapshot <hash> --registry <hash>.\n");
+                  + "/: ae guide explains how to write them, and ae validate checks them.\n");
     }
     return ExitCode.FINISHED;
   }

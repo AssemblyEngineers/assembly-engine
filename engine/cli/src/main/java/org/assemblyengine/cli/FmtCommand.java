@@ -18,7 +18,11 @@ import picocli.CommandLine.Parameters;
 /// form, and it loads no extension and needs no lock. `fmt --check` refuses on a negative answer.
 @Command(
     name = "fmt",
-    description = "Writes the world's headers, design files and kits in canonical form.",
+    // The line the command list of `ae` shows. [Ae] leaves it out of this command's own help.
+    header = "Writes the world's headers, design files and kits in canonical form.",
+    description =
+        "Writes the world's headers, design files and kits in canonical form. It does not check"
+            + " kinds and members. ae validate does.",
     preprocessor = ArgumentOrder.FmtArguments.class)
 final class FmtCommand implements SiteCommand {
   @Parameters(

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -52,18 +53,20 @@ record Validation(
     }
     var ran = labels(EditorResult.CheckState.PASSED, EditorResult.CheckState.PROBLEMS);
     if (!ran.isEmpty()) lines.add("Checked: " + String.join(", ", ran) + ".");
-    var missing =
-        checks.stream()
-            .filter(check -> check.state() == EditorResult.CheckState.UNAVAILABLE)
-            .map(check -> label(check.name()) + needs(check.missing()))
-            .toList();
-    if (!missing.isEmpty()) lines.add("Not checked: " + String.join(", ", missing) + ".");
-    var blocked = labels(EditorResult.CheckState.BLOCKED);
-    if (!blocked.isEmpty()) {
-      lines.add(
-          "Not checked until the problems above are fixed: " + String.join(", ", blocked) + ".");
-    }
+    var skipped = checks.stream().flatMap(check -> skipped(check).stream()).toList();
+    if (!skipped.isEmpty()) lines.add("Not checked:");
+    skipped.forEach(line -> lines.add("- " + line));
     return String.join("\n", lines) + "\n";
+  }
+
+  /// What a check that did not run would have looked at, and what it waits for. Each has a line of
+  /// its own, because the labels have commas themselves.
+  private static Optional<String> skipped(EditorResult.Check check) {
+    return switch (check.state()) {
+      case PASSED, PROBLEMS -> Optional.empty();
+      case UNAVAILABLE -> Optional.of(label(check.name()) + needs(check.missing()));
+      case BLOCKED -> Optional.of(label(check.name()) + " (after the problems above are fixed)");
+    };
   }
 
   /// The first line, which counts errors and warnings apart.

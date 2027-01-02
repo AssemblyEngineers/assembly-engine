@@ -90,17 +90,19 @@ final class GuideKinds {
     return List.copyOf(entries);
   }
 
-  /// The kinds of the extensions in use and then their settings, in the order of the declarations.
+  /// The kinds and then the settings of each extension in use, in the order of its declarations.
   static List<Entry> declared(EditorResult.Metadata metadata, Set<String> components) {
     var entries = new ArrayList<Entry>();
-    metadata.kinds().stream()
-        .filter(kind -> components.contains(kind.component()))
-        .map(GuideKinds::declared)
-        .forEach(entries::add);
-    metadata.groups().stream()
-        .filter(group -> components.contains(group.component()))
-        .map(GuideKinds::settings)
-        .forEach(entries::add);
+    for (String component : components) {
+      metadata.kinds().stream()
+          .filter(kind -> kind.component().equals(component))
+          .map(GuideKinds::declared)
+          .forEach(entries::add);
+      metadata.groups().stream()
+          .filter(group -> group.component().equals(component))
+          .map(GuideKinds::settings)
+          .forEach(entries::add);
+    }
     return List.copyOf(entries);
   }
 
@@ -386,10 +388,13 @@ final class GuideKinds {
     return text.append('}').toString();
   }
 
+  /// A number is never 0 here, because most sizes have to be positive.
   private static String placeholder(Member member) {
-    return member.choices().isEmpty()
-        ? Explainer.exampleValue(member.type())
-        : member.choices().getFirst().word();
+    if (!member.choices().isEmpty()) return member.choices().getFirst().word();
+    return switch (member.type()) {
+      case "INTEGER", "NUMBER" -> "1";
+      default -> Explainer.exampleValue(member.type());
+    };
   }
 
   private static String quoted(String value) {

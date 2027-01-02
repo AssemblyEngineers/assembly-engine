@@ -35,8 +35,8 @@ final class GuidePage {
     names of elements have none.
     - `#` starts a comment.
     - Names have lower case letters, digits and `_`, and start with a letter. Use a name once in \
-    the whole assembly, over all files and kinds.
-    - Order matters only where two elements of one file share cells.
+    the whole assembly, over all files and kinds. Only `owns` and `downgrade` repeat a name: that \
+    of the element they describe.
 
     A position is `[x, y, z]` in whole blocks of the world, and y is up. A box holds both of its \
     corners, so `min = [0, 64, 0] max = [15, 64, 15]` is one block high. \

@@ -40,7 +40,7 @@ class WorldCreateCommandTest {
     Files.writeString(root.resolve("README"), "keep");
     Files.writeString(root.resolve("servers.json"), "{}");
     assertEquals(
-        "Created world hall. Put designs in bay/, then run ae plan --assembly bay --snapshot <hash> --registry <hash>.\n",
+        "Created world hall. Put designs in bay/: ae guide explains how to write them, and ae validate checks them.\n",
         run(root, 0, CREATE));
     assertEquals("keep", Files.readString(root.resolve("README")));
     assertEquals("{}", Files.readString(root.resolve("servers.json")));
