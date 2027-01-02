@@ -173,9 +173,11 @@ public final class SiteFixes {
 
   /// Report recovered syntax errors without introducing unrelated binding failures into a fix.
   private static Outcome<Result> syntaxRefusal(List<Finding> strict, List<Finding> findings) {
-    var recovered = findings.stream()
-        .filter(finding -> finding.code() == Code.SYNTAX || finding.code() == Code.NUMBER_SYNTAX)
-        .toList();
+    var recovered =
+        findings.stream()
+            .filter(
+                finding -> finding.code() == Code.SYNTAX || finding.code() == Code.NUMBER_SYNTAX)
+            .toList();
     return new Outcome.Refused<>(recovered.isEmpty() ? strict : recovered);
   }
 

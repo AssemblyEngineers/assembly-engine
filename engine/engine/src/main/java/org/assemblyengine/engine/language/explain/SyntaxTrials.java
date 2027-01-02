@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.assemblyengine.engine.core.DataFingerprints;
@@ -81,7 +82,7 @@ final class SyntaxTrials {
         captured = DataFingerprints.of(bytes.get()).digits();
         digest = captured;
       }
-      if (!captured.equals(block.digest())
+      if (!block.digest().equals(captured)
           || block.start() < 0
           || block.start() > offset
           || offset > block.end()
@@ -97,7 +98,7 @@ final class SyntaxTrials {
         slips = Recovery.read(document.source(), (parent, child) -> true).slips();
         standalone = slips;
       }
-      return slips.stream()
+      return Objects.requireNonNull(slips).stream()
           .filter(slip -> slip.failure().offset() == offset)
           .map(slip ->
               new Interval(
