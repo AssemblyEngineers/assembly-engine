@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.Field;
@@ -21,26 +22,51 @@ import org.assemblyengine.engine.language.syntax.Tokens.Token;
 /// instances, and intersect the vocabularies of all uses of the same input.
 final class TemplateValues {
   private final EditorQueries queries;
-  private final Map<Input, Boolean> elementInputs = new LinkedHashMap<>();
+  private final Map<Input, List<Field>> inputFields = new LinkedHashMap<>();
 
   TemplateValues(EditorQueries queries) {
     this.queries = queries;
   }
 
+  /// The same spelling may identify different inputs in different definitions.
   private record Input(Declaration definition, String name) {}
 
-  /// A literal default belongs to its definition, while an explicit argument belongs to the caller.
+  /// Find the supplied words whose uses require element references.
   List<Token> elementNames(String path, Block root) {
+    var names = new ArrayList<Token>();
+    writtenNames(
+        path,
+        root,
+        (value, field) -> {
+          if (field.type().equals("ELEMENT") || field.type().equals("ELEMENTS")) names.add(value);
+        });
+    return names;
+  }
+
+  /// Resolve scoped names against the element that supplies the argument.
+  List<LocalNameQueries.Written> localNames(String path, Block root) {
+    var names = new ArrayList<LocalNameQueries.Written>();
+    writtenNames(
+        path,
+        root,
+        (value, field) ->
+            field
+                .names()
+                .ifPresent(scope -> names.add(new LocalNameQueries.Written(value, scope))));
+    return names.stream().distinct().toList();
+  }
+
+  /// A literal default belongs to its definition, while an explicit argument belongs to the caller.
+  private void writtenNames(String path, Block root, BiConsumer<Token, Field> accept) {
     if (!root.header().definition()
         && root.header().call().isEmpty()
         && root.children().isEmpty()) {
-      return List.of();
+      return;
     }
-    var names = new ArrayList<Token>();
     if (root.header().definition()) {
       root.header()
           .parameters()
-          .ifPresent(parameters -> collectElements(new Declaration(path, root), parameters, names));
+          .ifPresent(parameters -> collectNames(new Declaration(path, root), parameters, accept));
     }
     for (var block : TemplateQueries.blocks(root)) {
       var arguments = block.header().call().flatMap(EditorHeaders.Call::arguments);
@@ -48,28 +74,23 @@ final class TemplateValues {
       queries
           .templates()
           .target(path, block)
-          .ifPresent(definition -> collectElements(definition, arguments.orElseThrow(), names));
+          .ifPresent(definition -> collectNames(definition, arguments.orElseThrow(), accept));
     }
-    return names;
   }
 
-  private void collectElements(Declaration definition, Parameters parameters, List<Token> names) {
+  /// Look up each written word's constraints once across repeated calls.
+  private void collectNames(
+      Declaration definition, Parameters parameters, BiConsumer<Token, Field> accept) {
     for (var slot : parameters.slots()) {
       if (slot.name().isEmpty() || slot.value().size() != 1) continue;
       var value = slot.value().getFirst();
       if (value.kind() != Tokens.Kind.NAME) continue;
       var input = new Input(definition, slot.name().orElseThrow().spelling());
-      if (elementInputs.computeIfAbsent(
-          input,
-          key ->
-              uses(key).stream()
-                  .anyMatch(field ->
-                      field.type().equals("ELEMENT") || field.type().equals("ELEMENTS")))) {
-        names.add(value);
-      }
+      inputFields.computeIfAbsent(input, this::uses).forEach(field -> accept.accept(value, field));
     }
   }
 
+  /// Intersect the finite vocabularies required by all uses of the input.
   void offer(
       String path,
       Block root,
@@ -150,8 +171,15 @@ final class TemplateValues {
     return tokens.stream().anyMatch(token -> token.spelling().equals(placeholder));
   }
 
+  /// Resolve the field in the definition's own kind or in its nested record declaration.
   private List<Field> fields(String path, Block block, Member member, String placeholder) {
     String name = member.name().spelling();
+    var schema = queries.nestedSchema(path, block);
+    if (schema.isPresent()) {
+      return schema.orElseThrow().fields().stream()
+          .filter(field -> field.name().equals(name))
+          .toList();
+    }
     String type = queries.members(path, block).get(name);
     if ("RECORDS".equals(type)) {
       return recordFields(
@@ -178,6 +206,7 @@ final class TemplateValues {
         .toList();
   }
 
+  /// Only the record fields containing this placeholder constrain the input.
   private static List<Field> recordFields(Member member, String placeholder, List<Field> fields) {
     var uses = new ArrayList<Field>();
     var tokens = member.value();
