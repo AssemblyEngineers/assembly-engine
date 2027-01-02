@@ -112,6 +112,7 @@ final class ActivationEvidence {
     var inventory = IndexReader.activation(existing, activation);
     if (!(inventory instanceof Reading.Accepted<IndexReader.Inventory> accepted)) throw invalid();
     var checked = accepted.value();
+    if (checked.index().exists() != previous.isPresent()) throw invalid();
     var expected =
         SharedRefresh.prepareActivation(
             existing, checked.index(), checked.receipts(), previous.orElse(null));
