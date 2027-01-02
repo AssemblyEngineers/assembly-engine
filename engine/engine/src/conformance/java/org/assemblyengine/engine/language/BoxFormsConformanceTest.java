@@ -133,6 +133,54 @@ class BoxFormsConformanceTest {
                 + " | 1 box | 1 size | 1 $span | 1 2"));
   }
 
+  /// An expanded field can come from a different file than the argument that inverts it.
+  @Test
+  void aForwardedCornerKeepsTheCallAndTheOtherOperandAcrossFiles() {
+    String definition =
+        "template glint pin(p) { box = { min = $p max = [0, 0, 0] } shade = \"minecraft:stone\" }";
+    String design = "template glint stem(n) = pin(p = [0, $n, 0])\nglint amber = stem(n = 1)";
+    var errors = refused(fixtures.bind(design, definition, "")).findings();
+    assertEquals(1, errors.size());
+    var finding = errors.getFirst();
+    assertEquals("AE2004", finding.code().text());
+    assertEquals("inverted_box", finding.cause().text());
+    assertEquals(new Place.Position(PATH, 2, 24), finding.place());
+    assertEquals(
+        List.of("Box min", "Call", "Box max"),
+        finding.marks().stream().map(mark -> mark.label()).toList());
+    assertEquals(
+        List.of(
+            finding.place(),
+            new Place.Position(PATH, 2, 15),
+            new Place.Position("main/wash.ae", 1, definition.indexOf(", 0,") + 3)),
+        finding.marks().stream().map(mark -> mark.range().start()).toList());
+  }
+
+  /// An explicit argument replaces the default before comparing the two corners.
+  @Test
+  void aCornerOverrideCanChangeTheOrderOnOneAxis() {
+    String definition =
+        "template glint pin(low, high = [0, 0, 0]) { box = { min = $low max = $high }"
+            + " shade = \"minecraft:stone\" }";
+    String calls =
+        "glint amber = pin(low = [1, 0, 0], high = [1, 0, 0])\n"
+            + "glint blue = pin(low = [1, 0, 0])";
+    assertInstanceOf(
+        Outcome.Done.class, fixtures.bind(calls.lines().findFirst().orElseThrow(), definition, ""));
+    var errors = refused(fixtures.bind(calls, definition, "")).findings();
+    assertEquals(1, errors.size());
+    assertEquals(new Place.Position(PATH, 2, 25), errors.getFirst().place());
+  }
+
+  /// The last supply determines the primary site even when the other operand came from a call.
+  @Test
+  void aLaterDefaultPointsToTheCoordinateThatClosesTheComparison() {
+    String source =
+        "template glint pin(p, q) { box = { min = $p max = $q } shade = \"minecraft:stone\" }\n"
+            + "template glint stem(n = 1) = pin(p = [$n, 0, 0], q = [0, 0, 0])";
+    checkFindings(source, fixtures.bind(source), List.of("AE2004 inverted_box | 2 1 | 2 3 0"));
+  }
+
   /// A definition can overflow through a default or an argument even without an instance.
   @Test
   void checksKnownSumsOnceInDefinitions() {

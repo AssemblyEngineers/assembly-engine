@@ -8,3 +8,9 @@ chime dawn = band
 chime dusk = band
 chime noon = quiet
 chime night = quiet
+cells left = bad
+cells right = bad
+cells small = raised
+cells large = raised(p = [0, 0, 0])
+cells first = short
+cells second = short

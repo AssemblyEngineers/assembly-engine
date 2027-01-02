@@ -377,7 +377,7 @@ final class TemplateChecks {
         inputs(root).used(record);
         return;
       }
-      if (sized) inputs(root).box(record);
+      inputs(root).box(box.name().text(), record);
     }
     var fields =
         List.of(

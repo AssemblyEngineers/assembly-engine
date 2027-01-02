@@ -6,3 +6,6 @@ AE2004 wrong_type | 5 box
 AE2004 wrong_type | 6 2 max
 AE2004 inverted_box | 7 box
 AE2003 missing | 9 pulse
+AE2004 inverted_box | 11 1 | 11 base | 10 0
+AE2004 inverted_box | 12 1 | 12 2 0
+AE2004 inverted_box | 15 1 | 13 2
