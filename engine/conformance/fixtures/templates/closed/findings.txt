@@ -1,0 +1,8 @@
+AE2004 wrong_type | 1 min
+AE2004 wrong_type | 2 max
+AE2004 inverted_box | 3 box
+AE2003 missing | 4 pulse
+AE2004 wrong_type | 5 box
+AE2004 wrong_type | 6 2 max
+AE2004 inverted_box | 7 box
+AE2003 missing | 9 pulse

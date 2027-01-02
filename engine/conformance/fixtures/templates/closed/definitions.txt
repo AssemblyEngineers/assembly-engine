@@ -1,0 +1,9 @@
+template cells low { box = { min = [0, 0, 0] } block = "minecraft:stone" }
+template cells high { box = { max = [1, 1, 1] } block = "minecraft:stone" }
+template cells inverted { box = { min = [1, 0, 0] max = [0, 0, 0] } block = "minecraft:stone" }
+template chime band { pulse high {} }
+template cells blank { box = {} }
+template cells repeated { box = { max = [1, 1, 1] min = [0, 0, 0] max = [2, 2, 2] } }
+template cells partial(x) { box = { min = [$x, 2, 0] max = [0, 1, 0] } }
+template pulse note {}
+template chime quiet { pulse low = note }
