@@ -123,7 +123,7 @@ final class SolveAcceptance {
       }
       var deferred = evidence.acceptance().members().get("deferred");
       if (deferred != null) {
-        CurrentCheck.verifyDeferred(before, after, deferred);
+        CurrentCheck.verifyDeferred(before, after, evidence.acceptance());
       }
       if (links instanceof JsonObject conditions) {
         DesignLinks.check(conditions, original, edited);
