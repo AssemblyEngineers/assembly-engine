@@ -4,7 +4,6 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Stack;
-import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.IParameterPreprocessor;
@@ -114,21 +113,20 @@ final class RollbackCommand implements SiteCommand, ArgumentOrder.LeadingFlag {
   /// returns how it ended, after emitting the event that says so.
   @Override
   public ExitCode run(Path site, EventSink events) {
-    return WorldCommand.run(
+    return WorldCommand.runSubmission(
         site,
         events,
-        layout -> {
+        submission -> {
           events.emit(new Event.RollbackStarted(receipt, server));
-          var engine = new Engine(layout);
           RollbackOutcome outcome =
               stages
-                  ? engine.rollBackStages(
+                  ? submission.rollBackStages(
                       receipt,
                       servers,
                       server,
                       found -> events.emit(new Event.Warned(found)),
                       rolledBack -> stageRolledBack(events, rolledBack))
-                  : engine.rollBack(
+                  : submission.rollBack(
                       receipt, servers, server, found -> events.emit(new Event.Warned(found)));
           return switch (outcome) {
             case RollbackOutcome.RolledBack rolledBack -> {

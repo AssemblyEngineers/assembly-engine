@@ -218,13 +218,60 @@ public final class Rollbacker {
 
   /// Route a single shared inverse under one lock. The recorded apply supplies the identity even
   /// when a sibling opens the world. An index-only inverse needs no server configuration.
-  RollbackOutcome sharedRollback(
+  public RollbackOutcome sharedRollback(
       String receiptId, String serversFile, String serverName, FileDurability durability)
       throws IOException {
-    if (!(history.layout() instanceof OpenedWorld opened)) {
-      throw new IllegalArgumentException("Expected a shared world.");
+    try (var lock = IndexFiles.sharedLock(opened(), durability)) {
+      return reverseShared(lock, receiptId, serversFile, serverName);
     }
-    try (var lock = IndexFiles.sharedLock(opened, durability)) {
+  }
+
+  private OpenedWorld opened() {
+    if (history.layout() instanceof OpenedWorld opened) return opened;
+    throw new IllegalArgumentException("Expected a shared world.");
+  }
+
+  /// Keep the same lock across all stages. Each inverse must check the history left by the last.
+  public RollbackOutcome sharedStages(
+      String receiptId,
+      String serversFile,
+      String serverName,
+      Consumer<RollbackOutcome.StageRolledBack> finished)
+      throws IOException {
+    try (var lock = IndexFiles.sharedLock(opened(), FileDurability.SYSTEM)) {
+      var pending = history.unsettled();
+      if (pending.isPresent()) return new RollbackOutcome.Refused(List.of(pending.orElseThrow()));
+      var read = history.receipts().checked();
+      if (!(read instanceof Outcome.Done<List<StoredReceipt>>(var receipts))) {
+        return new RollbackOutcome.Refused(Refusals.findings(read));
+      }
+      var named = receipts.stream().filter(r -> r.id().equals(receiptId)).findFirst();
+      if (named.isEmpty()) return declined(receiptId, RollbackOutcome.Reason.UNKNOWN_RECEIPT);
+      var target = named.orElseThrow();
+      var reason = unstaged(target);
+      if (reason.isPresent()) return refusal(target, reason.orElseThrow());
+      var stages = doneStages(receipts, target);
+      if (stages.isEmpty()) return refusal(target, declined(receipts, target).orElseThrow());
+      var rolledBack = new ArrayList<RollbackOutcome.StageRolledBack>();
+      for (var stage : stages) {
+        var result = reverseShared(lock, stage.id(), serversFile, serverName);
+        if (result instanceof RollbackOutcome.Stopped stopped) {
+          if (rolledBack.isEmpty()) return stopped;
+          return stoppedStages(rolledBack, stopped);
+        }
+        var done = stageRolledBack(stage, (RollbackOutcome.RolledBack) result);
+        rolledBack.add(done);
+        finished.accept(done);
+      }
+      return new RollbackOutcome.StagesRolledBack(rolledBack, List.of());
+    }
+  }
+
+  /// Use the recorded identity for both the offline and the sent inverse.
+  private RollbackOutcome reverseShared(
+      IndexFiles.SharedLock lock, String receiptId, String serversFile, String serverName)
+      throws IOException {
+    try {
       var selection = SharedRollback.select(lock, receiptId);
       var target = selection.target();
       if (target.indexOnly()) {
@@ -328,7 +375,7 @@ public final class Rollbacker {
       if (stages.isEmpty()) {
         // No stage is left to undo, so the named receipt is refused for what it is, as a rollback
         // without `--stage` would. It is not `done`, so a cause holds.
-        return refusal(applied, declined(held, applied).orElseThrow());
+        return refusal(applied, declined(held.receipts(), applied).orElseThrow());
       }
       applied = stages.getFirst();
       rest = stages.subList(1, stages.size());
@@ -401,7 +448,7 @@ public final class Rollbacker {
   /// released ownership.
   private Check check(Held held, StoredReceipt applied) throws EngineIoException {
     String id = applied.id();
-    Optional<RollbackOutcome.Reason> declined = declined(held, applied);
+    Optional<RollbackOutcome.Reason> declined = declined(held.receipts(), applied);
     if (declined.isPresent()
         && (history.layout() == null || declined.get() != RollbackOutcome.Reason.LATER_STAGE)) {
       return new Check.Stop(refusal(applied, declined.get()));
@@ -502,14 +549,15 @@ public final class Rollbacker {
   /// A done rollback blocks a second undo even if the original still says `done`. The reader
   /// accepts that combination and reconciliation skips a rollback that already has `index`. Failed
   /// rollback receipts permit another attempt.
-  private static Optional<RollbackOutcome.Reason> declined(Held held, StoredReceipt named) {
+  private static Optional<RollbackOutcome.Reason> declined(
+      List<StoredReceipt> receipts, StoredReceipt named) {
     if (!(named.kind() instanceof StoredReceipt.Kind.Apply)) {
       return Optional.of(RollbackOutcome.Reason.NOT_AN_APPLY);
     }
     if (named.status() instanceof StoredReceipt.Status.RolledBack) {
       return Optional.of(RollbackOutcome.Reason.ALREADY_ROLLED_BACK);
     }
-    for (StoredReceipt receipt : held.receipts()) {
+    for (StoredReceipt receipt : receipts) {
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
           && rollback.rollsBack().equals(named.id())
           && receipt.status() instanceof StoredReceipt.Status.Done) {
@@ -519,7 +567,7 @@ public final class Rollbacker {
     if (!(named.status() instanceof StoredReceipt.Status.Done)) {
       return Optional.of(RollbackOutcome.Reason.NOT_DONE);
     }
-    return laterStageDone(held.receipts(), named)
+    return laterStageDone(receipts, named)
         ? Optional.of(RollbackOutcome.Reason.LATER_STAGE)
         : Optional.empty();
   }
@@ -1105,12 +1153,7 @@ public final class Rollbacker {
       Step step = nextStage(current, next, target);
       switch (step) {
         case Step.Stopped stopped -> {
-          var declined =
-              stopped.outcome() instanceof RollbackOutcome.Declined refusal
-                  ? Optional.of(refusal)
-                  : Optional.<RollbackOutcome.Declined>empty();
-          return new RollbackOutcome.StagesRolledBack(
-              rolledBack, stopped.outcome().findings(), declined);
+          return stoppedStages(rolledBack, stopped.outcome());
         }
         case Step.Done done -> {
           rolledBack.add(stageRolledBack(next, done.outcome()));
@@ -1121,6 +1164,16 @@ public final class Rollbacker {
     }
 
     return new RollbackOutcome.StagesRolledBack(rolledBack, List.of());
+  }
+
+  /// Retain the blocker evidence and all stages committed before the refusal.
+  private static RollbackOutcome stoppedStages(
+      List<RollbackOutcome.StageRolledBack> rolledBack, RollbackOutcome.Stopped stopped) {
+    var declined =
+        stopped instanceof RollbackOutcome.Declined refusal
+            ? Optional.of(refusal)
+            : Optional.<RollbackOutcome.Declined>empty();
+    return new RollbackOutcome.StagesRolledBack(rolledBack, stopped.findings(), declined);
   }
 
   /// The decisions about one more stage on the server already chosen, and its rollback.

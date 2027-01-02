@@ -167,7 +167,7 @@ public final class Applier {
   /// Select the first pending stage from the checked history before contacting the server.
   ApplyOutcome applyShared(
       IndexFiles.SharedReadLock lock,
-      DigestPrefix prefix,
+      SharedWriter.Selection selection,
       String serversFile,
       String targetName,
       ApplyMode mode,
@@ -177,8 +177,12 @@ public final class Applier {
     var world = lock.world();
     var pending = history.unsettled();
     if (pending.isPresent()) return refuse(pending.orElseThrow());
-    var selected = selectPlan(prefix);
+    var selected = selectPlan(selection.prefix());
     if (!(selected instanceof Outcome.Done<String>(var id))) return refused(selected);
+    if (selection.expected().isPresent() && !selection.expected().orElseThrow().equals(id)) {
+      return refuse(
+          history.receipts().unreadablePlan(selection.expected().orElseThrow(), Cause.UNKNOWN));
+    }
     if (PlanPaths.imported(world, id)) {
       return refuse(history.receipts().unreadablePlan(id, Cause.UNKNOWN));
     }
@@ -271,7 +275,7 @@ public final class Applier {
   }
 
   /// Resolve a unique plan name before choosing the reader for its format.
-  private Outcome<String> selectPlan(DigestPrefix prefix) throws EngineIoException {
+  public Outcome<String> selectPlan(DigestPrefix prefix) throws EngineIoException {
     String typed = PlanReader.ID_PREFIX + prefix.digits();
     var store = history.receipts();
     return switch (history.layout() == null

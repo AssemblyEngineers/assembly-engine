@@ -2,6 +2,7 @@ package org.assemblyengine.engine.apply;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -32,10 +33,33 @@ import org.assemblyengine.sync.protocol.Info;
 public final class SharedWriter {
   private SharedWriter() {}
 
+  /// A world command resolved this prefix to an exact ID before choosing the assembly.
+  public record Selection(DigestPrefix prefix, Optional<String> expected) {}
+
   /// Select a plan in the named assembly and run the normal apply checks under one world lock.
   public static ApplyOutcome apply(
       OpenedWorld opened,
       DigestPrefix prefix,
+      String serversFile,
+      String targetName,
+      ApplyMode mode,
+      Consumer<List<Finding>> warned,
+      BiConsumer<String, ApplyOutcome.Sent> finished)
+      throws IOException {
+    return apply(
+        opened,
+        new Selection(prefix, Optional.empty()),
+        serversFile,
+        targetName,
+        mode,
+        warned,
+        finished);
+  }
+
+  /// A prefix must still select the same plan after acquiring the lock.
+  public static ApplyOutcome apply(
+      OpenedWorld opened,
+      Selection selection,
       String serversFile,
       String targetName,
       ApplyMode mode,
@@ -47,7 +71,7 @@ public final class SharedWriter {
             ? IndexFiles.sharedReadLock(opened)
             : IndexFiles.sharedLock(opened, FileDurability.SYSTEM)) {
       return new Applier(opened)
-          .applyShared(lock, prefix, serversFile, targetName, mode, warned, finished);
+          .applyShared(lock, selection, serversFile, targetName, mode, warned, finished);
     }
   }
 

@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
@@ -169,6 +170,28 @@ class SharedApplyTest {
       Files.delete(worldLock);
       assertThrows(EngineIoException.class, () -> apply(id, ApplyMode.DRY_RUN));
       assertFalse(Files.exists(worldLock));
+    }
+  }
+
+  @Test
+  void refusesAReplacementPlanWithTheSamePrefixBeforeAnyServerRead() throws IOException {
+    var id = publish();
+    var prefix = new DigestPrefix(id.substring(2, 3));
+    var expected = id.substring(0, 17) + (id.endsWith("0") ? "1" : "0");
+    try (var mod = new ScriptedMod()) {
+      server(mod, true);
+      var result =
+          SharedWriter.apply(
+              world,
+              new SharedWriter.Selection(prefix, Optional.of(expected)),
+              "servers.json",
+              "target",
+              ApplyMode.APPLY,
+              _ -> {},
+              (_, _) -> {});
+      assertInstanceOf(ApplyOutcome.Refused.class, result);
+      assertTrue(mod.requests().isEmpty());
+      assertFalse(Files.exists(root.resolve(new ReceiptStore(world).directory())));
     }
   }
 
