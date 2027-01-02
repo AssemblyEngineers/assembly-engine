@@ -243,13 +243,12 @@ files. Count these reads separately from assembly headers. Other distant
 designs and data require no content reads. Never hash or compile a distant
 design for coverage, including an ordinary design named `world.ae`.
 
-The design bound is separate from the cost of history. Each locked plan
-reads the stored history, including distant applies. The volume of evidence
-grows linearly with the stored history. Share each read within that plan
-across settlement checks, saved solutions, claim replay and ownership
-checks. Keep all validation and discard the evidence when planning ends.
-Start each new plan from disk. Before an apply transaction, check the
-evidence that could have changed again under the world lock.
+The design bound is separate from the cost of history. Use
+[history selection](#history-selection-for-planning) for a new shared
+comparison. Share each read within that plan across settlement checks,
+saved solutions, claim replay and ownership checks. Discard the evidence
+when planning ends. Start each new plan from disk. Before an apply
+transaction, check the evidence again under the world lock.
 
 Check the bounds of every design claim and its unit. For the candidate
 test widen each bound by the longest direct support offset in the Engine
@@ -793,12 +792,123 @@ refusals for gaps. A missing shared record cannot become incomplete.
 An unwritten index has no manifest or heads. A first indexed change starts
 from an empty list. Worlds without `shared_claims` have no heads.
 
-Check the entire history, including all bodies, requests, claim files,
-acceptances and ownership evidence as before. Independently derive the
+For a full check read the entire history, including all bodies, requests,
+claim files, acceptances and ownership evidence. Independently derive the
 ordered pairs and compare the exact head bytes, paths and fingerprints.
 Refuse missing, extra, linked, noncanonical, duplicated, reordered or
-inconsistent evidence with AE4407. A head never authorizes skipping a read
-or weakening replay, rollback or dependency checks.
+inconsistent evidence with AE4407. Require this check for apply, including
+offline work and preflight, rollback, settlement, recovery, activation,
+drift acceptance and world changes. Only the following planning exception
+permits omitting evidence.
+
+### History selection for planning
+
+Use this exception only while compiling a shared plan, including preview,
+publication and renewal of an existing plan ID. Keep the world lock
+throughout. A plan check outside compilation retains its existing checks.
+Selection changes the amount read. For intact evidence require the same
+comparison, findings, plan bytes, ID and coverage as full replay.
+
+**Inventory**
+
+First check settlement across the world. Refuse pending publication,
+index work, prepared or unindexed successful receipts and other unresolved
+operations as before. Never use selection to settle a decision.
+Check the exact history and ownership trees, including the converted
+prefix where applicable. Require the usual regular files, safe paths,
+sequence numbers and file sets. Check all receipts, including failures,
+for identity, state, kind, index status, declarations and links. Require
+all declared files and check every declared absence, even for a change
+outside the area.
+
+Read every `receipt.json`, acceptance and head. Check the manifest,
+including its binding to the last indexed receipt or replacing acceptance,
+the tables and every numerical and companion file. Check their exact
+fingerprints, identities, layouts and records. Use the checked receipt
+and acceptance sequence to match the ordered head pairs and paths.
+Validate every head against its schema and canonical bytes, its manifest
+fingerprint, world, ID, kind, dimension, path lists and the declarations
+and body projection available from the record. Check the actual states,
+inverse links and acceptance pointers separately. The head omits the
+assembly, target and pointer and normalizes the receipt state. An
+acceptance carries its claims inline. These facts require reading the
+records even when no request or separate claims file is needed.
+
+**Selection**
+
+1. Start with every acting design position, including unchanged and
+   hidden setters, and every previous live position of the acting
+   assembly in the selected dimension. Scan the checked ownership and
+   companion records for owners, shares and all contributions, including
+   hidden and ownerless ones, earlier incomplete states and names being
+   released. Include positions outside today's bounds and positions
+   absent from the new design. A head cannot establish absence by name.
+   Include empty lookups and any additional cells required by placement,
+   saved solution checks or other plan inputs.
+2. Close the positions under the existing comparison rules. Follow
+   whole units, supports and their dependents in both directions,
+   snapshot partners and original dependencies. Include the applied
+   evidence even for a missing or narrowed header. Test all headers
+   against the growing footprint and admit newly reached candidates.
+   Use the exact input and freshness checks above. A history read alone
+   grants no design access. Never read designs or results from an
+   unreachable assembly beyond the required header and nested-world
+   checks. Published values stay within their own assembly.
+3. Convert required positions to numerical chunk paths in their
+   recorded dimensions. Select every change whose `chunks` or
+   `dependencies` intersects these paths, including retired spans,
+   rolled-back applies, hidden changes and acceptances. Check both
+   lists even if no file survives at the path. A complete earlier head
+   works like any other complete head. Read every incomplete change
+   in full with its target and include all possible affected paths,
+   including the target's request, confirmation and release chunks.
+   Treat an unknown selection as possible throughout that bound.
+   For a complete head, an empty list contributes no paths.
+   A missing or invalid head is an error.
+4. Include all failed proposals for full verification. They have no
+   head and never advance replay. Follow links in both directions
+   between an apply and its inverses and between an acceptance and
+   its receipt pointer. Include the receipts and changes needed to
+   prove each selected transition, including sources, originals,
+   refreshes, numerical span endpoints, skipped units and intervening
+   acceptances. Include all evidence required by a check by name,
+   plan, stage or other key that the path lists cannot answer.
+   Check the permanent role declarations against the plan even when
+   the role first appeared outside the footprint.
+5. For each selected change add both path lists and any further paths
+   required by its checked evidence. Repeat selection and dependency
+   discovery until no required position, path or change remains
+   unexamined. Keep whole chunks used for reading history separate
+   from the exact positions used for design admission and coverage.
+   If any required evidence cannot be isolated, use full replay.
+   Refuse an unproved result.
+
+**Verification**
+
+Read the complete request and claims files of each selected change
+where present. Apply all normal checks to every file read, including
+exact fingerprints, canonical forms, declarations, units, supports,
+results and the entire transition. Independently derive each selected
+head from the checked evidence and compare all its bytes. Replay in
+the original order from the checked earlier boundary, including
+acceptances at their pointers. Prove the before and after states,
+originals, ownership, dependencies and agreement with the installed
+index for the selected evidence. Never fill a gap from the final
+index or infer a transition from a head. Do not use a cache, saved
+coverage or an optional check to establish absence.
+
+Only a complete, disconnected indexed change may leave its separate
+`request.json` or `claims.json` unread. With the inventory intact,
+damage confined to those unread bytes can go undetected in that plan.
+The plan makes no claim about those bytes. A later selection that
+needs them or a full check must refuse damaged evidence with AE4407
+before publication or mutation. Missing files, links, unexpected
+files, changed heads and other inventory errors still refuse every
+plan. As with coverage, this relies on a trusted store. A manifest
+fingerprint binds the recorded projection. It cannot prove that a
+deliberately replaced head and matching manifest describe an unread
+body. Only reading the body and deriving the projection can check
+that agreement.
 
 ### Interrupted activation
 

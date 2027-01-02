@@ -250,10 +250,8 @@ refuse apply. Repeat with a same-size edit and restored modification time
 inside already overlapping bounds.
 
 Repeat with distant applies in the receipt sequence. Count history files
-separately from design reads. Each plan must read each required receipt,
-request, companion and ownership file once, including when several checks
-need it. Require identical results on a second plan, then change a request
-without updating its fingerprint and require refusal on the next plan.
+separately from design reads. Require identical results on a second plan.
+Check the reads and damage cases under [history selection](#history-selection).
 
 ## Coverage proof
 
@@ -425,7 +423,7 @@ the first chunk. Repeat with a unit crossing the boundary, a hidden
 contribution and an inverse that skips the entire unit. Check the
 earlier head stays byte identical. In the B then A case check the
 index-only receipt with null request, then its inverse and the failed
-proposal with no head. Check the complete bodies on every plan.
+proposal with no head. Check the complete bodies for this connected run.
 
 On activation compare heads for all earlier indexed changes, including
 ordinary acceptances and inverses. Require `complete:true` when the checked
@@ -444,3 +442,132 @@ with reordered pairs, a missing pair, a duplicated ID, a changed world
 or dimension and a missing dependency. Recompute the head and manifest
 fingerprints and the last record's manifest fingerprint for each
 applicable case. Require refusal before any move or marker removal.
+
+## History selection
+
+Use the [planning rules](../../../../contracts/shared-claims.md#history-selection-for-planning).
+In each intact case compare a fresh shared preview, publication and
+renewal with full replay on the same inputs. Compare findings, review,
+every plan byte, ID and coverage. Count actual content reads from entry
+through publication, including settlement and solution checks. Count
+each required history file once per plan, even when several checks use
+it. Repeat with the spatial cache removed and with a stale cache restored.
+
+### Disconnected changes
+
+Use A at P and the 24 distant dabs from the isolation case. Apply each
+distant dab separately, then A. Move A to Q and plan amber. Use the same
+snapshot and designs for the full comparison. Expect the same plan
+as with no distant history and otherwise identical inputs. Require
+25 receipt records, 25 heads, the manifest and all 25 pairs of numerical
+and companion files. Read the request and claims for A once each and
+none of the 24 distant requests or receipt claim files. Check each
+distant header and nested-world inventory. Read no other distant design,
+data, solution or published value. Repeat with an invalid distant design
+and a stale distant solution. Move one header and its dab to Q and
+require a fresh candidate check, including refusal for a stale solution.
+
+Restore the distant inputs. Add a separate change at [15,1,1] with
+bounds confined to that cell. Its request and claim file must be read
+because it shares P's chunk. Its design is outside the widened test
+at P and Q. Require no new candidate or change in coverage. Repeat
+with identical coordinates in a different dimension. Expect no body
+read for that change. Extend the bounds for negative coordinates.
+Plan at x = -1 with a separate change at x = 0 and repeat at
+x = -512 with a change at x = -513. Require distinct chunks and
+no separate body read in either run. Move the change into the
+plan's chunk and require the read. Use the recorded dimension and
+floor division throughout.
+
+### Reaching more evidence
+
+Apply A at [256,1,1], then B there, with A hidden. Delete A and narrow
+amber's bounds to P. Plan amber with a new dab at P. Require the old
+position in the footprint and both receipt bodies, even though the
+old position has no visible amber owner. Check the release and the
+unchanged gold block. Repeat with A an ownerless clear, with an
+unchanged contribution and with an earlier live owner awaiting refresh.
+For B then A, include the index-only A change and its claims even
+without a request. Remove the blue header and repeat the release.
+
+Place an amber dab at [15,1,1] and apply it. Apply a blue pin at
+[16,1,1] requiring that dab as support, then a cyan pin at [17,1,1]
+requiring the blue pin. Use solid content for both pins and a
+one-step support condition to the west. Remove the blue header and
+narrow cyan's header away from the pins. Plan removal of the dab.
+Read all three changes and require the same support refusal as full
+replay. Repeat
+from the dependent end with a plan at [17,1,1]. Replace the first
+pin with a unit spanning both chunks, then repeat with a hidden
+contribution whose unit and support occur only on the before side
+of a later change. Check that a newly reached position admits a
+candidate even if its header was visited first.
+
+Apply a single request at P and [256,1,1] in blue. Apply separate
+changes in other assemblies at [257,1,1] and [272,1,1]. Plan amber
+at P. Read the first two changes in full, including the second
+change outside the exact footprint. Leave the third request and
+claims unread. Reverse the
+order of the first two changes and repeat. Require identical selection
+by position. Corrupt the unrelated row at [256,1,1] in the first
+request and require refusal even though the row at P is intact.
+
+### Links and earlier records
+
+Apply at P and Q in one receipt, then at [256,1,1] in a separate
+receipt. Accept drift at P and then at Q.
+Keep the second receipt as the pointer for both acceptances.
+Plan at P. Require both acceptance records in order and the full
+second receipt evidence. Plan at [256,1,1] and require the first
+receipt evidence too. Reclaim P and check the original after the
+acceptance. Repeat with an ordinary acceptance before activation.
+
+Roll back an apply at P and plan there after its files disappear
+from the index. Require the target and inverse, including a skipped
+unit in a separate run. Repeat for a hidden-only apply and its
+offline inverse. Check a refresh followed by its inverse and retain
+the earlier boundary. Add an independent distant apply and inverse.
+Leave both separate bodies unread when neither is reached.
+
+Before activation apply a dab at Q. In a second receipt release
+that name and apply at P. Roll back the second receipt with the
+unit at P left in place. The target's release chunk [0,0] is covered
+by the skipped position. Expect a complete inverse head. Plan only
+at [256,1,1] in a sibling with no links to P. Leave both earlier
+requests unread. Repeat with the first dab at [64,1,1] instead
+of Q, giving a release in [4,0] and no independently known inverse
+selection. Expect an incomplete head and read the target and inverse
+in full even from [256,1,1]. Include [4,0] when planning at [64,1,1].
+Check the same selection when the reopened span has since retired.
+An incomplete head never permits a missing request or a broken chain.
+
+### Damage and mandatory checks
+
+In the disconnected run change one byte of a distant request,
+then separately of its receipt claim file. Keep the same length,
+restore the modification time and leave all declarations untouched.
+Require the same amber plan and zero content reads of the damaged
+file. Plan at the damaged change or reach it through a support.
+Require AE4407 naming the damaged file before publishing. Repeat
+on renewal of an existing plan ID. With the damage still distant,
+require refusal on apply, including an index-only apply, rollback,
+settlement and recovery before any transaction, file move or marker
+removal. Repeat before activation with a damaged ordinary request.
+Check that a plain world still follows its original history rules.
+
+Instead delete a declared file, link it, add an undeclared file,
+remove a receipt, change its state or change its request fingerprint.
+Repeat with a missing, extra, linked or noncanonical head, a wrong
+world or dimension, reordered pairs, a stale manifest binding,
+a damaged acceptance and a damaged distant numerical or companion
+file. Require refusal for every plan. Recompute the head, manifest
+and last record's binding after dropping a dependency from a selected
+head. Require refusal against the independently derived projection.
+Use a selected position in its remaining chunks so the body is read.
+
+Add a distant failed write and a failed index-only proposal. Require
+no heads, full verification and no change to the compared state.
+Damage each proposal's claims and the failed write's request separately.
+Require refusal. Replace each failure in turn with a prepared receipt
+or a successful unindexed receipt. Add a pending decision in a
+separate run. Require refusal to plan and no settlement side effect.
