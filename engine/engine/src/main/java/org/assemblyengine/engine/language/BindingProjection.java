@@ -40,7 +40,7 @@ final class BindingProjection {
                   setting.component(),
                   position(source, setting.block().type().offset()),
                   position(source, setting.block().end()),
-                  members(source, setting, Objects.requireNonNull(ends.get(source.path())), Map.of())));
+                  members(source, setting, Objects.requireNonNull(ends.get(source.path())))));
         }
       }
     }
@@ -48,6 +48,11 @@ final class BindingProjection {
   }
 
   /// Copies each accepted member and its value range.
+  static Map<String, EditorResult.Value> members(
+      SourceText source, BoundFile.Classified block, Map<Integer, Integer> ends) {
+    return members(source, block, ends, Map.of());
+  }
+
   static Map<String, EditorResult.Value> members(
       SourceText source, BoundFile.Classified block, Map<Integer, Integer> ends,
       Map<String, SourceChain> expanded) {
