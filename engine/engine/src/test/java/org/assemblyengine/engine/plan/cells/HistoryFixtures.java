@@ -37,7 +37,7 @@ public final class HistoryFixtures {
     try (var previous = Files.list(directory.resolve("heads"))) {
       for (var file : previous.toList()) Files.delete(file);
     }
-    for (var head : heads) Files.write(directory.resolve(head.path()), head.bytes());
-    return manifest.withHeads(heads.stream().map(HistoryHead::pair).toList());
+    for (var head : heads.heads()) Files.write(directory.resolve(head.path()), head.bytes());
+    return manifest.withHeads(heads.pairs(), heads.last());
   }
 }

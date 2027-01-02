@@ -149,7 +149,7 @@ final class SelectedHistory {
   /// Equality of all members implies equality of the canonical bytes checked by the inventory.
   private static void compare(String directory, @Nullable HistoryHead expected, HistoryHead actual)
       throws Refusal {
-    if (!actual.equals(expected)) {
+    if (expected == null || !expected.matchesProjection(actual)) {
       throw refusal(directory + actual.path(), "history head differs from checked evidence");
     }
   }

@@ -82,8 +82,8 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     // Earlier inverses have no recorded numerical selection. A surviving chunk alone
     // cannot prove which spans they removed or reopened.
     var heads = HistoryInventory.derive(world, index, history, Map.of());
-    heads.forEach(head -> files.put(head.path(), head.bytes()));
-    manifest = manifest.withHeads(heads.stream().map(HistoryHead::pair).toList());
+    heads.heads().forEach(head -> files.put(head.path(), head.bytes()));
+    manifest = manifest.withHeads(heads.pairs(), heads.last());
     files.put(IndexManifest.NAME, manifest.activationBytes(world, features));
     var imported = world.historyPrefix().flatMap(prefix -> prefix.manifest());
     return new Activation(

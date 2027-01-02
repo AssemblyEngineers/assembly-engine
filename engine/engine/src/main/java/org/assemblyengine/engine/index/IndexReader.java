@@ -325,7 +325,7 @@ public final class IndexReader {
     if (!(value instanceof JsonObject object))
       throw breaks(Cause.INVALID_MEMBERS, manifestPath, "expected an object");
     var fields = new TreeMap<>(object.members());
-    fields.keySet().removeAll(List.of("features", "claims", "heads"));
+    fields.keySet().removeAll(List.of("features", "claims", "heads", "last"));
     if (earlier
         .historyPrefix()
         .flatMap(WorldView.LegacyHistory::manifest)
@@ -574,10 +574,28 @@ public final class IndexReader {
         || change.files().keySet().stream().filter(IndexReader::isHead).count() != 1)
       throw breaks(Cause.INCONSISTENT, path, "expected one matching head put");
     var shown = indexPath + "/" + path;
+    checkLinks(previous, proposed, last, shown, bytes);
     var target = site.resolve(shown);
     if (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
         && !java.util.Arrays.equals(bytes, read(target, shown)))
       throw breaks(Cause.INCONSISTENT, shown, "installed head differs from the journal");
+  }
+
+  /// The retained manifest must be exactly the predecessor of the proposed map. Full replay
+  /// independently checks the head's paths and links against the complete receipt sequence.
+  private void checkLinks(
+      IndexManifest previous, IndexManifest proposed, IndexManifest.Head pair, String path, byte[] bytes) {
+    var value = canonical(bytes, path, "the history head is not canonical JSON");
+    var root = Tree.of(value, Cause.INVALID_MEMBERS, path, path);
+    var links = IndexManifest.Head.previous(root.member("previous"));
+    var expected = new TreeMap<String, IndexManifest.Head>();
+    previous.last().ifPresent(expected::putAll);
+    for (var link : links.entrySet()) {
+      if (!link.getValue().equals(Optional.ofNullable(expected.put(link.getKey(), pair))))
+        throw breaks(Cause.INCONSISTENT, path, "wrong preceding history link");
+    }
+    if (!expected.equals(proposed.last().orElseThrow()))
+      throw breaks(Cause.INCONSISTENT, manifestPath, "wrong last history links");
   }
 
   /// Reads the manifest, every acceptance file and the chunk files of the chunks given, with the
