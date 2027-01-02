@@ -85,6 +85,7 @@ public final class Parser {
   }
 
   private final SourceText source;
+  private final int limit;
   private boolean assemblyDesign;
   private boolean inDefinition;
   private int pos;
@@ -96,7 +97,12 @@ public final class Parser {
   private @Nullable Trace trace;
 
   private Parser(SourceText source) {
+    this(source, source.length());
+  }
+
+  private Parser(SourceText source, int limit) {
     this.source = source;
+    this.limit = limit;
   }
 
   /// The outcome of parsing: a tree, or the first place at which the file cannot be read. For a
@@ -128,7 +134,17 @@ public final class Parser {
 
   /// Only recovery reads a single production at an original source offset.
   static Parser designAt(SourceText source, int offset) {
-    var parser = new Parser(source);
+    return designAt(source, offset, source.length());
+  }
+
+  /// Check an editor's candidate declaration against the grammar without reading its neighbors.
+  public static boolean matchesDesignBlock(SourceText source, int start, int end) {
+    return designAt(source, start, end).result() instanceof Result.Matched;
+  }
+
+  /// A proven sibling ends the preceding production even when its text also parses as a child.
+  static Parser designAt(SourceText source, int offset, int limit) {
+    var parser = new Parser(source, limit);
     parser.assemblyDesign = true;
     parser.pos = offset;
     return parser;
@@ -209,7 +225,7 @@ public final class Parser {
   }
 
   private int peek() {
-    return source.at(pos);
+    return pos < limit ? source.at(pos) : END;
   }
 
   /// Takes the bracket or brace that is next, which opens a list or a record, unless what it opens

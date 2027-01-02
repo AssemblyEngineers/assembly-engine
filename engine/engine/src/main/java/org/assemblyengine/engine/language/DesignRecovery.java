@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Outcome;
@@ -48,13 +49,18 @@ final class DesignRecovery {
       if (SourceReader.ranged(parsed) instanceof Outcome.Done<Parsed>) {
         return new Report(Optional.of(parsed), List.of(), List.of(), List.of());
       }
-      return checked(source, parsed.blocks(), List.of(), List.of());
+      return checked(source, parsed.blocks(), List.of(), List.of(), "");
     }
     var recovered = Recovery.read(source, legalChild);
     if (recovered.tooDeep().isPresent()) {
       return stopped(SourceReader.parse(source, recovered.tooDeep().get()));
     }
-    return checked(source, recovered.blocks(), recovered.unavailable(), recovered.slips());
+    return checked(
+        source,
+        recovered.blocks(),
+        recovered.unavailable(),
+        recovered.slips(),
+        DataFingerprints.of(bytes).digits());
   }
 
   private static Report stopped(Outcome<Parsed> result) {
@@ -68,11 +74,12 @@ final class DesignRecovery {
       SourceText source,
       List<Block> blocks,
       List<Recovery.Unread> unread,
-      List<Recovery.Slip> slips) {
+      List<Recovery.Slip> slips,
+      String digest) {
     var complete = new ArrayList<Block>();
     var unavailable = new ArrayList<>(unread);
     var findings = new ArrayList<Finding>();
-    for (var slip : slips) findings.add(finding(source, slip));
+    for (var slip : slips) findings.add(finding(source, slip, digest));
     for (var block : blocks) {
       var parsed = new Parsed(source, new FileTree(List.of(block)));
       if (SourceReader.ranged(parsed) instanceof Outcome.Refused<Parsed> refused) {
@@ -94,10 +101,12 @@ final class DesignRecovery {
   }
 
   /// Keep the grammar's expectation and mark the cause when recovery established its location.
-  private static Finding finding(SourceText source, Recovery.Slip slip) {
+  private static Finding finding(SourceText source, Recovery.Slip slip, String digest) {
     var failure = slip.failure();
     var cause =
-        failure.offset() == source.length() ? Cause.UNEXPECTED_END : Cause.UNEXPECTED_CHARACTER;
+        failure.offset() == source.length() || slip.missingBrace().isPresent()
+            ? Cause.UNEXPECTED_END
+            : Cause.UNEXPECTED_CHARACTER;
     var marks = new ArrayList<Origin>();
     int offset = failure.offset();
     if (slip.missingValue().isPresent()) {
@@ -108,7 +117,6 @@ final class DesignRecovery {
     } else if (slip.missingBrace().isPresent()) {
       var brace = slip.missingBrace().get();
       offset = brace.opening();
-      cause = Cause.UNEXPECTED_END;
       marks.add(mark(source, offset, offset + 1, "This block needs a closing brace."));
       int next = brace.next();
       if (next == source.length()) {
@@ -117,9 +125,9 @@ final class DesignRecovery {
         marks.add(mark(source, next, brace.nextEnd(), "Next block"));
       }
     }
-    String expectation = marks.isEmpty() ? failure.expectation() : "";
     return new Finding.Plain(
-        Code.SYNTAX, cause, Positions.at(source, offset), expectation, "", marks);
+            Code.SYNTAX, cause, Positions.at(source, offset), failure.expectation(), "", marks)
+        .withSyntaxBlock(new Finding.SyntaxBlock(digest, slip.start(), slip.end(), slip.proven()));
   }
 
   private static Origin mark(SourceText source, int start, int end, String label) {

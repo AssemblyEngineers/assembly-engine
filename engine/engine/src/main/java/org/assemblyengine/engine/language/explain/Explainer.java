@@ -713,6 +713,7 @@ public final class Explainer {
 
     var byName = new LinkedHashMap<String, List<EditorQueries.Declaration>>();
     for (EditorQueries.Declaration declaration : queries.elementHeaders()) {
+      if (!queries.templates().available(declaration)) continue;
       String name = queries.identity(declaration.block().instanceName());
       byName.computeIfAbsent(name, _ -> new ArrayList<>()).add(declaration);
     }

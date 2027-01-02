@@ -237,6 +237,30 @@ class WorldPlanCommandTest {
   }
 
   @Test
+  void fixReportsBothMissingValuesInOneFileWithoutWriting() throws IOException {
+    create();
+    String source = "pulse first { pitch = }\npulse second { pitch = }\n";
+    var file = Files.writeString(root.resolve("bay/part.ae"), source);
+    var bytes = new ByteArrayOutputStream();
+    var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+
+    assertEquals(1, Ae.run(List.of("fix"), root, output, output));
+    String refusal = bytes.toString(StandardCharsets.UTF_8);
+    assertEquals(
+        List.of(" --> bay/part.ae:1:15", " --> bay/part.ae:2:16"),
+        refusal.lines().filter(line -> line.contains(" --> ")).toList(),
+        refusal);
+    assertEquals(
+        2,
+        refusal
+            .lines()
+            .filter(line -> line.equals("error[AE1001]: `pitch` needs a value."))
+            .count(),
+        refusal);
+    assertEquals(source, Files.readString(file));
+  }
+
+  @Test
   void refusesTheWholeRunWhenASecondFileStillHasBadSyntax() throws IOException {
     create();
     var first = Files.writeString(root.resolve("bay/a.ae"), "pulse first { size: 1 }");

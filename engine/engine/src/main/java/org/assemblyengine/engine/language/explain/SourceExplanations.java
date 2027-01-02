@@ -104,7 +104,7 @@ final class SourceExplanations {
   private static void grammar(
       Explainer explainer, Draft draft, Located at, Document document, String expectation) {
     var trials = explainer.trials().file(document);
-    var failure = trials.failure(at.offset());
+    var failure = failure(explainer, draft, at, trials);
     var tokens = failure.map(trials::tokens).orElse(document.tokens());
     var significant = tokens.stream().filter(token -> token.kind() != Tokens.Kind.COMMENT).toList();
     int index = EditorSyntax.firstIndex(significant, token -> token.end() > at.offset());
@@ -123,6 +123,17 @@ final class SourceExplanations {
       return;
     }
     unexpectedCharacter(explainer, draft, at, significant, index);
+  }
+
+  /// A recovered finding carries the interval determined with the supplying kit's child rules.
+  private static Optional<SyntaxTrials.Interval> failure(
+      Explainer explainer, Draft draft, Located at, SyntaxTrials.FileTrials trials) {
+    if (draft.finding() instanceof Finding.Plain plain && plain.syntaxBlock().isPresent()) {
+      var source = explainer.result().sources().get(at.path());
+      if (source == null) return Optional.empty();
+      return trials.failure(at.offset(), plain.syntaxBlock().orElseThrow(), source::bytes);
+    }
+    return trials.standalone(at.offset());
   }
 
   /// `AE1004`: a decimal or a fraction that does not fit, or a fraction with no value.
@@ -475,7 +486,9 @@ final class SourceExplanations {
         explainer.result().sources().containsKey(Language.SITE_FILE)
             ? Grammar.LEGACY
             : Grammar.DESIGN;
-    var fix = trials.tryEdits(at.offset(), choices, grammar);
+    var fix =
+        failure(explainer, draft, at, trials)
+            .flatMap(slip -> trials.tryEdits(slip, choices, grammar));
     fix.ifPresent(draft::fix);
     return fix.isPresent();
   }

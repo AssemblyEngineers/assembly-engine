@@ -140,6 +140,23 @@ class RecoveryBindingConformanceTest {
   }
 
   @Test
+  void anUnreadTemplateLeavesItsWrittenInstancesUnavailable() throws IOException {
+    var findings =
+        check(
+            """
+            template bell tone { pitch : 2 }
+            bell line = tone { each west {} }
+            song one { source = line_west }
+            song two { source = line }
+            """,
+            "");
+    assertEquals(
+        List.of(Code.SYNTAX, Code.ELEMENT_REFERENCE),
+        findings.stream().map(Finding::code).toList());
+    assertEquals("line", assertInstanceOf(Finding.Named.class, findings.get(1)).name());
+  }
+
+  @Test
   void anUnmatchedCloserCannotPreventChecksOfTheNextBlock() throws IOException {
     var findings = check("}\nbell next { extra = 1 }", "");
     assertEquals(List.of(Code.SYNTAX, Code.MEMBER), findings.stream().map(Finding::code).toList());

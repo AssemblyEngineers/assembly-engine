@@ -231,9 +231,14 @@ final class TemplateGraph {
   /// Reserve joined names after all written names, including ones later in another file.
   private void reserveRows(Binder binder) {
     for (var root : roots) {
-      if (invalid.contains(root) || root.definition()) continue;
+      if (root.definition() || rows(root.block()).rows().isEmpty()) continue;
+      // A matching unread template prevents expansion, but the instance still establishes its rows.
+      if (invalid.contains(root) && unreadCall(root.block()) == null) continue;
       String parent = binder.localElement(root.name());
+      var reserved = new LinkedHashSet<String>();
       for (var row : rows(root.block()).rows()) {
+        // Collection already reported repeated suffixes within the instance.
+        if (!reserved.add(row.name().text())) continue;
         String path = parent + "_" + row.name().text();
         var mark = sources.mark(root.source(), row.name(), "Row");
         if (sources.reserveRow(path, parent, row.name().text(), mark)) {

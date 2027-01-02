@@ -169,8 +169,8 @@ class SyntaxRecoveryConformanceTest {
     assertEquals(
         "The file cannot be read as the .ae language: unexpected_character.",
         findings.get(1).message());
-    assertEquals(
-        "The file cannot be read as the .ae language: unexpected_end.", findings.get(2).message());
+    assertEquals("Expected `}` to close `third`.", findings.get(2).message());
+    assertEquals("Expected `}` to close `fifth`.", findings.getLast().message());
     var member = missing.primary().orElseThrow();
     int start = range(text, "pitch = }").start();
     assertEquals(new Range(A, start, start + 5), member.range());
@@ -188,6 +188,25 @@ class SyntaxRecoveryConformanceTest {
     assertEquals(new Range(A, lastBrace, lastBrace + 1), end.primary().orElseThrow().range());
     int eof = text.codePointCount(0, text.length());
     assertEquals(new Range(A, eof, eof), end.related().getFirst().range());
+  }
+
+  @Test
+  void unreadDeclarationsAndTheirCallersAreNotRenameSuggestions() throws IOException {
+    for (String source :
+        List.of(
+            "cells wall { block : \"minecraft:stone\" }\nowns wal { roles = [\"shapes:body\"] }",
+            "template cells stone { block : \"minecraft:stone\" }\ncells wall = stone {}\n"
+                + "owns wal { roles = [\"shapes:body\"] }")) {
+      var files = Map.of(A, source.getBytes(UTF_8));
+      var missing =
+          refused(files).stream()
+              .filter(finding -> finding.code().text().equals("AE2320"))
+              .findFirst()
+              .orElseThrow();
+      var explanation = new FindingContext(FindingContext.sources(files)).explain(missing);
+      assertTrue(explanation.fixes().isEmpty(), explanation::toString);
+      assertTrue(!explanation.summary().contains("Did you mean"), explanation::summary);
+    }
   }
 
   @Test

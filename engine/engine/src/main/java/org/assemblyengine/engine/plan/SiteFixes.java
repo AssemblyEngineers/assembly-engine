@@ -135,8 +135,10 @@ public final class SiteFixes {
         own.put(path, bytes);
       }
     });
-    List<Finding> lockedSyntax = syntax(locked, layout);
-    if (!lockedSyntax.isEmpty()) return new Outcome.Refused<>(lockedSyntax);
+    var lockedSyntax = syntax(locked, layout);
+    if (!lockedSyntax.isEmpty()) {
+      return syntaxRefusal(lockedSyntax, binding.apply(designs).findings());
+    }
     EditorResult.Metadata metadata = EditorProjection.metadata(kinds);
     var current = new LinkedHashMap<String, byte[]>(designs);
     int fixed = 0;
@@ -146,7 +148,7 @@ public final class SiteFixes {
       var findings = binding.apply(current).findings();
       fixed = repair(layout, own, findings, explainer(current, metadata));
       if (fixed == 0) {
-        return new Outcome.Refused<>(syntax);
+        return syntaxRefusal(syntax, findings);
       }
       current.putAll(own);
     }
@@ -167,6 +169,14 @@ public final class SiteFixes {
       edited.put(path, Objects.requireNonNull(current.get(path)));
     }
     return new Outcome.Done<>(new Result(edited, fixed));
+  }
+
+  /// Report recovered syntax errors without introducing unrelated binding failures into a fix.
+  private static Outcome<Result> syntaxRefusal(List<Finding> strict, List<Finding> findings) {
+    var recovered = findings.stream()
+        .filter(finding -> finding.code() == Code.SYNTAX || finding.code() == Code.NUMBER_SYNTAX)
+        .toList();
+    return new Outcome.Refused<>(recovered.isEmpty() ? strict : recovered);
   }
 
   /// A trial covers a single block. Collect its edits against the original bytes and refuse the

@@ -7,13 +7,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
+import org.assemblyengine.engine.core.DataFingerprints;
+import org.assemblyengine.engine.core.Finding.SyntaxBlock;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.language.Parsed;
 import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.syntax.Recovery;
-import org.assemblyengine.engine.language.syntax.Recovery.Slip;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Each;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
@@ -22,6 +24,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
+import org.jspecify.annotations.Nullable;
 
 /// One budget and one set of proven boundaries per captured file. Repeating an explanation reuses
 /// its answer, including a refusal, so rendering it twice cannot exhaust the budget.
@@ -55,27 +58,55 @@ final class SyntaxTrials {
   /// Cache a refusal as well as a successful trial.
   private record Answer(Optional<Explanation.Fix> fix) {}
 
+  /// Only an established boundary permits an edit. An uncertain interval can still guide advice.
+  record Interval(int start, int end, boolean proven) {}
+
   /// Trial state shared by all explanations of one captured file.
   static final class FileTrials {
     private final Document document;
-    private final Recovery.Result recovery;
+    private @Nullable String digest;
+    private @Nullable List<Recovery.Slip> standalone;
     private final Map<Integer, Answer> answers = new LinkedHashMap<>();
     private final Budget budget = new Budget();
 
     private FileTrials(Document document) {
       this.document = document;
-      recovery = Recovery.read(document.source(), (parent, child) -> true);
     }
 
-    /// Use the original failure even for advice about a block whose end is uncertain.
-    Optional<Slip> failure(int offset) {
-      return recovery.slips().stream()
+    /// The diagnostic pass had access to the enclosing kind's children. Reuse its interval only for
+    /// the same capture, even if another revision has a failure at the same point.
+    Optional<Interval> failure(int offset, SyntaxBlock block, Supplier<byte[]> bytes) {
+      var captured = digest;
+      if (captured == null) {
+        captured = DataFingerprints.of(bytes.get()).digits();
+        digest = captured;
+      }
+      if (!captured.equals(block.digest())
+          || block.start() < 0
+          || block.start() > offset
+          || offset > block.end()
+          || block.end() > document.source().length()) return Optional.empty();
+      return Optional.of(new Interval(block.start(), block.end(), block.proven()));
+    }
+
+    /// Direct grammar reads have no registry or recovery evidence. A possible child cannot
+    /// establish a sibling boundary in that case.
+    Optional<Interval> standalone(int offset) {
+      var slips = standalone;
+      if (slips == null) {
+        slips = Recovery.read(document.source(), (parent, child) -> true).slips();
+        standalone = slips;
+      }
+      return slips.stream()
           .filter(slip -> slip.failure().offset() == offset)
+          .map(slip ->
+              new Interval(
+                  slip.start(), slip.end(), slip.proven() && slip.missingValue().isEmpty()))
           .findFirst();
     }
 
     /// Restrict advice and token comparisons to the original block.
-    List<Token> tokens(Slip slip) {
+    List<Token> tokens(Interval slip) {
       var all = document.tokens();
       int start = EditorSyntax.firstIndex(all, token -> token.start() >= slip.start());
       int end = EditorSyntax.firstIndex(all, token -> token.start() >= slip.end());
@@ -84,16 +115,20 @@ final class SyntaxTrials {
 
     /// Only the original failure in a proven block can authorize a trial.
     Optional<Explanation.Fix> tryEdits(int offset, List<Change> choices, Grammar grammar) {
-      return Recovery.provenAt(recovery, offset)
-          .filter(slip -> slip.failure().offset() == offset && slip.missingValue().isEmpty())
-          .flatMap(slip ->
-              answers
-                  .computeIfAbsent(slip.start(), _ -> new Answer(tryBlock(slip, choices, grammar)))
-                  .fix());
+      return standalone(offset).flatMap(slip -> tryEdits(slip, choices, grammar));
+    }
+
+    /// Cache the result against the proven interval for this capture.
+    Optional<Explanation.Fix> tryEdits(Interval slip, List<Change> choices, Grammar grammar) {
+      if (!slip.proven()) return Optional.empty();
+      return answers
+          .computeIfAbsent(slip.start(), _ -> new Answer(tryBlock(slip, choices, grammar)))
+          .fix();
     }
 
     /// Charge every alternative before reading it. A partial set cannot prove uniqueness.
-    private Optional<Explanation.Fix> tryBlock(Slip slip, List<Change> choices, Grammar grammar) {
+    private Optional<Explanation.Fix> tryBlock(
+        Interval slip, List<Change> choices, Grammar grammar) {
       var source = document.source();
       int original = source.utf8Length(slip.start(), slip.end(), BLOCK_BYTES);
       if (original > BLOCK_BYTES) return Optional.empty();
@@ -111,7 +146,7 @@ final class SyntaxTrials {
     }
 
     /// Require one complete block with the same extent and all unaffected tokens intact.
-    private boolean reads(Slip slip, Change change, Grammar grammar) {
+    private boolean reads(Interval slip, Change change, Grammar grammar) {
       var source = document.source();
       var edited =
           source.spelling(slip.start(), change.start())
@@ -158,7 +193,7 @@ final class SyntaxTrials {
   /// Compare the exact tokens, including comments, at the offsets implied by the one edit. In
   /// particular a deletion cannot join two names or change the spelling of a number.
   private static boolean preserves(
-      List<Token> original, List<Token> edited, Slip slip, Change change) {
+      List<Token> original, List<Token> edited, Interval slip, Change change) {
     int delta =
         change.text().codePointCount(0, change.text().length()) - (change.end() - change.start());
     int index = 0;
@@ -188,7 +223,7 @@ final class SyntaxTrials {
   }
 
   /// The replacement must occupy a single token inside the edited interval.
-  private static boolean replacement(Token token, Slip slip, Change change) {
+  private static boolean replacement(Token token, Interval slip, Change change) {
     int start = change.start() - slip.start();
     return token.start() >= start
         && token.end() <= start + change.text().length()

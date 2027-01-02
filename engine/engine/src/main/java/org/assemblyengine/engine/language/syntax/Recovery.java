@@ -190,7 +190,7 @@ public final class Recovery {
     int end = recordEnd(trace, opening);
     boolean closed = end >= 0;
     int limit = closed ? end : tokens.size();
-    boolean ambiguous = false;
+    boolean possibleChild = false;
     int depth = 0;
     while (index < limit) {
       var token = tokens.get(index);
@@ -198,12 +198,10 @@ public final class Recovery {
         var child = child(trace, token, depth);
         if (child.isPresent()) {
           if (depth == 1) trace.nested.add(child.get());
-          ambiguous |= !closed;
+          possibleChild = true;
         } else if (!closed && sibling(token)) {
           var boundary =
-              !ambiguous && atEntry(trace, depth, token.start())
-                  ? Boundary.MISSING_BRACE
-                  : Boundary.UNCERTAIN;
+              atEntry(trace, depth, token.start()) ? Boundary.MISSING_BRACE : Boundary.UNCERTAIN;
           return finish(start, trace, index, token.start(), boundary);
         }
       }
@@ -218,7 +216,7 @@ public final class Recovery {
       return finish(start, trace, nextHeader(limit + 1), tokens.get(limit).end(), Boundary.WRITTEN);
     }
     var boundary =
-        !ambiguous && missingAtEnd(trace, depth) ? Boundary.MISSING_BRACE : Boundary.UNCERTAIN;
+        !possibleChild && missingAtEnd(trace, depth) ? Boundary.MISSING_BRACE : Boundary.UNCERTAIN;
     return finish(start, trace, index, source.length(), boundary);
   }
 
@@ -344,8 +342,13 @@ public final class Recovery {
     if (boundary == Boundary.MISSING_BRACE) {
       int nextEnd = next < tokens.size() ? tokens.get(next).end() : end;
       brace = Optional.of(new MissingBrace(trace.opening, end, nextEnd));
-      var name = Objects.requireNonNull(identity).name().text();
-      failure = new Failed(end, "Expected `}` to close `" + name + "`.");
+      if (next < tokens.size()) {
+        // The grammar could have continued into the sibling and failed in its body. Read only
+        // the preceding production to locate its own failure and keep the grammar's wording.
+        var prefix = new Trace();
+        Parser.designAt(source, tokens.get(start).start(), end).diagnosticBlock(prefix);
+        failure = prefix.failure();
+      }
     }
     slips.add(
         new Slip(
