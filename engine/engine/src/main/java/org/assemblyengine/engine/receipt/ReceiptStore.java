@@ -516,10 +516,8 @@ public final class ReceiptStore {
   private Set<String> receiptEntries(Path directory, String name) throws EngineIoException {
     String shown = entriesPath + "/" + name;
     Set<String> present = Set.copyOf(entries(directory));
-    boolean shared =
-        layout != null
-            && layout.features().contains(WorldFormat.SHARED_CLAIMS)
-            && !imported(layout, name);
+    boolean shared = layout != null && layout.features().contains(WorldFormat.SHARED_CLAIMS);
+    boolean allowsClaims = layout != null && shared && !imported(layout, name);
     boolean expected =
         present.contains(ReceiptFiles.RECEIPT)
             && present.stream()
@@ -527,13 +525,21 @@ public final class ReceiptStore {
                     file.equals(ReceiptFiles.RECEIPT)
                         || file.equals(ReceiptFiles.REQUEST)
                         || file.equals(REVIEW)
-                        || (shared && file.equals("claims.json")));
+                        || (allowsClaims && file.equals(CLAIMS)));
     if (!expected) {
       throw new Abort(
           ReceiptReading.refusal(
               Cause.WRONG_FILES,
               shown
                   + " does not hold receipt.json, request.json when it sends one, and no other file"));
+    }
+    if (shared) {
+      for (var file : present) {
+        if (!Files.isRegularFile(directory.resolve(file), LinkOption.NOFOLLOW_LINKS))
+          throw new Abort(
+              ReceiptReading.refusal(
+                  Cause.WRONG_FILES, shown + "/" + file + " is not a regular file"));
+      }
     }
     return present;
   }

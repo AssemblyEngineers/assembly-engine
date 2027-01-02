@@ -121,12 +121,7 @@ public record PendingOperation(String operation, String path) {
             .flatMap(origin -> origin.declaration().legacyHistory())
             .map(WorldView.LegacyHistory::receipts)
             .orElse(0L);
-    var imported =
-        !layout.features().isEmpty() && layout.origin().isPresent()
-            ? ConversionInventory.read(layout)
-                .orElseThrow(() ->
-                    new InvalidReceipt(Baseline.PATH, Cause.WRONG_FILES, "is missing or invalid"))
-            : null;
+    var imported = imported(layout);
 
     var journal = pendingJournal(layout, purpose);
     if (journal.isPresent()) return journal;
@@ -175,9 +170,17 @@ public record PendingOperation(String operation, String path) {
     return new InvalidReceipt(path, Cause.WRONG_FILES, reason);
   }
 
-  /// An interrupted publication or index change can affect the receipt sequence itself. Shared
-  /// planning checks receipt settlement with the declarations reader under the same lock.
+  /// A converted world needs its checked baseline even when the original sequence was empty.
+  private static @Nullable ConversionInventory imported(WorldView layout) throws IOException {
+    if (layout.features().isEmpty() || layout.origin().isEmpty()) return null;
+    return ConversionInventory.read(layout)
+        .orElseThrow(
+            () -> new InvalidReceipt(Baseline.PATH, Cause.WRONG_FILES, "is missing or invalid"));
+  }
+
+  /// Shared planning checks receipt settlement with the declarations reader under the same lock.
   public static Optional<PendingOperation> planningJournal(WorldView world) throws IOException {
+    imported(world);
     return pendingJournal(world, Purpose.INSPECT);
   }
 

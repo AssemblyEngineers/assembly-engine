@@ -4,6 +4,7 @@ import static org.assemblyengine.engine.plan.cells.RecipeJson.array;
 import static org.assemblyengine.engine.plan.cells.RecipeJson.string;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -55,6 +56,16 @@ record HistoryHead(
 
   String path() {
     return "heads/" + id + ".json";
+  }
+
+  /// Each checked list is already sorted by code point, including paths for retired chunks.
+  boolean hasChunk(String path) {
+    return Collections.binarySearch(chunks, path, CodePointOrder.INSTANCE) >= 0;
+  }
+
+  /// Check a declared support without scanning the entire dependency list for each position.
+  boolean hasDependency(String path) {
+    return Collections.binarySearch(dependencies, path, CodePointOrder.INSTANCE) >= 0;
   }
 
   /// The exact bytes both the manifest and the pending decision fingerprint.
