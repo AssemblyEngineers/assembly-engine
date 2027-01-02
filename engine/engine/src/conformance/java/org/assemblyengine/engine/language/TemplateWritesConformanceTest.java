@@ -23,6 +23,7 @@ import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.NestedBlock;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -178,19 +179,20 @@ class TemplateWritesConformanceTest {
   }
 
   private DesignRewrite.Request request(int target, List<DesignChange> changes) {
-    return request(source, element(target), changes, Optional.empty());
+    return request(source, element(target), changes, null);
   }
 
   private DesignRewrite.Request request(
       byte[] bytes,
       EditorResult.Element target,
       List<DesignChange> changes,
-      Optional<EditorResult.SiteConstraints> constraints) {
+      @Nullable EditorResult.SiteConstraints constraints) {
     return new DesignRewrite.Request(
         Map.of(PATH, new EditorResult.Source(bytes)),
         metadata,
         new EditorResult.RegisteredLoad(Map.of(), List.of(), Optional.empty()),
-        new EditorResult.AuthoringCapture(Map.of(), Map.of(), Map.of(), Map.of(), constraints),
+        new EditorResult.AuthoringCapture(
+            Map.of(), Map.of(), Map.of(), Map.of(), Optional.ofNullable(constraints)),
         List.of(),
         new DesignRewrite.Origin.Solved(target, List.of()),
         Set.of(COMPONENT),
@@ -216,8 +218,7 @@ class TemplateWritesConformanceTest {
             "min = [0, 0, 0] max = [0, 0, 0]", "min = [-2, 3, 4] max = [1, 3, 6]");
     for (var form : forms.entrySet()) {
       String protection = "protection edge { box = { " + form.getKey() + " } allows = [plain] }";
-      var batch =
-          request(protection.getBytes(UTF_8), element(3), List.of(guard), Optional.of(constraints));
+      var batch = request(protection.getBytes(UTF_8), element(3), List.of(guard), constraints);
       var result = assertInstanceOf(DesignRewrite.Written.class, DesignPrinter.print(root, batch));
       var text = new String(result.files().getFirst().after().bytes(), UTF_8);
       assertTrue(text.contains(form.getValue()), text);
@@ -235,8 +236,7 @@ class TemplateWritesConformanceTest {
     var captured = new TemplateFixtures().inspect(design, "", "");
     var expansion = captured.boundSite().orElseThrow().expansion();
     var members = new DesignChange.Members(Map.of("beats", "[{ key = plain_low count = 4 }]"), "");
-    var batch =
-        request(design.getBytes(UTF_8), element(captured, 0), List.of(members), Optional.empty());
+    var batch = request(design.getBytes(UTF_8), element(captured, 0), List.of(members), null);
     var result =
         assertInstanceOf(
             DesignRewrite.Written.class,
