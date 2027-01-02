@@ -1,0 +1,249 @@
+import java.io.IOException;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+/// Shows on a real Windows what an open folder handle that does not share deletion prevents, and
+/// whether a folder can be flushed through one. It prints facts and judges nothing.
+///
+/// Run with `java --enable-native-access=ALL-UNNAMED HeldFolderProbe.java <empty folder>`.
+public final class HeldFolderProbe {
+  private static final int LIST = 0x1;
+  private static final int READ_ATTRIBUTES = 0x80;
+  private static final int GENERIC_WRITE = 0x40000000;
+  private static final int SHARE_READ_WRITE = 0x3;
+  private static final int SHARE_ALL = 0x7;
+  private static final int OPEN_EXISTING = 3;
+  // Opens a folder, and a link itself rather than what it leads to.
+  private static final int FOLDER_NOT_LINK = 0x02000000 | 0x00200000;
+  private static final int FILE_ID_INFO = 18;
+  private static final int ATTRIBUTE_TAG_INFO = 9;
+
+  private static final Linker LINKER = Linker.nativeLinker();
+  private static final Arena ARENA = Arena.global();
+  private static final SymbolLookup KERNEL = SymbolLookup.libraryLookup("kernel32", ARENA);
+  private static final MemoryLayout STATE = Linker.Option.captureStateLayout();
+  private static final MemorySegment LAST = ARENA.allocate(STATE);
+
+  private static final ValueLayout.OfInt INT = ValueLayout.JAVA_INT;
+  private static final MethodHandle CREATE =
+      bind(
+          "CreateFileW",
+          FunctionDescriptor.of(
+              ValueLayout.ADDRESS,
+              ValueLayout.ADDRESS,
+              INT,
+              INT,
+              ValueLayout.ADDRESS,
+              INT,
+              INT,
+              ValueLayout.ADDRESS));
+  private static final MethodHandle FLUSH =
+      bind("FlushFileBuffers", FunctionDescriptor.of(INT, ValueLayout.ADDRESS));
+  private static final MethodHandle CLOSE =
+      bind("CloseHandle", FunctionDescriptor.of(INT, ValueLayout.ADDRESS));
+  private static final MethodHandle INFO =
+      bind(
+          "GetFileInformationByHandleEx",
+          FunctionDescriptor.of(INT, ValueLayout.ADDRESS, INT, ValueLayout.ADDRESS, INT));
+
+  private interface Step {
+    void run() throws Throwable;
+  }
+
+  private HeldFolderProbe() {}
+
+  private static MethodHandle bind(String name, FunctionDescriptor shape) {
+    return LINKER.downcallHandle(
+        KERNEL.find(name).orElseThrow(), shape, Linker.Option.captureCallState("GetLastError"));
+  }
+
+  private static int lastError() {
+    return LAST.get(INT, STATE.byteOffset(MemoryLayout.PathElement.groupElement("GetLastError")));
+  }
+
+  private static MemorySegment open(Path path, int access, int share) throws Throwable {
+    MemorySegment name = ARENA.allocateFrom(path.toString(), StandardCharsets.UTF_16LE);
+    var handle =
+        (MemorySegment)
+            CREATE.invokeExact(
+                LAST,
+                name,
+                access,
+                share,
+                MemorySegment.NULL,
+                OPEN_EXISTING,
+                FOLDER_NOT_LINK,
+                MemorySegment.NULL);
+    if (handle.address() == -1) throw new IOException("open failed with " + lastError());
+    return handle;
+  }
+
+  private static void close(MemorySegment handle) throws Throwable {
+    int closed = (int) CLOSE.invokeExact(LAST, handle);
+    if (closed == 0) throw new IOException("close failed with " + lastError());
+  }
+
+  private static void flush(MemorySegment handle) throws Throwable {
+    int flushed = (int) FLUSH.invokeExact(LAST, handle);
+    if (flushed == 0) throw new IOException("flush failed with " + lastError());
+  }
+
+  private static MemorySegment info(MemorySegment handle, int kind, int size) throws Throwable {
+    MemorySegment answer = ARENA.allocate(size, 8);
+    int read = (int) INFO.invokeExact(LAST, handle, kind, answer, size);
+    if (read == 0) throw new IOException("information failed with " + lastError());
+    return answer;
+  }
+
+  /// The volume and the 128 bits that name a file on it.
+  private static String identity(Path path) throws Throwable {
+    MemorySegment handle = open(path, READ_ATTRIBUTES, SHARE_ALL);
+    try {
+      MemorySegment id = info(handle, FILE_ID_INFO, 24);
+      return "%x:%016x%016x"
+          .formatted(
+              id.get(ValueLayout.JAVA_LONG, 0),
+              id.get(ValueLayout.JAVA_LONG, 16),
+              id.get(ValueLayout.JAVA_LONG, 8));
+    } finally {
+      close(handle);
+    }
+  }
+
+  private static void show(String what, Step step) {
+    try {
+      step.run();
+      System.out.println("works    " + what);
+    } catch (Throwable failure) {
+      System.out.println("refused  " + what + " (" + failure + ")");
+    }
+  }
+
+  private static void command(String... words) throws Throwable {
+    Process process = new ProcessBuilder(words).redirectErrorStream(true).start();
+    String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    if (process.waitFor() != 0) throw new IOException(said.strip());
+  }
+
+  public static void main(String[] arguments) throws Throwable {
+    Path root = Path.of(arguments[0]).toRealPath();
+    Path world = Files.createDirectory(root.resolve("world"));
+    Path store = Files.createDirectory(world.resolve("store"));
+    Path jobs = Files.createDirectory(store.resolve("jobs"));
+    Path job = Files.createDirectory(jobs.resolve("one"));
+    Files.writeString(job.resolve("a.json"), "a");
+
+    String before = identity(job);
+    Path moved = Files.move(job, jobs.resolve("moved"));
+    System.out.println("identity stays after a rename: " + before.equals(identity(moved)));
+    Files.move(moved, job);
+    Files.createDirectory(jobs.resolve("other"));
+    System.out.println("another folder differs: " + !before.equals(identity(jobs.resolve("other"))));
+
+    System.out.println("== one folder is held");
+    MemorySegment held = open(job, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    show("rename the held folder", () -> Files.move(job, jobs.resolve("gone")));
+    show(
+        "rename the held folder from another process",
+        () -> command("cmd", "/c", "move", job.toString(), jobs.resolve("gone").toString()));
+    show("rename the parent", () -> Files.move(jobs, store.resolve("gone")));
+    show("rename a folder two above", () -> Files.move(store, world.resolve("gone")));
+    show("rename the world", () -> Files.move(world, root.resolve("gone")));
+    show("list the held folder", () -> Files.list(job).close());
+    show("create a file", () -> Files.writeString(job.resolve("b.json"), "b"));
+    show("create a folder", () -> Files.createDirectory(job.resolve("store")));
+    show(
+        "replace a file with an atomic rename",
+        () ->
+            Files.move(
+                job.resolve("b.json"),
+                job.resolve("a.json"),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING));
+    show("delete a folder inside", () -> Files.delete(job.resolve("store")));
+    show("delete the last file", () -> Files.delete(job.resolve("a.json")));
+    show("delete the held folder, now empty", () -> Files.delete(job));
+    show("open the held folder a second time", () -> close(open(job, LIST, SHARE_READ_WRITE)));
+    close(held);
+
+    System.out.println("== an unheld folder");
+    show("rename it", () -> Files.move(job, jobs.resolve("gone")));
+    show("rename it back", () -> Files.move(jobs.resolve("gone"), job));
+
+    System.out.println("== somebody else has the folder open for deletion");
+    MemorySegment other = open(job, 0x00010000, SHARE_ALL);
+    show("hold it", () -> close(open(job, LIST, SHARE_READ_WRITE)));
+    close(other);
+
+    System.out.println("== links");
+    Path junction = jobs.resolve("junction");
+    show(
+        "make a junction",
+        () -> command("cmd", "/c", "mklink", "/J", junction.toString(), job.toString()));
+    show(
+        "tell a junction from a folder",
+        () -> {
+          MemorySegment link = open(junction, READ_ATTRIBUTES, SHARE_READ_WRITE);
+          int attributes = info(link, ATTRIBUTE_TAG_INFO, 8).get(INT, 0);
+          close(link);
+          System.out.println("  the handle says it is a link: " + ((attributes & 0x400) != 0));
+          System.out.println("  Java says isSymbolicLink: " + Files.isSymbolicLink(junction));
+        });
+    show(
+        "turn a held empty folder into a junction",
+        () -> {
+          // A link can be set on an empty folder without deleting it.
+          MemorySegment folder = open(job, LIST, SHARE_READ_WRITE);
+          try {
+            MemorySegment writer = open(job, GENERIC_WRITE, SHARE_ALL);
+            close(writer);
+            System.out.println("  another program can open the held folder for writing");
+          } finally {
+            close(folder);
+          }
+        });
+    show(
+        "the same while the holder shares only reading",
+        () -> {
+          MemorySegment folder = open(job, LIST, 0x1);
+          try {
+            show("  create a file then", () -> Files.writeString(job.resolve("c.json"), "c"));
+            show("  open it for writing then", () -> close(open(job, GENERIC_WRITE, SHARE_ALL)));
+          } finally {
+            close(folder);
+          }
+        });
+
+    System.out.println("== flushing a folder");
+    show(
+        "flush with write access",
+        () -> {
+          MemorySegment folder = open(job, GENERIC_WRITE, SHARE_ALL);
+          try {
+            flush(folder);
+          } finally {
+            close(folder);
+          }
+        });
+    show(
+        "flush with read access",
+        () -> {
+          MemorySegment folder = open(job, LIST, SHARE_ALL);
+          try {
+            flush(folder);
+          } finally {
+            close(folder);
+          }
+        });
+  }
+}
