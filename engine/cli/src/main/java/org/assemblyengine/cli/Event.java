@@ -28,6 +28,7 @@ import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.command.SharedPlanReport;
+import org.assemblyengine.engine.command.BuildCheck;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
@@ -254,7 +255,11 @@ sealed interface Event {
 
   /// `ae check` answered with a verdict about the receipt's build: landed, differs or not checked.
   /// Every verdict is an answer, so the command finishes with each.
-  record Checked(String receiptId, Verification verdict) implements Event {}
+  record Checked(String receiptId, BuildCheck result) implements Event {
+    Verification verdict() {
+      return result.verdict();
+    }
+  }
 
   /// `ae index verify` began, before it read anything. It fires no progress, since it reads one
   /// index.

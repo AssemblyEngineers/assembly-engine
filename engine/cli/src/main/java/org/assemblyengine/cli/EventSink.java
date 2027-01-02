@@ -634,6 +634,15 @@ final class EventSink {
   /// checked.
   private void checked(Event.Checked checked) {
     String receipt = checked.receiptId();
+    checked.result().shared().ifPresent(shared -> {
+      String stage = shared.stage().isPresent() ? ", stage " + shared.stage().getAsInt() : "";
+      out.print("assembly: " + shared.assembly() + stage + "\n");
+      for (var cell : shared.foreignCells()) {
+        var at = cell.at();
+        out.print("cell [" + at.x() + ", " + at.y() + ", " + at.z() + "] owned by "
+            + String.join(", ", cell.assemblies()) + "\n");
+      }
+    });
     switch (checked.verdict()) {
       case Verification.Landed landed -> {
         String skipped =

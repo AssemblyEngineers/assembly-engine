@@ -668,6 +668,22 @@ final class EventJson {
 
   /// The finished event of `ae check`, whose members are those of its verdict.
   private static JsonValue checked(Event.Checked checked) {
+    var verdict = checkVerdict(checked);
+    if (checked.result().shared().isEmpty()) return verdict;
+    var shared = checked.result().shared().orElseThrow();
+    var members = new LinkedHashMap<>(verdict.members());
+    members.put("assembly", text(shared.assembly()));
+    if (shared.stage().isPresent()) members.put("stage", number(shared.stage().getAsInt()));
+    members.put("foreign_cells", new JsonArray(shared.foreignCells().stream().<JsonValue>map(cell -> {
+      var at = cell.at();
+      return object(Map.of(
+          "at", new JsonArray(List.of(number(at.x()), number(at.y()), number(at.z()))),
+          "assemblies", strings(cell.assemblies())));
+    }).toList()));
+    return object(members);
+  }
+
+  private static JsonObject checkVerdict(Event.Checked checked) {
     JsonValue receipt = text(checked.receiptId());
     return switch (checked.verdict()) {
       case Verification.Landed landed -> {
@@ -685,10 +701,10 @@ final class EventJson {
               members.put("cells_claimed", number(claims.claimed()));
               members.put("cells_judged", number(claims.judged()));
             });
-        yield object(members);
+        yield new JsonObject(members);
       }
       case Verification.Differs differs ->
-          object(
+          new JsonObject(
               Map.of(
                   "cells_differing", number(differs.cellsDiffering()),
                   "event", text("finished"),
@@ -696,7 +712,7 @@ final class EventJson {
                   "receipt_id", receipt,
                   "verdict", text("differs")));
       case Verification.Floating floating ->
-          object(
+          new JsonObject(
               Map.of(
                   "event", text("finished"),
                   "physical_findings", number(floating.physicalFindings()),
@@ -704,7 +720,7 @@ final class EventJson {
                   "receipt_id", receipt,
                   "verdict", text("differs")));
       case Verification.NotChecked notChecked ->
-          object(
+          new JsonObject(
               Map.of(
                   "event", text("finished"),
                   "findings", findings(notChecked.findings()),

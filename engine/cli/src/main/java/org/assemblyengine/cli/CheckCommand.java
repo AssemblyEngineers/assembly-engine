@@ -1,7 +1,7 @@
 package org.assemblyengine.cli;
 
 import java.nio.file.Path;
-import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.CheckBuild;
 import org.assemblyengine.engine.command.DigestPrefix;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -41,11 +41,11 @@ final class CheckCommand implements SiteCommand {
   @Override
   public ExitCode run(Path site, EventSink events) {
     events.emit(new Event.CheckStarted(receipt, snapshot));
-    return WorldCommand.run(
+    return WorldCommand.runSettlement(
         site,
         events,
         layout -> {
-          events.emit(new Event.Checked(receipt, new Engine(layout).check(receipt, snapshot)));
+          events.emit(new Event.Checked(receipt, CheckBuild.run(layout, receipt, snapshot)));
           return ExitCode.FINISHED;
         });
   }
