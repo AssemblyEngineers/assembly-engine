@@ -148,6 +148,8 @@ final class CodeCauses {
         Cause.SEVERAL,
         Cause.UNKNOWN_GROUP);
     define(definitions, Code.LOCAL_NAME, Cause.DUPLICATE_NAME, Cause.UNDEFINED_NAME);
+    define(definitions, Code.ELEMENT_REFERENCE, Cause.UNKNOWN_ELEMENT, Cause.WRONG_KIND);
+    define(definitions, Code.OPEN_NAME, Cause.UNDEFINED_NAME);
   }
 
   /// Reading a kit file checks its entries, blocks, names and grids.

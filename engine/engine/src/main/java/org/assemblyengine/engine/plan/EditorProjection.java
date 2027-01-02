@@ -499,7 +499,8 @@ final class EditorProjection {
                         field.type().name(),
                         field.optional(),
                         field.choices(),
-                        field.names().map(EditorProjection::localNames)))
+                        field.names().map(EditorProjection::localNames),
+                        field.rule()))
                 .toList());
       }
     });
@@ -577,7 +578,9 @@ final class EditorProjection {
     Shape shape = shape(declared);
     var solved = new TreeSet<String>(CodePointOrder.INSTANCE);
     var kits = new TreeSet<String>(CodePointOrder.INSTANCE);
+    var rules = new LinkedHashMap<String, EditorResult.NameRule>();
     declared.forEach((member, declaration) -> {
+      if (!declaration.rule().equals(EditorResult.NameRule.NONE)) rules.put(member, declaration.rule());
       if (declaration.solved()) solved.add(member);
       if (declaration.kit()) kits.add(member);
     });
@@ -598,7 +601,8 @@ final class EditorProjection {
         kits,
         annotations.peerPlace(),
         annotations.referencePlace(),
-        annotations.nestedBlocks());
+        annotations.nestedBlocks(),
+        rules);
   }
 
   /// Retains only the declarations explicitly marked for other solvers.

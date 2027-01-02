@@ -120,7 +120,8 @@ final class RestartMetadata {
       Set<String> optional,
       Map<String, List<String>> choices,
       Map<String, List<EditorResult.Field>> fields,
-      Map<String, EditorResult.LocalNames> names) {
+      Map<String, EditorResult.LocalNames> names,
+      Map<String, EditorResult.NameRule> rules) {
     var result = new ArrayList<JsonValue>();
     members.forEach((name, type) -> {
       var member =
@@ -141,6 +142,7 @@ final class RestartMetadata {
                           .toList())));
       Optional.ofNullable(names.get(name))
           .ifPresent(local -> member.put("names", localNames(local)));
+      writeRule(member, rules.getOrDefault(name, EditorResult.NameRule.NONE));
       result.add(new JsonObject(member));
     });
     return new JsonArray(result);
@@ -160,7 +162,13 @@ final class RestartMetadata {
                 "choices",
                 strings(field.choices())));
     field.names().ifPresent(local -> result.put("names", localNames(local)));
+    writeRule(result, field.rule());
     return new JsonObject(result);
+  }
+
+  private static void writeRule(Map<String, JsonValue> target, EditorResult.NameRule rule) {
+    rule.kinds().ifPresent(kinds -> target.put("elementKinds", strings(kinds)));
+    if (rule.warn()) target.put("warnOnUnmatchedName", JsonBoolean.TRUE);
   }
 
   /// The scope and use of a name member.
@@ -201,7 +209,7 @@ final class RestartMetadata {
                 "name",
                 new JsonString(kind.name()),
                 "shape",
-                shape(kind.members(), kind.optional(), kind.choices(), kind.fields(), kind.names()),
+                shape(kind.members(), kind.optional(), kind.choices(), kind.fields(), kind.names(), kind.rules()),
                 "features",
                 new JsonArray(features),
                 "reads",
@@ -321,7 +329,7 @@ final class RestartMetadata {
     result.put("name", new JsonString(group.name()));
     result.put(
         "shape",
-        shape(group.members(), group.optional(), group.choices(), group.fields(), Map.of()));
+        shape(group.members(), group.optional(), group.choices(), group.fields(), Map.of(), Map.of()));
     if (!group.presentation().equals(EditorResult.Presentation.EMPTY)) {
       result.put("presentation", presentation(group.presentation()));
     }
@@ -384,7 +392,8 @@ final class RestartMetadata {
       Set<String> optional,
       Map<String, List<String>> choices,
       Map<String, List<EditorResult.Field>> fields,
-      Map<String, EditorResult.LocalNames> names) {}
+      Map<String, EditorResult.LocalNames> names,
+      Map<String, EditorResult.NameRule> rules) {}
 
   /// The declaration types accepted in a captured shape.
   private enum MemberType {
@@ -420,6 +429,7 @@ final class RestartMetadata {
     var choices = new LinkedHashMap<String, List<String>>();
     var fields = new LinkedHashMap<String, List<EditorResult.Field>>();
     var names = new LinkedHashMap<String, EditorResult.LocalNames>();
+    var rules = new LinkedHashMap<String, EditorResult.NameRule>();
     for (JsonValue entry : array(value)) {
       JsonObject item = object(entry);
       String name = text(item, "name");
@@ -436,8 +446,25 @@ final class RestartMetadata {
       if (parsed == MemberType.RECORDS) fields.put(name, records);
       else if (!records.isEmpty()) throw refused();
       readNames(item, parsed).ifPresent(local -> names.put(name, local));
+      var rule = readRule(item, parsed, Optional.ofNullable(names.get(name)));
+      if (!rule.equals(EditorResult.NameRule.NONE)) rules.put(name, rule);
     }
-    return new Shape(members, optional, choices, fields, names);
+    return new Shape(members, optional, choices, fields, names, rules);
+  }
+
+  private static EditorResult.NameRule readRule(
+      JsonObject item, MemberType type, Optional<EditorResult.LocalNames> names) {
+    var kinds = Optional.ofNullable(item.members().get("elementKinds")).map(RestartMetadata::texts);
+    if (kinds.isPresent()) {
+      if (type != MemberType.ELEMENT && type != MemberType.ELEMENTS) throw refused();
+      var words = kinds.orElseThrow();
+      if (Set.copyOf(words).size() != words.size()) throw refused();
+      words.forEach(Name::new);
+    }
+    boolean warn = item.members().containsKey("warnOnUnmatchedName");
+    if (warn && (item.members().get("warnOnUnmatchedName") != JsonBoolean.TRUE
+        || names.filter(local -> local.use() == EditorResult.NameUse.OPEN).isEmpty())) throw refused();
+    return new EditorResult.NameRule(kinds, warn);
   }
 
   /// Reads the local names of a member or a field, which exactly a `NAME` holds. A checkpoint
@@ -474,8 +501,10 @@ final class RestartMetadata {
     if (parsed != MemberType.CHOICE && !choices.isEmpty()) throw refused();
     JsonValue optional = member(field, "optional");
     if (optional != JsonBoolean.TRUE && optional != JsonBoolean.FALSE) throw refused();
+    var names = readNames(field, parsed);
     return new EditorResult.Field(
-        text(field, "name"), type, optional == JsonBoolean.TRUE, choices, readNames(field, parsed));
+        text(field, "name"), type, optional == JsonBoolean.TRUE, choices, names,
+        readRule(field, parsed, names));
   }
 
   /// Reads all of a kind's metadata.
@@ -539,7 +568,8 @@ final class RestartMetadata {
         readPeerPlace(kind, shape),
         Optional.ofNullable(kind.members().get("referencePlace"))
             .map(RestartMetadata::readReferencePlace),
-        readNestedBlocks(kind, shape));
+        readNestedBlocks(kind, shape),
+        shape.rules());
   }
 
   /// A recovered spelling must still identify one records member of the captured kind.
@@ -764,7 +794,7 @@ final class RestartMetadata {
     JsonObject group = object(value);
     Shape shape = readShape(member(group, "shape"));
     // A group of settings holds no local name.
-    if (!shape.names().isEmpty()) throw refused();
+    if (!shape.names().isEmpty() || !shape.rules().isEmpty()) throw refused();
     return new EditorResult.Group(
         text(group, "component"),
         text(group, "name"),

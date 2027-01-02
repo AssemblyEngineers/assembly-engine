@@ -252,12 +252,20 @@ public record Loaded(
                     type(field),
                     field.presence() == Member.Presence.OPTIONAL,
                     field.choices(),
-                    field.names()))
+                    field.names(),
+                    rule(field)))
             .toList(),
         member.dataFileKind() == Member.DataFileKind.SOLVED,
         member.names(),
         member.dataFileKind() == Member.DataFileKind.KIT,
-        byDefault(presentation, member));
+        byDefault(presentation, member),
+        rule(member));
+  }
+
+  private static org.assemblyengine.engine.editor.EditorResult.NameRule rule(Member member) {
+    return new org.assemblyengine.engine.editor.EditorResult.NameRule(
+        member.elementKinds().map(kinds -> kinds.stream().map(name -> name.text()).toList()),
+        member.warnOnUnmatchedName());
   }
 
   /// The type of a member's value as binding and the editor name it.

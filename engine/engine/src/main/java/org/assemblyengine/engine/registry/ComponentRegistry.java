@@ -917,6 +917,10 @@ public final class ComponentRegistry {
   /// `gathered`, or its refusals to `findings`.
   private static void gather(Gathering input, Gathered gathered, List<Finding> findings) {
     var recorder = record(input.id(), input.constructor());
+    if (input.jar().descriptor().patch() < 34 && recorder.usesFieldNames()) {
+      findings.add(refusal(Cause.UNSUPPORTED_API, input.jar().path(), input.id()));
+      return;
+    }
 
     // A load with any finding gives no registration, so a component with a refusal adds only its
     // findings.

@@ -143,11 +143,27 @@ public record Kinds(
       boolean solved,
       Optional<org.assemblyengine.extension.api.Member.LocalNames> names,
       boolean kit,
-      Optional<String> byDefault) {
+      Optional<String> byDefault,
+      org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
     /// Copies the choices and the fields.
     public Declared {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
+    }
+
+    /// A member with no additional name requirement.
+    public Declared(
+        Type type,
+        boolean optional,
+        List<String> choices,
+        List<Field> fields,
+        boolean solved,
+        Optional<org.assemblyengine.extension.api.Member.LocalNames> names,
+        boolean kit,
+        Optional<String> byDefault) {
+      this(
+          type, optional, choices, fields, solved, names, kit, byDefault,
+          org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     /// A member that stands for no element and no file when a block leaves it out.
@@ -189,10 +205,21 @@ public record Kinds(
       Type type,
       boolean optional,
       List<String> choices,
-      Optional<org.assemblyengine.extension.api.Member.LocalNames> names) {
+      Optional<org.assemblyengine.extension.api.Member.LocalNames> names,
+      org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
     /// Copies the choices.
     public Field {
       choices = List.copyOf(choices);
+    }
+
+    /// A field with no additional name requirement.
+    public Field(
+        String name,
+        Type type,
+        boolean optional,
+        List<String> choices,
+        Optional<org.assemblyengine.extension.api.Member.LocalNames> names) {
+      this(name, type, optional, choices, names, org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     /// A field that holds no local name.

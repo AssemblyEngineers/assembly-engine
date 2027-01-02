@@ -20,18 +20,21 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult.NameRule;
 import org.assemblyengine.engine.language.BoundFile.Accepted;
 import org.assemblyengine.engine.language.BoundFile.Members;
 import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.extension.api.Member.LocalNames;
 import org.jspecify.annotations.Nullable;
 
 /// The binding stage of reading a site: the findings about blocks, members and values that the
@@ -108,6 +111,11 @@ public final class Binder {
   private final List<String> used = new ArrayList<>();
   // The names of the design files' `cells` and extension elements, which an `owns` block names.
   private final Set<String> elements = new LinkedHashSet<>();
+  private final FieldNames names = new FieldNames();
+  private final List<FieldNames.Open> open = new ArrayList<>();
+  private final List<Reference> references = new ArrayList<>();
+
+  private record Reference(NameRule rule, String word, Place place) {}
   // The site's settings blocks that are for a group, by the group's name, which are checked for a
   // second block of one group once every file is read.
   private final Map<String, List<FileBlock>> settingBlocks = new LinkedHashMap<>();
@@ -245,6 +253,7 @@ public final class Binder {
               world == null ? path : SiteDirectory.dataPath(world, path)));
     }
 
+    if (findings.isEmpty()) checkReferences(defaults, bound);
     return findings.isEmpty()
         ? new Outcome.Done<>(boundSite(bound, defaults))
         : new Outcome.Refused<>(findings);
@@ -263,7 +272,8 @@ public final class Binder {
         siteMembers.get(Language.BOUNDS).box(),
         files,
         used,
-        defaults);
+        defaults,
+        names.unmatched(open));
   }
 
   /// Binds `site.ae`, whose blocks must be `site` blocks, exactly one of them.
@@ -371,6 +381,7 @@ public final class Binder {
         protections.add(new FileBlock(source, block));
       } else {
         elements.add(block.name().text());
+        names.element(block.name().text(), type);
       }
     }
     return new BoundFile(file, List.copyOf(blocks));
@@ -451,8 +462,66 @@ public final class Binder {
     // A refused value may be the missing definition, so only a block that bound is checked.
     if (findings.size() == before) {
       findings.addAll(LocalNameChecks.check(source, block.body(), fields));
+      collectNames(source, block.body(), fields);
     }
     return members;
+  }
+
+  /// A successful member check guarantees every word is well formed. Walk expanded rows so
+  /// generated definitions and written references share the same scope and source offsets.
+  private void collectNames(SourceText source, RecordValue body, List<Field> fields) {
+    for (Member member : Shapes.members(body)) {
+      for (Field field : fields) {
+        if (!field.name().equals(member.name().text())) continue;
+        if (field.kind() == Kind.RECORDS) {
+          Shapes.records(member.value())
+              .orElseThrow()
+              .forEach(row -> collectNames(source, row, field.fields()));
+        } else if (field.names().isPresent() && member.value() instanceof WordValue word) {
+          LocalNames local = field.names().orElseThrow();
+          String scope = local.scope().text();
+          if (local.use() == LocalNames.Use.DEFINES) names.define(scope, word.text());
+          if (field.rule().warn()) {
+            open.add(new FieldNames.Open(scope, word.text(), Positions.at(source, word.offset())));
+          }
+        } else if (field.rule().kinds().isPresent()) {
+          if (member.value() instanceof ListValue list) {
+            for (var item : list.items()) reference(source, field.rule(), (WordValue) item);
+          } else {
+            reference(source, field.rule(), (WordValue) member.value());
+          }
+        }
+      }
+    }
+  }
+
+  private void reference(SourceText source, NameRule rule, WordValue word) {
+    references.add(new Reference(rule, word.text(), Positions.at(source, word.offset())));
+  }
+
+  /// A failed default already has its own finding. Only a resolved default can have a wrong kind.
+  private void checkReferences(
+      Map<String, Map<String, Site.Default>> defaults, List<BoundFile> files) {
+    for (BoundFile file : files) {
+      for (var block : file.blocks()) {
+        if (!(block instanceof BoundFile.Classified.Extension extension)) continue;
+        var declared = kinds.members(extension.component(), extension.kind()).orElseThrow();
+        var owner = extension.block().name();
+        defaults.get(owner.text()).forEach((member, value) -> {
+          NameRule rule = declared.get(member).rule();
+          if (rule.kinds().isPresent()) {
+            references.add(
+                new Reference(rule, value.declared(), Positions.at(file.parsed().source(), owner.offset())));
+          }
+        });
+      }
+    }
+    for (Reference target : references) {
+      names.refusal(target.rule(), target.word())
+          .ifPresent(cause ->
+              findings.add(
+                  new Finding.Named(Code.ELEMENT_REFERENCE, cause, target.place(), target.word())));
+    }
   }
 
   /// The fields of an element kind: each member it declares, optional or not. The caller found a
@@ -487,9 +556,11 @@ public final class Binder {
                             field.optional(),
                             field.choices(),
                             List.of(),
-                            field.names()))
+                            field.names(),
+                            field.rule()))
                     .toList(),
-                member.names())));
+                member.names(),
+                member.rule())));
 
     return fields;
   }

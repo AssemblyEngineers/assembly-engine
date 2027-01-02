@@ -50,7 +50,19 @@ public sealed interface MemberEdit {
       List<String> choices,
       List<EditorResult.Field> fields,
       List<NestedBlock> nestedBlocks,
-      Optional<EditorResult.LocalNames> names) {
+      Optional<EditorResult.LocalNames> names,
+      EditorResult.NameRule rule) {
+    /// A member with no additional name requirement.
+    public Declaration(
+        String type,
+        boolean optional,
+        List<String> choices,
+        List<EditorResult.Field> fields,
+        List<NestedBlock> nestedBlocks,
+        Optional<EditorResult.LocalNames> names) {
+      this(type, optional, choices, fields, nestedBlocks, names, EditorResult.NameRule.NONE);
+    }
+
     /// A member with only its ordinary spelling.
     public Declaration(
         String type, boolean optional, List<String> choices, List<EditorResult.Field> fields) {
@@ -81,7 +93,8 @@ public sealed interface MemberEdit {
           kind.choices().getOrDefault(name, List.of()),
           kind.fields().getOrDefault(name, List.of()),
           kind.nestedBlocks().stream().filter(word -> word.member().text().equals(name)).toList(),
-          Optional.ofNullable(kind.names().get(name)));
+          Optional.ofNullable(kind.names().get(name)),
+          kind.rules().getOrDefault(name, EditorResult.NameRule.NONE));
     }
   }
 }
