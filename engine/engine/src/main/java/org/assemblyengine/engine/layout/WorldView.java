@@ -173,7 +173,9 @@ public abstract class WorldView {
     for (Path part : relative) {
       current = current.resolve(part);
       if (Files.isSymbolicLink(current)) {
-        throw new Invalid(root.relativize(current).toString(), "Symbolic link in world store.");
+        String shown =
+            root.relativize(current).toString().replace(root.getFileSystem().getSeparator(), "/");
+        throw new Invalid(shown, "Symbolic link in world store.");
       }
     }
   }
