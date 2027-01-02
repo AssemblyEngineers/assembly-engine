@@ -375,7 +375,11 @@ public final class Conversion {
                     "bytes",
                     new JsonInteger(Files.size(archive)))));
       }
-      if (Files.notExists(root.resolve("site.ae"), LinkOption.NOFOLLOW_LINKS)) return;
+      if (Files.notExists(root.resolve("site.ae"), LinkOption.NOFOLLOW_LINKS)) {
+        fields.put("world", JsonNull.NULL);
+        fields.put("dimension", JsonNull.NULL);
+        return;
+      }
       var original = Headers.original("site.ae", Files.readAllBytes(root.resolve("site.ae")));
       fields.put("world", new JsonString(original.name()));
       fields.put("dimension", new JsonString(original.dimension()));

@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
@@ -112,6 +113,9 @@ class ConversionTest {
     assertEquals("hall", WorldLayout.open(root).world());
     assertFalse(Files.exists(root.resolve("site.ae")));
     var repeat = Conversion.review(root, "bay");
+    var repeated = (JsonObject) repeat.result().members().get("preview");
+    assertEquals(JsonNull.NULL, repeated.members().get("world"));
+    assertEquals(JsonNull.NULL, repeated.members().get("dimension"));
     var refused = repeat.refusal().orElseThrow();
     assertEquals("world.ae", refused.path());
     assertEquals(
