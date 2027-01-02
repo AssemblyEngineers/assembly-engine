@@ -178,8 +178,10 @@ class WorldAssemblyChangeConformanceTest {
       var jsonRetry = CaseFiles.run(List.of("--json", "world", "settle"), interrupted);
       assertEquals(0, jsonRetry.status(), jsonRetry::printed);
       assertEquals(
-          "{\"command\":\"world settle\",\"event\":\"started\"}\n"
-              + "{\"event\":\"finished\",\"result\":\"idle\"}\n",
+          """
+          {"command":"world settle","event":"started"}
+          {"event":"finished","result":"idle"}
+          """,
           jsonRetry.out());
       CaseFiles.assertSameFiles(expected, CaseFiles.read(interrupted));
     }
