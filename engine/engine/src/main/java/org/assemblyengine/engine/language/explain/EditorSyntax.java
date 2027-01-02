@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.language.explain.EditorHeaders.Header;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Tokens;
@@ -19,13 +20,24 @@ final class EditorSyntax {
 
   /// A recovered header and body, with its complete or open-ended range.
   record Block(
-      Token kind,
-      Token name,
+      Header header,
       int open,
       int end,
       boolean complete,
       List<Member> members,
-      List<Block> children) {}
+      List<Block> children) {
+    Token kind() {
+      return header.kind();
+    }
+
+    Token name() {
+      return header.name();
+    }
+
+    int start() {
+      return header.keyword().orElse(kind()).start();
+    }
+  }
 
   /// The source and its recovered tokens and blocks.
   record Document(SourceText source, List<Token> tokens, List<Block> blocks) {}
@@ -70,18 +82,24 @@ final class EditorSyntax {
     var blocks = new ArrayList<Block>();
     int at = 0;
     while (at + 2 < tokens.size()) {
-      Token kind = tokens.get(at);
-      if (!header(tokens, at)) {
+      if (!EditorHeaders.starts(tokens, at)) {
         at++;
         continue;
       }
-
+      var head = EditorHeaders.read(tokens, at, tokens.size(), source.length());
+      int open = head.next();
+      if (!EditorHeaders.is(tokens, open, "{")) {
+        blocks.add(bodyless(tokens, head, source.length()));
+        at = open;
+        continue;
+      }
       // A block still open at the next header ends there. The search for its closer stops there
       // too, or headers without an end would each search the rest of the file.
-      int header = matched ? tokens.size() : nextHeader(tokens, at + 3, words(kinds, kind));
-      int close = closing(tokens, at + 2, header);
+      int header =
+          matched ? tokens.size() : nextHeader(tokens, open + 1, words(kinds, head.kind()));
+      int close = closing(tokens, open, header);
       if (close == -1 && header < tokens.size()) {
-        blocks.add(block(tokens, at, header, tokens.get(header).start(), -1, 0));
+        blocks.add(block(tokens, head, header, tokens.get(header).start(), -1, 0));
         at = header;
         continue;
       }
@@ -91,11 +109,23 @@ final class EditorSyntax {
           close < -1
               ? tokens.get(recovery).end()
               : close < 0 ? source.length() : tokens.get(close).end();
-      blocks.add(block(tokens, at, limit, end, close, 0));
+      blocks.add(block(tokens, head, limit, end, close, 0));
       at = close < -1 ? recovery + 1 : close < 0 ? tokens.size() : close + 1;
     }
 
     return new Document(source, all, List.copyOf(blocks));
+  }
+
+  private static Block bodyless(List<Token> tokens, Header head, int end) {
+    boolean complete =
+        head.call()
+            .filter(call ->
+                call.name().isPresent()
+                    && call.arguments().map(EditorHeaders.Parameters::complete).orElse(true))
+            .isPresent();
+    if (complete) end = tokens.get(head.next() - 1).end();
+    else if (head.next() < tokens.size()) end = tokens.get(head.next()).start();
+    return new Block(head, end, end, complete, List.of(), List.of());
   }
 
   /// Collect all possible child headers, including those that require another block as parent.
@@ -112,42 +142,46 @@ final class EditorSyntax {
   /// A declared child word continues the current block, including in an unfinished body.
   private static int nextHeader(List<Token> tokens, int start, Set<String> words) {
     for (int i = start; i + 2 < tokens.size(); i++) {
-      if (header(tokens, i) && !words.contains(tokens.get(i).spelling())) return i;
+      if (!EditorHeaders.is(tokens, i - 1, "=")
+          && EditorHeaders.starts(tokens, i)
+          && !tokens.get(i).spelling().equals("each")
+          && !words.contains(tokens.get(i).spelling())) return i;
     }
     return tokens.size();
   }
 
-  private static boolean header(List<Token> tokens, int at) {
-    return tokens.get(at).kind() == Tokens.Kind.NAME
-        && tokens.get(at + 1).kind() == Tokens.Kind.NAME
-        && tokens.get(at + 2).spelling().equals("{");
-  }
-
   /// Keep separate member lists at every level. A child ending at the recovery boundary is
   /// incomplete even when its parent later gets another header.
-  private static Block block(List<Token> tokens, int at, int limit, int end, int close, int depth) {
+  private static Block block(
+      List<Token> tokens, Header head, int limit, int end, int close, int depth) {
     var children = new ArrayList<Block>();
-    for (int index = at + 3; index + 2 < limit && depth < Parser.NESTING_LIMIT; index++) {
+    for (int index = head.next() + 1; index + 2 < limit && depth < Parser.NESTING_LIMIT; index++) {
       String spelling = tokens.get(index).spelling();
       if (spelling.equals("[") || spelling.equals("{")) {
         int valueEnd = closing(tokens, index, limit);
         index = valueEnd < 0 ? limit : valueEnd;
         continue;
       }
-      if (!header(tokens, index)) continue;
-      int childClose = closing(tokens, index + 2, limit);
+      if (EditorHeaders.is(tokens, index - 1, "=") || !EditorHeaders.starts(tokens, index))
+        continue;
+      var child = EditorHeaders.read(tokens, index, limit, end);
+      if (child.next() >= limit || !EditorHeaders.is(tokens, child.next(), "{")) {
+        children.add(bodyless(tokens, child, end));
+        index = child.next() - 1;
+        continue;
+      }
+      int childClose = closing(tokens, child.next(), limit);
       int childEnd = childClose < 0 ? end : tokens.get(childClose).end();
       int childLimit = childClose < 0 ? limit : childClose;
-      children.add(block(tokens, index, childLimit, childEnd, childClose, depth + 1));
+      children.add(block(tokens, child, childLimit, childEnd, childClose, depth + 1));
       index = childLimit;
     }
     return new Block(
-        tokens.get(at),
-        tokens.get(at + 1),
-        tokens.get(at + 2).start(),
+        head,
+        tokens.get(head.next()).start(),
         end,
         close >= 0,
-        members(tokens, at + 3, limit),
+        members(tokens, head.next() + 1, limit),
         List.copyOf(children));
   }
 
@@ -172,9 +206,8 @@ final class EditorSyntax {
   static List<Member> members(List<Token> tokens, int at, int limit) {
     var members = new ArrayList<Member>();
     while (at < limit) {
-      if (at + 2 < limit && header(tokens, at)) {
-        int close = closing(tokens, at + 2, limit);
-        at = close < 0 ? limit : close + 1;
+      if (at + 2 < limit && EditorHeaders.starts(tokens, at)) {
+        at = skipChild(tokens, at, limit);
         continue;
       }
       Token name = tokens.get(at);
@@ -205,5 +238,12 @@ final class EditorSyntax {
     }
 
     return List.copyOf(members);
+  }
+
+  private static int skipChild(List<Token> tokens, int at, int limit) {
+    int open = EditorHeaders.read(tokens, at, limit, tokens.get(limit - 1).end()).next();
+    if (open >= limit || !EditorHeaders.is(tokens, open, "{")) return open;
+    int close = closing(tokens, open, limit);
+    return close < 0 ? limit : close + 1;
   }
 }

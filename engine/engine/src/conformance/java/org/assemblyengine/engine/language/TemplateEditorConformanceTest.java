@@ -1,0 +1,265 @@
+package org.assemblyengine.engine.language;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.language.explain.EditorQueries;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.NestedBlock;
+import org.junit.jupiter.api.Test;
+
+/// Exercise the written source even when a partial call prevents binding.
+class TemplateEditorConformanceTest {
+  private static final String DESIGN = "main/design.ae";
+  private static final String LIBRARY = ".ae/libraries/" + "a".repeat(64);
+  private static final String COMPONENT = "fixture.glint";
+
+  @Test
+  void completesTheUnfinishedCallAtEachFixtureCursor() throws IOException {
+    String written = TemplateFixtures.read("completion/written").stripTrailing();
+    String header = written.substring(0, written.lastIndexOf("= pin") + 1) + " ";
+    assertEquals(List.of("shade", "tone"), labels(written + " "));
+    assertEquals(List.of("soft", "sharp"), labels(written + " tone = "));
+    assertEquals(List.of("points", "weight", "echo"), labels(header + "pin(at = [4, 2, 5]) { "));
+    assertEquals(List.of("pin"), labels(header));
+  }
+
+  @Test
+  void forwardsConstraintsAndFieldsAndKeepsTheDefinitionScope() throws IOException {
+    String definitions =
+        """
+        template glint base(t) { tone = $t }
+        template glint paired(word) = base(t = $word) { weight = 1 }
+        """;
+    assertEquals(List.of("soft", "sharp"), labels(definitions + "glint amber = paired(word = "));
+    assertEquals(
+        List.of("box", "shade", "points", "echo"),
+        labels(definitions + "glint amber = paired(word = sharp) { "));
+    assertEquals(
+        List.of("std_blue"),
+        labels(
+            "glint caller {}",
+            "glint std_blue {} template glint std_pin { echo = ",
+            LIBRARY + "/design.ae"));
+    assertEquals(
+        List.of("amber", "caller", "std_blue"),
+        labels(
+            "glint caller {} template glint pin(e) { echo = $e } glint amber = pin(e = ",
+            "glint std_blue {}"));
+  }
+
+  @Test
+  void completesValuesFromAllUsesAndKeepsTheWrittenTokenRanges() throws IOException {
+    String definition = "template glint pin(shade, t) { shade = $shade tone = $t }";
+    String call = definition + "\nglint amber = pin(shade = \"mine";
+    assertEquals(List.of("minecraft:stone"), labels(call));
+    assertEquals(
+        List.of("t"), labels(definition + "\nglint amber = pin(shade = \"minecraft:stone\", "));
+    var hover = queries(call, "").hover(DESIGN, definition.indexOf("$t")).orElseThrow();
+    assertEquals(
+        new EditorQuery.Range(DESIGN, definition.indexOf("$t"), definition.indexOf("$t") + 2),
+        hover.range());
+    assertEquals("Input of template `pin`.", hover.doc().summary());
+    var query = queries(definition + "\nglint amber = pin(t = soft)", "");
+    assertEquals(
+        List.of("main.amber"),
+        query.symbols(DESIGN).stream().map(EditorQuery.Symbol::name).toList());
+    assertEquals(
+        List.of(
+            new EditorQuery.Range(DESIGN, definition.indexOf("$t"), definition.indexOf("$t") + 2),
+            new EditorQuery.Range(
+                DESIGN,
+                definition.length() + "\nglint amber = pin(".length(),
+                definition.length() + "\nglint amber = pin(t".length())),
+        query.references(DESIGN, definition.indexOf("$t"), EditorQuery.Declaration.OMIT));
+  }
+
+  @Test
+  void navigatesOnlyElementInputsAtTheirWrittenDefaultAndArgument() throws IOException {
+    String text =
+        """
+        glint blue {}
+        template glint pin(e = blue, t) { echo = $e tone = $t }
+        glint amber = pin(e = blue, t = blue)
+        """;
+    var query = queries(text, "");
+    int literal = text.indexOf("blue", text.indexOf("e ="));
+    int supplied = text.indexOf("blue", text.indexOf("glint amber"));
+    var target = List.of(new EditorQuery.Range(DESIGN, 0, text.indexOf("}") + 1));
+    assertEquals(target, query.definition(DESIGN, literal));
+    assertEquals(target, query.definition(DESIGN, supplied));
+    assertEquals(List.of(), query.definition(DESIGN, text.lastIndexOf("blue")));
+    assertEquals(
+        List.of(
+            new EditorQuery.Range(DESIGN, literal, literal + 4),
+            new EditorQuery.Range(DESIGN, supplied, supplied + 4)),
+        query.references(DESIGN, supplied, EditorQuery.Declaration.OMIT));
+  }
+
+  @Test
+  void recoversNestedCallsAndReservesEachOnlyAsAHeader() throws IOException {
+    String definition = "template pulse note(n) { count = $n }\n";
+    assertEquals(List.of("note"), labels(definition + "chime dawn { pulse high = "));
+    assertEquals(List.of("n"), labels(definition + "chime dawn { pulse high = note("));
+    assertEquals(
+        List.of("parent", "pitch", "pulse"),
+        labels(definition + "chime dawn { pulse high = note(n = 2) { "));
+    String row = "template glint pin {} glint amber = pin { each first(";
+    assertEquals(List.of(), labels(row));
+    var hover = queries(row, "").hover(DESIGN, row.indexOf("first")).orElseThrow();
+    assertEquals("each first", hover.doc().title());
+    assertEquals(List.of("each"), labels("template ink { "));
+    assertEquals(List.of(), labels("template ink { each = 1 "));
+  }
+
+  @Test
+  void restrictsTemplateTargetsToVisibleKindsAndRecoversAfterAnOpenCall() throws IOException {
+    String definition = "template glint pin(t) { tone = $t }\n";
+    String library = "template glint std_pin(t) { tone = $t }\n";
+    assertEquals(List.of("pin", "std_pin"), labels(definition + "glint amber = ", library));
+    assertEquals(
+        List.of("std_pin"),
+        labels(definition, library + "glint std_blue = ", LIBRARY + "/design.ae"));
+    assertEquals(List.of("pin"), labels(definition + "glint amber = pin(t = \nglint other = "));
+    assertEquals(
+        List.of("soft", "sharp"), labels(definition + "template glint alias(t) = pin(t = "));
+    assertEquals(List.of("pin"), labels(definition + "template glint alias = "));
+    assertEquals(List.of("t"), labels(definition + "glint amber = pin( # next argument\n "));
+    assertEquals(List.of(), labels(definition + "glint amber = pin( # next argument"));
+  }
+
+  @Test
+  void goesToTheWrittenTemplateAndInputAcrossFiles() throws IOException {
+    String definition = "template glint std_pin(t) { tone = $t }";
+    String call = "glint amber = std_pin(t = ";
+    var queries = queries(call, definition);
+    String path = LIBRARY + "/design.ae";
+    var input = new EditorQuery.Range(path, definition.indexOf("(t") + 1, definition.indexOf(")"));
+    assertEquals(
+        List.of(new EditorQuery.Range(path, 0, definition.length())),
+        queries.definition(DESIGN, call.indexOf("std_pin")));
+    assertEquals(List.of(input), queries.definition(DESIGN, call.indexOf("(t") + 1));
+    assertEquals(List.of(input), queries.definition(path, definition.indexOf("$t")));
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, call.indexOf("std_pin"), call.indexOf("("))),
+        queries.references(path, definition.indexOf("std_pin"), EditorQuery.Declaration.OMIT));
+    assertEquals(List.of(), queries.symbols(path));
+  }
+
+  private static List<String> labels(String text) throws IOException {
+    return labels(text, "");
+  }
+
+  private static List<String> labels(String text, String library) throws IOException {
+    return labels(text, library, DESIGN);
+  }
+
+  private static List<String> labels(String text, String library, String path) throws IOException {
+    int length = path.equals(DESIGN) ? text.length() : library.length();
+    return queries(text, library).completion(path, length).stream()
+        .map(EditorQuery.Completion::label)
+        .toList();
+  }
+
+  private static EditorQueries queries(String text, String library) throws IOException {
+    var sources = new LinkedHashMap<String, EditorResult.Source>();
+    sources.put("world.ae", source(TemplateFixtures.read("world")));
+    sources.put("main/assembly.ae", source(TemplateFixtures.read("assembly")));
+    sources.put(DESIGN, source(text));
+    sources.put(LIBRARY + "/design.ae", source(library));
+    var members = new LinkedHashMap<String, String>();
+    members.put("box", "BOX");
+    members.put("shade", "RESOURCE_ID");
+    members.put("points", "POSITIONS");
+    members.put("weight", "NUMBER");
+    members.put("tone", "CHOICE");
+    members.put("echo", "ELEMENT");
+    var glint =
+        new EditorResult.Kind(
+            COMPONENT,
+            "glint",
+            members,
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of("points", "weight", "tone", "echo"),
+            Map.of("tone", List.of("soft", "sharp")),
+            Map.of());
+    var ordinary =
+        new EditorResult.Kind(
+            COMPONENT,
+            "template",
+            Map.of("each", "INTEGER"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of());
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(glint, ordinary, chime()),
+            Map.of(LIBRARY, List.of(COMPONENT)),
+            List.of("minecraft:stone"));
+    var status =
+        new EditorResult.Status(
+            new EditorResult.Stored.Unselected(), new EditorResult.Stored.Unselected(), List.of());
+    return new EditorQueries(
+        new EditorResult(
+            List.of(),
+            sources,
+            List.of(),
+            Optional.empty(),
+            Optional.of(metadata),
+            Optional.empty(),
+            status));
+  }
+
+  private static EditorResult.Kind chime() {
+    var word = new Name("pulse");
+    var pulse =
+        new NestedBlock(
+            new Name("chime"),
+            new Name("beats"),
+            word,
+            new Name("key"),
+            true,
+            Map.of(word, new Name("parent")));
+    var fields =
+        List.of(
+            new EditorResult.Field("key", "NAME", List.of()),
+            new EditorResult.Field("parent", "NAME", true, List.of()),
+            new EditorResult.Field("count", "INTEGER", List.of()),
+            new EditorResult.Field("pitch", "NUMBER", true, List.of()));
+    return new EditorResult.Kind(
+        COMPONENT,
+        "chime",
+        Map.of("beats", "RECORDS"),
+        List.of(),
+        List.of(),
+        Optional.empty(),
+        Set.of("beats"),
+        Map.of(),
+        Map.of("beats", fields),
+        Optional.empty(),
+        Map.of(),
+        EditorResult.Presentation.EMPTY,
+        Map.of(),
+        Set.of(),
+        Optional.empty(),
+        Optional.empty(),
+        List.of(pulse));
+  }
+
+  private static EditorResult.Source source(String text) {
+    return new EditorResult.Source(text.getBytes(UTF_8));
+  }
+}
