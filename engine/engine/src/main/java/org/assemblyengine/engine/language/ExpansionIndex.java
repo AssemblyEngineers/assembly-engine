@@ -60,7 +60,7 @@ public final class ExpansionIndex {
   /// Collect both directions in binding order before publishing immutable lookups.
   static final class Builder {
     /// Only generated rows can turn an otherwise local path into a conflict.
-    private record Reservation(List<Origin> marks, String parent, String row, boolean generated) {}
+    private record Reservation(List<Origin> marks, String parent, String row, PathKind kind) {}
 
     private final Map<String, Reservation> reservations = new LinkedHashMap<>();
     private final Map<String, Map<String, SourceChain>> elements = new LinkedHashMap<>();
@@ -76,7 +76,7 @@ public final class ExpansionIndex {
     }
 
     void reserve(String name, Origin origin) {
-      reservations.putIfAbsent(name, new Reservation(List.of(origin), "", "", false));
+      reservations.putIfAbsent(name, new Reservation(List.of(origin), "", "", PathKind.WRITTEN));
     }
 
     boolean hasDeclarations() {
@@ -89,15 +89,16 @@ public final class ExpansionIndex {
         String parent,
         String row,
         List<Origin> marks,
-        boolean generated,
+        PathKind kind,
         TemplateSources sources) {
-      var current = new Reservation(marks, parent, row, generated);
+      var current = new Reservation(marks, parent, row, kind);
       var prior = reservations.putIfAbsent(path, current);
       if (prior == null) return;
-      if (current.generated()) collision(path, current, prior, sources);
-      else if (prior.generated()) collision(path, prior, current, sources);
+      if (current.kind() == PathKind.GENERATED) collision(path, current, prior, sources);
+      else if (prior.kind() == PathKind.GENERATED) collision(path, prior, current, sources);
     }
 
+    /// Point to the row that generated the conflicting name, regardless of declaration order.
     private static void collision(
         String path, Reservation generated, Reservation other, TemplateSources sources) {
       var related = new ArrayList<>(generated.marks().subList(1, generated.marks().size()));
@@ -129,6 +130,12 @@ public final class ExpansionIndex {
       instances.replaceAll((_, names) -> List.copyOf(names));
       return new ExpansionIndex(elements, instances, blocks, generated);
     }
+  }
+
+  /// A generated path must be unique even among otherwise local names.
+  enum PathKind {
+    WRITTEN,
+    GENERATED
   }
 
   /// Ancillary blocks may share a name with an element.

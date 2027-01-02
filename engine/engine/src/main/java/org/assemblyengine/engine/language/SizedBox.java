@@ -150,6 +150,7 @@ final class SizedBox {
     return pair == null ? Optional.empty() : corners(pair.low(), pair.high(), report);
   }
 
+  /// The written coordinates before normalizing a size to an inclusive maximum.
   private record Pair(List<Value> low, List<Value> high) {}
 
   /// Match the form selected by the first field and identify the first conflicting assignment.
@@ -187,18 +188,20 @@ final class SizedBox {
       else high = member.value();
     }
     if (low == null || high == null) {
-      // A missing field has no token of its own, so point to the field that requires it.
-      Name present = first == null ? box : first;
-      if (present != null) {
-        String missing = low == null ? lowField : highField;
-        report.accept(Problem.field(present, "The box is missing `" + missing + "`."));
-      }
+      missing(first == null ? box : first, low == null ? lowField : highField, report);
       return null;
     }
     var start = axes(lowField, low, report);
     if (start.isEmpty()) return null;
     var end = axes(highField, high, report);
     return end.isEmpty() ? null : new Pair(start, end);
+  }
+
+  /// A missing field has no token of its own. Point to the field that requires it or the box.
+  private static void missing(@Nullable Name present, String field, Consumer<Problem> report) {
+    if (present != null) {
+      report.accept(Problem.field(present, "The box is missing `" + field + "`."));
+    }
   }
 
   /// A placeholder leaves just its own axis unknown. Other literal axes still need checking.

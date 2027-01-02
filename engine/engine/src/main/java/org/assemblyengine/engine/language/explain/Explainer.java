@@ -102,6 +102,7 @@ public final class Explainer {
       }
     }
     explainInContext(draft, at);
+    markedPlaces(draft);
     // This runs before the catalog, whose remedy may be to change a file that is locked.
     LibraryExplanations.apply(this, draft, at);
     return catalog(draft).done();
@@ -226,12 +227,17 @@ public final class Explainer {
     }
   }
 
-  /// A template's written value and the uses that constrain it can span different files.
+  /// Use the step for the particular template mistake when the binder supplied one.
   private void template(Draft draft) {
     var finding = draft.finding();
     if (finding instanceof Finding.Plain plain && !plain.advice().isEmpty()) {
       draft.step(FindingCatalog.boundedStep(plain.code(), plain.advice()));
     }
+  }
+
+  /// A value check can carry written sites from a template even under an ordinary value code.
+  private void markedPlaces(Draft draft) {
+    var finding = draft.finding();
     for (int i = 0; i < finding.marks().size(); i++) {
       var mark = finding.marks().get(i);
       var source = mark.range();

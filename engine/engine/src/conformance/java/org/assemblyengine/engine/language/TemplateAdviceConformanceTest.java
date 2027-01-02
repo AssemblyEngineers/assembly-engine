@@ -61,6 +61,29 @@ class TemplateAdviceConformanceTest {
   }
 
   @Test
+  void boxOverflowRetainsBothOperandsAndTheInstanceThatSuppliedTheCorner() {
+    String definition =
+        "template glint pin(at) { box = { at = $at size = [2, 1, 1] } shade = \"minecraft:stone\" }";
+    String design = "glint blue = pin(at = [9223372036854775807, 0, 0])";
+    var finding = fixtures.inspect(design, definition, "").findings().getFirst();
+    assertEquals(Code.VALUE, finding.code());
+    var explanation = context(design, definition).explain(finding);
+    assertEquals(
+        new Explanation.Related(new Range("main/design.ae", 23, 42), "Box at"),
+        explanation.primary().orElseThrow());
+    assertEquals(
+        List.of(
+            new Explanation.Related(new Range("main/design.ae", 6, 10), "Instance"),
+            new Explanation.Related(new Range("main/wash.ae", 15, 18), "Definition"),
+            new Explanation.Related(new Range("main/design.ae", 13, 16), "Call"),
+            new Explanation.Related(new Range("main/wash.ae", 25, 28), "Field"),
+            new Explanation.Related(new Range("main/wash.ae", 33, 35), "Field"),
+            new Explanation.Related(new Range("main/wash.ae", 38, 41), "Input"),
+            new Explanation.Related(new Range("main/wash.ae", 50, 51), "Box size")),
+        explanation.related());
+  }
+
+  @Test
   void missingPositionAndDefaultUseTheRequiredShape() {
     String definition = "template glint dot(at) { points = [$at] }";
     String design = "glint amber = dot";

@@ -9,6 +9,7 @@ import java.util.List;
 import org.assemblyengine.engine.core.Outcome;
 import org.junit.jupiter.api.Test;
 
+/// Generated paths share the namespace of declared elements regardless of binding order.
 class TemplateCollisionConformanceTest {
   private final TemplateFixtures fixtures = new TemplateFixtures();
 

@@ -177,8 +177,11 @@ final class TemplateSources {
             owner == null
                 ? mark(source, instance, "Instance")
                 : new Origin("Instance", owner.token()));
-    boolean generated = written != null && ExpansionIndex.generated(written);
-    index.row(path, prefix, child.name().text(), marks, generated, this);
+    var kind =
+        written != null && ExpansionIndex.generated(written)
+            ? ExpansionIndex.PathKind.GENERATED
+            : ExpansionIndex.PathKind.WRITTEN;
+    index.row(path, prefix, child.name().text(), marks, kind, this);
   }
 
   ExpansionIndex build() {
