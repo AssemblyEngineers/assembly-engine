@@ -53,8 +53,10 @@ Selecting or deselecting a snapshot changes the answer even without a registry d
 
 For a complete answer, first compare the entire current answer. If it grew, omit only
 additions proven to come from this solution's later apply and compare again. The write
-must be after the saved boundary, with no live target share at that boundary. The checked
-receipt and its archived stage must agree on the write and primary owner. The plan's
+must be after the saved boundary, with no live target share at that boundary, either as
+primary owner or co-owner. A later rollback of an apply at or before the boundary can
+erase that evidence. In this case the surviving index alone cannot excuse a gain.
+The checked receipt and its archived stage must agree on the write and primary owner. The plan's
 model must equal the current compiled model, which includes the exact solution bytes.
 The name alone proves nothing. An unavailable proof or a changed model cannot excuse a
 gain. Reverting an unrelated design change can restore the proof. A lost position or
