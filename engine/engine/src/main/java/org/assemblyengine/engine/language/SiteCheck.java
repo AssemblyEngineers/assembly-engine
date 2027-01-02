@@ -151,6 +151,29 @@ public final class SiteCheck {
     return inspect(layout, parsed, kinds, dataFile, solvedEntries);
   }
 
+  /// Binding reports a bad box at its member. Recover the enclosing protection name from the same
+  /// source so a caller can identify it without replacing the original diagnostic.
+  public static Optional<String> protectionAt(Map<String, byte[]> designs, Place place) {
+    if (!(place instanceof Place.Position at) || !designs.containsKey(at.path())) {
+      return Optional.empty();
+    }
+    var read = SourceReader.readDesign(at.path(), Objects.requireNonNull(designs.get(at.path())));
+    if (!(read instanceof Outcome.Done<Parsed> done)) return Optional.empty();
+    var file = done.value();
+    for (var block : file.blocks()) {
+      if (BuiltIn.of(block.type().text()).orElse(null) != BuiltIn.PROTECTION) continue;
+      var start = position(file.source(), block.type().offset());
+      var end = position(file.source(), block.end());
+      if (ORDER_POSITION.compare(start, at) <= 0 && ORDER_POSITION.compare(at, end) <= 0) {
+        return Optional.of(block.name().text());
+      }
+    }
+    return Optional.empty();
+  }
+
+  private static final Comparator<Place.Position> ORDER_POSITION =
+      Comparator.comparingInt(Place.Position::line).thenComparingInt(Place.Position::column);
+
   /// The opened world fixes the two identities. The captured headers supply the editable fields.
   private static Outcome<Parsed> worldSource(WorldView layout, String path, byte[] bytes) {
     try {

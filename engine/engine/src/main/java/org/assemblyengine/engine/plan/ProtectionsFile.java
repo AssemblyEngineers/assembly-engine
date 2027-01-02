@@ -115,6 +115,11 @@ public final class ProtectionsFile {
       throw new EngineIoException(path, "reading the protections", e);
     }
 
+    return parse(path, bytes, layout);
+  }
+
+  /// Activation already holds the publication lock. Parse the exact bytes it will replace.
+  static Reading<Content> parse(String path, byte[] bytes, @Nullable WorldView layout) {
     JsonValue value;
     switch (CanonicalJson.read(bytes)) {
       case ReadResult.Refused _ -> {
@@ -179,7 +184,7 @@ public final class ProtectionsFile {
 
   /// The boxes of the file's `protections` member, which must be in the order the site holds its
   /// protections and share no cell.
-  private static List<Box> boxes(Tree protections) {
+  static List<Box> boxes(Tree protections) {
     List<Tree> listed = protections.array();
     var boxes = new ArrayList<Box>();
 

@@ -16,7 +16,15 @@ import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.world.Coordinates;
 
 /// The checked protections of one assembly. A present share may have no protections.
-record ProtectionShare(String assembly, String dimension, List<Guard> protections) {
+record ProtectionShare(
+    String assembly,
+    String dimension,
+    List<Guard> protections,
+    List<org.assemblyengine.sync.protocol.Box> previous) {
+  ProtectionShare(String assembly, String dimension, List<Guard> protections) {
+    this(assembly, dimension, protections, List.of());
+  }
+
   /// An empty exception list represents a protection with no allows member.
   record Guard(String name, Box box, List<String> allows) {
     Guard {
@@ -36,20 +44,21 @@ record ProtectionShare(String assembly, String dimension, List<Guard> protection
       throw new IllegalArgumentException("Invalid dimension for " + assembly);
     }
     protections = List.copyOf(protections);
-    var previous = new ArrayList<Guard>();
+    previous = List.copyOf(previous);
+    var checked = new ArrayList<Guard>();
     for (Guard guard : protections) {
-      if (!previous.isEmpty()
-          && CodePointOrder.INSTANCE.compare(previous.getLast().name(), guard.name()) >= 0) {
+      if (!checked.isEmpty()
+          && CodePointOrder.INSTANCE.compare(checked.getLast().name(), guard.name()) >= 0) {
         throw new IllegalArgumentException("Expected distinct protections in name order.");
       }
       checkAllows(scope, guard);
-      for (Guard other : previous) {
+      for (Guard other : checked) {
         if ((guard.unconditional() || other.unconditional())
             && Boxes.overlaps(guard.box(), other.box())) {
           throw new IllegalArgumentException("Overlapping unconditional protection.");
         }
       }
-      previous.add(guard);
+      checked.add(guard);
     }
   }
 
@@ -87,6 +96,7 @@ record ProtectionShare(String assembly, String dimension, List<Guard> protection
 
   /// A foreign element never matches a local exception, even if its local name is identical.
   boolean blocks(String element, String cellDimension, Position at) {
+    if (previouslyProtected(cellDimension, at)) return true;
     if (!dimension.equals(cellDimension)) return false;
     var cell = new Box(Coordinates.fromSync(at), Coordinates.fromSync(at));
     return protections.stream()
@@ -95,9 +105,21 @@ record ProtectionShare(String assembly, String dimension, List<Guard> protection
 
   /// A foreign write, including a release or an ownerless clear, has no local exception.
   boolean covers(String cellDimension, Position at) {
+    if (previouslyProtected(cellDimension, at)) return true;
     if (!dimension.equals(cellDimension)) return false;
     var cell = new Box(Coordinates.fromSync(at), Coordinates.fromSync(at));
     return protections.stream().anyMatch(guard -> Boxes.contains(guard.box(), cell));
+  }
+
+  /// Earlier boxes retain their recorded dimension even if the assembly header has changed.
+  private boolean previouslyProtected(String cellDimension, Position at) {
+    var cell = Coordinates.fromSync(at);
+    return previous.stream()
+        .anyMatch(box ->
+            box.dimension().equals(cellDimension)
+                && Boxes.contains(
+                    new Box(Coordinates.fromSync(box.min()), Coordinates.fromSync(box.max())),
+                    new Box(cell, cell)));
   }
 
   /// An ownerless write needs a named clear from the checked after state. A restoration has no such

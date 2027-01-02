@@ -332,15 +332,12 @@ public final class Planner {
       ClaimDesign.Inputs inputs) {}
 
   /// Preview checks existing locks without creating a publication or ownership store.
-  static Activation prepareActivation(
-      OpenedWorld opened, DigestPrefix snapshot, DigestPrefix registry) throws IOException {
-    return ActivationPublication.previewRead(
-        opened, () -> checkedActivation(opened, snapshot, registry));
+  static Activation prepareActivation(OpenedWorld opened) throws IOException {
+    return ActivationPublication.previewRead(opened, () -> checkedActivation(opened));
   }
 
   /// Both preview and confirmation use the same check while holding the writer locks.
-  static Activation checkedActivation(
-      OpenedWorld opened, DigestPrefix snapshot, DigestPrefix registry) throws IOException {
+  static Activation checkedActivation(OpenedWorld opened) throws IOException {
     var views = OpenedWorld.readAll(opened.root());
     if (views.size() != 1 || !views.getFirst().assembly().equals(opened.assembly())) {
       throw new ClaimDesign.Refusal("AE4407 Expected one existing assembly for activation.");
@@ -365,15 +362,67 @@ public final class Planner {
           var history = checkedHistory(acting, reads);
           var index = checkedIndex(acting, reads, history);
           var ownership = SharedRefresh.prepareActivation(acting, index, history);
-          var design = readClaimDesign(acting, snapshot, registry);
-          var protections =
-              new ProtectionShares(
-                  acting.world(),
-                  Map.of(
-                      acting.assembly(),
-                      ProtectionShare.from(acting.assembly(), design.input().site())));
-          return new Activation(protections, ownership, design.inputs());
+          return checkedActivationDesign(acting, ownership);
         });
+  }
+
+  /// Binding fixes every protection box and allowance before lowering or solved-state checks.
+  private static Activation checkedActivationDesign(
+      OpenedWorld acting, SharedRefresh.Activation ownership)
+      throws EngineIoException, ClaimDesign.Refusal {
+    try (var components = new ComponentRegistry.Session().inspect(acting)) {
+      if (components.outcome() instanceof Outcome.Refused<Loaded> refused) {
+        throw activationFailure(acting, Map.of(), refused.findings());
+      }
+      var loaded = ((Outcome.Done<Loaded>) components.outcome()).value();
+      var kinds = loaded.kinds();
+      var libraries = List.copyOf(kinds.libraries().keySet());
+      var designs = SiteDirectory.captureDesigns(acting, libraries);
+      var data = SiteDirectory.captureData(acting, libraries);
+      var binding =
+          SiteCheck.inspect(
+              acting, designs.effective(), kinds, data.bytes()::containsKey, data.solved());
+      var checked =
+          SiteKits.read(
+              acting.root(),
+              binding,
+              data.bytes(),
+              null,
+              declarationsOf(loaded.families()),
+              acting);
+      if (checked.inspection().outcome() instanceof Outcome.Refused<Site> refused) {
+        throw activationFailure(acting, designs.effective(), refused.findings());
+      }
+      var inputs =
+          EditorProjection.inputs(
+              designs,
+              EditorProjection.registryInputs(components, "world.lock"),
+              List.of(),
+              EditorProjection.visibleData(acting, checked.data()),
+              Set.of());
+      var protections = ProtectionShares.seed(acting.assembly(), checked.inspection().outcome());
+      return new Activation(
+          ((Outcome.Done<ProtectionShares>) protections).value(),
+          ownership,
+          new ClaimDesign.Inputs(inputs, data.solved()));
+    }
+  }
+
+  /// A refusal names the enclosing protection even when binding could not produce its box.
+  private static ClaimDesign.Refusal activationFailure(
+      OpenedWorld acting, Map<String, byte[]> designs, List<Finding> findings) {
+    var message = new StringBuilder("AE4407 ").append(acting.assembly());
+    for (var finding : findings) {
+      message.append(" ").append(finding.place()).append(" ");
+      SiteCheck.protectionAt(designs, finding.place())
+          .ifPresent(name -> message.append("Protection ").append(name).append(". "));
+      message.append(finding.code().text()).append(" ").append(finding.message());
+    }
+    message
+        .append(" Run ae plan --assembly ")
+        .append(acting.assembly())
+        .append(" --snapshot <hash> --registry <hash>.");
+    return new ClaimDesign.Refusal(message.toString(), findings);
   }
 
   /// Keep the local placement, closed footprint and checked comparison together for review. No plan

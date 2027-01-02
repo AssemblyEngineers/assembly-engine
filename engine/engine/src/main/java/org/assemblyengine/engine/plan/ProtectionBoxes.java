@@ -22,6 +22,18 @@ final class ProtectionBoxes {
 
   private final Map<String, List<Box>> dimensions = new TreeMap<>(CodePointOrder.INSTANCE);
 
+  void add(org.assemblyengine.sync.protocol.Box box) {
+    add(box.dimension(), new Box(Coordinates.fromSync(box.min()), Coordinates.fromSync(box.max())));
+  }
+
+  /// Use the old server box's own dimension when reporting a removed share.
+  void addUncovered(org.assemblyengine.sync.protocol.Box box, ProtectionBoxes remaining) {
+    addUncovered(
+        box.dimension(),
+        new Box(Coordinates.fromSync(box.min()), Coordinates.fromSync(box.max())),
+        remaining);
+  }
+
   void add(String dimension, Box box) {
     var covered = dimensions.computeIfAbsent(dimension, _ -> new ArrayList<>());
     covered.addAll(uncovered(box, covered));

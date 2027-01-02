@@ -49,7 +49,9 @@ snapshot or a solved file, refuse and name the protection. Verify all
 existing ownership evidence even when no current element needs it.
 
 If the current boxes differ from the last published list, show the
-differences in the preview. Keep the previously published boxes in
+unconditional boxes added and the earlier boxes still protected, by
+dimension and inclusive corners. Show the current named protections
+and their exceptions separately. Keep the previously published boxes in
 force until that assembly's next plan replaces them. The server keeps
 its list until the next apply publishes the replacement.
 
@@ -126,6 +128,12 @@ and `protections` in protection name order. Each protection has `name`,
 inclusive `min` and `max` positions, and optional `allows` with a
 nonempty, sorted set of full element names of that assembly. Use code
 point order. Keep an empty array for a published assembly with no boxes.
+When activation finds a nonempty earlier server list different from
+the current unconditional list, include that entire list in the
+assembly's share as `previous`. Use the original server box format,
+including each box's dimension and order. These unnamed boxes admit no
+exceptions. Add them after the named protections when forming the
+combined list. Omit `previous` on the next publication of that assembly.
 The `published` object maps each publishing assembly to the fingerprint
 of its canonical share. The root `fingerprint` covers the canonical
 object with that member omitted.

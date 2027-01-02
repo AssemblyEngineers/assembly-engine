@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -59,12 +60,19 @@ public record ClaimDesign(
     private static final long serialVersionUID = 1L;
     private final @Nullable String path;
     private final String reason;
+    private final transient @Nullable List<Finding> findings;
 
     /// Keep the finding code and the assembly or path that requires attention together.
     public Refusal(String message) {
+      this(message, List.of());
+    }
+
+    /// Keep original diagnostics available to a command that reports a failed design check.
+    public Refusal(String message, List<Finding> findings) {
       super(withNextCommand(message));
       path = null;
       reason = message;
+      this.findings = List.copyOf(findings);
     }
 
     /// Keep the file and its diagnosis separate for structured settlement findings.
@@ -72,6 +80,12 @@ public record ClaimDesign(
       super(withNextCommand("AE4407 " + path + " " + reason));
       this.path = path;
       this.reason = reason;
+      findings = List.of();
+    }
+
+    /// The original findings when an assembly failed the activation check.
+    public List<Finding> findings() {
+      return findings == null ? List.of() : findings;
     }
 
     /// The world-relative path when a reader identified the offending file.
@@ -86,7 +100,9 @@ public record ClaimDesign(
 
     /// A reader may know the damaged file but have no assembly or operation to retry.
     private static String withNextCommand(String message) {
-      if (!message.startsWith("AE4407 ") || message.contains("ae world ")) return message;
+      if (!message.startsWith("AE4407 ")
+          || message.contains("ae world ")
+          || message.contains("ae plan ")) return message;
       return message + " Run ae world inspect to check the world.";
     }
   }

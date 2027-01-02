@@ -236,16 +236,139 @@ class SharedPlanningTest {
     return OpenedWorld.open(root);
   }
 
+  @Test
+  void activatesBeforeFirstFetch() throws IOException {
+    var existing = ordinary();
+    Files.delete(server());
+    for (var kind : StoredKind.values()) {
+      var directory = root.resolve(kind.directory(existing));
+      Files.delete(
+          directory.resolve(
+              kind.fileName((kind == StoredKind.SNAPSHOT ? snapshot : registry).digits())));
+      Files.delete(directory);
+    }
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var before = SiteInventory.converted(existing).entries();
+    var preview = publication.preview(existing, addition());
+    assertEquals(before, SiteInventory.converted(existing).entries());
+    assertEquals(preview.fingerprint(), publication.preview(existing, addition()).fingerprint());
+    publication.confirm(existing, preview);
+    assertEquals(
+        List.of("amber", "loft"),
+        OpenedWorld.readAll(root).stream().map(OpenedWorld::assembly).toList());
+    var sibling = OpenedWorld.readAssembly(root, "loft");
+    var shares = new SharedPublication(sibling, FileDurability.SYSTEM).readCommitted();
+    assertEquals(Set.of("amber"), shares.shares().keySet());
+    assertTrue(shares.serverList().boxes().isEmpty());
+    assertFalse(Files.exists(root.resolve(".ae-world/ownership/manifest.json")));
+  }
+
+  @Test
+  void bindsComponentDeclarationsWithoutACompletedSolve() throws IOException {
+    installStaleNeighbor();
+    Files.delete(root.resolve("blue/assembly.ae"));
+    Files.delete(root.resolve("blue/data/solved/front.solved"));
+    Files.move(root.resolve("blue/data"), root.resolve("amber/data"));
+    write(
+        "amber/pane.ae", Files.readString(root.resolve("blue/pane.ae")).replace("blue.", "amber."));
+    Files.delete(root.resolve("blue/pane.ae"));
+    Files.delete(root.resolve("blue"));
+    var existing = ordinary();
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var preview = publication.preview(existing, addition());
+    write("amber/pane.ae", "pane amber.front { unknown = 1 }");
+    var failure =
+        assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, preview));
+    assertTrue(
+        failure.findings().stream().anyMatch(finding -> finding.message().contains("unknown")));
+    assertFalse(Files.exists(root.resolve("loft")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"snapshot", "\"solved/row.box\""})
+  void namesAnUnresolvedBoxAndKeepsItsFinding(String value) throws IOException {
+    var existing = ordinary();
+    write("amber/guard.ae", "protection boundary { box = " + value + " }");
+    var before = SiteInventory.converted(existing).entries();
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var failure =
+        assertThrows(ClaimDesign.Refusal.class, () -> publication.preview(existing, addition()));
+    assertTrue(failure.getMessage().contains("Protection boundary"), failure.getMessage());
+    var finding = failure.findings().getFirst();
+    assertTrue(failure.getMessage().contains(finding.code().text()));
+    assertTrue(failure.getMessage().contains(finding.message()));
+    assertTrue(
+        failure
+            .getMessage()
+            .contains("ae plan --assembly amber --snapshot <hash> --registry <hash>"));
+    assertEquals(before, SiteInventory.converted(existing).entries());
+  }
+
+  @Test
+  void preservesEarlierBoxesUntilTheirAssemblyPublishes() throws IOException {
+    var existing = ordinary();
+    protect("amber", 4, "");
+    selectAssembly("amber");
+    assertInstanceOf(Outcome.Done.class, planner.plan(snapshot, registry));
+    var earlier = Files.readAllBytes(server());
+    protect("amber", 5, "");
+    write(
+        "amber/exception.ae",
+        "protection passage { box = { min = [1,1,1] max = [1,1,1] } allows = [amber.b] }");
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var preview = publication.preview(existing, addition());
+    assertEquals(5, preview.protections().added().getFirst().min().x());
+    assertEquals(4, preview.protections().retained().getFirst().min().x());
+    assertArrayEquals(earlier, Files.readAllBytes(server()));
+    publication.confirm(existing, preview);
+    selectAssembly("loft");
+    var shares = new SharedPublication(acting, FileDurability.SYSTEM).readCommitted();
+    assertEquals(
+        List.of(4L, 5L), shares.serverList().boxes().stream().map(box -> box.min().x()).toList());
+    assertFalse(
+        shares.shares().get("amber").blocks("amber.b", acting.dimension(), Coordinates.toSync(P)));
+    header("loft", 0, 0);
+    dab("loft", 4, 1, "stone");
+    selectAssembly("loft");
+    var refused = assertThrows(ClaimDesign.Refusal.class, this::plan);
+    assertTrue(refused.getMessage().contains("protected by assembly amber"), refused.getMessage());
+    selectAssembly("amber");
+    publish();
+    var after = new SharedPublication(acting, FileDurability.SYSTEM).readCommitted();
+    assertTrue(after.shares().get("amber").previous().isEmpty());
+    assertEquals(5, after.serverList().boxes().getFirst().min().x());
+    assertEquals(1, after.serverList().boxes().size());
+    selectAssembly("loft");
+    plan();
+  }
+
+  @Test
+  void refusesDamagedOwnershipOutsideTheNewBounds() throws IOException {
+    Files.delete(shares());
+    var chunk =
+        buildEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.LOWER_ONLY);
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var existing = OpenedWorld.open(root);
+    var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+    var preview = publication.preview(existing, addition());
+    var file = root.resolve(IndexReader.directory(existing)).resolve(chunk.path());
+    Files.writeString(file, "{}");
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.preview(existing, addition()));
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, preview));
+    assertFalse(Files.exists(root.resolve("loft")));
+    assertFalse(Files.exists(shares()));
+  }
+
   /// An edit outside the protection boxes still changes the checked inputs.
   @Test
   void activationChecksInputsAndRequiresAnAbsentDirectory() throws IOException {
     var existing = ordinary();
     Files.delete(server());
     var publication = new ActivationPublication(root, FileDurability.SYSTEM);
-    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var preview = publication.preview(existing, addition());
     dab("amber", 2, 1, "stone");
     assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, preview));
-    var fresh = publication.preview(existing, addition(), snapshot, registry);
+    var fresh = publication.preview(existing, addition());
     var directory = Files.createDirectory(root.resolve("loft"));
     assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, fresh));
     assertFalse(Files.exists(shares()));
@@ -274,13 +397,11 @@ class SharedPlanningTest {
     var existing = ordinary();
     var publication = new ActivationPublication(root, FileDurability.SYSTEM);
     var before = SiteInventory.converted(existing).entries();
-    publication.preview(existing, addition(), snapshot, registry);
+    publication.preview(existing, addition());
     assertEquals(before, SiteInventory.converted(existing).entries());
     write("amber/guard.ae", "broken");
     var invalid = SiteInventory.converted(existing).entries();
-    assertThrows(
-        ClaimDesign.Refusal.class,
-        () -> publication.preview(existing, addition(), snapshot, registry));
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.preview(existing, addition()));
     assertEquals(invalid, SiteInventory.converted(existing).entries());
   }
 
@@ -299,7 +420,7 @@ class SharedPlanningTest {
               FileDurability.SYSTEM.force(path, channel);
               forced.add(path);
             });
-    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var preview = publication.preview(existing, addition());
     assertTrue(Files.notExists(ownership));
     assertThrows(IOException.class, () -> publication.confirm(existing, preview));
     assertTrue(Files.exists(marker));
@@ -346,12 +467,10 @@ class SharedPlanningTest {
   void activationRequiresInventoryForAnEmptyImport(@TempDir Path world) throws IOException {
     var existing = converted(world, false);
     var publication = new ActivationPublication(world, FileDurability.SYSTEM);
-    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var preview = publication.preview(existing, addition());
     var inventory = world.resolve(".ae-world/conversion.json");
     Files.delete(inventory);
-    assertThrows(
-        ClaimDesign.Refusal.class,
-        () -> publication.preview(existing, addition(), snapshot, registry));
+    assertThrows(ClaimDesign.Refusal.class, () -> publication.preview(existing, addition()));
     Files.writeString(inventory, "{}");
     assertThrows(ClaimDesign.Refusal.class, () -> publication.confirm(existing, preview));
     assertFalse(Files.exists(world.resolve(OpenedWorld.ACTIVATION)));
@@ -374,7 +493,7 @@ class SharedPlanningTest {
                 throw new IOException("Interrupted");
               FileDurability.SYSTEM.force(path, channel);
             });
-    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var preview = publication.preview(existing, addition());
     assertTrue(preview.decision().changes().containsKey(ActivationDecision.SCOPE));
     assertThrows(IOException.class, () -> publication.confirm(existing, preview));
     assertTrue(Files.exists(marker));
@@ -400,7 +519,7 @@ class SharedPlanningTest {
               if (path.endsWith("assembly.ae")) throw new IOException("Interrupted");
               FileDurability.SYSTEM.force(path, channel);
             });
-    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var preview = publication.preview(existing, addition());
     assertThrows(IOException.class, () -> publication.confirm(existing, preview));
     assertFalse(publication.recover());
     assertEquals(existing.features(), OpenedWorld.open(root).features());
@@ -423,12 +542,16 @@ class SharedPlanningTest {
   @Test
   void activationRecoversEveryPrefixWithoutRecompiling() throws IOException {
     var existing = earlierWorld();
+    write(
+        ".ae-world/protections.json",
+        "{\"protections\":[{\"dimension\":\"minecraft:overworld\","
+            + "\"max\":[4,1,1],\"min\":[4,1,1]}],\"site\":\"hall\"}");
     var receipt = root.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
     var recorded = Files.readAllBytes(receipt);
     var marker = root.resolve(OpenedWorld.ACTIVATION);
     var stage = root.resolve(".ae-world/.activation-next");
     var publication = new ActivationPublication(root, FileDurability.SYSTEM);
-    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var preview = publication.preview(existing, addition());
     var order = preview.decision().order();
     for (int cut = 0; cut <= order.size(); cut++) {
       int count = order.size() - cut;
@@ -467,13 +590,9 @@ class SharedPlanningTest {
         ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(sibling).read()).value();
     assertInstanceOf(Reading.Accepted.class, IndexReader.whole(sibling, history));
     assertArrayEquals(recorded, Files.readAllBytes(receipt));
-    assertEquals(
-        1,
-        new SharedPublication(sibling, FileDurability.SYSTEM)
-            .readCommitted()
-            .serverList()
-            .boxes()
-            .size());
+    var recovered = new SharedPublication(sibling, FileDurability.SYSTEM).readCommitted();
+    assertEquals(preview.protections().share(), recovered.shares().get("amber"));
+    assertEquals(2, recovered.serverList().boxes().size());
   }
 
   /// A changed late target must block even the first move.
@@ -488,7 +607,7 @@ class SharedPlanningTest {
               if (Files.exists(marker)) throw new IOException("Interrupted");
               FileDurability.SYSTEM.force(path, channel);
             });
-    var preview = publication.preview(existing, addition(), snapshot, registry);
+    var preview = publication.preview(existing, addition());
     assertThrows(IOException.class, () -> publication.confirm(existing, preview));
     var recovery = new ActivationPublication(root, FileDurability.SYSTEM);
     var stage = root.resolve(".ae-world/.activation-next");
@@ -542,7 +661,7 @@ class SharedPlanningTest {
     var existing = OpenedWorld.open(root);
     var legacy = Files.readAllBytes(server());
     protect("amber", 1, "allows = [amber.b]");
-    var activation = Planner.prepareActivation(existing, snapshot, registry);
+    var activation = Planner.prepareActivation(existing);
     assertTrue(activation.ownership().files().isEmpty());
     assertTrue(activation.ownership().previous().isEmpty());
     var preview = activation.protections();
@@ -550,12 +669,11 @@ class SharedPlanningTest {
         List.of("amber.b"), preview.shares().get("amber").protections().getFirst().allows());
     assertArrayEquals(legacy, ProtectionShareFile.serverBytes(preview));
     protect("amber", 3, "");
-    var changed = Planner.prepareActivation(existing, snapshot, registry).protections();
+    var changed = Planner.prepareActivation(existing).protections();
     assertNotEquals(preview, changed);
     assertEquals(1, changed.serverList().boxes().size());
     write("amber/guard.ae", "broken");
-    assertThrows(
-        ClaimDesign.Refusal.class, () -> Planner.prepareActivation(existing, snapshot, registry));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.prepareActivation(existing));
     assertArrayEquals(legacy, Files.readAllBytes(server()));
     assertEquals(format, Files.readString(root.resolve(".ae-world/format.json")));
     assertFalse(Files.exists(shares()));
@@ -666,7 +784,7 @@ class SharedPlanningTest {
   void bindsTheConversionEvidenceEvenWithoutReceipts(@TempDir Path world) throws IOException {
     var existing = converted(world, false);
     var activation = new ActivationPublication(world, FileDurability.SYSTEM);
-    activation.confirm(existing, activation.preview(existing, addition(), snapshot, registry));
+    activation.confirm(existing, activation.preview(existing, addition()));
     Files.move(world.resolve("bay"), world.resolve("removed"));
     Files.delete(world.resolve("removed/assembly.ae"));
     var sibling = OpenedWorld.readAssembly(world, "loft");
@@ -3052,7 +3170,7 @@ class SharedPlanningTest {
     var before = Files.readAllBytes(manifest);
     var receipt = root.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
     var recorded = Files.readAllBytes(receipt);
-    var preview = Planner.prepareActivation(existing, snapshot, registry).ownership();
+    var preview = Planner.prepareActivation(existing).ownership();
     assertEquals(Optional.of(Fingerprint.of(before)), preview.previous());
     assertFalse(preview.removeScope());
     assertEquals(Set.of(IndexManifest.NAME, chunk.claimsPath()), preview.files().keySet());
@@ -3062,8 +3180,7 @@ class SharedPlanningTest {
     var request = receipt.resolveSibling("request.json");
     var bytes = Files.readAllBytes(request);
     Files.delete(request);
-    assertThrows(
-        ClaimDesign.Refusal.class, () -> Planner.prepareActivation(existing, snapshot, registry));
+    assertThrows(ClaimDesign.Refusal.class, () -> Planner.prepareActivation(existing));
     Files.write(request, bytes);
     seedEarlierCompanion(chunk, EarlierMembers.LOWER_ONLY);
     for (var file : preview.files().entrySet())
@@ -3106,7 +3223,7 @@ class SharedPlanningTest {
       IndexFiles.accept(lock, root, store, history, change, IndexAcceptance.path(1), acceptance);
       reclaim(store, lock, history, manifest, chunk, change.chunks().get(chunk.path()));
     }
-    var preview = Planner.prepareActivation(existing, snapshot, registry);
+    var preview = Planner.prepareActivation(existing);
     var directory = root.resolve(IndexReader.directory(existing));
     for (var file : preview.ownership().files().entrySet()) {
       Files.write(directory.resolve(file.getKey()), file.getValue());

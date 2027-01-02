@@ -139,6 +139,7 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
       for (var guard : share.protections()) {
         if (guard.unconditional()) boxes.add(share.dimension(), guard.box());
       }
+      share.previous().forEach(boxes::add);
     }
     return new ProtectionsFile.Content(world, boxes.ordered());
   }
@@ -172,6 +173,8 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
         remainingPlanning.add(share.dimension(), guard.box());
         if (guard.unconditional()) remainingServer.add(share.dimension(), guard.box());
       }
+      share.previous().forEach(remainingPlanning::add);
+      share.previous().forEach(remainingServer::add);
     }
     var lostServer = new ProtectionBoxes();
     var lostPlanning = new ProtectionBoxes();
@@ -180,6 +183,10 @@ record ProtectionShares(String world, Map<String, ProtectionShare> shares) {
       if (guard.unconditional()) {
         lostServer.addUncovered(removed.dimension(), guard.box(), remainingServer);
       }
+    }
+    for (var box : removed.previous()) {
+      lostPlanning.addUncovered(box, remainingPlanning);
+      lostServer.addUncovered(box, remainingServer);
     }
     return new Reading.Accepted<>(
         new Removal(

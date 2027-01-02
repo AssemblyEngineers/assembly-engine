@@ -89,12 +89,11 @@ final class ProtectionShareFile {
       }
       protections.add(new JsonObject(fields));
     }
-    return new JsonObject(
-        Map.of(
-            "dimension",
-            new JsonString(share.dimension()),
-            "protections",
-            new JsonArray(protections)));
+    var body = new TreeMap<String, JsonValue>();
+    body.put("dimension", new JsonString(share.dimension()));
+    body.put("protections", new JsonArray(protections));
+    if (!share.previous().isEmpty()) body.put("previous", boxes(share.previous()));
+    return new JsonObject(body);
   }
 
   /// Check individual shares first so a damaged entry can name the assembly to plan again.
@@ -168,7 +167,7 @@ final class ProtectionShareFile {
 
   /// Check the shape before the model checks names, ordering and overlaps.
   private static ProtectionShare readShare(String name, Tree body) {
-    body.object(List.of("dimension", "protections"), List.of());
+    body.object(List.of("dimension", "protections"), List.of("previous"));
     var dimension = body.member("dimension").resourceId();
     var guards = new ArrayList<Guard>();
     for (Tree node : body.member("protections").array()) {
@@ -182,6 +181,13 @@ final class ProtectionShareFile {
       guards.add(
           node.build(() -> new Guard(node.member("name").string(), new Box(min, max), allowed)));
     }
-    return body.build(() -> new ProtectionShare(name, dimension, guards));
+    var previous =
+        body.has("previous")
+            ? ProtectionsFile.boxes(body.member("previous"))
+            : List.<org.assemblyengine.sync.protocol.Box>of();
+    if (body.has("previous") && previous.isEmpty()) {
+      throw body.member("previous").mismatch("must contain at least one box");
+    }
+    return body.build(() -> new ProtectionShare(name, dimension, guards, previous));
   }
 }
