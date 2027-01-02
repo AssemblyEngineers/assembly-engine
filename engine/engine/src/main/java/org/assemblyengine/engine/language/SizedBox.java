@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -8,6 +9,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Origin;
+import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
@@ -55,19 +57,34 @@ final class SizedBox {
   /// Ordinary fields have a local range. Expanded fields carry the range from their supplier.
   private static void report(Problem error, SourceText source, TemplateSources sources) {
     var chain = sources.chain(error.node());
+    var start = error.low();
+    var low = start == null ? null : sources.chain(start);
+    boolean at = supplied(low) && !supplied(chain);
+    if (at) chain = low;
+    String field = at ? "at" : error.field();
     var range = chain == null ? sources.range(source, error.offset()) : chain.token();
-    var mark = new Origin("Box " + error.field(), range);
+    var marks = new ArrayList<Origin>();
+    marks.add(new Origin("Box " + field, range));
+    if (chain != null && start != null) {
+      marks.addAll(chain.origins());
+      var other = at ? sources.chain(error.node()) : low;
+      if (other != null) marks.add(new Origin(at ? "Box size" : "Box at", other.token()));
+    }
     sources.findings.add(
         new Finding.Named(
             Code.VALUE,
             Cause.WRONG_TYPE,
             range.start(),
-            error.field(),
+            field,
             FindingCells.NONE,
             error.guidance(),
             Finding.Propagation.NONE,
             "",
-            List.of(mark)));
+            marks));
+  }
+
+  private static boolean supplied(@Nullable SourceChain chain) {
+    return chain != null && chain.origins().stream().anyMatch(site -> site.label().equals("Input"));
   }
 
   /// Check supplied sizes even when their definition has no instance.
@@ -94,13 +111,14 @@ final class SizedBox {
   }
 
   /// The written field or value that first violates the box shape.
-  private record Problem(String field, Object node, int offset, String guidance) {
+  private record Problem(
+      String field, Object node, int offset, String guidance, @Nullable IntegerValue low) {
     static Problem field(Name name, String message) {
-      return new Problem(name.text(), name, name.offset(), message + " " + FORM);
+      return new Problem(name.text(), name, name.offset(), message + " " + FORM, null);
     }
 
     static Problem value(String field, Value value, String message) {
-      return new Problem(field, value, value.offset(), message + " " + FORM);
+      return new Problem(field, value, value.offset(), message + " " + FORM, null);
     }
   }
 
@@ -194,13 +212,7 @@ final class SizedBox {
       try {
         max[i] = Math.addExact(min[i], count - 1);
       } catch (ArithmeticException overflow) {
-        report.accept(
-            Problem.value(
-                "size",
-                length,
-                "The high corner overflows on the "
-                    + axis(extent)
-                    + ". Use a smaller size or a different corner."));
+        report.accept(overflow(start, length, extent));
         return Optional.empty();
       }
     }
@@ -208,5 +220,36 @@ final class SizedBox {
         ? Optional.of(
             new Box(new Position(min[0], min[1], min[2]), new Position(max[0], max[1], max[2])))
         : Optional.empty();
+  }
+
+  /// Check the same inclusive arithmetic for a definition with known input values.
+  static void checkSum(
+      IntegerValue start,
+      IntegerValue length,
+      Extent extent,
+      boolean at,
+      SourceText source,
+      TemplateSources sources) {
+    long count = Long.parseLong(length.text());
+    if (count <= 0) return;
+    try {
+      Math.addExact(Long.parseLong(start.text()), count - 1);
+    } catch (ArithmeticException overflow) {
+      var error = overflow(start, length, extent);
+      report(
+          at ? new Problem("at", start, start.offset(), error.guidance(), null) : error,
+          source,
+          sources);
+    }
+  }
+
+  /// Retain both operands so the diagnostic can select the one supplied at the call.
+  private static Problem overflow(IntegerValue start, IntegerValue length, Extent extent) {
+    String guidance =
+        "The high corner overflows on the "
+            + axis(extent)
+            + ". Use a smaller size or a different corner. "
+            + FORM;
+    return new Problem("size", length, length.offset(), guidance, start);
   }
 }

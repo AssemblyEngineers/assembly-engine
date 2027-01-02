@@ -104,7 +104,9 @@ final class NestedEdits {
     var held = fields(expanded.orElseThrow().body());
     for (var edit : replacements.entrySet()) {
       var member = held.get(edit.getKey());
-      if (!edits.change(original, edit.getKey(), member, edit.getValue().value().orElse(null))) {
+      var declaration = declarations.get(edit.getKey());
+      var replacement = edit.getValue().value().orElse(null);
+      if (!edits.change(original, edit.getKey(), member, replacement, declaration)) {
         return new MemberEdit.InvalidValue();
       }
     }
@@ -127,7 +129,11 @@ final class NestedEdits {
 
   /// A synthetic list starts at a block word, never at an opening bracket.
   private boolean change(
-      Block original, String name, @Nullable Member held, @Nullable Value replacement) {
+      Block original,
+      String name,
+      @Nullable Member held,
+      @Nullable Value replacement,
+      Kinds.Declared declaration) {
     if (held == null) {
       if (replacement != null) {
         int end = original.end() - 1;
@@ -139,7 +145,9 @@ final class NestedEdits {
     if (held.value() instanceof Syntax.ListValue
         && Shapes.members(original.body()).stream()
             .noneMatch(field -> field.name().text().equals(name))) {
-      return replacement != null && rows(held.value(), replacement);
+      if (replacement == null) return false;
+      var retained = BoxEdits.rows(held.value(), replacement, declaration.fields());
+      return retained.isPresent() && rows(held.value(), retained.orElseThrow());
     }
     if (replacement == null) {
       return replace(held.name().offset(), held.value().offset(), "");
@@ -162,12 +170,6 @@ final class NestedEdits {
         var next = Objects.requireNonNull(proposed.get(field.getKey()));
         if (current.name().offset() == current.value().offset()) {
           if (!Canonical.memberText(current).equals(Canonical.memberText(next))) return false;
-        } else if (current.value() instanceof RecordValue box && SizedBox.used(box)) {
-          var retained = BoxEdits.box(box, next.value());
-          if (retained.isEmpty()
-              || !value(current, new Member(next.name(), retained.orElseThrow()))) {
-            return false;
-          }
         } else if (!value(current, next)) return false;
       }
     }
