@@ -361,6 +361,12 @@ public final class DesignPrinter {
     }
     var chain = generated.get(name);
     if (chain != null) return TemplateWrites.reason(name, chain);
+    // A retained solve can supply its own written origin without a fresh expansion index.
+    if (change instanceof DesignChange.Members
+        && request.origin() instanceof DesignRewrite.Origin.Solved solve) {
+      var origin = solve.element().origin().filter(ExpansionIndex::generated);
+      if (origin.isPresent()) return TemplateWrites.reason(name, origin.orElseThrow());
+    }
     var held = named.get(name);
     if (held == null) return "";
     return TemplateWrites.refusal(held.file(), held.block())

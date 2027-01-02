@@ -128,14 +128,20 @@ class TemplateWritesConformanceTest {
     var path = root.resolve(PATH);
     Files.createDirectories(path.getParent());
     Files.write(path, bytes);
-    var edit =
-        new DesignChange.Members(Map.of("beats", "[{ key = dawn_west_high count = 4 }]"), "");
-    var batch = request(bytes, element(captured, 0), List.of(edit), null);
-    var refused = assertInstanceOf(DesignRewrite.Refused.class, Engine.rewriteDesign(root, batch));
-    assertTrue(refused.reason().contains(PATH + ":2:"), refused.reason());
+    for (int i = 0; i < 2; i++) {
+      var target = element(captured, i);
+      String value = "[{ key = " + target.name() + "_high count = 4 }]";
+      var edit = new DesignChange.Members(Map.of("beats", value), "");
+      var batch = request(bytes, target, List.of(edit), null);
+      var refused =
+          assertInstanceOf(DesignRewrite.Refused.class, Engine.rewriteDesign(root, batch));
+      assertTrue(refused.reason().contains(target.name()), refused.reason());
+      assertTrue(refused.reason().contains(PATH + ":2:"), refused.reason());
+      assertTrue(refused.reason().contains(PATH + ":" + (i + 3) + ":"), refused.reason());
+      assertEquals(design, Files.readString(path));
+    }
     assertTrue(
         Engine.refusedMember(new EditorResult.Source(bytes), west.token().start()).isPresent());
-    assertEquals(design, Files.readString(path));
     assertEquals(
         Set.of("dawn_west", "dawn_east", "dawn_west_high", "dawn_east_high"),
         index.generated().keySet());
