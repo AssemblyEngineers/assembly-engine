@@ -49,8 +49,8 @@ public record WorldFormat(
   /// Why a declaration of another format is refused.
   public static final String OTHER_FORMAT = "Expected format 2.";
 
-  /// Why a declaration that requires any feature is refused.
-  public static final String OTHER_FEATURES = "Unsupported world features.";
+  /// The inspection text uses this reason for a declaration the reader cannot recognize.
+  public static final String OTHER_FEATURES = "Expected an empty list of supported features.";
 
   private static final Set<String> FIELDS = Set.of("features", "format", "world");
   private static final Set<String> LEGACY_FIELDS =
