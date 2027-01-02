@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.RowSource;
+import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.SourceText;
@@ -39,7 +40,7 @@ final class BindingProjection {
                   setting.component(),
                   position(source, setting.block().type().offset()),
                   position(source, setting.block().end()),
-                  members(source, setting, Objects.requireNonNull(ends.get(source.path())))));
+                  members(source, setting, Objects.requireNonNull(ends.get(source.path())), Map.of())));
         }
       }
     }
@@ -48,7 +49,8 @@ final class BindingProjection {
 
   /// Copies each accepted member and its value range.
   static Map<String, EditorResult.Value> members(
-      SourceText source, BoundFile.Classified block, Map<Integer, Integer> ends) {
+      SourceText source, BoundFile.Classified block, Map<Integer, Integer> ends,
+      Map<String, SourceChain> expanded) {
     var result = new LinkedHashMap<String, EditorResult.Value>();
     for (Syntax.Member member : Shapes.members(block.block().body())) {
       var accepted = block.members().byName().get(member.name().text());
@@ -58,23 +60,29 @@ final class BindingProjection {
             block instanceof BoundFile.Classified.Extension extension
                 ? extension.rowSources().getOrDefault(member.name().text(), List.of())
                 : List.<RowSource>of();
-        var start =
-            origins.isEmpty() ? position(source, syntax.offset()) : origins.getFirst().block();
-        var end =
-            origins.isEmpty()
-                ? position(source, Objects.requireNonNull(ends.get(syntax.offset())))
-                : origins.stream()
-                    .map(RowSource::end)
-                    .max(
-                        Comparator.comparingInt(Place.Position::line)
-                            .thenComparingInt(Place.Position::column))
-                    .orElseThrow();
-        result.put(
-            member.name().text(),
-            new EditorResult.Value(value(accepted.value(), syntax), start, end, origins));
+        String name = member.name().text();
+        var projected = value(accepted.value(), syntax);
+        var chain = expanded.get(name);
+        if (chain != null) {
+          result.put(name, new EditorResult.Value(projected, chain.token().start(), chain.token().end(), origins));
+        } else {
+          result.put(name, written(source, syntax, ends, projected, origins));
+        }
       }
     }
     return Map.copyOf(result);
+  }
+
+  private static EditorResult.Value written(SourceText source, Syntax.Value syntax,
+      Map<Integer, Integer> ends, JsonValue projected, List<RowSource> origins) {
+    if (origins.isEmpty()) {
+      return new EditorResult.Value(projected, position(source, syntax.offset()),
+          position(source, Objects.requireNonNull(ends.get(syntax.offset()))));
+    }
+    var end = origins.stream().map(RowSource::end)
+        .max(Comparator.comparingInt(Place.Position::line).thenComparingInt(Place.Position::column))
+        .orElseThrow();
+    return new EditorResult.Value(projected, origins.getFirst().block(), end, origins);
   }
 
   /// Indexes the end of each token and each complete nested value in one pass per source.

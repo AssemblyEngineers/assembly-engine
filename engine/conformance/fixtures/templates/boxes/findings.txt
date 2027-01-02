@@ -1,9 +1,9 @@
-AE2004 | 1 4 0
-AE2004 | 2 -1
-AE2004 | 3 max
-AE2004 | 4 size
-AE2004 | 5 at
-AE2004 | 6 2 size
-AE2004 | 7 9223372036854775807
-AE2004 | 8 [1, 1]
-AE1001 | 9 .
+AE2004 wrong_type | 1 4 0
+AE2004 wrong_type | 2 -1
+AE2004 wrong_type | 3 max
+AE2004 wrong_type | 4 size
+AE2004 wrong_type | 5 at
+AE2004 wrong_type | 6 2 size
+AE2004 wrong_type | 7 9223372036854775807
+AE2004 wrong_type | 8 [1, 1]
+AE1001 unexpected_character | 9 .

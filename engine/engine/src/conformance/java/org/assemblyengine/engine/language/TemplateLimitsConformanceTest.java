@@ -21,7 +21,7 @@ class TemplateLimitsConformanceTest {
     return "{ count = 1 },\n".repeat(count - 1) + "{ count = 1 }";
   }
 
-  private static String total(int rows, int calls) throws IOException {
+  static String total(int rows, int calls) throws IOException {
     String text = read("limits/total").replace("{ count = 1 }", records(rows));
     String instance = text.lines().toList().getLast();
     var design = new StringBuilder(text.substring(0, text.lastIndexOf(instance)));
@@ -31,35 +31,40 @@ class TemplateLimitsConformanceTest {
     return design.toString();
   }
 
-  private static List<SourceRange> limit(Outcome<BoundSite> result) {
-    if (!(result instanceof Outcome.Refused<BoundSite> failure)) throw new AssertionError("Expected AE2708");
+  private static List<SourceRange> limit(Outcome<?> result) {
+    if (!(result instanceof Outcome.Refused<?> failure)) throw new AssertionError("Expected AE2708");
     assertEquals(1, failure.findings().size());
     var finding = failure.findings().getFirst();
-    assertEquals("AE2708", finding.code().text());
+    assertEquals("AE2708 limit", finding.code().text() + " " + finding.cause().text());
     return finding.marks().stream().map(mark -> mark.range()).toList();
   }
 
   @Test
   void compileTotalIncludesUnusedDefinitionsAndEveryCopy() throws IOException {
     assertInstanceOf(Outcome.Done.class, fixtures.bind(total(4998, 19)));
-    assertEquals(List.of(range(5023, 19, 24), range(1, 16, 21)),
-        limit(fixtures.bind(total(4998, 20))));
+    var refusal = fixtures.bind(total(4998, 20));
+    assertEquals(List.of(range(5023, 19, 24), range(1, 16, 21)), limit(refusal));
+    TemplateBindingConformanceTest.checkFindings(total(4998, 20), refusal,
+        List.of(read("limits/findings").lines().toList().getFirst()));
   }
 
   @Test
   void trialLimitUsesTheSamePreflight() throws IOException {
-    assertInstanceOf(Outcome.Done.class, fixtures.measure(total(4998, 199), 1_000_000));
-    assertEquals(List.of(range(5203, 20, 25), range(1, 16, 21)),
-        limit(fixtures.measure(total(4998, 200), 1_000_000)));
+    assertEquals(new Outcome.Done<>(1_000_000), fixtures.preflight(total(4998, 199), 1_000_000));
+    var refusal = fixtures.preflight(total(4998, 200), 1_000_000);
+    assertEquals(List.of(range(5203, 20, 25), range(1, 16, 21)), limit(refusal));
+    TemplateBindingConformanceTest.checkFindings(total(4998, 200), refusal,
+        List.of(read("limits/findings").lines().toList().getLast()));
   }
 
   @Test
   void workAndRowsHaveIndependentBoundaries() throws IOException {
     assertInstanceOf(Outcome.Done.class, fixtures.bind(total(9998, 1)));
-    assertEquals(range(10004, 18, 23), limit(fixtures.bind(total(9999, 1))).getFirst());
+    assertEquals(range(10005, 18, 23), limit(fixtures.bind(total(9999, 1))).getFirst());
     String design = "template pulse note { count = 1 }\n"
         + "chime dawn { marks = [%s] pulse high = note }";
-    assertInstanceOf(Outcome.Done.class, fixtures.bind(design.formatted(records(9999))));
+    var allowed = fixtures.bind(design.formatted(records(9999)));
+    assertInstanceOf(Outcome.Done.class, allowed, allowed.toString());
     assertEquals(range(1, 16, 20), limit(fixtures.bind(design.formatted(records(10000)))).getLast());
   }
 
@@ -77,13 +82,13 @@ class TemplateLimitsConformanceTest {
   void branchingDefinitionsAreCountedEvenWithoutAnInstance() throws IOException {
     var lines = read("limits/branch").lines().toList();
     var design = new StringBuilder(lines.getFirst()).append('\n');
-    String branch = String.join("\n", lines.subList(1, 5));
+    String branch = String.join("\n", lines.subList(1, 6));
     for (int i = 1; i <= 40; i++) {
       design.append(branch.replace("branch", "branch_" + i)
           .replace("leaf", i == 1 ? "leaf" : "branch_" + (i - 1))).append('\n');
     }
     var unused = limit(fixtures.bind(design.toString()));
-    assertTrue(unused.getFirst().start().line() < 162);
+    assertTrue(unused.getFirst().start().line() < 202);
     assertEquals(unused, limit(fixtures.bind(design + "chime dawn { pulse root = branch_40 }")));
   }
 

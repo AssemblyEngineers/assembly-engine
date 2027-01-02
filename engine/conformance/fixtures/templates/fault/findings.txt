@@ -1,2 +1,2 @@
-AE2700 | 2 $missing
-AE2703 | 6 absent
+AE2700 unknown_input | 2 $missing
+AE2703 unknown_template | 6 absent

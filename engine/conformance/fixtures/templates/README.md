@@ -19,7 +19,7 @@ For planning, lower each `glint` to its solid box with the block
 given by `shade`, using one common role and equal rank.
 
 Only `diagnostics`, `boxes` and `named/errors` use one independent
-design per input line. Each line in `findings.txt` gives the code, then the
+design per input line. Each line in `findings.txt` gives the code and cause, then the
 primary and related sites in order, separated by vertical bars. A site
 gives a one-based line and an exact substring, separated by a space.
 An optional number before the substring selects its occurrence from the

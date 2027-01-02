@@ -52,6 +52,16 @@ public enum Code {
   KIT_SECTION("AE2603", "The section {name} cannot be used: {cause}."),
   KIT_PART("AE2604", "The part {name} of the kit cannot be used: {cause}."),
   KIT_SURFACE("AE2605", "The surface {name} cannot be used: {cause}."),
+  TEMPLATE_INPUT("AE2700", "The template input cannot be used: {cause}."),
+  TEMPLATE_TYPE("AE2701", "The template input has an invalid type: {cause}."),
+  TEMPLATE_CYCLE("AE2702", "The template uses itself."),
+  TEMPLATE_CALL("AE2703", "The template cannot be used here: {cause}."),
+  TEMPLATE_ARGUMENT("AE2704", "The template argument cannot be used: {cause}."),
+  TEMPLATE_VALUE("AE2705", "The supplied value does not meet the template's requirements."),
+  TEMPLATE_OVERRIDE("AE2706", "The template already supplies this field or argument."),
+  TEMPLATE_ROW("AE2707", "The row name conflicts with another name: {cause}."),
+  TEMPLATE_LIMIT("AE2708", "The expansion exceeds a limit: {cause}."),
+  TEMPLATE_EACH("AE2709", "This block cannot use `each`."),
 
   // The form of the design, and lowering and composing it (AE3xxx).
   OUTSIDE_BOUNDS("AE3001", "The element's box reaches outside the assembly's bounds."),
@@ -238,6 +248,11 @@ public enum Code {
         || this == PHYSICAL_SUPPORT
         || this == PHYSICAL_UNCARRIED_SPAN
         || this == PLAN_STILL_BUILT;
+  }
+
+  /// Template messages depend on the particular call and the linked requirement.
+  boolean templateFinding() {
+    return text.startsWith("AE27");
   }
 
   /// Whether the message names a member, a block type or an element, which a finding of this code

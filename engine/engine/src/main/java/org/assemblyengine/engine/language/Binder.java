@@ -30,9 +30,11 @@ import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.Name;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.extension.api.Member.LocalNames;
@@ -105,6 +107,8 @@ public final class Binder {
   private final Predicate<String> dataFile;
   private final Map<String, Boolean> unclaimed = new LinkedHashMap<>();
   private final List<Finding> findings = new ArrayList<>();
+  private final TemplateSources sources = new TemplateSources(findings);
+  private @Nullable TemplateExpansion expansion;
   // The places of the names of the design files' blocks, which share one set of names.
   private final Map<String, List<Place>> designNames = new LinkedHashMap<>();
   // The components the site's own design files use: those its uses values name that the lock
@@ -137,7 +141,7 @@ public final class Binder {
   private record FileBlock(SourceText source, Block block) {}
 
   /// Separates spelling errors from entries that a declared slot can claim.
-  private Binder(Kinds kinds, Predicate<String> dataFile, List<SolvedFiles.Entry> solvedEntries) {
+  Binder(Kinds kinds, Predicate<String> dataFile, List<SolvedFiles.Entry> solvedEntries) {
     this.kinds = kinds;
     names = new FieldNames(kinds.aspects().orElse(EditorResult.Aspects.UNAVAILABLE));
     this.dataFile = dataFile;
@@ -195,6 +199,7 @@ public final class Binder {
 
     Optional<Parsed> site = files.stream().filter(Binder::isSiteFile).findFirst();
     site.ifPresentOrElse(binder::siteFile, binder::missingSiteFile);
+    binder.expand(files.stream().filter(file -> !isSiteFile(file)).toList(), TemplateBudget.COMPILE_LIMIT);
 
     for (Parsed file : files) {
       bound.add(isSiteFile(file) ? new BoundFile(file, List.of()) : binder.designFile(file));
@@ -209,6 +214,17 @@ public final class Binder {
       Kinds kinds,
       Predicate<String> dataFile,
       List<SolvedFiles.Entry> solvedEntries) {
+    return bindWorld(layout, files, kinds, dataFile, solvedEntries, TemplateBudget.COMPILE_LIMIT);
+  }
+
+  /// A bounded trial uses the same binding path as production.
+  static Outcome<BoundSite> bindWorld(
+      WorldView layout,
+      List<Parsed> files,
+      Kinds kinds,
+      Predicate<String> dataFile,
+      List<SolvedFiles.Entry> solvedEntries,
+      int limit) {
     var binder = new Binder(kinds, dataFile, solvedEntries);
     binder.world = layout;
     binder.siteName = layout.world();
@@ -231,12 +247,49 @@ public final class Binder {
     }
     if (!hasWorld) binder.missingHeader("world.ae");
     if (binder.siteMembers.equals(Members.NONE)) binder.missingHeader(assembly);
+    binder.expand(files.stream().filter(file -> !file.source().path().equals("world.ae")
+        && !file.source().path().equals(assembly)).toList(), limit);
     for (Parsed file : files) {
       String path = file.source().path();
       boolean header = path.equals("world.ae") || path.equals(assembly);
       bound.add(header ? new BoundFile(file, List.of()) : binder.designFile(file));
     }
     return binder.finish(bound);
+  }
+
+  private void expand(List<Parsed> designs, int limit) {
+    if (designs.stream().flatMap(file -> file.blocks().stream()).noneMatch(TemplateExpansion::needed)) {
+      return;
+    }
+    expansion = new TemplateExpansion(designs, this, limit);
+    expansion.expand();
+  }
+
+  TemplateSources sources() {
+    return sources;
+  }
+
+  Kinds kinds() {
+    return kinds;
+  }
+
+  List<String> used(SourceText source) {
+    return kinds.used(source.path(), used);
+  }
+
+  String localElement(String name) {
+    if (world == null || !name.startsWith(world.assembly() + ".")) return name;
+    return world.scope().local(name);
+  }
+
+  boolean validLiteral(SourceText source, Field field, Value value) {
+    var checks = new Binder(kinds, dataFile, List.of());
+    checks.checkLiteral(source, field, new Member(new Name(value.offset(), field.name()), value));
+    return checks.findings.isEmpty();
+  }
+
+  void checkLiteral(SourceText source, Field field, Member member) {
+    checkValue(source, field, member);
   }
 
   /// Resolve cross-file references only after every design has contributed its local names.
@@ -277,7 +330,8 @@ public final class Binder {
         files,
         used,
         defaults,
-        names.unmatched(open));
+        names.unmatched(open),
+        sources.build());
   }
 
   /// Binds `site.ae`, whose blocks must be `site` blocks, exactly one of them.
@@ -324,12 +378,13 @@ public final class Binder {
     SourceText source = file.source();
     List<String> fileUses = kinds.used(source.path(), used);
     var blocks = new ArrayList<BoundFile.Classified>();
-    for (Block sourceBlock : file.blocks()) {
+    var written = expansion == null ? file.blocks() : expansion.blocks(file);
+    for (Block sourceBlock : written) {
       String type = sourceBlock.type().text();
       BuiltIn kind = BuiltIn.of(type).orElse(null);
       Block block = sourceBlock;
       if (world != null) {
-        var scoped = new ScopedDesign(world.scope(), source, findings);
+        var scoped = new ScopedDesign(world.scope(), source, findings, sources);
         block = scoped.block(sourceBlock, kind, kinds, fileUses);
       }
       if (kind == BuiltIn.SETTINGS) {
@@ -354,12 +409,14 @@ public final class Binder {
         component = registering.getFirst();
         var fields = declared(component, type);
         var expanded =
-            NestedRows.expand(source, block, kinds.nestedBlocks(component, type), fields, findings);
+            NestedRows.expand(source, block, kinds.nestedBlocks(component, type), fields, findings, sources);
+        sources.index(expanded.block());
         Members members = extensionMembers(source, expanded.block(), fields);
         blocks.add(
             new BoundFile.Classified.Extension(
                 expanded.block(), type, component, members, expanded.sources()));
       } else {
+        sources.index(block);
         Members members = checkMembers(source, block.body(), kind.fields(), block.type().offset());
         blocks.add(new BoundFile.Classified.Kernel(block, kind, members));
       }
@@ -639,11 +696,11 @@ public final class Binder {
   }
 
   /// A member with its value and the places of its name and its value.
-  private static Accepted accepted(SourceText source, Member member, Site.MemberValue value) {
+  private Accepted accepted(SourceText source, Member member, Site.MemberValue value) {
     return new Accepted(
         value,
-        Positions.at(source, member.name().offset()),
-        Positions.at(source, member.value().offset()));
+        sources.position(source, member.name(), member.name().offset()),
+        sources.position(source, member.value(), member.value().offset()));
   }
 
   /// Checks a member's value against the kind its field gives, and gives the value when the kind

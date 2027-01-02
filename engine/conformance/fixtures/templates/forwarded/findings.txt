@@ -1,1 +1,1 @@
-AE2705 | 5 sharp | 2 $n
+AE2705 wrong_type | 5 sharp | 2 $n

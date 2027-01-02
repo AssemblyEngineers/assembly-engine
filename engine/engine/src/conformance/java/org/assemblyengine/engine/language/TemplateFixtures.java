@@ -92,6 +92,15 @@ final class TemplateFixtures {
     return bind(design, "", "");
   }
 
+  SiteCheck.Inspection inspect(String design, String definitions, String library) {
+    var files = new LinkedHashMap<String, byte[]>();
+    for (var file : files(design, definitions, library)) {
+      var source = file.source();
+      files.put(source.path(), source.spelling(0, source.length()).getBytes(UTF_8));
+    }
+    return SiteCheck.inspect(world, files, kinds, path -> false, List.of());
+  }
+
   Outcome<BoundSite> bind(String design, String definitions, String library) {
     return Binder.bindWorld(world, files(design, definitions, library), kinds, path -> false, List.of());
   }
@@ -106,5 +115,13 @@ final class TemplateFixtures {
 
   Outcome<BoundSite> measure(String design, int limit) {
     return Binder.bindWorld(world, files(design, "", ""), kinds, path -> false, List.of(), limit);
+  }
+
+  Outcome<Integer> preflight(String design, int limit) {
+    var binder = new Binder(kinds, path -> false, List.of());
+    var graph = new TemplateGraph(List.of(parse("main/design.ae", design)), binder);
+    var findings = binder.sources().findings;
+    int units = new TemplateBudget(graph, limit).check();
+    return findings.isEmpty() ? new Outcome.Done<>(units) : new Outcome.Refused<>(findings);
   }
 }
