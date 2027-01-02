@@ -561,6 +561,7 @@ class FixtureConversionTest {
       case Syntax.IntegerValue _ -> fields.putIfAbsent(name, Kinds.Type.INTEGER);
       case Syntax.StringValue string -> choice(name, string.text(), fields, words);
       case Syntax.WordValue word -> choice(name, word.text(), fields, words);
+      case Syntax.Placeholder _ -> throw new AssertionError("expected an ordinary design");
       case Syntax.NumberValue _ -> fields.putIfAbsent(name, Kinds.Type.NUMBER);
       case Syntax.ListValue _, Syntax.RecordValue _ -> fields.putIfAbsent(name, Kinds.Type.BOX);
     }

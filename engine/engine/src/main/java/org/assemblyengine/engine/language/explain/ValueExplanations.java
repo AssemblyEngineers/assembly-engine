@@ -482,7 +482,7 @@ final class ValueExplanations {
           token.spelling().equals("[")
               ? "a list"
               : token.spelling().equals("{") ? "a record" : "`" + token.spelling() + "`";
-      case COMMENT, OTHER -> "`" + token.spelling() + "`";
+      case COMMENT, PLACEHOLDER, OTHER -> "`" + token.spelling() + "`";
     };
   }
 

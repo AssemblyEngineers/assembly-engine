@@ -39,6 +39,9 @@ class LanguageTest {
     assertEquals(List.of(), reading.findings());
     assertEquals(
         Files.readString(fixture.resolve("formatted.txt")), Language.canonical(reading.source()));
+    assertEquals(
+        Files.readString(fixture.resolve("formatted.txt")),
+        TunedCanonical.canonical(reading.source()).text());
   }
 
   @Test

@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.language.syntax;
 
 import java.util.List;
+import java.util.Optional;
 
 /// The parse tree of a file that matches the language grammar. Layout is gone and comments remain,
 /// in the order they were written, because canonical form keeps them. Every offset is an index into
@@ -11,7 +12,7 @@ public final class Syntax {
   /// A name: a block type, a block name or a member name.
   public record Name(int offset, String text) {}
 
-  /// A value: an integer, a decimal, a fraction, a string, a word, a list or a record.
+  /// A value, including an input reference in a template.
   public sealed interface Value extends ListEntry
       permits Scalar, NumberValue, ListValue, RecordValue {
     /// Where the value's first character is.
@@ -22,7 +23,11 @@ public final class Syntax {
   public sealed interface ListEntry permits Value, Comment {}
 
   /// A value that is one token.
-  public sealed interface Scalar extends Value permits IntegerValue, StringValue, WordValue {}
+  public sealed interface Scalar extends Value
+      permits IntegerValue, StringValue, WordValue, Placeholder {}
+
+  /// A whole value supplied by an input. The offset includes the dollar sign, the name does not.
+  public record Placeholder(int offset, String text) implements Scalar {}
 
   /// A word: a name written as a value, without quotes.
   public record WordValue(int offset, String text) implements Scalar {}
@@ -30,8 +35,8 @@ public final class Syntax {
   /// An integer, spelled as the file spells it.
   public record IntegerValue(int offset, String text) implements Scalar {}
 
-  /// A decimal or a fraction. Neither is a scalar, because only the value of a member may be one,
-  /// so a list never holds it.
+  /// A decimal or a fraction. An ordinary list never holds one. A bracketed input may hold
+  /// one so binding can identify the supplied value that fails a position check.
   public sealed interface NumberValue extends Value permits DecimalValue, FractionValue {
     /// The number as the file spells it.
     String text();
@@ -96,19 +101,66 @@ public final class Syntax {
   }
 
   /// What a record holds: a member, a nested block or a comment.
-  public sealed interface Entry permits Member, Block, Comment {}
+  public sealed interface Entry permits Member, Block, Each, Comment {}
 
   /// What a file holds: a block or a comment.
   public sealed interface FileItem permits Block, Comment {}
 
   /// A comment, from its `#` to the last character that is not a space or a tab.
-  record Comment(int offset, String text) implements Entry, FileItem, ListEntry {}
+  record Comment(int offset, String text) implements Entry, FileItem, ListEntry, ParameterEntry {}
 
   /// `name = value`.
   public record Member(Name name, Value value) implements Entry {}
 
-  /// `type name { ... }`.
-  public record Block(Name type, Name name, RecordValue body, int end) implements FileItem, Entry {}
+  /// An input declaration or an argument, with the comments around it kept in source order.
+  public sealed interface ParameterEntry permits Parameter, Comment {}
+
+  /// A declaration may omit its default. An argument always supplies a value.
+  public record Parameter(Name name, Optional<Value> value) implements ParameterEntry {}
+
+  /// The half-open range includes both parentheses. Omitted parentheses have no range.
+  public record Parameters(int offset, List<ParameterEntry> entries, int end) {
+    /// Copies the entries.
+    public Parameters {
+      entries = List.copyOf(entries);
+    }
+
+    /// The declarations or arguments, in written order.
+    public List<Parameter> items() {
+      return entries.stream()
+          .filter(Parameter.class::isInstance)
+          .map(Parameter.class::cast)
+          .toList();
+    }
+  }
+
+  /// A definition's keyword and optional input declarations.
+  public record Declaration(Name keyword, Optional<Parameters> parameters) {}
+
+  /// The template name and optional arguments following the equals sign.
+  public record Call(Name name, Optional<Parameters> parameters) {}
+
+  /// A reserved named row. The keyword marks the place to refuse it until rows are available.
+  public record Each(
+      Name keyword, Name name, Optional<Parameters> parameters, RecordValue body, int end)
+      implements Entry {}
+
+  /// A block, possibly a definition, a call or both. A call without braces has an empty body
+  /// at its end for traversal. Only a written body has a source range.
+  public record Block(
+      Name type,
+      Name name,
+      RecordValue body,
+      int end,
+      Optional<Declaration> declaration,
+      Optional<Call> call,
+      boolean hasBody)
+      implements FileItem, Entry {
+    /// An ordinary block always has a written body.
+    public Block(Name type, Name name, RecordValue body, int end) {
+      this(type, name, body, end, Optional.empty(), Optional.empty(), true);
+    }
+  }
 
   /// A whole file.
   public record FileTree(List<FileItem> items) {

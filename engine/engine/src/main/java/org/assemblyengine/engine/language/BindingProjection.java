@@ -147,7 +147,11 @@ final class BindingProjection {
     return switch (syntax) {
       case Syntax.StringValue string -> string.text();
       case Syntax.WordValue word -> word.text();
-      case Syntax.IntegerValue _, Syntax.NumberValue _, Syntax.ListValue _, Syntax.RecordValue _ ->
+      case Syntax.IntegerValue _,
+          Syntax.NumberValue _,
+          Syntax.ListValue _,
+          Syntax.RecordValue _,
+          Syntax.Placeholder _ ->
           throw new IllegalStateException("a bound text has no string or word token");
     };
   }
@@ -157,7 +161,11 @@ final class BindingProjection {
     return switch (syntax) {
       case Syntax.IntegerValue integer -> integer.text();
       case Syntax.NumberValue number -> Numbers.canonical(number.text());
-      case Syntax.StringValue _, Syntax.WordValue _, Syntax.ListValue _, Syntax.RecordValue _ ->
+      case Syntax.StringValue _,
+          Syntax.WordValue _,
+          Syntax.ListValue _,
+          Syntax.RecordValue _,
+          Syntax.Placeholder _ ->
           throw new IllegalStateException("a bound number has no number token");
     };
   }

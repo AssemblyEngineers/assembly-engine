@@ -146,6 +146,13 @@ public final class Language {
     }
 
     var findings = new ArrayList<Syntax>();
+    OptionalInt invalid = invalidTemplate(path, match.tree().get());
+    if (invalid.isPresent()) {
+      int[] place = place(text, invalid.getAsInt());
+      return new Reading(
+          new Source(path, text, Optional.empty()),
+          List.of(new Syntax(path, place[0], place[1], "unexpected_character")));
+    }
     for (Ebnf.Symbol integer : all(match.tree().get(), "Integer")) {
       var value = new BigInteger(spelling(text, integer));
       if (value.compareTo(ReferenceJson.MIN) < 0 || value.compareTo(ReferenceJson.MAX) > 0) {
@@ -155,6 +162,42 @@ public final class Language {
     }
 
     return new Reading(new Source(path, text, match.tree()), findings);
+  }
+
+  // The grammar's context restrictions apply to the whole subtree, including forwarded inputs.
+  private static OptionalInt invalidTemplate(String path, Ebnf.Symbol file) {
+    boolean ordinary =
+        path.equals(SITE_FILE)
+            || path.endsWith("/" + SITE_FILE)
+            || path.equals("world.ae")
+            || path.equals("assembly.ae")
+            || path.endsWith("/assembly.ae")
+            || path.endsWith(".aekit");
+    int first = Integer.MAX_VALUE;
+    for (Ebnf.Symbol item : file.all("block")) {
+      for (Ebnf.Symbol placeholder : all(item, "Placeholder")) {
+        first = Math.min(first, placeholder.start());
+      }
+    }
+    for (Ebnf.Symbol declaration : all(file, "declaration")) {
+      for (Ebnf.Symbol placeholder : all(declaration, "Placeholder")) {
+        first = Math.min(first, placeholder.start());
+      }
+    }
+    if (ordinary) {
+      for (Ebnf.Symbol definition : file.all("definition")) {
+        first = Math.min(first, definition.all("Name").get(1).start());
+      }
+      for (Ebnf.Symbol call : all(file, "call")) {
+        first = Math.min(first, call.start());
+      }
+      for (Ebnf.Symbol row : all(file, "row")) {
+        if (!row.all("arguments").isEmpty()) {
+          first = Math.min(first, row.first("arguments").start());
+        }
+      }
+    }
+    return first == Integer.MAX_VALUE ? OptionalInt.empty() : OptionalInt.of(first);
   }
 
   // The index of the first bracket or brace before `end` that opens a list or a record nested more
@@ -256,17 +299,91 @@ public final class Language {
   }
 
   private static void block(int[] text, Ebnf.Symbol block, StringBuilder out) {
-    out.append(header(text, block));
-    record(text, block.first("record"), 0, out);
+    out.append(header(text, block, 0));
+    if (block.all("record").isEmpty()) out.append('\n');
+    else record(text, block.first("record"), 0, out);
   }
 
-  private static String header(int[] text, Ebnf.Symbol block) {
+  /// Reads the written header, including any declaration, call or reserved row arguments.
+  public static String header(int[] text, Ebnf.Symbol block, int depth) {
     List<Ebnf.Symbol> names = block.all("Name");
-    return spelling(text, names.get(0)) + " " + spelling(text, names.get(1)) + " ";
+    var out = new StringBuilder();
+    if (block.name().equals("definition")) out.append("template ");
+    if (block.name().equals("row")) out.append("each ");
+    out.append(String.join(" ", names.stream().map(name -> spelling(text, name)).toList()));
+    if (!block.all("declarations").isEmpty()) {
+      parameters(text, block.first("declarations"), depth, out);
+    }
+    if (!block.all("call").isEmpty()) {
+      Ebnf.Symbol call = block.first("call");
+      out.append(" = ");
+      out.append(
+          String.join(".", call.all("Name").stream().map(name -> spelling(text, name)).toList()));
+      if (!call.all("arguments").isEmpty()) parameters(text, call.first("arguments"), depth, out);
+    }
+    if (!block.all("arguments").isEmpty()) parameters(text, block.first("arguments"), depth, out);
+    if (!block.all("record").isEmpty()) out.append(' ');
+    return out.toString();
+  }
+
+  private static void parameters(int[] text, Ebnf.Symbol parameters, int depth, StringBuilder out) {
+    var entries = new ArrayList<Ebnf.Symbol>();
+    for (Ebnf.Node child : parameters.children()) {
+      if (child instanceof Ebnf.Symbol symbol) {
+        if (symbol.name().equals("Gap")) entries.addAll(symbol.all("Comment"));
+        else entries.add(symbol);
+      }
+    }
+    List<String> values = entries.stream().map(entry -> parameter(text, entry, depth + 1)).toList();
+    String joined = "(" + String.join(", ", values) + ")";
+    int start = out.lastIndexOf("\n") + 1;
+    int before = out.codePointCount(start, out.length()) + (start == 0 ? depth * 2 : 0);
+    boolean comments = entries.stream().anyMatch(entry -> entry.name().equals("Comment"));
+    if (entries.isEmpty()
+        || (!comments
+            && !joined.contains("\n")
+            && before + joined.codePointCount(0, joined.length()) <= LINE_LIMIT)) {
+      out.append(joined);
+      return;
+    }
+    int last = entries.size() - 1;
+    while (last >= 0 && entries.get(last).name().equals("Comment")) last--;
+    out.append("(\n");
+    for (int i = 0; i < entries.size(); i++) {
+      indent(depth + 1, out);
+      out.append(values.get(i));
+      if (i < last && !entries.get(i).name().equals("Comment")) out.append(',');
+      out.append('\n');
+    }
+    indent(depth, out);
+    out.append(')');
+  }
+
+  private static String parameter(int[] text, Ebnf.Symbol entry, int depth) {
+    if (entry.name().equals("Comment")) return comment(text, entry);
+    String name = spelling(text, entry.first("Name"));
+    if (entry.all("input").isEmpty()) return name;
+    var value = (Ebnf.Symbol) entry.first("input").children().getFirst();
+    String written =
+        switch (value.name()) {
+          case "record" ->
+              inlineRecord(text, value).orElseGet(() -> recordText(text, value, depth));
+          case "inputList" -> {
+            var out = new StringBuilder();
+            list(text, value, depth, out);
+            yield out.substring(0, out.length() - 1);
+          }
+          default -> canonicalNumber(value.name(), spelling(text, value));
+        };
+    return name + " = " + written;
   }
 
   private static void nestedBlock(int[] text, Ebnf.Symbol block, int depth, StringBuilder out) {
-    String header = header(text, block);
+    String header = header(text, block, depth);
+    if (block.all("record").isEmpty()) {
+      out.append(header).append('\n');
+      return;
+    }
     Ebnf.Symbol body = block.first("record");
     Optional<String> line = inlineRecord(text, body).map(value -> header + value);
     if (line.isPresent()
@@ -311,7 +428,7 @@ public final class Language {
       indent(depth + 1, out);
       if (item.name().equals("Comment")) {
         out.append(comment(text, item)).append('\n');
-      } else if (item.name().equals("block")) {
+      } else if (item.name().equals("block") || item.name().equals("row")) {
         nestedBlock(text, item, depth + 1, out);
       } else {
         member(text, item, depth + 1, out);
@@ -389,7 +506,8 @@ public final class Language {
   }
 
   private static Optional<String> inlineList(int[] text, List<Ebnf.Symbol> layout) {
-    if (layout.stream().anyMatch(entry -> !entry.name().equals("listItem"))) {
+    if (layout.stream()
+        .anyMatch(entry -> !entry.name().equals("listItem") && !entry.name().equals("inputItem"))) {
       return Optional.empty();
     }
     List<String> values = layout.stream().map(item -> oneLine(text, item)).toList();
@@ -403,6 +521,11 @@ public final class Language {
   }
 
   private static String oneLine(int[] text, Ebnf.Symbol item) {
+    if (item.name().equals("inputItem")) {
+      var value = (Ebnf.Symbol) item.children().getFirst();
+      if (value.name().equals("listItem")) return oneLine(text, value);
+      return canonicalNumber(value.name(), spelling(text, value));
+    }
     if (!item.all("scalar").isEmpty()) {
       return spelling(text, item.first("scalar"));
     }
@@ -428,8 +551,8 @@ public final class Language {
 
       switch (symbol.name()) {
         case "Gap" -> found.addAll(symbol.all("Comment"));
-        case "scalarItems", "recordItems" -> gather(symbol, found);
-        case "listItem", "record" -> found.add(symbol);
+        case "scalarItems", "inputItems", "recordItems" -> gather(symbol, found);
+        case "inputItem", "listItem", "record" -> found.add(symbol);
         default -> {}
       }
     }
@@ -445,7 +568,7 @@ public final class Language {
 
       switch (symbol.name()) {
         case "Gap" -> items.addAll(symbol.all("Comment"));
-        case "block", "member", "Comment" -> items.add(symbol);
+        case "block", "definition", "row", "member", "Comment" -> items.add(symbol);
         default -> {}
       }
     }

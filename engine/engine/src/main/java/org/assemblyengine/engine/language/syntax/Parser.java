@@ -4,8 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Call;
 import org.assemblyengine.engine.language.syntax.Syntax.Comment;
 import org.assemblyengine.engine.language.syntax.Syntax.DecimalValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Declaration;
+import org.assemblyengine.engine.language.syntax.Syntax.Each;
 import org.assemblyengine.engine.language.syntax.Syntax.Entry;
 import org.assemblyengine.engine.language.syntax.Syntax.FileItem;
 import org.assemblyengine.engine.language.syntax.Syntax.FileTree;
@@ -15,6 +18,10 @@ import org.assemblyengine.engine.language.syntax.Syntax.ListEntry;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.Name;
+import org.assemblyengine.engine.language.syntax.Syntax.Parameter;
+import org.assemblyengine.engine.language.syntax.Syntax.ParameterEntry;
+import org.assemblyengine.engine.language.syntax.Syntax.Parameters;
+import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
@@ -53,10 +60,16 @@ public final class Parser {
 
   private static final int END = -1;
 
-  /// Whether a list may contain another list.
+  /// A bracketed input also allows numeric items for position checking.
   private enum ListDepth {
     OUTER,
-    INNER
+    INNER,
+    INPUT
+  }
+
+  private enum ParametersKind {
+    DECLARATIONS,
+    ARGUMENTS
   }
 
   /// What the items of a list are: scalars and lists of scalars, or records.
@@ -67,6 +80,7 @@ public final class Parser {
 
   private final SourceText source;
   private boolean assemblyDesign;
+  private boolean inDefinition;
   private int pos;
   private int failure = -1;
   private String expectation = "";
@@ -98,7 +112,7 @@ public final class Parser {
     return new Parser(source).result();
   }
 
-  /// Keep a dotted candidate intact until binding knows its declared type.
+  /// Designs admit templates and keep dotted candidates intact for binding.
   public static Result parseDesign(SourceText source) {
     var parser = new Parser(source);
     parser.assemblyDesign = true;
@@ -155,7 +169,7 @@ public final class Parser {
     return true;
   }
 
-  /// Matches `file ::= Gap? ( block ( Gap block )* Gap? )? Comment?`.
+  /// Matches a file of blocks and definitions separated by gaps.
   ///
   /// A comment that runs to the end of the file is taken by the gap, as the file's last `Comment`.
   /// Inside a record it leaves the end of the file where a member or a brace must be, so it fails
@@ -178,28 +192,103 @@ public final class Parser {
     return new FileTree(items);
   }
 
-  /// Matches `block ::= Name S Name S? record`.
+  /// A third word after `template` distinguishes a definition from the ordinary kind.
   private Optional<Block> block() {
+    inDefinition = false;
     Optional<Name> type = name();
     if (type.isEmpty() || !requireSpace()) {
       return Optional.empty();
     }
 
-    return candidate().flatMap(name -> block(type.orElseThrow(), name));
+    Optional<Name> second = candidate();
+    if (second.isEmpty()) return Optional.empty();
+    int space = skipSpace();
+    if (assemblyDesign
+        && type.get().text().equals("template")
+        && !second.get().text().contains(".")
+        && space > 0
+        && isNameStart(peek())) {
+      inDefinition = true;
+      return name()
+          .flatMap(name -> {
+            var declaration = new Declaration(type.get(), parameters(ParametersKind.DECLARATIONS));
+            return block(second.get(), name, Optional.of(declaration));
+          });
+    }
+    return block(type.get(), second.get(), Optional.empty());
   }
 
-  /// The first word and separating space are already consumed. Only top-level names can qualify.
-  private Optional<Block> block(Name type, Name name) {
+  /// A call can omit its body. Leave the gap after a bodyless call for the enclosing production.
+  private Optional<Block> block(Name type, Name name, Optional<Declaration> declaration) {
     skipSpace();
-    if (failed()) {
-      return Optional.empty();
+    Optional<Call> call = Optional.empty();
+    if (assemblyDesign && peek() == '=') {
+      pos++;
+      skipSpace();
+      call = candidate().map(target -> new Call(target, parameters(ParametersKind.ARGUMENTS)));
+      if (failed()) return Optional.empty();
+      int end = pos;
+      skipSpace();
+      if (peek() != '{') {
+        pos = end;
+        var body = new RecordValue(end, List.of());
+        return Optional.of(new Block(type, name, body, end, declaration, call, false));
+      }
     }
+    if (failed()) return Optional.empty();
     if (isNameStart(peek())) {
       fail("Expected `{` after `" + name.text() + "`.");
       return Optional.empty();
     }
 
-    return recordValue(name.text()).map(body -> new Block(type, name, body, pos));
+    Optional<RecordValue> body = recordValue(name.text());
+    if (body.isEmpty()) return Optional.empty();
+    return Optional.of(new Block(type, name, body.get(), pos, declaration, call, true));
+  }
+
+  /// Parentheses are optional. A gap belongs to the following production when they are absent.
+  private Optional<Parameters> parameters(ParametersKind kind) {
+    int before = pos;
+    skipSpace();
+    if (peek() != '(') {
+      pos = before;
+      return Optional.empty();
+    }
+    int start = pos++;
+    var entries = new ArrayList<ParameterEntry>();
+    skipGap(entries);
+    if (peek() != ')') {
+      while (!failed()) {
+        Optional<Parameter> parameter = parameter(kind);
+        if (parameter.isEmpty()) return Optional.empty();
+        entries.add(parameter.get());
+        skipGap(entries);
+        if (peek() != ',') break;
+        pos++;
+        skipGap(entries);
+      }
+    }
+    if (failed() || !expect(')')) return Optional.empty();
+    return Optional.of(new Parameters(start, entries, pos));
+  }
+
+  /// Only declarations can omit the equals sign and value.
+  private Optional<Parameter> parameter(ParametersKind kind) {
+    Optional<Name> name = name();
+    if (name.isEmpty()) return Optional.empty();
+    skipSpace();
+    if (kind == ParametersKind.DECLARATIONS && peek() != '=') {
+      return Optional.of(new Parameter(name.get(), Optional.empty()));
+    }
+    if (!assignment(name.get())) return Optional.empty();
+    skipSpace();
+    // A default must be literal even when it contains a list or a record.
+    boolean definition = inDefinition;
+    inDefinition = definition && kind == ParametersKind.ARGUMENTS;
+    Optional<Value> value =
+        peek() == '[' ? list(ListDepth.INPUT).map(item -> item) : value(name.get());
+    inDefinition = definition;
+    return value.map(item -> new Parameter(name.get(), Optional.of(item)));
   }
 
   /// A record holds members and nested blocks separated by gaps.
@@ -251,7 +340,7 @@ public final class Parser {
 
     int space = skipSpace();
     if (!failed() && space > 0 && isNameStart(peek())) {
-      return name().flatMap(child -> block(name.get(), child));
+      return name().flatMap(child -> nested(name.get(), child));
     }
     if (failed() || !assignment(name.get())) {
       return Optional.empty();
@@ -261,6 +350,17 @@ public final class Parser {
       return Optional.empty();
     }
     return value(name.get()).map(value -> new Member(name.get(), value));
+  }
+
+  /// Reserve the row syntax separately from an ordinary member or a call of kind `each`.
+  private Optional<Entry> nested(Name type, Name name) {
+    skipSpace();
+    if (assemblyDesign && type.text().equals("each") && peek() != '=') {
+      Optional<Parameters> arguments = parameters(ParametersKind.ARGUMENTS);
+      skipSpace();
+      return recordValue(name.text()).map(body -> new Each(type, name, arguments, body, pos));
+    }
+    return block(type, name, Optional.empty()).map(block -> block);
   }
 
   /// Reads the member's separator, distinguishing a missing separator from unexpected punctuation.
@@ -281,6 +381,7 @@ public final class Parser {
   /// Matches `value ::= Integer | Decimal | Fraction | String | Word | list | record`. A word is
   /// one token, so the code point after it tells the next member from the rest of the value.
   private Optional<Value> value(Name member) {
+    if (inDefinition && peek() == '$') return placeholder().map(value -> value);
     if (isNameStart(peek())) {
       return word().map(value -> value);
     }
@@ -290,6 +391,11 @@ public final class Parser {
       case '"' -> string().map(value -> value);
       default -> number();
     };
+  }
+
+  private Optional<Placeholder> placeholder() {
+    int start = pos++;
+    return name().map(name -> new Placeholder(start, name.text()));
   }
 
   /// A design's second word and word values may carry one assembly qualifier.
@@ -397,7 +503,7 @@ public final class Parser {
     }
 
     layout(depth, entries);
-    Items items = depth == ListDepth.OUTER && peek() == '{' ? Items.RECORDS : Items.SCALARS;
+    Items items = depth != ListDepth.INNER && peek() == '{' ? Items.RECORDS : Items.SCALARS;
     boolean more = !failed() && peek() != ']';
     while (more) {
       Optional<? extends Value> item = item(depth, items);
@@ -433,13 +539,16 @@ public final class Parser {
     if (items == Items.RECORDS) {
       return recordValue("");
     }
-    return depth == ListDepth.OUTER && peek() == '[' ? list(ListDepth.INNER) : scalar();
+    if (depth != ListDepth.INNER && peek() == '[') return list(ListDepth.INNER);
+    if (inDefinition && peek() == '$') return placeholder();
+    if (depth == ListDepth.INPUT && peek() != '"' && !isNameStart(peek())) return number();
+    return scalar();
   }
 
   /// Matches the layout between the parts of a list: a gap, which can hold comments, in an outer
   /// list, and a space in an inner one.
   private void layout(ListDepth depth, List<ListEntry> entries) {
-    if (depth == ListDepth.OUTER) {
+    if (depth != ListDepth.INNER) {
       skipGap(entries);
     } else {
       skipSpace();

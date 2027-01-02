@@ -61,6 +61,7 @@ final class TunedCanonical {
   static boolean joinable(Ebnf.Symbol record) {
     return Language.all(record, "Comment").isEmpty()
         && Language.all(record, "block").isEmpty()
+        && Language.all(record, "row").isEmpty()
         && Language.all(record, "recordItems").isEmpty();
   }
 
@@ -84,7 +85,12 @@ final class TunedCanonical {
       }
 
       List<Ebnf.Symbol> names = item.all("Name");
-      String head = spelling(names.get(0)) + " " + spelling(names.get(1)) + " ";
+      String head = Language.header(text, item, 0);
+      if (item.all("record").isEmpty()) {
+        out.append(head).append('\n');
+        if (i < items.size() - 1) out.append('\n');
+        continue;
+      }
       Ebnf.Symbol record = item.first("record");
       boolean fits =
           !ShapeSyntax.members(record).isEmpty()
@@ -118,11 +124,16 @@ final class TunedCanonical {
       ShapeSyntax.indent(depth + 1, out);
       if (item.name().equals("Comment")) {
         out.append(ShapeSyntax.comment(text, item)).append('\n');
-      } else if (item.name().equals("block")) {
-        List<Ebnf.Symbol> names = item.all("Name");
-        String head = spelling(names.get(0)) + " " + spelling(names.get(1)) + " ";
+      } else if (item.name().equals("block") || item.name().equals("row")) {
+        String head = Language.header(text, item, depth + 1);
         out.append(head);
-        recordValue(item.first("record"), new Place(2 * (depth + 1), codePoints(head), false));
+        if (!item.all("record").isEmpty()) {
+          int before = head.lastIndexOf('\n') + 1;
+          int width = head.codePointCount(before, head.length());
+          int indent = 2 * (depth + 1);
+          recordValue(
+              item.first("record"), new Place(indent, before == 0 ? width : width - indent, false));
+        }
         out.append('\n');
       } else {
         member(item, depth + 1);
