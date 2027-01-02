@@ -102,14 +102,21 @@ final class WorkerSetting implements Setting {
 
   @Override
   public int choiceOrDefault() {
-    return member.choices().indexOf(choiceWordOrDefault());
+    Values.requireFixed(member);
+    return member.choices().indexOf(choiceWordOrDefault().text());
   }
 
   /// Reads the word itself so inheriting declarations can use their own order.
-  String choiceWordOrDefault() {
+  @Override
+  public Name choiceWord() {
+    return read(Member.Type.CHOICE, Values::choiceWord);
+  }
+
+  @Override
+  public Name choiceWordOrDefault() {
     return value != null
-        ? read(Member.Type.CHOICE, Values::string)
-        : ((MemberPresentation.ChoiceValue) fallback(Member.Type.CHOICE)).word();
+        ? choiceWord()
+        : new Name(((MemberPresentation.ChoiceValue) fallback(Member.Type.CHOICE)).word());
   }
 
   @Override

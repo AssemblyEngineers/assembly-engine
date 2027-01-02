@@ -28,6 +28,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.LibraryPath;
 import org.assemblyengine.engine.schema.Forms;
+import org.assemblyengine.engine.solve.SavedChoice;
 import org.assemblyengine.engine.solve.BlockDefaultObservations;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedSolverInputs.PhysicalCheck;
@@ -968,7 +969,7 @@ public final class SolvedData {
       String presence = text(declaration.get(THIRD_INDEX));
       if (!presence.equals("REQUIRED") && !presence.equals("OPTIONAL")) throw invalid();
 
-      List<JsonValue> choices = choices(type, declaration.get(FOURTH_INDEX));
+      JsonValue choices = choices(type, declaration.get(FOURTH_INDEX));
       List<JsonValue> fields = fields(type, declaration.get(FIFTH_INDEX));
       List<JsonValue> held = array(declaration.get(SIXTH_INDEX));
       if (unwritten(type, choices, fields, held, groupState) && canDefault(type, presence)) {
@@ -986,7 +987,7 @@ public final class SolvedData {
   /// An unwritten value can have a fallback only if its declaration allows one.
   private static boolean unwritten(
       String type,
-      List<JsonValue> choices,
+      JsonValue choices,
       List<JsonValue> fields,
       List<JsonValue> held,
       State groupState) {
@@ -1011,12 +1012,13 @@ public final class SolvedData {
   }
 
   /// Checks the choices of a declaration.
-  private static List<JsonValue> choices(String type, JsonValue value) {
+  private static JsonValue choices(String type, JsonValue value) {
+    if (SavedChoice.source(type, value).isPresent()) return value;
     List<JsonValue> choices = array(value);
     if (type.equals("CHOICE") == choices.isEmpty()) throw invalid();
     var seen = new LinkedHashSet<String>();
     for (JsonValue choice : choices) if (!seen.add(name(choice))) throw invalid();
-    return choices;
+    return value;
   }
 
   /// Checks record fields, whose order is declaration order rather than name order.
@@ -1038,14 +1040,16 @@ public final class SolvedData {
 
   /// Checks a typed setting or record field without coercing it.
   private static void typed(
-      String type, List<JsonValue> choices, List<JsonValue> fields, JsonValue value) {
+      String type, JsonValue choices, List<JsonValue> fields, JsonValue value) {
     switch (type) {
       case "INTEGER" -> integer(value);
       case "RESOURCE_ID" -> {
         if (!text(value).matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) throw invalid();
       }
       case "CHOICE" -> {
-        if (integer(value) < 0 || integer(value) >= choices.size()) throw invalid();
+        if (choices instanceof JsonObject) {
+          name(value);
+        } else if (integer(value) < 0 || integer(value) >= array(choices).size()) throw invalid();
       }
       case "BOX" -> box(value);
       case "POSITIONS" -> array(value).forEach(SolvedData::position);
@@ -1061,7 +1065,7 @@ public final class SolvedData {
             List<JsonValue> field = exact(fields.get(i), FIELD_SIZE);
             typed(
                 text(field.get(SECOND_INDEX)),
-                array(field.get(FOURTH_INDEX)),
+                field.get(FOURTH_INDEX),
                 List.of(),
                 record.get(i));
           }

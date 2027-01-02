@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.LibraryPath;
@@ -28,7 +29,11 @@ public final class PresentationChecks {
   private static final int DESCRIPTION_LIMIT = 240;
   private static final int UNIT_LIMIT = 24;
 
-  private PresentationChecks() {}
+  private final Function<Member, List<String>> words;
+
+  PresentationChecks(Function<Member, List<String>> words) {
+    this.words = words;
+  }
 
   /// A refused presentation with the member, field or group name to report.
   public record Refusal(Cause cause, String subject) {}
@@ -36,11 +41,20 @@ public final class PresentationChecks {
   /// Gives the first kind presentation refusal using the component's accepted settings.
   public static Optional<Refusal> kind(
       List<Member> members, MemberPresentation.Kind facts, List<Member> settings) {
-    return of(members, facts, Scope.KIND, settings);
+    return new PresentationChecks(Member::choices).of(members, facts, Scope.KIND, settings);
   }
 
   /// Checks only the presentation facts available to a settings declaration.
   static Optional<Refusal> settings(List<Member> members, MemberPresentation.Kind facts) {
+    return new PresentationChecks(Member::choices).of(members, facts, Scope.SETTINGS, List.of());
+  }
+
+  Optional<Refusal> registeredKind(
+      List<Member> members, MemberPresentation.Kind facts, List<Member> settings) {
+    return of(members, facts, Scope.KIND, settings);
+  }
+
+  Optional<Refusal> registeredSettings(List<Member> members, MemberPresentation.Kind facts) {
     return of(members, facts, Scope.SETTINGS, List.of());
   }
 
@@ -52,7 +66,7 @@ public final class PresentationChecks {
   }
 
   /// Validates display groups before checking the declarations.
-  private static Optional<Refusal> of(
+  private Optional<Refusal> of(
       List<Member> members, MemberPresentation.Kind facts, Scope scope, List<Member> settings) {
     if (facts.groups().isEmpty() && facts.members().isEmpty()) return Optional.empty();
     var ids = new LinkedHashSet<Name>();
@@ -65,7 +79,7 @@ public final class PresentationChecks {
   }
 
   /// Resolves presentations against the corresponding declarations, including record fields.
-  private static Optional<Refusal> declarations(
+  private Optional<Refusal> declarations(
       List<Declaration> declarations,
       List<Member> members,
       Set<Name> groups,
@@ -78,6 +92,8 @@ public final class PresentationChecks {
       String subject = prefix + member.name().text();
       if (!seen.add(member.name())
           || !members.contains(member)
+          || members.stream().filter(member::equals).noneMatch(
+              declared -> declared.choiceSocket().equals(member.choiceSocket()))
           || (scope != Scope.KIND && !declaration.fields().isEmpty())) return invalid(subject);
       Optional<Cause> cause = check(member, declaration.facts(), members, groups, scope, settings);
       if (cause.isPresent()) return Optional.of(new Refusal(cause.orElseThrow(), subject));
@@ -95,7 +111,7 @@ public final class PresentationChecks {
   }
 
   /// Resolves each fact against the member's type, words and enclosing groups.
-  private static Optional<Cause> check(
+  private Optional<Cause> check(
       Member member,
       MemberPresentation facts,
       List<Member> siblings,
@@ -146,7 +162,7 @@ public final class PresentationChecks {
   }
 
   /// Footprints and conditions describe editing a kind, where condition targets share a scope.
-  private static boolean invalidKindControls(
+  private boolean invalidKindControls(
       Member member, MemberPresentation facts, List<Member> siblings, Scope scope) {
     return (facts.footprint() && !validFootprint(member.type(), scope))
         || (facts.appliesWhen().isPresent()
@@ -168,13 +184,13 @@ public final class PresentationChecks {
   }
 
   /// Resolves a condition in the target's declaration scope and checks its words.
-  private static boolean validCondition(Member target, Condition condition, List<Member> siblings) {
+  private boolean validCondition(Member target, Condition condition, List<Member> siblings) {
     List<String> words = condition.words();
     if (target.name().equals(condition.member()) || words.isEmpty()) return false;
     for (Member controller : siblings) {
       if (!controller.name().equals(condition.member())) continue;
       if (controller.type() != Member.Type.CHOICE) return false;
-      List<String> choices = controller.choices();
+      List<String> choices = this.words.apply(controller);
       if (words.size() > choices.size()) return false;
       if (words.size() == 1) return choices.contains(words.getFirst());
 
@@ -191,7 +207,9 @@ public final class PresentationChecks {
   private static boolean validInheritance(Member member, Name target, List<Member> settings) {
     for (Member setting : settings) {
       if (setting.name().equals(target)) {
-        return setting.type() == member.type() && member.choices().containsAll(setting.choices());
+        return setting.type() == member.type()
+            && member.choiceSocket().equals(setting.choiceSocket())
+            && member.choices().containsAll(setting.choices());
       }
     }
     return false;
@@ -208,13 +226,13 @@ public final class PresentationChecks {
   /// Accepts a default only for an optional member of the same type. An element or a data file is a
   /// default only for a member of a kind, since a record field and a setting name nothing that a
   /// site could follow.
-  private static boolean validDefault(Member member, Scalar value, Scope scope) {
+  private boolean validDefault(Member member, Scalar value, Scope scope) {
     if (member.presence() != Member.Presence.OPTIONAL) return false;
     return switch (value) {
       case IntegerValue _ -> member.type() == Member.Type.INTEGER;
       case NumberValue _ -> member.type() == Member.Type.NUMBER;
       case ChoiceValue(String word) ->
-          member.type() == Member.Type.CHOICE && member.choices().contains(word);
+          member.type() == Member.Type.CHOICE && words.apply(member).contains(word);
       case ElementValue _ -> scope == Scope.KIND && member.type() == Member.Type.ELEMENT;
       case DataFileValue(String file) ->
           scope == Scope.KIND
@@ -263,13 +281,13 @@ public final class PresentationChecks {
   }
 
   /// Refuses unadorned choice facts, repeated facts and words the member did not declare.
-  private static boolean validChoices(Member member, List<MemberPresentation.Choice> choices) {
+  private boolean validChoices(Member member, List<MemberPresentation.Choice> choices) {
     if (choices.isEmpty()) return true;
     if (member.type() != Member.Type.CHOICE) return false;
     var seen = new LinkedHashSet<String>();
     for (var choice : choices) {
       if (!seen.add(choice.word())
-          || !member.choices().contains(choice.word())
+          || !words.apply(member).contains(choice.word())
           || (choice.label().isEmpty() && choice.description().isEmpty())
           || choice.label().filter(text -> invalidText(text, LABEL_LIMIT)).isPresent()
           || choice

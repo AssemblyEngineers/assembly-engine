@@ -92,6 +92,7 @@ final class TemplateInputs {
   record Use(Field field, Type type, Origin origin, Extent extent, Placeholder placeholder) {
     /// Describe the field's choices or the particular form its value must take.
     String requirement() {
+      if (field.socket().isPresent()) return field.socket().orElseThrow().alternatives();
       if (!field.choices().isEmpty()) return "one of " + String.join(", ", field.choices());
       if (field.kind() == Kind.RESOURCE_ID) {
         return "a quoted resource ID with a lowercase namespace, a colon and a lowercase path";
@@ -135,6 +136,9 @@ final class TemplateInputs {
 
     /// Describe the combined constraint, keeping any more specific string requirement.
     String requirement() {
+      for (var use : uses) {
+        if (use.field().socket().isPresent()) return use.requirement();
+      }
       if (!choices.isEmpty()) return "one of " + String.join(", ", choices);
       if (type == Type.STRING) {
         for (var use : uses) {
@@ -443,6 +447,16 @@ final class TemplateInputs {
       Input input, Value value, @Nullable Instance instance, String template, Supply supply) {
     for (var use : input.uses) {
       if (!valid(use, value)) {
+        if (use.field().socket().isPresent() && value instanceof WordValue word) {
+          var socket = use.field().socket().orElseThrow();
+          sources.finding(
+              supply == Supply.DEFAULT ? Code.TEMPLATE_TYPE : Code.TEMPLATE_VALUE,
+              supply == Supply.DEFAULT ? Cause.INVALID_DEFAULT : Cause.WRONG_TYPE,
+              socket.unsupported(word.text()), socket.alternatives(),
+              value(owner.source(), value, supply == Supply.DEFAULT ? "Default" : "Argument"),
+              use.origin());
+          return;
+        }
         bad(input, value, instance, template, supply, use);
         return;
       }

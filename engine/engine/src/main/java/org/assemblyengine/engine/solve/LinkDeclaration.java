@@ -16,6 +16,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.extension.api.Name;
@@ -27,6 +28,7 @@ record LinkDeclaration(
     String type,
     boolean optional,
     List<String> choices,
+    Optional<JsonObject> socket,
     List<LinkDeclaration> fields,
     JsonValue localNames,
     JsonValue fallback) {
@@ -36,7 +38,7 @@ record LinkDeclaration(
       Set.of("POSITIONS", "INTEGERS", "ELEMENTS", "RECORDS", "SLOT");
 
   LinkDeclaration {
-    choices = List.copyOf(choices);
+    choices = socket.isPresent() ? List.of() : List.copyOf(choices);
     fields = List.copyOf(fields);
   }
 
@@ -57,6 +59,7 @@ record LinkDeclaration(
         type,
         kind.optional().contains(name),
         kind.choices().getOrDefault(name, List.of()),
+        SocketFacts.from(kind.presentation().member(name).facts()).map(SavedChoice::identity),
         kind.fields().getOrDefault(name, List.of()).stream().map(LinkDeclaration::field).toList(),
         Optional.ofNullable(kind.names().get(name))
             .<JsonValue>map(LinkDeclaration::local)
@@ -71,6 +74,7 @@ record LinkDeclaration(
         field.type(),
         field.optional(),
         field.choices(),
+        field.socket().map(SavedChoice::identity),
         List.of(),
         field.names().<JsonValue>map(LinkDeclaration::local).orElse(JsonNull.NULL),
         JsonNull.NULL);
@@ -88,7 +92,7 @@ record LinkDeclaration(
             new JsonString(name),
             new JsonString(type),
             optional ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-            SolveInputs.encodeKinds(choices),
+            socket.<JsonValue>map(identity -> identity).orElseGet(() -> SolveInputs.encodeKinds(choices)),
             new JsonArray(fields.stream().<JsonValue>map(LinkDeclaration::wire).toList()),
             localNames,
             fallback));
@@ -108,8 +112,10 @@ record LinkDeclaration(
     String type = text(items.get(1));
     if (!SCALARS.contains(type) && (field || !MEMBERS.contains(type))) throw SolveInputs.invalid();
     boolean optional = (JsonBoolean) items.get(2) == JsonBoolean.TRUE;
-    var choices = words(items.get(3));
-    if (type.equals("CHOICE") == choices.isEmpty() || Set.copyOf(choices).size() != choices.size())
+    var socket = SavedChoice.source(type, items.get(3));
+    var choices = socket.isPresent() ? List.<String>of() : words(items.get(3));
+    if (socket.isEmpty() && (type.equals("CHOICE") == choices.isEmpty()
+        || Set.copyOf(choices).size() != choices.size()))
       throw SolveInputs.invalid();
     var fields = fields(type, items.get(4));
     var local = items.get(5);
@@ -119,7 +125,7 @@ record LinkDeclaration(
       if (!type.equals("ELEMENT") || field || !optional) throw SolveInputs.invalid();
       word(fallback);
     }
-    return new LinkDeclaration(name, type, optional, choices, fields, local, fallback);
+    return new LinkDeclaration(name, type, optional, choices, socket, fields, local, fallback);
   }
 
   /// Only a local NAME carries a scope and use.
@@ -159,7 +165,8 @@ record LinkDeclaration(
       case "ELEMENT", "NAME", "SLOT" -> word(value);
       case "ELEMENTS" -> words(value);
       case "CHOICE" -> {
-        if (!choices.contains(word(value))) throw SolveInputs.invalid();
+        String selected = word(value);
+        if (socket.isEmpty() && !choices.contains(selected)) throw SolveInputs.invalid();
       }
       case "RESOURCE_ID" -> {
         if (!ResourceLocation.isValid(text(value))) throw SolveInputs.invalid();

@@ -23,6 +23,13 @@ final class DeclaredDefaults {
     }
   }
 
+  /// Only a fixed declaration has a stable index.
+  static void requireFixed(Member member) {
+    if (member.choiceSocket().isPresent()) {
+      throw new IllegalArgumentException("A socket choice has no index. Use a choiceWord read instead.");
+    }
+  }
+
   /// Gets the registered default of an unset scalar, or refuses the read.
   static Scalar require(List<Declaration> presentation, Member member) {
     return find(presentation, member)

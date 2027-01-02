@@ -2,6 +2,11 @@
 
 ## After Assembly Engine 0.7.0
 
+Components that declare a choice from a socket or use the new word reads require
+the first release of `ae` carrying extension API 0.5.41. Set `"api": "0.5.41"` in
+`component.json` and rebuild before publishing. Older engines refuse the component
+with `AE8006` before loading it. Update Studio before editing these fields.
+
 Components that open a socket or offer an implementation require the first release of
 `ae` carrying extension API 0.5.38. Set `"api": "0.5.38"` in `component.json` and rebuild
 before publishing. Older engines refuse the component with `AE8006` before loading it.

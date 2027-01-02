@@ -3,13 +3,20 @@
 The guides on the website show [how to write an extension](https://assemblyengine.org/docs/latest/extensions/overview/).
 This page covers the newest calls and what each one requires.
 
-Use `org.assemblyengine:extension-api:0.5.38` to register kinds and lower elements,
+Use `org.assemblyengine:extension-api:0.5.41` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.23` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.38 accepts components declaring 0.5.38 and earlier 0.5
+that carries extension API 0.5.41 accepts components declaring 0.5.41 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.7.0 carries extension API 0.5.34.
+
+For [socket choices](../contracts/socket-choices.md), declare `"api": "0.5.41"`.
+Use `Member.choice(name, socket)` for a member, setting or record field. Read it
+with `choiceWord(name)` and handle the returned `Name` directly. A default must
+come from the declaring component or a direct requirement. Explicit selections
+can use any offered word. Update Studio before editing socket choices. Studio
+0.7.0 selects the first word for an unset field and fails on an empty list.
 
 For [sockets](../contracts/sockets.md), declare `"api": "0.5.38"` in `component.json`.
 Export a public, non-sealed interface with its `Socket<T>` declaration and open it with

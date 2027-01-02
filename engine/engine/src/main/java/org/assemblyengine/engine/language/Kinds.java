@@ -10,6 +10,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.extension.api.NestedBlock;
 
 /// What the binding stage knows of a site's components: the id of each component its lock locks,
@@ -158,11 +159,17 @@ public record Kinds(
       Optional<org.assemblyengine.extension.api.Member.LocalNames> names,
       boolean kit,
       Optional<String> byDefault,
-      org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
+      org.assemblyengine.engine.editor.EditorResult.NameRule rule,
+      Optional<SocketFacts> socket) {
     /// Copies the choices and the fields.
     public Declared {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
+    }
+
+    /// A member without a socket source.
+    public Declared(Type type, boolean optional, List<String> choices, List<Field> fields, boolean solved, Optional<org.assemblyengine.extension.api.Member.LocalNames> names, boolean kit, Optional<String> byDefault, org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
+      this(type, optional, choices, fields, solved, names, kit, byDefault, rule, Optional.empty());
     }
 
     /// A member with no additional name requirement.
@@ -245,10 +252,16 @@ public record Kinds(
       boolean optional,
       List<String> choices,
       Optional<org.assemblyengine.extension.api.Member.LocalNames> names,
-      org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
+      org.assemblyengine.engine.editor.EditorResult.NameRule rule,
+      Optional<SocketFacts> socket) {
     /// Copies the choices.
     public Field {
       choices = List.copyOf(choices);
+    }
+
+    /// A field without a socket source.
+    public Field(String name, Type type, boolean optional, List<String> choices, Optional<org.assemblyengine.extension.api.Member.LocalNames> names, org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
+      this(name, type, optional, choices, names, rule, Optional.empty());
     }
 
     /// A field with no additional name requirement.

@@ -17,6 +17,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.language.Binder;
 import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.engine.language.CanonicalText;
@@ -517,10 +518,16 @@ public final class EditorQueries {
       EditorResult.MemberPresentation facts) {
     var help = MemberHelp.choiceFacts(facts);
     var preferred = facts.text("default");
+    var socket = SocketFacts.from(facts.facts());
     for (String word : words) {
+      var description = MemberHelp.text(help.get(word), "description");
+      if (socket.isPresent()) {
+        var provider = socket.orElseThrow().providers().get(new org.assemblyengine.extension.api.Name(word));
+        description = Optional.of("Offered by " + provider + "." + description.map(text -> " " + text).orElse(""));
+      }
       var info =
           new EditorQuery.ChoiceInfo(
-              MemberHelp.text(help.get(word), "description"),
+              description,
               preferred.filter(word::equals).isPresent());
       items.putIfAbsent(
           word,

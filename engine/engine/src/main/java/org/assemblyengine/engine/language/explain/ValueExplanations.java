@@ -36,6 +36,11 @@ final class ValueExplanations {
   /// Explains a rejected member or record field value (`AE2004` and `AE2500`).
   static void value(Explainer explainer, Draft draft, Located at) {
     var finding = (Finding.Named) draft.finding();
+    if (finding.code() == Code.CHOICE && !finding.reason().isEmpty()) {
+      draft.fact("member", finding.name()).fact("expected_type", "CHOICE")
+          .summary(finding.reason());
+      return;
+    }
     if (finding.code() == Code.VALUE && !finding.reason().isEmpty()) {
       draft
           .fact("member", finding.name())

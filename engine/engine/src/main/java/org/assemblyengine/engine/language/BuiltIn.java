@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Member.LocalNames;
+import org.assemblyengine.engine.editor.SocketFacts;
 
 /// A block type the language itself defines for design files, and the members its blocks hold. The
 /// `site` block of `site.ae` is the other built-in type. No element kind may be named after either.
@@ -82,10 +83,16 @@ public enum BuiltIn {
       List<String> choices,
       List<Field> fields,
       Optional<LocalNames> names,
-      org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
+      org.assemblyengine.engine.editor.EditorResult.NameRule rule,
+      Optional<SocketFacts> socket) {
     Field {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
+    }
+
+    /// A field without a socket source.
+    Field(String name, Kind kind, boolean optional, List<String> choices, List<Field> fields, Optional<LocalNames> names, org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
+      this(name, kind, optional, choices, fields, names, rule, Optional.empty());
     }
 
     /// A field with no additional name requirement.

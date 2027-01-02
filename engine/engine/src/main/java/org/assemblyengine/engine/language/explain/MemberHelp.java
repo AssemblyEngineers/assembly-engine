@@ -99,7 +99,8 @@ final class MemberHelp {
   }
 
   static boolean hasChoiceHelp(MemberPresentation facts) {
-    return facts.facts().members().get("choices") instanceof JsonArray rows
+    return facts.facts().members().containsKey("socket")
+        || facts.facts().members().get("choices") instanceof JsonArray rows
         && !rows.elements().isEmpty();
   }
 
@@ -107,7 +108,7 @@ final class MemberHelp {
   static Optional<String> detail(MemberPresentation facts, List<String> words, ValueHelp help) {
     var text = new StringJoiner("\n\n");
     facts.text("description").ifPresent(text::add);
-    if (hasChoiceHelp(facts) && !words.isEmpty()) text.add(choices(facts, words));
+    if (hasChoiceHelp(facts)) text.add(choices(facts, words));
     help.guidance().ifPresent(text::add);
     applicability(facts).ifPresent(text::add);
     return text.length() == 0 ? Optional.empty() : Optional.of(text.toString());
@@ -122,12 +123,15 @@ final class MemberHelp {
   /// The declared words are the syntax. A label, even when supplied, never replaces a word.
   private static String choices(MemberPresentation facts, List<String> words) {
     var help = choiceFacts(facts);
+    var socket = org.assemblyengine.engine.editor.SocketFacts.from(facts.facts());
+    if (socket.isPresent() && words.isEmpty()) return socket.orElseThrow().alternatives();
     var text = new StringJoiner("\n");
     for (String word : words.subList(0, Math.min(words.size(), CHOICE_LIMIT))) {
       JsonObject row = help.get(word);
       text.add(
           "• "
               + word
+              + socket.map(source -> " from " + source.providers().get(new org.assemblyengine.extension.api.Name(word))).orElse("")
               + text(row, "label").map(label -> " (" + label + ")").orElse("")
               + text(row, "description").map(description -> ": " + description).orElse(""));
     }

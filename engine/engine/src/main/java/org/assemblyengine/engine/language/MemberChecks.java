@@ -9,8 +9,10 @@ import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.language.Site.MemberValue;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.language.syntax.SourceText;
@@ -186,6 +188,11 @@ final class MemberChecks {
   /// Checks that a value is a word that is one of the words a choice declares. A string is a quoted
   /// word and is judged no further.
   static Outcome<MemberValue> choice(SourceText source, Member member, List<String> choices) {
+    return choice(source, member, choices, Optional.empty());
+  }
+
+  static Outcome<MemberValue> choice(SourceText source, Member member, List<String> choices,
+      Optional<SocketFacts> socket) {
     if (member.value() instanceof StringValue string) {
       return refused(quotedWord(source, member, string));
     }
@@ -195,6 +202,10 @@ final class MemberChecks {
 
     if (!choices.contains(word.text())) {
       Place place = Positions.at(source, word.offset());
+      if (socket.isPresent()) {
+        return refused(new Finding.Named(Code.CHOICE, Cause.UNSUPPORTED_CHOICE, place,
+            member.name().text(), FindingCells.NONE, socket.orElseThrow().unsupported(word.text())));
+      }
       return refused(
           new Finding.Named(Code.CHOICE, Cause.UNSUPPORTED_CHOICE, place, member.name().text()));
     }

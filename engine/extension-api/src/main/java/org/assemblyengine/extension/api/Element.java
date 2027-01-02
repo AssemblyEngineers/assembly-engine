@@ -47,6 +47,15 @@ public interface Element {
   ///   has no default
   int choiceOrDefault(Member member);
 
+  /// Returns the written or default choice word for a fixed or socket choice.
+  ///
+  /// @param member the declaration of the choice
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWordOrDefault(Member member) {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
+
   /// Reads the written integer or, if unset, reads the inherited setting with
   /// [Setting#integerOrDefault()].
   ///
@@ -76,6 +85,15 @@ public interface Element {
   /// @throws IllegalArgumentException if the declaration fails to match, or the member is unset and
   ///   has no inherited value
   int choiceOrSetting(Member member);
+
+  /// Returns the written or inherited choice word for a fixed or socket choice.
+  ///
+  /// @param member the declaration of the choice
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWordOrSetting(Member member) {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
 
   /// Reads the name a member of type [Member.Type#ELEMENT] holds, or the kind's default element if
   /// the member is unset.
@@ -183,6 +201,15 @@ public interface Element {
   /// @throws IllegalArgumentException when the kind declares no member of that name and type
   /// @throws IllegalStateException when the design left the member out
   int choice(Name member);
+
+  /// Returns the written choice word for a fixed or socket choice.
+  ///
+  /// @param member the name of the choice
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWord(Name member) {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
 
   /// The number of items of a member of type [Member.Type#RECORDS] or [Member.Type#ELEMENTS], which
   /// is 0 for a list the design left empty.

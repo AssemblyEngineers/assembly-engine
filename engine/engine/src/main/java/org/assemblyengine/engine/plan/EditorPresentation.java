@@ -11,6 +11,8 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
+import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.registry.Registration;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
@@ -19,6 +21,38 @@ import org.assemblyengine.extension.api.Rational;
 /// Captures a kind's presentation independently of the declarations used by binding and lowering.
 public final class EditorPresentation {
   private EditorPresentation() {}
+
+  /// A socket is part of the declaration even when its author supplies no display facts.
+  static EditorResult.Presentation withSockets(
+      Map<String, Kinds.Declared> declared, EditorResult.Presentation presentation) {
+    var members = new LinkedHashMap<>(presentation.members());
+    declared.forEach((name, member) -> {
+      var original = presentation.member(name);
+      var fields = new LinkedHashMap<>(original.fields());
+      for (var field : member.fields()) {
+        field.socket().ifPresent(socket -> fields.put(field.name(),
+            socketFacts(original.field(field.name()).facts(), socket)));
+      }
+      var facts = member.socket().map(socket -> socketFacts(original.facts(), socket))
+          .orElse(original.facts());
+      if (!facts.members().isEmpty() || !fields.isEmpty()) {
+        members.put(name, new EditorResult.MemberPresentation(facts, fields));
+      }
+    });
+    return new EditorResult.Presentation(members, presentation.groups());
+  }
+
+  private static JsonObject socketFacts(JsonObject facts, SocketFacts socket) {
+    var result = new LinkedHashMap<>(facts.members());
+    result.put("socket", socket.wire());
+    if (result.get("choices") instanceof JsonArray(var rows)) {
+      var byWord = new LinkedHashMap<String, JsonValue>();
+      rows.forEach(row -> byWord.put(((JsonString) ((JsonObject) row).members().get("word")).value(), row));
+      result.put("choices", new JsonArray(socket.words().stream()
+          .filter(byWord::containsKey).map(byWord::get).toList()));
+    }
+    return new JsonObject(result);
+  }
 
   /// Projects the registered member and field facts in wire value form.
   static EditorResult.Presentation of(Registration registration) {
@@ -119,6 +153,9 @@ public final class EditorPresentation {
 
   /// Looks up descriptions in order without changing the words or their indices.
   private static JsonArray choices(Member member, List<MemberPresentation.Choice> facts) {
+    if (member.choiceSocket().isPresent()) {
+      return new JsonArray(facts.stream().map(EditorPresentation::choice).toList());
+    }
     var byWord = new LinkedHashMap<String, MemberPresentation.Choice>();
     facts.forEach(choice -> byWord.put(choice.word(), choice));
     return new JsonArray(

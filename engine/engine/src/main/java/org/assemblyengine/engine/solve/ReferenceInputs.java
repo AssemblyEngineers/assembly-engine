@@ -10,6 +10,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.Kind;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
@@ -99,7 +100,7 @@ record ReferenceInputs(SolvedBinding binding, String owner) {
       }
       if (value == null) return omission(path);
       member.validate(value);
-      return new Input(source, convert(path, member, value));
+      return input(path, member, value, source, Optional.empty());
     }
 
     /// An inherited choice uses the member's order, which can differ from the setting's.
@@ -124,6 +125,7 @@ record ReferenceInputs(SolvedBinding binding, String owner) {
               path.type().name(),
               group.optional().contains(name),
               choices,
+              SocketFacts.from(group.presentation().member(name).facts()).map(SavedChoice::identity),
               List.of(),
               JsonNull.NULL,
               JsonNull.NULL);
@@ -132,7 +134,14 @@ record ReferenceInputs(SolvedBinding binding, String owner) {
       declaration.validate(value);
       var source = written.isPresent() ? Source.WRITTEN : Source.DEFAULT;
       if (inherited) source = written.isPresent() ? Source.SETTING : Source.SETTING_DEFAULT;
-      return new Input(source, convert(path, declaration, value), Optional.of(setting));
+      return input(path, declaration, value, source, Optional.of(setting));
+    }
+
+    private Input input(Path path, LinkDeclaration member, JsonValue value, Source source,
+        Optional<SettingSource> setting) {
+      var word = path.type() == Member.Type.CHOICE
+          ? Optional.of(new Name(LinkDeclaration.word(value))) : Optional.<Name>empty();
+      return new Input(source, convert(path, member, value), setting, word);
     }
 
     /// List entries and referents retain their exact order, including repeated names.
@@ -141,7 +150,9 @@ record ReferenceInputs(SolvedBinding binding, String owner) {
           switch (path.type()) {
             case INTEGER -> List.of(LinkDeclaration.integer(value));
             case NUMBER -> List.of(number(value));
-            case CHOICE -> List.of(member.choices().indexOf(LinkDeclaration.text(value)));
+            case CHOICE -> member.socket().isPresent()
+                ? List.of(new Name(LinkDeclaration.word(value)))
+                : List.of(member.choices().indexOf(LinkDeclaration.text(value)));
             case RESOURCE_ID -> List.of(LinkDeclaration.text(value));
             case NAME -> List.of(new Name(LinkDeclaration.word(value)));
             case BOX -> List.of(SolveInputs.spatialBox(SolveInputs.boundBox((JsonObject) value)));

@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.SocketFacts;
 import org.assemblyengine.engine.editor.EditorResult.Element;
 import org.assemblyengine.engine.editor.EditorResult.ProtectionsRead;
 import org.assemblyengine.engine.editor.EditorResult.SolvedBinding;
@@ -26,6 +27,7 @@ import org.assemblyengine.engine.language.syntax.Numbers;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.solve.CurrentInputs;
 import org.assemblyengine.engine.solve.InheritanceObservations;
+import org.assemblyengine.engine.solve.SavedChoice;
 import org.jspecify.annotations.Nullable;
 
 /// The settings and site constraints that a solve is allowed to depend on.
@@ -258,26 +260,28 @@ public final class SolvedContext {
     /// The schema is part of the context even when the setting cannot supply a value.
     private JsonArray declaration(String name, String type, @Nullable Value value) {
       var choices = group.choices().getOrDefault(name, List.of());
+      var socket = SocketFacts.from(group.presentation().member(name).facts());
       var fields = group.fields().getOrDefault(name, List.of());
       return new JsonArray(
           List.of(
               new JsonString(name),
               new JsonString(type),
               new JsonString(group.optional().contains(name) ? "OPTIONAL" : "REQUIRED"),
-              strings(choices),
+              schema(choices, socket),
               fields(fields),
-              setting(type, choices, fields, value)));
+              setting(type, choices, socket, fields, value)));
     }
 
     /// An ambiguous declaration has no usable value even when a block names that member.
     private JsonArray setting(
-        String type, List<String> choices, List<EditorResult.Field> fields, @Nullable Value value) {
+        String type, List<String> choices, java.util.Optional<SocketFacts> socket,
+        List<EditorResult.Field> fields, @Nullable Value value) {
       if (access == Access.AMBIGUOUS) {
         return new JsonArray(List.of(new JsonString("ambiguous")));
       }
       if (access == Access.ACCESSIBLE && value != null) {
         return new JsonArray(
-            List.of(new JsonString("present"), typed(type, choices, fields, value.value())));
+            List.of(new JsonString("present"), typed(type, choices, socket, fields, value.value())));
       }
       return new JsonArray(List.of(new JsonString("absent")));
     }
@@ -301,13 +305,14 @@ public final class SolvedContext {
                         new JsonString(field.name()),
                         new JsonString(field.type()),
                         new JsonString("REQUIRED"),
-                        strings(field.choices()),
+                        schema(field.choices(), field.socket()),
                         new JsonArray(List.of()))))
             .toList());
   }
 
-  private static JsonArray strings(List<String> strings) {
-    return new JsonArray(strings.stream().<JsonValue>map(JsonString::new).toList());
+  private static JsonValue schema(List<String> words, java.util.Optional<SocketFacts> socket) {
+    return socket.<JsonValue>map(SavedChoice::identity)
+        .orElseGet(() -> new JsonArray(words.stream().<JsonValue>map(JsonString::new).toList()));
   }
 
   /// Writes the two corners in axis order.
@@ -324,10 +329,11 @@ public final class SolvedContext {
 
   /// Converts a captured setting to the value a lowerer reads.
   private static JsonValue typed(
-      String type, List<String> choices, List<EditorResult.Field> fields, JsonValue value) {
+      String type, List<String> choices, java.util.Optional<SocketFacts> socket,
+      List<EditorResult.Field> fields, JsonValue value) {
     return switch (type) {
       case "INTEGER", "RESOURCE_ID", "POSITIONS", "INTEGERS" -> value;
-      case "CHOICE" -> new JsonInteger(choices.indexOf(((JsonString) value).value()));
+      case "CHOICE" -> socket.isPresent() ? value : new JsonInteger(choices.indexOf(((JsonString) value).value()));
       case "NUMBER" -> {
         var reduced = Numbers.reduced(((JsonString) value).value()).orElseThrow();
         yield new JsonArray(
@@ -350,6 +356,7 @@ public final class SolvedContext {
                           typed(
                               field.type(),
                               field.choices(),
+                              field.socket(),
                               List.of(),
                               Objects.requireNonNull(values.get(field.name()))))
                       .toList()));

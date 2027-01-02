@@ -676,10 +676,10 @@ public final class Binder {
                             field.choices(),
                             List.of(),
                             field.names(),
-                            field.rule()))
+                            field.rule(), field.socket()))
                     .toList(),
                 member.names(),
-                member.rule())));
+                member.rule(), member.socket())));
 
     return fields;
   }
@@ -823,7 +823,7 @@ public final class Binder {
         yield Optional.empty();
       }
       case POSITIONS -> taken(MemberChecks.positions(source, member));
-      case CHOICE -> taken(MemberChecks.choice(source, member, field.choices()));
+      case CHOICE -> taken(MemberChecks.choice(source, member, field.choices(), field.socket()));
       case RECORDS -> checkRecords(source, field, member);
       case INTEGERS -> taken(MemberChecks.integers(source, member));
       case ADOPTION -> taken(MemberChecks.adoption(source, member));

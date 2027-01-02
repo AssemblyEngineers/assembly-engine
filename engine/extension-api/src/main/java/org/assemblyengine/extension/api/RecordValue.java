@@ -41,6 +41,15 @@ public interface RecordValue {
   ///   has no default
   int choiceOrDefault(Member field);
 
+  /// Returns the written or default choice word for a fixed or socket choice.
+  ///
+  /// @param field the declaration of the choice
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWordOrDefault(Member field) {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
+
   /// Reads the written integer field or, if unset, reads the inherited setting with
   /// [Setting#integerOrDefault()].
   ///
@@ -70,6 +79,15 @@ public interface RecordValue {
   /// @throws IllegalArgumentException if the declaration fails to match, or the field is unset and
   ///   has no inherited value
   int choiceOrSetting(Member field);
+
+  /// Returns the written or inherited choice word for a fixed or socket choice.
+  ///
+  /// @param field the declaration of the choice
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWordOrSetting(Member field) {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
 
   /// Whether the record holds an optional field.
   ///
@@ -142,4 +160,13 @@ public interface RecordValue {
   /// @throws IllegalArgumentException when the member declares no field of that name and type
   /// @throws IllegalStateException when the field is optional and the record leaves it out
   int choice(Name field);
+
+  /// Returns the written choice word for a fixed or socket choice.
+  ///
+  /// @param field the name of the choice
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWord(Name field) {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
 }

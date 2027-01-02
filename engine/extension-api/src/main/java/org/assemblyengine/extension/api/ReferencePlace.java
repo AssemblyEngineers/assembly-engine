@@ -187,12 +187,24 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
   /// @param source the origin of the value
   /// @param values the entries in design order
   /// @param setting the setting's identity for an explicit or inherited setting input
-  public record Input(Source source, List<?> values, Optional<SettingSource> setting) {
+  /// @param choiceWord the spelling of an effective choice
+  public record Input(Source source, List<?> values, Optional<SettingSource> setting,
+      Optional<Name> choiceWord) {
     /// Copies the entries in their design order.
     public Input {
       Objects.requireNonNull(source);
       Objects.requireNonNull(setting);
+      Objects.requireNonNull(choiceWord);
       values = List.copyOf(values);
+    }
+
+    /// An input without a projected choice word.
+    ///
+    /// @param source the origin of the value
+    /// @param values the entries in design order
+    /// @param setting the supplying setting, when present
+    public Input(Source source, List<?> values, Optional<SettingSource> setting) {
+      this(source, values, setting, Optional.empty());
     }
 
     /// A member or field with no setting source.
@@ -282,7 +294,20 @@ public record ReferencePlace(String implementation, List<Path> inputs, Calculati
     /// @param name the CHOICE input
     /// @return its zero-based index
     public int choice(String name) {
+      if (values(name).getFirst() instanceof Name) {
+        throw new IllegalArgumentException("A socket choice has no index. Use choiceWord instead.");
+      }
       return (Integer) values(name).getFirst();
+    }
+
+    /// The effective word of a fixed or socket choice.
+    ///
+    /// @param name the CHOICE input
+    /// @return the selected word
+    /// @since 0.5.41
+    public Name choiceWord(String name) {
+      if (!has(name)) throw new IllegalStateException("omitted input " + name);
+      return Objects.requireNonNull(inputs.get(name)).choiceWord().orElseThrow();
     }
 
     /// The resource id as written.

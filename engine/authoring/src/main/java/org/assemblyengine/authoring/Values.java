@@ -75,11 +75,25 @@ final class Values {
 
   /// The index of a choice's word among the words the member declares.
   static int choice(Member member, JsonValue value) {
+    requireFixed(member);
     int index = member.choices().indexOf(string(member, value));
     if (index < 0) {
       throw mismatch(member, value);
     }
     return index;
+  }
+
+  /// A socket's word order can change with the lock.
+  static void requireFixed(Member member) {
+    if (member.choiceSocket().isPresent()) {
+      throw new IllegalArgumentException("A socket choice has no index. Use a choiceWord read instead.");
+    }
+  }
+
+  /// The binding checked socket membership against the current offers.
+  static Name choiceWord(Member member, JsonValue value) {
+    if (member.choiceSocket().isEmpty()) choice(member, value);
+    return new Name(string(member, value));
   }
 
   /// A box from its two corners.

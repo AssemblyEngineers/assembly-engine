@@ -102,6 +102,8 @@ class ApiTest {
     assertTrue(Api.accepts(0, 5, 37, 37));
     assertFalse(Api.accepts(0, 5, 38, 37));
     assertTrue(Api.accepts(0, 5, 38));
+    assertFalse(Api.accepts(0, 5, 41, 40));
+    assertTrue(Api.accepts(0, 5, 41));
   }
 
   // The same major and minor, and a patch at most the engine's.

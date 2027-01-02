@@ -282,27 +282,33 @@ public record Loaded(
   }
 
   /// A member as binding and the editor see it.
-  private static Kinds.Declared declared(
+  private Kinds.Declared declared(
       Member member, List<MemberPresentation.Declaration> presentation) {
     return new Kinds.Declared(
         type(member),
         member.presence() == Member.Presence.OPTIONAL,
-        member.choices(),
+        words(member),
         member.fields().stream()
             .map(field ->
                 new Kinds.Field(
                     field.name().text(),
                     type(field),
                     field.presence() == Member.Presence.OPTIONAL,
-                    field.choices(),
+                    words(field),
                     field.names(),
-                    rule(field)))
+                    rule(field),
+                    field.choiceSocket().map(sockets::find)))
             .toList(),
         member.dataFileKind() == Member.DataFileKind.SOLVED,
         member.names(),
         member.dataFileKind() == Member.DataFileKind.KIT,
         byDefault(presentation, member),
-        rule(member));
+        rule(member),
+        member.choiceSocket().map(sockets::find));
+  }
+
+  private List<String> words(Member member) {
+    return member.choiceSocket().map(sockets::find).map(SocketFacts::words).orElseGet(member::choices);
   }
 
   /// Keep the target requirements and warning policy together for binding and editor queries.

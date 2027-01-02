@@ -41,6 +41,7 @@ final class RestartMetadata {
           "minimum",
           "maximum",
           "choices",
+          "socket",
           "coordinate",
           "inherits",
           "appliesWhen",
@@ -209,6 +210,7 @@ final class RestartMetadata {
                 "choices",
                 strings(field.choices())));
     field.names().ifPresent(local -> result.put("names", localNames(local)));
+    field.socket().ifPresent(socket -> result.put("socket", socket.wire()));
     writeRule(result, field.rule());
     return new JsonObject(result);
   }
@@ -620,13 +622,19 @@ final class RestartMetadata {
     JsonValue optional = member(field, "optional");
     if (optional != JsonBoolean.TRUE && optional != JsonBoolean.FALSE) throw refused();
     var names = readNames(field, parsed);
+    var socket = SocketFacts.from(field);
+    if (socket.isPresent()
+        && (parsed != MemberType.CHOICE || !socket.orElseThrow().words().equals(choices))) {
+      throw refused();
+    }
     return new EditorResult.Field(
         text(field, "name"),
         type,
         optional == JsonBoolean.TRUE,
         choices,
         names,
-        readRule(field, parsed));
+        readRule(field, parsed),
+        socket);
   }
 
   /// Reads all of a kind's metadata.
@@ -870,6 +878,7 @@ final class RestartMetadata {
   private static JsonObject presentationFacts(JsonValue value) {
     JsonObject facts = object(value);
     if (!PRESENTATION_KEYS.containsAll(facts.members().keySet())) throw refused();
+    SocketFacts.from(facts);
     return facts;
   }
 

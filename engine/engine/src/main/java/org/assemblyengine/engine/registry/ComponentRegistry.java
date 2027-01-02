@@ -77,6 +77,7 @@ public final class ComponentRegistry {
   private static final long FIELD_NAMES_PATCH = 33;
   private static final long FIELD_ASPECTS_PATCH = 34;
   private static final long SOCKETS_PATCH = 38;
+  private static final long SOCKET_CHOICES_PATCH = 41;
 
   private static final Comparator<Finding> ORDER =
       Comparator.comparing((Finding finding) -> finding.code().text(), CodePointOrder.INSTANCE)
@@ -891,11 +892,8 @@ public final class ComponentRegistry {
     entries(held, loaders, findings)
         .forEach((id, constructor) ->
             gathered.recorders.put(id, record(id, constructor, gathered.sockets)));
-    gathered.recorders.forEach((id, recorder) -> gather(id, recorder, gathered, findings));
-    if (findings.isEmpty()) gathered.checkReferences(findings);
-    findings.sort(ORDER);
-    // Socket conflicts are ordered by owner, name and word, independent of the jar paths.
-    if (!gathered.sockets.isEmpty()) {
+    var socketFindings = new ArrayList<Finding>();
+    if (!gathered.sockets.isEmpty() || gathered.recorders.values().stream().anyMatch(Recorder::usesSocketChoices)) {
       var sources = new TreeMap<String, Sockets.Source>(CodePointOrder.INSTANCE);
       held.forEach((id, jar) ->
           sources.put(
@@ -909,8 +907,20 @@ public final class ComponentRegistry {
                   known(fingerprints, id),
                   jar.compatibility().release(),
                   false)));
-      findings.addAll(gathered.sockets.check(sources));
+      socketFindings.addAll(gathered.sockets.check(sources));
+      if (socketFindings.isEmpty()) {
+        gathered.recorders.forEach((id, recorder) -> {
+          if (recorder.usesSocketChoices() && known(held, id).descriptor().patch() >= SOCKET_CHOICES_PATCH) {
+            recorder.resolve(known(sources, id), socketFindings);
+          }
+        });
+      }
     }
+    gathered.recorders.forEach((id, recorder) -> gather(id, recorder, gathered, findings));
+    if (findings.isEmpty() && socketFindings.isEmpty()) gathered.checkReferences(findings);
+    findings.sort(ORDER);
+    // Socket conflicts are ordered by owner, name and word, independent of the jar paths.
+    findings.addAll(socketFindings);
     if (findings.isEmpty()) {
       findings.addAll(
           AspectChecks.check(held, gathered.aspects, gathered.registrations, gathered.settings));
@@ -1000,7 +1010,8 @@ public final class ComponentRegistry {
     long patch = jar.descriptor().patch();
     if ((patch < FIELD_NAMES_PATCH && recorder.usesFieldNames())
         || (patch < FIELD_ASPECTS_PATCH && recorder.usesFieldAspects())
-        || (patch < SOCKETS_PATCH && recorder.usesSockets())) {
+        || (patch < SOCKETS_PATCH && recorder.usesSockets())
+        || (patch < SOCKET_CHOICES_PATCH && recorder.usesSocketChoices())) {
       findings.add(refusal(Cause.UNSUPPORTED_API, jar.path(), id));
       return;
     }

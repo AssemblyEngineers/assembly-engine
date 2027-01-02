@@ -504,7 +504,7 @@ final class EditorProjection {
                         field.optional(),
                         field.choices(),
                         field.names().map(EditorProjection::localNames),
-                        field.rule()))
+                        field.rule(), field.socket()))
                 .toList());
       }
     });
@@ -533,7 +533,7 @@ final class EditorProjection {
         shape.optional(),
         shape.choices(),
         shape.fields(),
-        presentation);
+        EditorPresentation.withSockets(group.members(), presentation));
   }
 
   /// One kind's members with the features, reads and description its registration gives.
@@ -603,7 +603,7 @@ final class EditorProjection {
         shape.fields(),
         Optional.of(solved),
         annotations.peerAreas(),
-        annotations.presentation(),
+        EditorPresentation.withSockets(declared, annotations.presentation()),
         shape.names(),
         kits,
         annotations.peerPlace(),

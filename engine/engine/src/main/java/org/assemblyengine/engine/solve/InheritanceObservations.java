@@ -151,11 +151,7 @@ public final class InheritanceObservations {
             case INTEGER -> value == JsonNull.NULL || value instanceof JsonInteger;
             case NUMBER ->
                 value == JsonNull.NULL || MemberDefaultObservations.reducedFraction(value);
-            case CHOICE ->
-                value == JsonNull.NULL
-                    || (value instanceof JsonInteger(long index)
-                        && index >= 0
-                        && index <= Integer.MAX_VALUE);
+            case CHOICE -> value == JsonNull.NULL || SavedChoice.valid(value);
             case BOX,
                 POSITIONS,
                 INTEGERS,

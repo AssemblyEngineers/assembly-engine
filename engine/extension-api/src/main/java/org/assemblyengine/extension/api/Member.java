@@ -7,8 +7,8 @@ import java.util.Set;
 
 /// The declaration of a writable member, record field, assembly setting or published feature.
 ///
-/// At registration, a choice must declare a nonempty list of unique words with the spelling of a
-/// [Name]. A records member must declare a nonempty list of uniquely named fields. The written list
+/// At registration, a choice must declare a socket or a nonempty list of unique words with the
+/// spelling of a [Name]. A records member must declare a nonempty list of uniquely named fields. The written list
 /// of records can be empty. Field and feature types depend on where the member is declared. See
 /// [Type#RECORDS], [SettingsDeclaration] and [ElementKind].
 ///
@@ -34,6 +34,8 @@ import java.util.Set;
 /// @param warnOnUnmatchedName whether an unmatched open word should give a warning
 /// @param requiredAspects the alternative claims in declaration order, or empty for no aspect
 ///   requirement. Requires extension API 0.5.34
+/// @param choiceSocket the source of a socket choice, with no fixed words. Requires extension API
+///   0.5.41
 public record Member(
     Name name,
     Type type,
@@ -45,7 +47,8 @@ public record Member(
     Optional<LocalNames> names,
     Optional<List<Name>> elementKinds,
     boolean warnOnUnmatchedName,
-    List<Aspect.Id> requiredAspects) {
+    List<Aspect.Id> requiredAspects,
+    Optional<Socket<?>> choiceSocket) {
   /// How a member of type [Type#NAME] takes part in its element's names. Names are local to one
   /// element, and each scope of that element holds its own.
   ///
@@ -98,7 +101,7 @@ public record Member(
     DATA_FILE,
     /// An ordered list of positions.
     POSITIONS,
-    /// One of the declared words, read as a zero-based index in declaration order.
+    /// One of the declared or offered words. Only a fixed choice has a zero-based index.
     CHOICE,
     /// An ordered list of records. Element and part fields may be required or optional and use
     /// [Type#BOX], [Type#INTEGER], [Type#NUMBER], [Type#RESOURCE_ID], [Type#CHOICE], [Type#ELEMENT]
@@ -129,7 +132,7 @@ public record Member(
   }
 
   /// Takes unmodifiable copies of the lists. Registration checks whether the declaration is valid
-  /// in its enclosing kind or settings group. Requires extension API 0.5.34.
+  /// in its enclosing kind or settings group. Requires extension API 0.5.41.
   ///
   /// @throws NullPointerException when a part, a choice or a field is null
   /// @throws IllegalArgumentException for choices on a non-choice member, fields on a non-records
@@ -159,6 +162,9 @@ public record Member(
       throw new IllegalArgumentException("only an open name can warn about a missing match");
     }
     choices = List.copyOf(Objects.requireNonNull(choices, "a member needs its choices"));
+    if (choiceSocket.isPresent() && (type != Type.CHOICE || !choices.isEmpty())) {
+      throw new IllegalArgumentException("a socket must be the only source of a choice");
+    }
     fields = List.copyOf(Objects.requireNonNull(fields, "a member needs its fields"));
     if (type != Type.CHOICE && !choices.isEmpty()) {
       throw new IllegalArgumentException("only a member of type CHOICE has choices");
@@ -170,6 +176,64 @@ public record Member(
     if (peerArea && type != Type.BOX) {
       throw new IllegalArgumentException("only a member of type BOX can declare a peer area");
     }
+  }
+
+  /// Creates a member with the given target requirements and no choice socket.
+  ///
+  /// @param name the member name
+  /// @param type the type of the member
+  /// @param presence whether a value can be omitted
+  /// @param choices the fixed choice words
+  /// @param fields the record fields
+  /// @param dataFileKind how to read a data file
+  /// @param peerArea whether a box is visible to peer solvers
+  /// @param names the local name rules
+  /// @param elementKinds the target kind requirements
+  /// @param warnOnUnmatchedName whether to warn about an unmatched open name
+  /// @param requiredAspects the target aspect alternatives
+  public Member(
+      Name name,
+      Type type,
+      Presence presence,
+      List<String> choices,
+      List<Member> fields,
+      DataFileKind dataFileKind,
+      boolean peerArea,
+      Optional<LocalNames> names,
+      Optional<List<Name>> elementKinds,
+      boolean warnOnUnmatchedName,
+      List<Aspect.Id> requiredAspects) {
+    this(name, type, presence, choices, fields, dataFileKind, peerArea, names, elementKinds,
+        warnOnUnmatchedName, requiredAspects, Optional.empty());
+  }
+
+  /// The two parts of an extension use different interfaces for the same socket. Compare the
+  /// declared identity across loaders. Registration checks the actual interface separately.
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Member member
+        && name.equals(member.name)
+        && type == member.type
+        && presence == member.presence
+        && choices.equals(member.choices)
+        && fields.equals(member.fields)
+        && dataFileKind == member.dataFileKind
+        && peerArea == member.peerArea
+        && names.equals(member.names)
+        && elementKinds.equals(member.elementKinds)
+        && warnOnUnmatchedName == member.warnOnUnmatchedName
+        && requiredAspects.equals(member.requiredAspects)
+        && socketIdentity().equals(member.socketIdentity());
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hash(name, type, presence, choices, fields, dataFileKind, peerArea, names,
+        elementKinds, warnOnUnmatchedName, requiredAspects, socketIdentity());
+  }
+
+  private Optional<String> socketIdentity() {
+    return choiceSocket.map(socket -> socket.component() + "." + socket.name().text());
   }
 
   /// A kit needs a file and solved data needs an optional file.
@@ -498,7 +562,8 @@ public record Member(
         member.names,
         member.elementKinds,
         member.warnOnUnmatchedName,
-        member.requiredAspects);
+        member.requiredAspects,
+        member.choiceSocket);
   }
 
   /// A required member of type [Type#NAME] whose value defines a name in a scope.
@@ -587,6 +652,17 @@ public record Member(
   public static Member choice(Name name, String... values) {
     Objects.requireNonNull(values, "a choice needs its values");
     return new Member(name, Type.CHOICE, Presence.REQUIRED, List.of(values), List.of());
+  }
+
+  /// A required choice from a socket opened by this component or a direct requirement.
+  ///
+  /// @param name the member name
+  /// @param socket the source of the words
+  /// @return a choice with no fixed words
+  /// @since 0.5.41
+  public static Member choice(Name name, Socket<?> socket) {
+    return new Member(name, Type.CHOICE, Presence.REQUIRED, List.of(), List.of(), DataFileKind.RAW,
+        false, Optional.empty(), Optional.empty(), false, List.of(), Optional.of(socket));
   }
 
   /// Declares a required list whose records share the given field declarations.

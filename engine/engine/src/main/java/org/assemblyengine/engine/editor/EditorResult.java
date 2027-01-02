@@ -1172,11 +1172,17 @@ public record EditorResult(
       boolean optional,
       List<String> choices,
       Optional<LocalNames> names,
-      NameRule rule) {
+      NameRule rule,
+      Optional<SocketFacts> socket) {
     /// Copies the choices.
     public Field {
       choices = List.copyOf(choices);
       Objects.requireNonNull(names, "names");
+    }
+
+    /// A field without a socket source.
+    public Field(String name, String type, boolean optional, List<String> choices, Optional<LocalNames> names, NameRule rule) {
+      this(name, type, optional, choices, names, rule, Optional.empty());
     }
 
     /// A field without an additional name requirement.

@@ -262,6 +262,7 @@ public sealed interface Finding {
     /// Whether a finding of the code with the cause can show a reason beside its message.
     private static boolean takesReason(Code code, Cause cause) {
       return (code == Code.VALUE && cause == Cause.WRONG_TYPE)
+          || (code == Code.CHOICE && cause == Cause.UNSUPPORTED_CHOICE)
           || referenceReason(code, cause)
           || updateRefusal(code, cause)
           || jarRefusal(code, cause)

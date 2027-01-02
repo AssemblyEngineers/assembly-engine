@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
@@ -152,6 +153,7 @@ final class Recorder implements Registry {
   private final String segment;
   private final Sockets sockets;
   private boolean usesSockets;
+  private boolean socketChoices;
   // Kind presentation waits until registration ends so it sees the final settings group.
   private final SortedMap<String, Kind> accepted = new TreeMap<>(CodePointOrder.INSTANCE);
 
@@ -357,12 +359,21 @@ final class Recorder implements Registry {
 
   /// Keeps the choices of a kind's members, which a take-out names one of.
   private void declared(List<Member> members) {
+    socketChoices |= members.stream().anyMatch(Recorder::usesSocket);
     members.stream()
         .filter(member -> member.type() == Member.Type.CHOICE)
         .forEach(member ->
             member
                 .choices()
                 .forEach(value -> choices.add(new Choice(member.name().text(), value))));
+  }
+
+  private static boolean usesSocket(Member member) {
+    return member.choiceSocket().isPresent() || member.fields().stream().anyMatch(Recorder::usesSocket);
+  }
+
+  boolean usesSocketChoices() {
+    return socketChoices;
   }
 
   /// The refusal a kind's name alone gives: a kernel block type, or a name this component
@@ -426,7 +437,7 @@ final class Recorder implements Registry {
     var records = members.stream().filter(member -> member.type() == Member.Type.RECORDS).toList();
     var choices =
         Stream.concat(members.stream(), records.stream().flatMap(rows -> rows.fields().stream()))
-            .filter(member -> member.type() == Member.Type.CHOICE)
+            .filter(member -> member.type() == Member.Type.CHOICE && member.choiceSocket().isEmpty())
             .toList();
     return choiceFeature(features)
         .or(() -> recordsFeature(features))
@@ -752,6 +763,11 @@ final class Recorder implements Registry {
     if (cause.isPresent()) {
       refused.add(Refusal.ofGroup(cause.get(), name));
     } else if (first) {
+      if (members.stream().anyMatch(Recorder::usesSocket)) {
+        socketChoices = true;
+        group = declaration;
+        return;
+      }
       var invalid = PresentationChecks.settings(members, declaration.presentation());
       if (invalid.isPresent()) {
         var reason = invalid.orElseThrow();
@@ -892,6 +908,48 @@ final class Recorder implements Registry {
   /// accepted settings.
   void close() {
     closed = true;
+    if (!socketChoices) finish();
+  }
+
+  /// Choices can refer to a later component. Check the complete batch before presentation.
+  void resolve(Sockets.Source source, List<Finding> findings) {
+    int before = findings.size();
+    if (group != null) {
+      checkChoices(source, group.members(), group.presentation().members(), findings);
+    }
+    for (var kind : accepted.values()) {
+      checkChoices(source, kind.members(), kind.presentation().members(), findings);
+      kind.members().stream().filter(member -> member.choiceSocket().isPresent())
+          .forEach(member -> sockets.words(member).forEach(word ->
+              choices.add(new Choice(member.name().text(), word))));
+    }
+    if (before != findings.size()) return;
+    if (group != null) {
+      var invalid = new PresentationChecks(sockets::words)
+          .registeredSettings(group.members(), group.presentation());
+      if (invalid.isPresent()) {
+        var reason = invalid.orElseThrow();
+        refused.add(Refusal.ofGroup(reason.cause(), group.group().text() + "." + reason.subject()));
+        group = null;
+      }
+    }
+    finish();
+  }
+
+  private void checkChoices(Sockets.Source source, List<Member> members,
+      List<MemberPresentation.Declaration> declarations, List<Finding> findings) {
+    for (var member : members) {
+      var presentation = declarations.stream().filter(entry -> entry.member().equals(member)).findFirst();
+      sockets.choice(source, member, presentation.map(MemberPresentation.Declaration::facts))
+          .ifPresent(findings::add);
+      if (!member.fields().isEmpty()) {
+        checkChoices(source, member.fields(),
+            presentation.map(MemberPresentation.Declaration::fields).orElse(List.of()), findings);
+      }
+    }
+  }
+
+  private void finish() {
     checkTakeOut();
     for (var block : nestedBlocks) {
       String kind = block.kind().text();
@@ -909,7 +967,8 @@ final class Recorder implements Registry {
       var entry = kinds.next();
       Kind kind = entry.getValue();
       Optional<PresentationChecks.Refusal> invalid =
-          PresentationChecks.kind(kind.members(), kind.presentation(), settings);
+          new PresentationChecks(sockets::words)
+              .registeredKind(kind.members(), kind.presentation(), settings);
       if (invalid.isEmpty()) continue;
 
       var reason = invalid.orElseThrow();

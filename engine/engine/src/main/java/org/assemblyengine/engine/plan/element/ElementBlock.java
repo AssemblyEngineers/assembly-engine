@@ -184,6 +184,12 @@ public record ElementBlock(
 
   @Override
   public int choiceOrDefault(Member member) {
+    DeclaredDefaults.requireFixed(member);
+    return member.choices().indexOf(choiceWordOrDefault(member).text());
+  }
+
+  @Override
+  public Name choiceWordOrDefault(Member member) {
     DeclaredDefaults.check(members, member, Member.Type.CHOICE);
     String word =
         extension.members().get(member.name().text())
@@ -191,7 +197,7 @@ public record ElementBlock(
             ? written
             : ((MemberPresentation.ChoiceValue) DeclaredDefaults.require(presentation, member))
                 .word();
-    return member.choices().indexOf(word);
+    return new Name(word);
   }
 
   @Override
@@ -258,13 +264,17 @@ public record ElementBlock(
 
   @Override
   public int choiceOrSetting(Member member) {
+    DeclaredDefaults.requireFixed(member);
+    return member.choices().indexOf(choiceWordOrSetting(member).text());
+  }
+
+  @Override
+  public Name choiceWordOrSetting(Member member) {
     DeclaredDefaults.check(members, member, Member.Type.CHOICE);
-    String word =
-        extension.members().get(member.name().text())
-                instanceof Site.MemberValue.ChoiceValue(String written)
-            ? written
-            : inherited(member).choiceWordOrDefault();
-    return member.choices().indexOf(word);
+    return extension.members().get(member.name().text())
+            instanceof Site.MemberValue.ChoiceValue(String written)
+        ? new Name(written)
+        : inherited(member).choiceWordOrDefault();
   }
 
   private SettingView inherited(Member member) {
@@ -274,10 +284,14 @@ public record ElementBlock(
   @Override
   public int choice(Name member) {
     Member declared = declared(member, Member.Type.CHOICE);
-    String word = value(declared, Site.MemberValue.ChoiceValue.class).word();
+    DeclaredDefaults.requireFixed(declared);
+    return declared.choices().indexOf(choiceWord(member).text());
+  }
 
-    // Binding checked the word against the values the kind declares.
-    return declared.choices().indexOf(word);
+  @Override
+  public Name choiceWord(Name member) {
+    Member declared = declared(member, Member.Type.CHOICE);
+    return new Name(value(declared, Site.MemberValue.ChoiceValue.class).word());
   }
 
   @Override

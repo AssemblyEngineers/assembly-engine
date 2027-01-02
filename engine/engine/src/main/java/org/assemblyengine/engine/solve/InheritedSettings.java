@@ -183,7 +183,7 @@ final class InheritedSettings {
     if (value == JsonNull.NULL) return value;
     return switch (scalar.type()) {
       case "INTEGER" -> value;
-      case "CHOICE" -> new JsonInteger(scalar.choices().indexOf(((JsonString) value).value()));
+      case "CHOICE" -> SavedChoice.observed(scalar.choices(), scalar.facts(), ((JsonString) value).value());
       case "NUMBER" -> {
         var reduced = Numbers.reduced(((JsonString) value).value()).orElseThrow();
         yield new JsonArray(

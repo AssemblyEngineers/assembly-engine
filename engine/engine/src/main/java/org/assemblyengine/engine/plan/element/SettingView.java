@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Setting;
@@ -67,22 +68,27 @@ record SettingView(SettingReads reads, Member declared, Optional<Site.MemberValu
 
   @Override
   public int choice() {
-    String word = held(Member.Type.CHOICE, Site.MemberValue.ChoiceValue.class).word();
+    DeclaredDefaults.requireFixed(declared);
+    return declared.choices().indexOf(choiceWord().text());
+  }
 
-    // Binding checked the word against the values the group declares.
-    return declared.choices().indexOf(word);
+  @Override
+  public Name choiceWord() {
+    return new Name(held(Member.Type.CHOICE, Site.MemberValue.ChoiceValue.class).word());
   }
 
   @Override
   public int choiceOrDefault() {
-    return declared.choices().indexOf(choiceWordOrDefault());
+    DeclaredDefaults.requireFixed(declared);
+    return declared.choices().indexOf(choiceWordOrDefault().text());
   }
 
   /// Reads a choice word for a member that may order its choices differently from this setting.
-  String choiceWordOrDefault() {
+  @Override
+  public Name choiceWordOrDefault() {
     return value.isPresent()
-        ? held(Member.Type.CHOICE, Site.MemberValue.ChoiceValue.class).word()
-        : fallback(Member.Type.CHOICE, MemberPresentation.ChoiceValue.class).word();
+        ? choiceWord()
+        : new Name(fallback(Member.Type.CHOICE, MemberPresentation.ChoiceValue.class).word());
   }
 
   @Override

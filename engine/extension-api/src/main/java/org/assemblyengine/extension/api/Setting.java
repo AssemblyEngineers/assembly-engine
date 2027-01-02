@@ -72,11 +72,27 @@ public interface Setting {
   /// @throws IllegalStateException when the assembly gave the setting no value
   int choice();
 
+  /// Returns the written choice word for a fixed or socket choice.
+  ///
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWord() {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
+
   /// Selects the written choice or its registered default.
   ///
   /// @return the zero-based index of the selected word in this setting's declared choices
   /// @throws IllegalArgumentException for the wrong type or an unset setting with no default
   int choiceOrDefault();
+
+  /// Returns the written or default choice word for a fixed or socket choice.
+  ///
+  /// @return the selected word
+  /// @since 0.5.41
+  default Name choiceWordOrDefault() {
+    throw new UnsupportedOperationException("this view does not supply choice words");
+  }
 
   /// The value of a setting of type [Member.Type#NUMBER], reduced as [Element#number(Name)] gives
   /// it.

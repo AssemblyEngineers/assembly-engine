@@ -14,10 +14,12 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
+import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.Numbers;
+import org.assemblyengine.engine.solve.SavedChoice;
 
 /// Evidence of optional scalar fallback lookups. The base context still accounts for written
 /// settings and declarations in both versions of the context.
@@ -40,14 +42,15 @@ record SettingDefaults(Map<Key, Candidate> candidates, Optional<Map<Key, JsonVal
   }
 
   /// An unwritten optional scalar whose declaration may supply a fallback.
-  record Candidate(String type, List<JsonValue> choices, Access access) {
+  record Candidate(String type, JsonValue choices, Access access) {
     /// Validates a fallback against the scalar type used by the callback.
     private boolean accepts(JsonValue value) {
       if (value == JsonNull.NULL) return true;
       return switch (type) {
         case "INTEGER" -> value instanceof JsonInteger;
         case "NUMBER" -> value instanceof JsonString(String spelling) && canonicalNumber(spelling);
-        case "CHOICE" -> choices.contains(value);
+        case "CHOICE" -> choices instanceof JsonObject
+            ? SavedChoice.validWord(value) : ((JsonArray) choices).elements().contains(value);
         default -> false;
       };
     }

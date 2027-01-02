@@ -192,7 +192,10 @@ final class TemplateValues {
       switch (field.type()) {
         case "CHOICE" ->
             EditorQueries.offerChoices(
-                allowed, field.choices(), EditorResult.MemberPresentation.EMPTY);
+                allowed, field.choices(), field.socket()
+                    .map(socket -> new EditorResult.MemberPresentation(
+                        new org.assemblyengine.canonical.json.JsonObject(Map.of("socket", socket.wire())), Map.of()))
+                    .orElse(EditorResult.MemberPresentation.EMPTY));
         case "ELEMENT", "ELEMENTS" ->
             queries.offerElements(path, root, field.name(), field.rule(), prefix, allowed);
         case "NAME" -> {
@@ -292,7 +295,9 @@ final class TemplateValues {
               .registered(path, block)
               .map(kind -> kind.rules().getOrDefault(name, EditorResult.NameRule.NONE))
               .orElse(EditorResult.NameRule.NONE);
-      return List.of(new Field(name, type, false, choices, names, rule));
+      var socket = queries.presentation(path, block)
+          .flatMap(presentation -> org.assemblyengine.engine.editor.SocketFacts.from(presentation.member(name).facts()));
+      return List.of(new Field(name, type, false, choices, names, rule, socket));
     }
     return queries.result().metadata().stream()
         .flatMap(metadata -> metadata.kinds().stream())

@@ -62,13 +62,19 @@ record RecordView(
 
   @Override
   public int choiceOrDefault(Member field) {
+    DeclaredDefaults.requireFixed(field);
+    return field.choices().indexOf(choiceWordOrDefault(field).text());
+  }
+
+  @Override
+  public Name choiceWordOrDefault(Member field) {
     DeclaredDefaults.check(member.fields(), field, Member.Type.CHOICE);
     String word =
         values.get(field.name().text()) instanceof Site.MemberValue.ChoiceValue(String written)
             ? written
             : ((MemberPresentation.ChoiceValue) DeclaredDefaults.require(presentation, field))
                 .word();
-    return field.choices().indexOf(word);
+    return new Name(word);
   }
 
   @Override
@@ -89,12 +95,17 @@ record RecordView(
 
   @Override
   public int choiceOrSetting(Member field) {
+    DeclaredDefaults.requireFixed(field);
+    return field.choices().indexOf(choiceWordOrSetting(field).text());
+  }
+
+  @Override
+  public Name choiceWordOrSetting(Member field) {
     DeclaredDefaults.check(member.fields(), field, Member.Type.CHOICE);
-    String word =
-        values.get(field.name().text()) instanceof Site.MemberValue.ChoiceValue(String written)
-            ? written
-            : inherited(field).choiceWordOrDefault();
-    return field.choices().indexOf(word);
+    return values.get(field.name().text())
+            instanceof Site.MemberValue.ChoiceValue(String written)
+        ? new Name(written)
+        : inherited(field).choiceWordOrDefault();
   }
 
   private SettingView inherited(Member field) {
@@ -151,10 +162,14 @@ record RecordView(
   @Override
   public int choice(Name field) {
     Member declared = declared(field, Member.Type.CHOICE);
-    String word = value(declared, Site.MemberValue.ChoiceValue.class).word();
+    DeclaredDefaults.requireFixed(declared);
+    return declared.choices().indexOf(choiceWord(field).text());
+  }
 
-    // Binding checked the word against the values the field declares.
-    return declared.choices().indexOf(word);
+  @Override
+  public Name choiceWord(Name field) {
+    Member declared = declared(field, Member.Type.CHOICE);
+    return new Name(value(declared, Site.MemberValue.ChoiceValue.class).word());
   }
 
   /// The field the member declares with the type.

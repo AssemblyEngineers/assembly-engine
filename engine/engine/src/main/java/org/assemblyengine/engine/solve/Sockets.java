@@ -18,6 +18,8 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.SocketFacts;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Offers;
 import org.assemblyengine.extension.api.Socket;
@@ -99,6 +101,60 @@ public final class Sockets {
   /// Read only after validation and before discarding the batch.
   public List<SocketFacts> facts() {
     return batches.values().stream().map(Batch::facts).toList();
+  }
+
+  /// Resolve words only after the batch's providers have been checked.
+  public List<String> words(Member member) {
+    return member.choiceSocket().map(socket -> {
+      var batch = batches.get(new Id(socket.component(), socket.name()));
+      return batch == null ? List.<String>of() : batch.entries.keySet().stream().map(Name::text).toList();
+    }).orElseGet(member::choices);
+  }
+
+  /// A choice declaration needs its own authority, even when its interface is visible through
+  /// another dependency. Only an explicit selection can use an unrelated provider.
+  public Optional<Finding> choice(Source jar, Member member, Optional<MemberPresentation> facts) {
+    if (member.choiceSocket().isEmpty()) return Optional.empty();
+    var socket = member.choiceSocket().orElseThrow();
+    var id = new Id(socket.component(), socket.name());
+    var batch = batches.get(id);
+    var subject = jar.component() + " declares " + member.name().text() + " from " + id.description();
+    if (!jar.component().equals(id.owner()) && !jar.requires().contains(id.owner())) {
+      return Optional.of(choiceProblem(jar, id, Cause.SOCKET_REQUIREMENT,
+          subject + ". Require " + id.owner() + " directly."));
+    }
+    if (batch == null || batch.openings.isEmpty()) {
+      return Optional.of(choiceProblem(jar, id, Cause.SOCKET_MISSING,
+          subject + ", but the socket is unopened. Check the socket name and owner."));
+    }
+    if (batch.openings.getFirst().view().type != socket.type()) {
+      return Optional.of(choiceProblem(jar, id, Cause.SOCKET_TYPE,
+          subject + " with a different interface. Use the interface exported by " + id.owner() + "."));
+    }
+    if (facts.flatMap(MemberPresentation::defaultValue).orElse(null)
+        instanceof MemberPresentation.ChoiceValue(String word)) {
+      return defaultProblem(jar, batch, word);
+    }
+    return Optional.empty();
+  }
+
+  private static Optional<Finding> defaultProblem(Source jar, Batch batch, String word) {
+    var subject = jar.component() + " defaults to " + word + " in " + batch.id.description();
+    var entry = batch.entries.entrySet().stream()
+        .filter(offer -> offer.getKey().text().equals(word)).findFirst();
+    if (entry.isEmpty()) {
+      return Optional.of(choiceProblem(jar, batch.id, Cause.SOCKET_WORD,
+          subject + ", but no component offers it. Choose an offered word or remove the default."));
+    }
+    var provider = entry.orElseThrow().getValue().provider();
+    if (provider.equals(jar.component()) || jar.requires().contains(provider)) return Optional.empty();
+    return Optional.of(choiceProblem(jar, batch.id, Cause.SOCKET_REQUIREMENT,
+        subject + ". Require its provider " + provider + " directly or remove the default."));
+  }
+
+  private static Finding choiceProblem(Source jar, Id id, Cause cause, String detail) {
+    return new Finding.Named(Code.REGISTRATION, cause, new Place.WholeFile(jar.path()),
+        id.label(), FindingCells.NONE, detail);
   }
 
   /// Called only after all registration and site checks have passed.

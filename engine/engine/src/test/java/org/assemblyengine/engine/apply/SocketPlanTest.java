@@ -3,6 +3,9 @@ package org.assemblyengine.engine.apply;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import fixture.sockets.first.First;
+import fixture.sockets.second.Second;
+import fixture.sockets.selected.Selected;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +55,30 @@ class SocketPlanTest {
   }
 
   @Test
+  void anEarlierOfferPreservesEveryPlanFileForAnInheritedSelection() throws IOException {
+    Path first = root.resolve("first");
+    Path second = root.resolve("second");
+    var before = selected(first, false);
+    var after = selected(second, true);
+    assertEquals(before.planId(), after.planId());
+    assertEquals(
+        new ApplyFiles(first.resolve(before.path())).files(),
+        new ApplyFiles(second.resolve(after.path())).files());
+  }
+
+  private Planned selected(Path world, boolean extra) throws IOException {
+    var layout = world(world, "sample.notes", "settings music { tone = a_1 }\nnote one {}\n");
+    var site = new SocketSite(RegistryFiles.of(layout));
+    site.music();
+    var requires = List.of("sample.music");
+    site.addAtLevel("0.5.41", "sample.notes", Selected.class, requires, List.of());
+    site.add("sample.first", First.class, requires, List.of());
+    if (extra) site.add("sample.second", Second.class, requires, List.of());
+    site.lock();
+    return plan(world, layout);
+  }
+
+  @Test
   void aPublishedPlanAppliesChecksAndRollsBackWithoutAnyOfTheThreeJars() throws IOException {
     var plan = plan(root, "sample.first", "sample.second");
     var layout = WorldLayout.open(root);
@@ -93,22 +120,9 @@ class SocketPlanTest {
 
   /// Keeps the design and stored inputs fixed and checks the two cells contributed by the offers.
   private Planned plan(Path world, String first, String second) throws IOException {
-    var files = new ApplyFiles(world);
-    files.write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
-    files.write("world.ae", "world hall { format = 2 language = 1 uses = [\"sample.music\"] }");
-    files.write(
-        "bay/assembly.ae",
-        "assembly bay { dimension = \"minecraft:overworld\""
-            + " bounds = { min = [0,0,0] max = [15,15,15] } }");
-    files.write("bay/notes.ae", "chord pair {}\n");
-    var layout = WorldLayout.open(world);
+    var layout = world(world, "sample.music", "chord pair {}\n");
     new SocketSite(RegistryFiles.of(layout)).trio(first, second);
-    var result =
-        new Engine(layout)
-            .plan(snapshot(world, PlanData.AIR), store(world, "registry", registry.toBytes()));
-    var plan =
-        assertInstanceOf(
-            Planned.class, assertInstanceOf(Outcome.Done.class, result, result.toString()).value());
+    var plan = plan(world, layout);
     var read = assertInstanceOf(Reading.Accepted.class, PlanReader.read(layout, plan.planId()));
     var written = new HashMap<Position, Content>();
     for (var unit : ((PlanReading.Accepted) read.value()).cells().units()) {
@@ -118,6 +132,26 @@ class SocketPlanTest {
         Map.of(new Position(0, 0, 0), PlanData.STONE, new Position(1, 0, 0), PlanData.STONE),
         written);
     return plan;
+  }
+
+  private static WorldLayout world(Path world, String component, String design) throws IOException {
+    var files = new ApplyFiles(world);
+    files.write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    files.write("world.ae", "world hall { format = 2 language = 1 uses = [\"" + component + "\"] }");
+    files.write(
+        "bay/assembly.ae",
+        "assembly bay { dimension = \"minecraft:overworld\""
+            + " bounds = { min = [0,0,0] max = [15,15,15] } }");
+    files.write("bay/notes.ae", design);
+    return WorldLayout.open(world);
+  }
+
+  private Planned plan(Path world, WorldLayout layout) throws IOException {
+    var result =
+        new Engine(layout)
+            .plan(snapshot(world, PlanData.AIR), store(world, "registry", registry.toBytes()));
+    return assertInstanceOf(
+        Planned.class, assertInstanceOf(Outcome.Done.class, result, result.toString()).value());
   }
 
   private static DigestPrefix snapshot(Path world, Content ground) throws IOException {

@@ -97,7 +97,13 @@ final class WorkerElement implements KernelElement {
 
   @Override
   public int choiceOrDefault(Member member) {
+    Values.requireFixed(member);
     return withDefault(member, Member.Type.CHOICE, Values::choice);
+  }
+
+  @Override
+  public Name choiceWordOrDefault(Member member) {
+    return withDefault(member, Member.Type.CHOICE, Values::choiceWord);
   }
 
   @Override
@@ -171,11 +177,17 @@ final class WorkerElement implements KernelElement {
 
   @Override
   public int choiceOrSetting(Member member) {
+    Values.requireFixed(member);
+    return member.choices().indexOf(choiceWordOrSetting(member).text());
+  }
+
+  @Override
+  public Name choiceWordOrSetting(Member member) {
     Values.checkDeclaration(values.members(), member, Member.Type.CHOICE);
     JsonValue written = values.values().get(member.name().text());
     return written == null
-        ? inherited(member, setting -> member.choices().indexOf(setting.choiceWordOrDefault()))
-        : Values.choice(member, written);
+        ? inherited(member, WorkerSetting::choiceWordOrDefault)
+        : Values.choiceWord(member, written);
   }
 
   /// The member path stops at its name, unlike a field path in a records member.
@@ -198,7 +210,7 @@ final class WorkerElement implements KernelElement {
       var setting = settings.ownSetting(values.component(), Values.inheritedName(member, facts));
       source = Optional.of(setting.source(values.component()));
       T result = read.apply(setting);
-      value = encode(result);
+      value = encode(member, facts, result);
       return result;
     } finally {
       settings.observeInheritance(
@@ -207,10 +219,11 @@ final class WorkerElement implements KernelElement {
   }
 
   /// The answer has the member's choice order and the exact fraction returned to the solver.
-  private static JsonValue encode(Object value) {
+  private static JsonValue encode(Member member, JsonObject facts, Object value) {
     return switch (value) {
       case Long integer -> new JsonInteger(integer);
-      case Integer choice -> new JsonInteger(choice);
+      case Name choice ->
+          org.assemblyengine.engine.solve.SavedChoice.observed(member.choices(), facts, choice.text());
       case Rational number ->
           new JsonArray(
               List.of(new JsonInteger(number.numerator()), new JsonInteger(number.denominator())));
@@ -302,6 +315,11 @@ final class WorkerElement implements KernelElement {
   @Override
   public int choice(Name member) {
     return read(member, Member.Type.CHOICE, Values::choice);
+  }
+
+  @Override
+  public Name choiceWord(Name member) {
+    return read(member, Member.Type.CHOICE, Values::choiceWord);
   }
 
   @Override

@@ -192,11 +192,7 @@ public final class MemberDefaultObservations {
       boolean valid =
           switch (type) {
             case INTEGER -> value == JsonNull.NULL || value instanceof JsonInteger;
-            case CHOICE ->
-                value == JsonNull.NULL
-                    || (value instanceof JsonInteger(long index)
-                        && index >= 0
-                        && index <= Integer.MAX_VALUE);
+            case CHOICE -> value == JsonNull.NULL || SavedChoice.valid(value);
             case NUMBER -> value == JsonNull.NULL || reducedFraction(value);
             case ELEMENT, DATA_FILE -> value == JsonNull.NULL || value instanceof JsonString;
           };
@@ -223,7 +219,7 @@ public final class MemberDefaultObservations {
     if (registered == null) return JsonNull.NULL;
     return switch (type) {
       case INTEGER, ELEMENT, DATA_FILE -> registered;
-      case CHOICE -> new JsonInteger(choices.indexOf(((JsonString) registered).value()));
+      case CHOICE -> SavedChoice.observed(choices, facts, ((JsonString) registered).value());
       case NUMBER -> {
         var fraction = Numbers.reduced(((JsonString) registered).value()).orElseThrow();
         yield new JsonArray(

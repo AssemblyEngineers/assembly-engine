@@ -54,7 +54,13 @@ final class WorkerRecord implements RecordValue {
 
   @Override
   public int choiceOrDefault(Member field) {
+    Values.requireFixed(field);
     return withDefault(field, Member.Type.CHOICE, Values::choice);
+  }
+
+  @Override
+  public Name choiceWordOrDefault(Member field) {
+    return withDefault(field, Member.Type.CHOICE, Values::choiceWord);
   }
 
   @Override
@@ -75,10 +81,16 @@ final class WorkerRecord implements RecordValue {
 
   @Override
   public int choiceOrSetting(Member field) {
+    Values.requireFixed(field);
+    return field.choices().indexOf(choiceWordOrSetting(field).text());
+  }
+
+  @Override
+  public Name choiceWordOrSetting(Member field) {
     JsonValue written = written(field, Member.Type.CHOICE);
     return written == null
-        ? inherited(field, setting -> field.choices().indexOf(setting.choiceWordOrDefault()))
-        : Values.choice(field, written);
+        ? inherited(field, WorkerSetting::choiceWordOrDefault)
+        : Values.choiceWord(field, written);
   }
 
   /// Only a record of an element can inherit a setting, through that element's component.
@@ -162,6 +174,11 @@ final class WorkerRecord implements RecordValue {
   @Override
   public int choice(Name field) {
     return read(field, Member.Type.CHOICE, Values::choice);
+  }
+
+  @Override
+  public Name choiceWord(Name field) {
+    return read(field, Member.Type.CHOICE, Values::choiceWord);
   }
 
   /// Reads a field the member declares with the type. A record holds every required field, and an
