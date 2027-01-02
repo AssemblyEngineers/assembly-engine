@@ -1,6 +1,7 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +50,31 @@ class SolverPeersLifecycleConformanceTest {
     solve("north", "pier");
     solve("main", "deck");
     assertEquals(together, written());
+  }
+
+  @Test
+  void storedAnswersStayCurrentAcrossBoxSpellingsAndTemplateInputs() throws Exception {
+    lay();
+    solveStale();
+    Path answers = site.resolve("bay/data/solved");
+    var before = CaseFiles.read(answers);
+    for (String design :
+        List.of(
+            DECK,
+            "deck main { at = { at = [2, 1, 2] size = [5, 1, 1] } }",
+            """
+            template deck strip(start, span) {
+              at = { at = $start size = $span }
+            }
+            deck main = strip(start = [2, 1, 2], span = [5, 1, 1])
+            """)) {
+      Files.writeString(site.resolve("bay/decks.ae"), design);
+      var plan = last("plan");
+      Path cells = site.resolve(plan.path("path").asString()).resolve("cells");
+      assertTrue(Files.notExists(cells) || CaseFiles.read(cells).isEmpty(), plan::toString);
+      assertEquals(List.of(), pending());
+      CaseFiles.assertSameFiles(before, CaseFiles.read(answers));
+    }
   }
 
   @Test

@@ -18,7 +18,11 @@ import org.assemblyengine.engine.language.BoundFile.Members;
 import org.assemblyengine.engine.language.syntax.Canonical;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.Name;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.world.Coordinates;
 
@@ -191,11 +195,48 @@ final class Sites {
     for (Member member : Shapes.members(block.body())) {
       String name = member.name().text();
       if (!dataFile.test(name)) {
-        texts.put(name, Canonical.memberText(member));
+        texts.put(
+            name, Canonical.memberText(new Member(member.name(), digestValue(member.value()))));
       }
     }
     elementDefaults.forEach(
         (name, element) -> texts.putIfAbsent(name, Canonical.wordText(name, element)));
     return texts;
+  }
+
+  /// Only the solver's copy uses two corners. Preserve the written order and spelling of ordinary
+  /// members, including existing min/max boxes. A row can itself have fields named at and size, so
+  /// normalize its field values, never the row as a whole.
+  private static Value digestValue(Value value) {
+    if (value instanceof RecordValue box && SizedBox.used(box)) {
+      var checked = SizedBox.read(box);
+      if (checked.isEmpty()) return value;
+      var bounds = checked.orElseThrow();
+      return new RecordValue(
+          box.offset(),
+          List.of(
+              new Member(new Name(0, "min"), Shapes.position(bounds.min())),
+              new Member(new Name(0, "max"), Shapes.position(bounds.max()))));
+    }
+    if (value instanceof ListValue list
+        && list.entries().stream().anyMatch(RecordValue.class::isInstance)) {
+      return new ListValue(
+          list.offset(),
+          list.entries().stream()
+              .map(entry -> entry instanceof RecordValue row ? digestRow(row) : entry)
+              .toList());
+    }
+    return value;
+  }
+
+  private static RecordValue digestRow(RecordValue row) {
+    return new RecordValue(
+        row.offset(),
+        row.entries().stream()
+            .map(entry ->
+                entry instanceof Member field
+                    ? new Member(field.name(), digestValue(field.value()))
+                    : entry)
+            .toList());
   }
 }

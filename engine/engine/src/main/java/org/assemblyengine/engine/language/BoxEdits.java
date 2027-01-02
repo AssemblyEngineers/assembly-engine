@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.language.syntax.Syntax.Entry;
-import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.ListEntry;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
@@ -94,22 +93,12 @@ final class BoxEdits {
       } catch (ArithmeticException overflow) {
         return Optional.empty();
       }
-      entries.add(new Member(member.name(), position(point)));
+      entries.add(new Member(member.name(), Shapes.position(point)));
     }
     return Optional.of(new RecordValue(replacement.offset(), entries));
   }
 
   private static long length(long low, long high) {
     return Math.incrementExact(Math.subtractExact(high, low));
-  }
-
-  /// Write the coordinates in the language's x, y, z order.
-  private static ListValue position(Position point) {
-    return new ListValue(
-        0,
-        List.of(
-            new IntegerValue(0, Long.toString(point.x())),
-            new IntegerValue(0, Long.toString(point.y())),
-            new IntegerValue(0, Long.toString(point.z()))));
   }
 }

@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assemblyengine.engine.language.TemplateBindingConformanceTest.checkFindings;
 import static org.assemblyengine.engine.language.TemplateFixtures.read;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -10,10 +11,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
@@ -21,12 +25,15 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.MemberEdit;
+import org.assemblyengine.engine.language.syntax.Canonical;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.core.Reports;
 import org.assemblyengine.engine.plan.core.Rules;
+import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.lower.Lowering;
 import org.assemblyengine.engine.registry.Lowers;
 import org.assemblyengine.engine.registry.Registration;
@@ -41,6 +48,7 @@ import org.assemblyengine.extension.api.lowering.Part;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.RegistryFixtures;
 import org.assemblyengine.sync.protocol.Snapshot;
@@ -260,18 +268,78 @@ class BoxFormsConformanceTest {
     for (String form : List.of("written", "reversed")) {
       String ordinary = form.equals("written") ? "ordinary" : "reversed-ordinary";
       var cells = compare(read("overlap/" + form), read("overlap/" + ordinary), 3);
-      var middle =
-          cells.stream()
-              .filter(cell -> cell.at().equals(new Position(-1, 4, 6)))
-              .findFirst()
-              .orElseThrow();
+      var ordered = cells.stream().sorted(Comparator.comparingLong(cell -> cell.at().x())).toList();
       assertEquals(
-          form.equals("written") ? "blue" : "amber", middle.owner().orElseThrow().element());
+          List.of(new Position(-2, 4, 6), new Position(-1, 4, 6), new Position(0, 4, 6)),
+          ordered.stream().map(WriteCell::at).toList());
+      assertEquals(
+          List.of("amber", form.equals("written") ? "blue" : "amber", "blue"),
+          ordered.stream().map(cell -> cell.owner().orElseThrow().element()).toList());
+      assertEquals(
+          List.of(
+              "minecraft:stone",
+              form.equals("written") ? "minecraft:glass" : "minecraft:stone",
+              "minecraft:glass"),
+          ordered.stream()
+              .map(cell -> assertInstanceOf(Content.Plain.class, cell.to()).block())
+              .toList());
+    }
+  }
+
+  @Test
+  void ordinaryTemplateKindKeepsItsCanonicalSourceAndSolverInputs() throws IOException {
+    String ordinary = read("compatibility/ordinary");
+    String written = read("compatibility/written");
+    var parsed = fixtures.files(ordinary, "", "").getLast();
+    assertEquals(
+        "sha256:8c5c359d7af56b1cdbfdd5c3c88deb44779ead04321b408ac004165190d26d88",
+        Fingerprint.of(Canonical.of(parsed.tree()).getBytes(UTF_8)).text());
+    assertSolverInputs(ordinary, written);
+  }
+
+  /// The 0.6.0 digest covers the two written corners and the shade, in canonical member text.
+  @Test
+  void ordinaryCornerBoxKeepsItsSolverDigest() throws IOException {
+    var digests = new Digests(site(read("overlap/ordinary")).extensions(), Map.of());
+    assertEquals(
+        "e357440051643bcf8bfdb113e9e4c6b330a94c0d3948582723e262e7ed92ae87",
+        HexFormat.of().formatHex(digests.own("amber")));
+  }
+
+  @Test
+  void aBoxInsideARecordIsNormalizedWithoutChangingOtherFields() {
+    String rows =
+        "chime bell { marks = [{ count = 1 area = { at = [0, 0, 0] size = [2, 1, 1] } }] }";
+    String ordinary =
+        rows.replace("at = [0, 0, 0] size = [2, 1, 1]", "min = [0, 0, 0] max = [1, 0, 0]");
+    var parsed = fixtures.files(rows, "", "").getLast();
+    var written = assertInstanceOf(Block.class, parsed.tree().items().getFirst());
+    var expected = fixtures.files(ordinary, "", "").getLast();
+    var corners = assertInstanceOf(Block.class, expected.tree().items().getFirst());
+    assertEquals(
+        Canonical.memberText(Shapes.members(corners.body()).getFirst()),
+        Sites.digestTexts(written, name -> false, Map.of()).get("marks"));
+  }
+
+  /// The written design is part of plan identity, while the solver sees only the expanded members.
+  private void assertSolverInputs(String ordinary, String written) {
+    var original = site(ordinary);
+    var expanded = site(written);
+    assertNotEquals(original.files(), expanded.files());
+    var names = original.extensions().stream().map(Site.Extension::name).toList();
+    assertEquals(names, expanded.extensions().stream().map(Site.Extension::name).toList());
+    var before = new Digests(original.extensions(), Map.of());
+    var after = new Digests(expanded.extensions(), Map.of());
+    for (String name : names) {
+      assertArrayEquals(before.memberTexts(name), after.memberTexts(name), name);
+      assertArrayEquals(before.own(name), after.own(name), name);
+      assertArrayEquals(before.named(name), after.named(name), name);
     }
   }
 
   /// Compare every planned cell, including its owner, role and block.
   private List<WriteCell> compare(String written, String ordinary, int count) {
+    assertSolverInputs(ordinary, written);
     assertEquals(inputs(ordinary), inputs(written));
     var cells = plan(written);
     assertEquals(plan(ordinary), cells);
@@ -291,13 +359,15 @@ class BoxFormsConformanceTest {
         .toList();
   }
 
+  private Site site(String source) {
+    return Sites.of(
+        assertInstanceOf(
+            BoundSite.class, assertInstanceOf(Outcome.Done.class, fixtures.bind(source)).value()));
+  }
+
   /// A synthetic snapshot of air covers the fixture assembly, including negative coordinates.
   private List<WriteCell> plan(String source) {
-    var site =
-        Sites.of(
-            assertInstanceOf(
-                BoundSite.class,
-                assertInstanceOf(Outcome.Done.class, fixtures.bind(source)).value()));
+    var site = site(source);
     var blocks = new TreeMap<String, Registry.Family>();
     var none = new Registry.States(Map.of(), Map.of());
     for (String name : List.of("minecraft:air", "minecraft:stone", "minecraft:glass")) {
