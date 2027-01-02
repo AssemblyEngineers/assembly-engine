@@ -1,0 +1,8 @@
+Compare written.txt with ordinary.txt and reversed.txt with
+reversed-ordinary.txt. Both rows share the weight argument and the
+tone field. West uses the default shade and east overrides it. Each
+row supplies its own required box.
+
+At [3, 3, 4] the first plan puts glass owned by band_east and the
+reversed plan puts stone owned by band_west. The other two cells
+keep their owners and blocks.
