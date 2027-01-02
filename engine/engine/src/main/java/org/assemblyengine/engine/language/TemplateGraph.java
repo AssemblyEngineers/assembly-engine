@@ -16,6 +16,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Each;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.Parameter;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.Name;
@@ -54,7 +55,7 @@ final class TemplateGraph {
   private final Map<Written, List<Edge>> edges = new IdentityHashMap<>();
   private final Map<String, List<Written>> declarations = new LinkedHashMap<>();
   private final Set<Written> finished = Collections.newSetFromMap(new IdentityHashMap<>());
-  private final Set<Written> namedRows = Collections.newSetFromMap(new IdentityHashMap<>());
+  final Set<Written> namedRows = Collections.newSetFromMap(new IdentityHashMap<>());
 
   TemplateGraph(List<Parsed> files, Binder binder) {
     this.sources = binder.sources();
@@ -87,8 +88,16 @@ final class TemplateGraph {
   }
 
   private void collect(Written root, Block block) {
-    block.call().ifPresent(call -> resolve(root, block, call.name()));
+    block.declaration().ifPresent(declaration -> collectInputs(root, TemplateInputs.parameters(declaration.parameters())));
+    block.call().ifPresent(call -> {
+      resolve(root, block, call.name());
+      collectInputs(root, TemplateInputs.parameters(call.parameters()));
+    });
     collect(root, block.body());
+  }
+
+  private void collectInputs(Written root, List<Parameter> parameters) {
+    for (var parameter : parameters) parameter.value().ifPresent(value -> collect(root, value));
   }
 
   private void collect(Written root, Value value) {
