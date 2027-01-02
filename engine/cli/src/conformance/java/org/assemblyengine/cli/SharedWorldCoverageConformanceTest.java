@@ -22,7 +22,12 @@ import java.util.regex.Pattern;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.apply.ScriptedMod;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.index.IndexRecord;
+import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.layout.WorldFormat;
+import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.lsp.LspProtocol;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -32,7 +37,7 @@ import picocli.CommandLine.Help.Ansi;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/// Exercise the public leaves, not help or argument errors. Each command starts from a fresh copy
+/// Exercise the public leaves, not help or argument errors. Each case starts from a fresh copy
 /// of the same activated world. A report row records the observed path, not a promise about other
 /// inputs. A refusal before initialization cannot establish what any request handler does.
 @Timeout(120)
@@ -52,7 +57,8 @@ class SharedWorldCoverageConformanceTest {
   private static final Pattern NEXT =
       Pattern.compile(
           "\\bae (?:world (?:inspect|settle|convert)|plan|solve|apply|rollback|fetch"
-              + " (?:snapshot|registry)|check|index verify|fmt|fix)\\b");
+              + " (?:snapshot|registry)|check|index (?:verify|accept-drift)|fmt|fix)\\b");
+  private static final Chunk CHUNK = new Chunk("minecraft:overworld", 0, 0);
   private final Map<String, String> rows = new TreeMap<>();
   @TempDir Path temporary;
   private Path root;
@@ -80,12 +86,112 @@ class SharedWorldCoverageConformanceTest {
       record(
           "private " + words.substring(0, words.indexOf(" --")), execute(words, new byte[0], true));
     }
+    reset();
+    CaseFiles.delete(root.resolve("bay"));
+    recordSuccess(
+        "private world drop-protections (absent assembly)",
+        execute("--json " + DROP.replace("loft", "bay"), new byte[0], true));
+    reset();
+    buildAndUndoLoft();
     var report = ENGINE.resolve("cli/build/reports/shared-world-coverage.tsv");
     Files.createDirectories(report.getParent());
     Files.writeString(
         report, "entry\tresult\tevidence\n" + String.join("\n", rows.values()) + "\n");
     assertEquals(
-        commands.size() + 2, rows.keySet().stream().filter(s -> !s.startsWith("serve ")).count());
+        commands.size() + 7, rows.keySet().stream().filter(s -> !s.startsWith("serve ")).count());
+  }
+
+  private void buildAndUndoLoft() throws IOException {
+    var site = new BuilderSite(root);
+    Files.writeString(
+        root.resolve("loft/design.ae"),
+        "cells tile { box = { min = [8,64,0] max = [8,64,0] } block = \"minecraft:stone\" }\n");
+    var bay = bayRecords(site);
+    String words = "--json plan --assembly loft" + selectors();
+    String id = plannedId("plan (loft)", execute(words, new byte[0], false));
+    assertFalse(id.isBlank());
+    var claims = root.resolve(".ae-world/plans/" + id + "/claims.json");
+    assertEquals("loft", JSON.readTree(Files.readString(claims)).path("assembly").asString());
+    assertEquals(bay, bayRecords(site));
+    assertEquals(id, plannedId("batch (loft)", batch(List.of(words.split(" ")))));
+    assertEquals(bay, bayRecords(site));
+
+    String receipt = transact(site, "apply", id, id, 2, "air", "stone");
+    assertEquals(bay, bayRecords(site));
+    assertTrue(loftOwned());
+    transact(site, "rollback", receipt, id, 3, "stone", "air");
+    assertEquals(bay, bayRecords(site));
+    assertFalse(loftOwned());
+  }
+
+  private record BayRecords(IndexRecord owner, JsonNode claim, String receipt) {}
+
+  private BayRecords bayRecords(BuilderSite site) throws IOException {
+    var index = index();
+    var records = index.records(CHUNK).stream().filter(record -> record.x() == 0).toList();
+    assertEquals(1, records.size());
+    var owner = records.getFirst();
+    assertTrue(owner.isLive());
+    assertEquals(index.manifest().elements().get("bay.base"), Integer.valueOf(owner.element()));
+    var chunk = root.resolve(".ae-world/ownership").resolve(CHUNK.claimsPath());
+    var claim = JSON.readTree(Files.readString(chunk)).path("rows").get(0);
+    assertEquals(JSON.readTree("[0,64,0]"), claim.path("at"));
+    return new BayRecords(owner, claim, Files.readString(site.receipt(1)));
+  }
+
+  private boolean loftOwned() throws IOException {
+    var index = index();
+    var owners = index.elementIds(List.of("loft.tile"));
+    return index.records(CHUNK).stream()
+        .anyMatch(
+            record -> record.x() == 8 && record.isLive() && owners.contains(record.element()));
+  }
+
+  private IndexView index() throws IOException {
+    var inventory = IndexReader.inventory(WorldLayout.discoverAssembly(root, "bay"));
+    return ((Reading.Accepted<IndexReader.Inventory>) inventory).value().index();
+  }
+
+  private String transact(
+      BuilderSite site,
+      String command,
+      String argument,
+      String id,
+      long number,
+      String from,
+      String to)
+      throws IOException {
+    try (var mod = site.mod()) {
+      script(mod, id, number);
+      recordSuccess(command + " (loft)", site.against(command, argument));
+      assertEquals(
+          1, mod.requests().stream().filter(r -> r.startsWith("POST /v1/transactions ")).count());
+    }
+    var file = site.receipt(number);
+    var receipt = JSON.readTree(Files.readString(file));
+    assertEquals("done", receipt.path("state").asString());
+    assertEquals("loft", receipt.path("assembly").asString());
+    assertEquals(id, receipt.path("plan_id").asString());
+    assertTrue(receipt.has("claims"));
+    if (command.equals("rollback")) assertEquals(argument, receipt.path("rolls_back").asString());
+    var units = JSON.readTree(Files.readString(file.resolveSibling("request.json"))).path("units");
+    assertEquals(1, units.size());
+    assertEquals(1, units.get(0).size());
+    var cell = units.get(0).get(0);
+    assertEquals(JSON.readTree("[8,64,0]"), cell.path("at"));
+    assertEquals("minecraft:" + from, cell.path("expect").path("block").asString());
+    assertEquals("minecraft:" + to, cell.path("write").path("block").asString());
+    return receipt.path("receipt_id").asString();
+  }
+
+  private String plannedId(String name, CaseFiles.Run result) {
+    recordSuccess(name, result);
+    return JSON.readTree(result.out().lines().toList().getLast()).path("plan_id").asString();
+  }
+
+  private void recordSuccess(String name, CaseFiles.Run result) {
+    assertEquals(0, result.status(), result::printed);
+    record(name, result);
   }
 
   private void activate() throws IOException {
@@ -222,21 +328,26 @@ class SharedWorldCoverageConformanceTest {
         Map.entry("check-solve", "check-solve" + selectors()));
   }
 
+  private void script(ScriptedMod mod, String id, long number) throws IOException {
+    mod.on(
+        "GET /v1/snapshot",
+        new ScriptedMod.Reply(
+            200, Files.readString(root.resolve(".ae-world/snapshots/" + snapshot + ".json"))));
+    mod.on(
+        "POST /v1/transactions",
+        new ScriptedMod.Reply(202, BuilderSite.done(id, number, ScriptedMod.LAST_POSTED, 1)));
+  }
+
   private void run(String name, String words) throws IOException {
     var invocation =
         assertInstanceOf(Invocation.Run.class, Invocation.parse(List.of(words.split(" "))), words);
     assertEquals("ae " + name, invocation.name());
     try (var mod = new BuilderSite(root).mod()) {
-      mod.on(
-          "GET /v1/snapshot",
-          new ScriptedMod.Reply(
-              200, Files.readString(root.resolve(".ae-world/snapshots/" + snapshot + ".json"))));
-      mod.on(
-          "POST /v1/transactions",
-          new ScriptedMod.Reply(202, BuilderSite.done(applied, 2, ScriptedMod.LAST_POSTED, 1)));
+      script(mod, applied, 2);
       switch (name) {
         case "lsp", "serve" -> server(name, words);
-        case "batch" -> batch();
+        case "batch" ->
+            record("batch", batch(List.of(("plan --assembly bay" + selectors()).split(" "))));
         case "check" -> checkBuild(words);
         case "check-solve" -> {
           var review = JSON.createObjectNode();
@@ -270,22 +381,17 @@ class SharedWorldCoverageConformanceTest {
     record("check", result);
   }
 
-  private void batch() throws IOException {
+  private CaseFiles.Run batch(List<String> arguments) throws IOException {
     // Closing the input cancels the session. Keep the pipe open until the reply arrives.
     try (var session = new BatchConformanceTest.Batch(temporary)) {
-      session.request(
-          "one",
-          root,
-          List.of("plan", "--assembly", "bay", "--snapshot", snapshot, "--registry", registry));
+      session.request("one", root, arguments);
       var reply = session.reply();
       assertEquals("one", reply.path("id").asString(), reply::toString);
       assertTrue(reply.has("status"), reply::toString);
-      record(
-          "batch",
-          new CaseFiles.Run(
-              reply.path("status").asInt(),
-              reply.path("stdout").asString(),
-              reply.path("stderr").asString()));
+      return new CaseFiles.Run(
+          reply.path("status").asInt(),
+          reply.path("stdout").asString(),
+          reply.path("stderr").asString());
     }
   }
 
