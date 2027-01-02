@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.HeaderWriter;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView.Invalid;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.Box;
@@ -108,7 +109,7 @@ public record WorldCreation(String world, String assembly, String dimension, Box
       } catch (IOException failure) {
         var cleanup =
             new EngineIoException(
-                root.relativize(entry.path()).toString(), "cleaning up failed creation", failure);
+                SiteDirectory.relative(root, entry.path()), "cleaning up failed creation", failure);
         if (first == null) first = cleanup;
         else first.addSuppressed(cleanup);
       }
