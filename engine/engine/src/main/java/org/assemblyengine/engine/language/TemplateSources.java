@@ -50,8 +50,8 @@ final class TemplateSources {
     this.findings = findings;
   }
 
-  /// The index retains bound paths. Discard syntax keys between blocks to avoid collisions
-  /// across copies of the same written body.
+  /// The index retains bound paths. Discard syntax keys between blocks to avoid collisions across
+  /// copies of the same written body.
   void nextBlock() {
     if (!chains.isEmpty()) chains = new LinkedHashMap<>();
   }
