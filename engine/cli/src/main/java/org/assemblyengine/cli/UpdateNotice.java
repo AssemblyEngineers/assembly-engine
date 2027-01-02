@@ -1,11 +1,13 @@
 package org.assemblyengine.cli;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +25,10 @@ import org.assemblyengine.engine.core.EngineIoException;
 /// Only [#turn], which a person asks for, reports a failure.
 record UpdateNotice(UserFolders folders) {
   private static final Duration LIMIT = Duration.ofSeconds(1);
+
+  // Java can tell a terminal only from standard input and standard output together. The launcher
+  // `bin/ae-java` sets this property when standard error is one too.
+  private static final String ERROR_TERMINAL = "ae.stderr.terminal";
 
   private static final String SETTINGS = "engine-settings-1";
   private static final String SWITCH = "updateNotice";
@@ -60,6 +66,34 @@ record UpdateNotice(UserFolders folders) {
           && !arguments.contains(Ae.JSON)
           && !updating;
     }
+  }
+
+  /// The notice that this process ends with after it ran the arguments with this status, or empty.
+  /// The output of the command has to be written before, so that nothing waits for the request.
+  static Optional<String> ofProcess(List<String> arguments, int status) {
+    boolean terminals = Boolean.getBoolean(ERROR_TERMINAL) && Main.atTerminal();
+    if (!new Finished(arguments, status, terminals, System.getenv()).takesNotice()) {
+      return Optional.empty();
+    }
+    var around = UpdateCommand.Surroundings.ofProcess();
+    try {
+      return around
+          .folders()
+          .flatMap(folders ->
+              around
+                  .releases()
+                  .flatMap(releases ->
+                      new UpdateNotice(folders)
+                          .line(around.copy().get(), around.running(), releases, today())));
+    } catch (UncheckedIOException _) {
+      // The system has no resources left for a client. The command still worked.
+      return Optional.empty();
+    }
+  }
+
+  /// The day in UTC. The build allows the notice to read the clock here and nowhere else.
+  private static LocalDate today() {
+    return LocalDate.now(ZoneOffset.UTC);
   }
 
   /// The notice for the copy that runs, or empty when none is due or nothing newer is out. It asks

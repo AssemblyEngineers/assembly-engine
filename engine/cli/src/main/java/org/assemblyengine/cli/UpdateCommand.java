@@ -1,7 +1,6 @@
 package org.assemblyengine.cli;
 
 import java.io.BufferedReader;
-import java.io.Console;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -67,7 +66,7 @@ final class UpdateCommand implements SiteCommand {
           () -> InstalledCopy.of(Path.of(System.getProperty("java.home"))),
           ReleaseNumber.parse(ToolVersion.current()).orElseThrow(),
           ReleasesFile.in(System.getenv()),
-          Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false),
+          Main.atTerminal(),
           UserFolders.of(
               System.getProperty("os.name"),
               Path.of(System.getProperty("user.home")),
