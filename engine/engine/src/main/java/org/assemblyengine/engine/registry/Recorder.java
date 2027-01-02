@@ -27,7 +27,9 @@ import org.assemblyengine.extension.api.ElementKind;
 import org.assemblyengine.extension.api.FinishedRuleDeclaration;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.NestedBlock;
+import org.assemblyengine.extension.api.Offers;
 import org.assemblyengine.extension.api.PartKind;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
@@ -39,6 +41,7 @@ import org.assemblyengine.extension.api.RoleName;
 import org.assemblyengine.extension.api.RuleDeclaration;
 import org.assemblyengine.extension.api.SeamCondition;
 import org.assemblyengine.extension.api.SettingsDeclaration;
+import org.assemblyengine.extension.api.Socket;
 import org.assemblyengine.extension.api.SupportCondition;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
 import org.assemblyengine.extension.api.ValueDeclarations;
@@ -144,7 +147,10 @@ final class Recorder implements Registry {
     }
   }
 
+  private final String component;
   private final String segment;
+  private final Sockets sockets;
+  private boolean usesSockets;
   // Kind presentation waits until registration ends so it sees the final settings group.
   private final SortedMap<String, Kind> accepted = new TreeMap<>(CodePointOrder.INSTANCE);
 
@@ -184,7 +190,35 @@ final class Recorder implements Registry {
 
   /// A recorder for the component whose id ends in the segment, which names its roles.
   Recorder(String segment) {
-    this.segment = segment;
+    this(segment, new Sockets());
+  }
+
+  Recorder(String component, Sockets sockets) {
+    this.component = component;
+    this.segment = ComponentArchives.segment(component);
+    this.sockets = sockets;
+  }
+
+  @Override
+  public <T> Offers<T> socket(Socket<T> socket) {
+    open();
+    Objects.requireNonNull(socket, "a socket is null");
+    usesSockets = true;
+    return sockets.open(component, socket);
+  }
+
+  @Override
+  public <T> void offer(Socket<T> socket, Name word, T implementation) {
+    open();
+    Objects.requireNonNull(socket, "a socket is null");
+    Objects.requireNonNull(word, "an offer needs a word");
+    Objects.requireNonNull(implementation, "an offer needs an implementation");
+    usesSockets = true;
+    sockets.offer(component, socket, word, implementation);
+  }
+
+  boolean usesSockets() {
+    return usesSockets;
   }
 
   /// Registers an element kind, or refuses it for the first rule it breaks. After the name,

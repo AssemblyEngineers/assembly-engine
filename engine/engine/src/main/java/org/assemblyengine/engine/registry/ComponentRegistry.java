@@ -59,6 +59,7 @@ import org.assemblyengine.extension.api.report.ReportContributor;
 import org.assemblyengine.extension.api.rule.PositionedRule;
 import org.assemblyengine.extension.api.rule.Rule;
 import org.assemblyengine.sync.protocol.Registry;
+import org.jspecify.annotations.Nullable;
 
 /// The component registry, the step of a compile that learns which element kinds, rules, reports
 /// and block families a site's `ae.lock` brings. It checks what the lock names, gives each locked
@@ -72,6 +73,7 @@ public final class ComponentRegistry {
   // The first patch with explicit element requirements and open-name warnings.
   private static final long FIELD_NAMES_PATCH = 33;
   private static final long FIELD_ASPECTS_PATCH = 34;
+  private static final long SOCKETS_PATCH = 38;
 
   private static final Comparator<Finding> ORDER =
       Comparator.comparing((Finding finding) -> finding.code().text(), CodePointOrder.INSTANCE)
@@ -267,7 +269,7 @@ public final class ComponentRegistry {
     return Optional.of(() -> {
       latch.registering();
       var loaders = classLoaders(checked.held());
-      if (!(run(checked, packs.value(), libraries, capture.libraries().orElseThrow(), loaders)
+      if (!(run(checked, packs.value(), libraries, capture.libraries().orElseThrow(), loaders, true)
           instanceof Outcome.Done<Loaded> loaded)) return Optional.empty();
       return Optional.of(new CapturedGeneration(loaded.value(), parts.value().bind(loaders)));
     });
@@ -430,24 +432,14 @@ public final class ComponentRegistry {
         switch (BlockPacks.check(checked.held())) {
           case Outcome.Refused<List<Family>> refused -> refused(refused.findings());
           case Outcome.Done<List<Family>> declared ->
-              run(checked, declared.value(), libraries, libraryCaptures);
+              run(
+                  checked,
+                  declared.value(),
+                  libraries,
+                  libraryCaptures,
+                  classLoaders(checked.held()),
+                  files.features().contains(WorldFormat.PUBLISHED_VALUES));
         };
-    if (outcome instanceof Outcome.Done<Loaded> loaded
-        && !files.features().contains(WorldFormat.PUBLISHED_VALUES)) {
-      for (var registration : loaded.value().registrations()) {
-        if (!registration.values().equals(ValueDeclarations.none())) {
-          var path = known(checked.held(), registration.component()).path();
-          findings.add(
-              new Finding.Named(
-                  Code.MEMBER_SHAPE,
-                  Cause.INVALID_VALUE_DECLARATION,
-                  new Place.WholeFile(path),
-                  registration.name()));
-        }
-      }
-      if (!findings.isEmpty())
-        return new Inspection(refused(findings), checked, session, generation);
-    }
     return new Inspection(outcome, checked, session, generation);
   }
 
@@ -844,58 +836,17 @@ public final class ComponentRegistry {
       Checked checked,
       List<Family> families,
       Map<String, List<String>> libraries,
-      Map<String, EditorResult.LibraryCapture> libraryCaptures) {
-    SortedMap<String, Jar.Held> held = checked.held();
-    SortedMap<String, ComponentClassLoader> loaders = classLoaders(held);
-    return run(checked, families, libraries, libraryCaptures, loaders);
-  }
-
-  /// Registers against the loaders owned by this captured generation.
-  private static Outcome<Loaded> run(
-      Checked checked,
-      List<Family> families,
-      Map<String, List<String>> libraries,
       Map<String, EditorResult.LibraryCapture> libraryCaptures,
-      SortedMap<String, ComponentClassLoader> loaders) {
+      SortedMap<String, ComponentClassLoader> loaders,
+      boolean publishedValues) {
     SortedMap<String, Jar.Held> held = checked.held();
-
     var findings = new ArrayList<Finding>();
-    SortedMap<String, Constructor<?>> entries = entries(held, loaders, findings);
-
-    var gathered = new Gathered(held, checked.fingerprints());
-    for (Map.Entry<String, Constructor<?>> entry : entries.entrySet()) {
-      String id = entry.getKey();
-      gather(new Gathering(id, entry.getValue(), known(held, id)), gathered, findings);
-    }
-
-    if (findings.isEmpty()) {
-      for (var registration : gathered.registrations) {
-        var reach = closure(held, registration.component());
-        boolean invalidPlace =
-            registration.referencePlace().isPresent() && !gathered.fits(registration, reach);
-        if (invalidPlace || !valueReach(registration, reach)) {
-          var refusal =
-              new Recorder.Refusal(
-                  invalidPlace ? Cause.INVALID_PEER_PLACE : Cause.INVALID_VALUE_DECLARATION,
-                  registration.name());
-          var path = known(held, registration.component()).path();
-          findings.add(
-              new Finding.Named(
-                  refusal.code(), refusal.cause(), new Place.WholeFile(path), refusal.kind()));
-        }
-      }
-    }
-    if (!findings.isEmpty()) {
-      return refused(findings);
-    }
-
-    var aspects =
-        AspectChecks.check(held, gathered.aspects, gathered.registrations, gathered.settings);
-    if (!aspects.isEmpty()) {
-      return new Outcome.Refused<>(aspects);
-    }
+    var gathered = registerBatch(held, checked.fingerprints(), loaders, findings);
+    if (!findings.isEmpty()) return new Outcome.Refused<>(findings);
+    if (!publishedValues) gathered.checkPublishedValues(findings);
+    if (!findings.isEmpty()) return refused(findings);
     gathered.registrations.sort(REGISTRATION_ORDER);
-    return new Outcome.Done<>(
+    var loaded =
         new Loaded(
             gathered.registrations,
             List.copyOf(held.keySet()),
@@ -912,7 +863,32 @@ public final class ComponentRegistry {
             libraryCaptures,
             gathered.takeOuts,
             requirements(held),
-            Optional.of(gathered.checkedAspects())));
+            Optional.of(gathered.checkedAspects()));
+    gathered.sockets.publish();
+    return new Outcome.Done<>(loaded);
+  }
+
+  /// The same complete batch supplies both a load and a fresh isolated calculation. Collect every
+  /// callback before binding calculations so even a later provider can affect the replay.
+  private static Gathered registerBatch(
+      SortedMap<String, Jar.Held> held,
+      Map<String, Fingerprint> fingerprints,
+      SortedMap<String, ComponentClassLoader> loaders,
+      List<Finding> findings) {
+    var gathered = new Gathered(held, fingerprints);
+    entries(held, loaders, findings)
+        .forEach((id, constructor) ->
+            gathered.recorders.put(id, record(id, constructor, gathered.sockets)));
+    gathered.recorders.forEach((id, recorder) -> gather(id, recorder, gathered, findings));
+    if (findings.isEmpty()) gathered.checkReferences(findings);
+    findings.sort(ORDER);
+    // Socket conflicts are ordered by owner, name and word, independent of the jar paths.
+    findings.addAll(gathered.sockets.check(held, loaders, fingerprints));
+    if (findings.isEmpty()) {
+      findings.addAll(
+          AspectChecks.check(held, gathered.aspects, gathered.registrations, gathered.settings));
+    }
+    return gathered;
   }
 
   /// Keep only the reach of each component for replay. A solver can ask about another component's
@@ -975,18 +951,14 @@ public final class ComponentRegistry {
     return entries;
   }
 
-  /// The checked entry and its component context for one registration callback.
-  private record Gathering(String id, Constructor<?> constructor, Jar.Held jar) {}
-
-  /// Constructs one component's entry, calls its `register`, and adds what it registered to
-  /// `gathered`, or its refusals to `findings`.
-  private static void gather(Gathering input, Gathered gathered, List<Finding> findings) {
-    var recorder = record(input.id(), input.constructor());
-
+  /// Add one component's registrations or its refusals.
+  private static void gather(
+      String id, Recorder recorder, Gathered gathered, List<Finding> findings) {
+    var jar = known(gathered.held, id);
     // A load with any finding gives no registration, so a component with a refusal adds only its
     // findings.
     if (!recorder.refused().isEmpty() || !recorder.repeatedRoles().isEmpty()) {
-      var place = new Place.WholeFile(input.jar().path());
+      var place = new Place.WholeFile(jar.path());
       for (Recorder.Refusal refusal : recorder.refused()) {
         findings.add(new Finding.Named(refusal.code(), refusal.cause(), place, refusal.kind()));
       }
@@ -998,19 +970,24 @@ public final class ComponentRegistry {
 
     // The archive level is checked before class loading. Only the completed registration can
     // tell whether an otherwise valid declaration used a newer API than its jar claims.
-    long patch = input.jar().descriptor().patch();
+    long patch = jar.descriptor().patch();
     if ((patch < FIELD_NAMES_PATCH && recorder.usesFieldNames())
-        || (patch < FIELD_ASPECTS_PATCH && recorder.usesFieldAspects())) {
-      findings.add(refusal(Cause.UNSUPPORTED_API, input.jar().path(), input.id()));
+        || (patch < FIELD_ASPECTS_PATCH && recorder.usesFieldAspects())
+        || (patch < SOCKETS_PATCH && recorder.usesSockets())) {
+      findings.add(refusal(Cause.UNSUPPORTED_API, jar.path(), id));
       return;
     }
-    gathered.add(input.id(), recorder);
+    gathered.add(id, recorder);
   }
 
   /// Each registration gets its own recorder, including an isolated calculation's registration.
-  private static Recorder record(String id, Constructor<?> constructor) {
-    var recorder = new Recorder(ComponentArchives.segment(id));
-    register(construct(constructor), recorder);
+  private static Recorder record(String id, Constructor<?> constructor, Sockets sockets) {
+    var recorder = new Recorder(id, sockets);
+    try {
+      register(construct(constructor), recorder);
+    } catch (Sockets.EarlyRead _) {
+      // The view already recorded the refusal, including the socket that was read.
+    }
     recorder.close();
     return recorder;
   }
@@ -1020,17 +997,17 @@ public final class ComponentRegistry {
   private record IsolatedCalculation(
       SortedMap<String, Jar.Held> held,
       Map<String, Fingerprint> fingerprints,
+      boolean withSockets,
       String owner,
       String kind,
       String identity,
       List<ReferencePlace.Path> inputs)
       implements BoundCalculations.Isolated {
-    /// Recreate just the declaring entry, with a fresh loader for every component it can reach.
+    /// Recreate the declaring entry with fresh loaders, including its providers when needed.
     @Override
     public Optional<ReferencePlace.Bound> calculate(ReferencePlace.Projection design) {
-      var loader = known(classLoaders(held), owner);
-      var constructor = entry(known(held, owner).descriptor().entry(), loader).orElseThrow();
-      var recorder = record(owner, constructor);
+      var recorder = replay();
+      if (recorder == null) return Optional.empty();
       if (!recorder.refused().isEmpty() || !recorder.repeatedRoles().isEmpty())
         return Optional.empty();
       var registered = recorder.accepted().get(kind);
@@ -1039,6 +1016,24 @@ public final class ComponentRegistry {
       if (!identity.equals(place.implementation()) || !inputs.equals(place.inputs()))
         return Optional.empty();
       return place.calculation().calculate(design);
+    }
+
+    /// A provider requires the opener, so following only the opener's requirements would lose
+    /// offers. Loads without sockets still run just the declaring component.
+    private @Nullable Recorder replay() {
+      var loaders = classLoaders(held);
+      if (!withSockets) {
+        var constructor =
+            entry(known(held, owner).descriptor().entry(), known(loaders, owner)).orElseThrow();
+        var sockets = new Sockets();
+        var recorder = record(owner, constructor, sockets);
+        return sockets.isEmpty() ? recorder : null;
+      }
+      var findings = new ArrayList<Finding>();
+      var gathered = registerBatch(held, fingerprints, loaders, findings);
+      if (!findings.isEmpty()) return null;
+      gathered.sockets.publish();
+      return known(gathered.recorders, owner);
     }
   }
 
@@ -1163,6 +1158,8 @@ public final class ComponentRegistry {
   private static final class Gathered {
     private final SortedMap<String, Jar.Held> held;
     private final Map<String, Fingerprint> fingerprints;
+    private final Sockets sockets = new Sockets();
+    private final Map<String, Recorder> recorders = new TreeMap<>(CodePointOrder.INSTANCE);
     private final List<Registration> registrations = new ArrayList<>();
     private final Map<String, List<Aspect>> aspects = new TreeMap<>(CodePointOrder.INSTANCE);
     private final List<Conditions.Seam> seams = new ArrayList<>();
@@ -1178,6 +1175,38 @@ public final class ComponentRegistry {
     Gathered(SortedMap<String, Jar.Held> held, Map<String, Fingerprint> fingerprints) {
       this.held = held;
       this.fingerprints = Map.copyOf(fingerprints);
+    }
+
+    void checkReferences(List<Finding> findings) {
+      for (var registration : registrations) {
+        var reach = closure(held, registration.component());
+        boolean invalidPlace =
+            registration.referencePlace().isPresent() && !fits(registration, reach);
+        if (invalidPlace || !valueReach(registration, reach)) {
+          var refusal =
+              new Recorder.Refusal(
+                  invalidPlace ? Cause.INVALID_PEER_PLACE : Cause.INVALID_VALUE_DECLARATION,
+                  registration.name());
+          var path = known(held, registration.component()).path();
+          findings.add(
+              new Finding.Named(
+                  refusal.code(), refusal.cause(), new Place.WholeFile(path), refusal.kind()));
+        }
+      }
+    }
+
+    void checkPublishedValues(List<Finding> findings) {
+      for (var registration : registrations) {
+        if (!registration.values().equals(ValueDeclarations.none())) {
+          var path = known(held, registration.component()).path();
+          findings.add(
+              new Finding.Named(
+                  Code.MEMBER_SHAPE,
+                  Cause.INVALID_VALUE_DECLARATION,
+                  new Place.WholeFile(path),
+                  registration.name()));
+        }
+      }
     }
 
     /// Keep unclaimed definitions and the direct edges used to check every claim.
@@ -1206,7 +1235,8 @@ public final class ComponentRegistry {
           place.implementation(),
           place.inputs(),
           new IsolatedCalculation(
-              held, fingerprints, owner, kind, place.implementation(), place.inputs()));
+              held, fingerprints, !sockets.isEmpty(), owner, kind, place.implementation(),
+              place.inputs()));
     }
 
     /// Forward paths are checked only after all components have registered.
