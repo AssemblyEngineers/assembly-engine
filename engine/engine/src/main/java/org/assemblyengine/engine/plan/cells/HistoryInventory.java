@@ -40,6 +40,7 @@ public final class HistoryInventory {
       IndexView index,
       List<ReceiptMetadata> receipts,
       List<HistoryHead> heads,
+      int earlierLimit,
       Map<String, Map<Position, State>> states) {}
 
   /// Under the world lock and one planning read scope, establish the record order and every
@@ -48,7 +49,7 @@ public final class HistoryInventory {
     try {
       var pending = PendingOperation.planningJournal(world);
       if (pending.isPresent())
-        throw ClaimHistory.refusal(pending.orElseThrow().path(), "unsettled operation");
+        throw ClaimHistory.refusal(pending.orElseThrow().path(), "requires ae world settle.");
     } catch (PendingOperation.InvalidReceipt invalid) {
       throw ClaimHistory.refusal(invalid.path(), invalid.reason());
     }
@@ -98,7 +99,8 @@ public final class HistoryInventory {
     if (heads.size() != pairs.size() || accepted != index.acceptances().size())
       throw ClaimHistory.refusal(directory + "/manifest.json", "unmatched history transition");
     checkSpans(index, heads, receipts);
-    return new Planning(index, receipts, List.copyOf(heads.values()), claims.checkedStates());
+    return new Planning(
+        index, receipts, List.copyOf(heads.values()), prefix, claims.checkedStates());
   }
 
   /// Match the next pair before reading the file named by the checked record.

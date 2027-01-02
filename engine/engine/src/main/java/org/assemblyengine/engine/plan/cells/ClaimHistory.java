@@ -121,17 +121,51 @@ public final class ClaimHistory {
       int earlierLimit)
       throws IOException {
     var history = new ClaimHistory(world, index, null);
+    history.readChunks(Map.of(), selection.paths()::contains);
+    return history.replaySelected(selected, heads, selection, earlierLimit, Use.REPLAY);
+  }
+
+  /// The inventory already verified every companion. Keep only cells in reached chunks, including
+  /// dependencies in other dimensions. An omitted companion must never seed replay.
+  static Map<Position, State> readSelected(
+      OpenedWorld world,
+      HistoryInventory.Planning inventory,
+      List<StoredReceipt> selected,
+      HistorySelection selection)
+      throws IOException {
+    var history = new ClaimHistory(world, inventory.index(), null);
+    inventory
+        .states()
+        .forEach((dimension, cells) ->
+            cells.forEach((at, state) -> {
+              var path = Chunk.of(dimension, Coordinates.toSync(at)).path();
+              if (selection.paths().contains(path)) {
+                history.states.computeIfAbsent(dimension, _ -> new TreeMap<>()).put(at, state);
+              }
+            }));
+    // A later footprint extension can require the same receipt again. The planning scope owns
+    // its bytes until all comparisons finish.
+    return history.replaySelected(
+        selected, inventory.heads(), selection, inventory.earlierLimit(), Use.HEAD);
+  }
+
+  /// Verify the selected projections and compare replay against all reached stored cells.
+  private Map<Position, State> replaySelected(
+      List<StoredReceipt> selected,
+      List<HistoryHead> heads,
+      HistorySelection selection,
+      int earlierLimit,
+      Use use)
+      throws IOException {
     SelectedHistory.verify(world, index, selected, heads, selection, earlierLimit);
     var scope =
         new ClaimReplay.Scope(earlierLimit, selection.ids()::contains, selection.paths()::contains);
-    history.readChunks(Map.of(), scope.paths());
     var earlier = selected.stream().filter(receipt -> receipt.number() <= earlierLimit).toList();
     var shared = selected.subList(earlier.size(), selected.size());
-    var replay =
-        new ClaimReplay(world, index, history.store, history.roles, earlier, shared, scope);
-    for (var receipt : shared) history.readReceipt(replay, receipt);
-    replay.check(history.states);
-    return history.states.getOrDefault(world.dimension(), Map.of());
+    var replay = new ClaimReplay(world, index, store, roles, earlier, shared, scope);
+    for (var receipt : shared) readReceipt(replay, receipt, use);
+    replay.check(states);
+    return states.getOrDefault(world.dimension(), Map.of());
   }
 
   /// Check the same boundary that replay will reconstruct after activation, across all dimensions.
@@ -215,7 +249,7 @@ public final class ClaimHistory {
     var commits = new TreeMap<String, Commit>();
     var proposals = new ArrayList<Commit>();
     for (var receipt : shared) {
-      var claims = readReceipt(replay, receipt);
+      var claims = readReceipt(replay, receipt, Use.REPLAY);
       boolean selected =
           receipt.kind() instanceof StoredReceipt.Kind.Apply
               && planId.equals(receipt.planId())
@@ -353,11 +387,11 @@ public final class ClaimHistory {
   }
 
   /// Check the complete receipt evidence and advance replay only for an indexed change.
-  private ClaimFiles.Receipt readReceipt(ClaimReplay replay, StoredReceipt receipt)
+  private ClaimFiles.Receipt readReceipt(ClaimReplay replay, StoredReceipt receipt, Use use)
       throws IOException {
     var entry = receipt.claimEntry().orElseThrow();
     String path = store.directory() + "/" + receipt.id() + "/claims.json";
-    byte[] bytes = checked(world, path, entry.fingerprint().orElseThrow(), Use.REPLAY);
+    byte[] bytes = checked(world, path, entry.fingerprint().orElseThrow(), use);
     var writes = new LinkedHashMap<Position, Cell>();
     var request = store.walk(receipt, cell -> writes.put(Coordinates.fromSync(cell.at()), cell));
     if (writes.size() != receipt.request().cellCount())

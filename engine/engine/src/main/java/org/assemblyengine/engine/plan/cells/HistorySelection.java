@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
+import org.assemblyengine.engine.receipt.ReceiptIdentity;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 
 /// The bodies needed for shared planning and their numerical chunk paths. Paths are a reading
@@ -20,7 +21,7 @@ record HistorySelection(Set<String> ids, Set<String> paths) {
   /// the evidence cannot be bounded. Replay follows the original inventory order.
   static HistorySelection select(
       List<HistoryHead> heads,
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances,
       Set<Chunk> seeds,
       Set<String> requiredIds) {
