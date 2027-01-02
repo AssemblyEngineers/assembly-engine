@@ -24,10 +24,12 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.ChunkFile;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.PlanData;
@@ -35,6 +37,7 @@ import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,6 +119,139 @@ class HistoryHeadsTest {
     try (var _ = IndexFiles.planningLock(world)) {
       return HistoryInventory.read(world, Map.of());
     }
+  }
+
+  /// Reuse the independently pinned final manifest and acceptance, then restore the live index.
+  private IndexView live() throws IOException {
+    var index = accepted();
+    var result = ((Reading.Accepted<IndexReader.Inventory>) IndexReader.inventory(world)).value();
+    Files.delete(index.resolve(IndexAcceptance.path(1)));
+    Files.delete(index.resolve("heads/a-000000000001.json"));
+    Files.writeString(index.resolve("manifest.json"), fixture.get(3));
+    var chunk = Chunk.of(DIMENSION, new Position(1, 1, 1));
+    Files.createDirectories(index.resolve(chunk.path()).getParent());
+    Files.writeString(index.resolve(chunk.claimsPath()), lines("first").get(2));
+    Files.write(
+        index.resolve(chunk.path()),
+        ChunkFile.write(List.of(IndexRecord.live(new Position(1, 1, 1), 1, 1, 1))));
+    return result.index();
+  }
+
+  private void recover() throws IOException {
+    try (var lock = IndexFiles.sharedLock(world, FileDurability.SYSTEM)) {
+      assertEquals(Optional.empty(), lock.recover(new SharedRefresh()));
+    }
+  }
+
+  /// Pin the complete marker, including the explicit null predecessor and prepared fingerprint.
+  @Test
+  void publishesFirstHeadWithTheExactUnwrittenDecision() throws IOException {
+    var finalIndex = live();
+    var index = world.store().resolve("ownership");
+    var chunk = Chunk.of(DIMENSION, new Position(1, 1, 1));
+    var files =
+        Map.of(
+            chunk.path(),
+            Files.readAllBytes(index.resolve(chunk.path())),
+            chunk.claimsPath(),
+            Files.readAllBytes(index.resolve(chunk.claimsPath())),
+            "heads/" + FIRST + ".json",
+            fixture.get(2).getBytes(UTF_8));
+    for (var path : files.keySet()) Files.delete(index.resolve(path));
+    Files.delete(index.resolve("manifest.json"));
+    Files.writeString(
+        entries.resolve(FIRST).resolve("receipt.json"),
+        fixture.get(1).replaceFirst("\"index\":\\{[^}]+\\},", ""));
+    var previous =
+        finalIndex.manifest().withHeads(finalIndex.manifest().heads().orElseThrow().subList(0, 1));
+    var manifest =
+        new IndexManifest(
+            previous.elements(),
+            previous.roles(),
+            previous.nextElement(),
+            previous.nextRole(),
+            new TreeMap<>(Map.of(chunk.path(), Fingerprint.of(files.get(chunk.path())).text())),
+            Optional.of(FIRST),
+            Optional.of(
+                new TreeMap<>(
+                    Map.of(
+                        chunk.claimsPath(), Fingerprint.of(files.get(chunk.claimsPath())).text()))),
+            previous.heads());
+    var change = new IndexFiles.SharedChange(checked().getFirst(), manifest, files, Set.of());
+    var marker = index.resolve("pending.json");
+    FileDurability stop =
+        (path, channel) -> {
+          if (Files.exists(marker)) throw new IOException("Interrupted publication");
+          FileDurability.SYSTEM.force(path, channel);
+        };
+    try (var lock = IndexFiles.sharedLock(world, stop)) {
+      assertThrows(IOException.class, () -> lock.commit(change, new SharedRefresh()));
+    }
+    assertEquals(fixture.get(4), Files.readString(marker));
+    var head = "heads/" + FIRST + ".json";
+    var altered = fixture.get(4).replace(head, "heads/" + SECOND + ".json");
+    Files.writeString(marker, altered);
+    assertThrows(IOException.class, this::recover);
+    assertEquals(altered, Files.readString(marker));
+    assertFalse(Files.exists(index.resolve("manifest.json")));
+    assertFalse(Files.exists(index.resolve(head)));
+    Files.writeString(marker, fixture.get(4));
+    recover();
+    assertEquals(fixture.get(3), Files.readString(index.resolve("manifest.json")));
+    assertEquals(List.of(FIRST), inventory().stream().map(HistoryHead::id).toList());
+  }
+
+  /// Interrupt after the manifest rename. The marker must survive any failed check on replay.
+  @Test
+  void retainsThePrecedingManifestAndChecksBothHeadsAfterInstallation() throws IOException {
+    var finalIndex = live();
+    var index = world.store().resolve("ownership");
+    var marker = index.resolve("pending.json");
+    var manifest = index.resolve("manifest.json");
+    var prior = Files.readAllBytes(manifest);
+    var retained = index.resolve("staged").resolve(Fingerprint.of(prior).text().substring(7));
+    var head = index.resolve("heads/a-000000000001.json");
+    var chunk = Chunk.of(DIMENSION, new Position(1, 1, 1));
+    FileDurability stop =
+        (path, channel) -> {
+          if (Files.exists(marker) && Files.readString(manifest).equals(fixture.get(7)))
+            throw new IOException("Interrupted publication");
+          FileDurability.SYSTEM.force(path, channel);
+        };
+    try (var lock = IndexFiles.sharedLock(world, stop)) {
+      assertThrows(
+          IOException.class,
+          () ->
+              lock.accept(
+                  finalIndex.manifest(),
+                  Map.of("heads/a-000000000001.json", fixture.get(6).getBytes(UTF_8)),
+                  Set.of(chunk.path(), chunk.claimsPath()),
+                  1,
+                  finalIndex.acceptances().getFirst(),
+                  new SharedRefresh()));
+    }
+    assertEquals(fixture.get(7), Files.readString(manifest));
+    assertEquals(fixture.get(6), Files.readString(head));
+    assertArrayEquals(prior, Files.readAllBytes(retained));
+    var decision = Files.readString(marker);
+    assertTrue(decision.contains("\"before\":\"" + Fingerprint.of(prior).text() + "\""));
+    Files.writeString(retained, "{}");
+    assertThrows(IOException.class, this::recover);
+    Files.delete(retained);
+    assertThrows(IOException.class, this::recover);
+    Files.write(retained, prior);
+    Files.writeString(head, "{}");
+    assertThrows(IOException.class, this::recover);
+    Files.writeString(head, fixture.get(6));
+    var earlier = index.resolve("heads/" + FIRST + ".json");
+    Files.writeString(earlier, "{}");
+    assertThrows(IOException.class, this::recover);
+    assertEquals(decision, Files.readString(marker));
+    Files.writeString(earlier, fixture.get(2));
+    recover();
+    assertFalse(Files.exists(marker));
+    assertFalse(Files.exists(retained));
+    assertEquals(2, inventory().size());
   }
 
   private void refused() {
