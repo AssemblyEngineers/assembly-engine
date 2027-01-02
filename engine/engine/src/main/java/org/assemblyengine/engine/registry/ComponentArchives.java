@@ -103,12 +103,18 @@ final class ComponentArchives {
 
   /// The id rule is known before reading a jar. Editor capture keeps even jars skipped by a plan.
   private record Archive(
-      String id, String path, Optional<Cause> idRefusal, Optional<Jar.Inspection> inspection) {}
+      String id, String path, Optional<Refusal> idRefusal, Optional<Jar.Inspection> inspection) {}
 
   /// A plan can skip a refused id entirely, including resolution of its archive path.
   private Archive materialize(String id, Fingerprint fingerprint, Map<String, Integer> segments)
       throws EngineIoException {
-    Optional<Cause> idRefusal = segmentRefusal(id, segments);
+    // A repair may keep an existing segment conflict but still store the staged library.
+    Optional<Refusal> segment = segmentRefusal(id, segments).map(Refusal::new);
+    byte[] bytes = staged.get(fingerprint);
+    Optional<Refusal> idRefusal =
+        segment.isPresent() && bytes != null
+            ? Jar.templateRefusal(bytes).or(() -> segment)
+            : segment;
     Optional<Jar.Inspection> inspection =
         mode != CaptureMode.EDITOR && idRefusal.isPresent()
             ? Optional.empty()
@@ -149,9 +155,7 @@ final class ComponentArchives {
   private static Optional<Jar.Held> admitted(
       Archive archive, CapturedInputs inputs, List<Finding> findings) {
     if (archive.idRefusal().isPresent()) {
-      findings.add(
-          ComponentRegistry.refusal(
-              archive.idRefusal().orElseThrow(), archive.path(), archive.id()));
+      findings.add(refusal(archive.idRefusal().orElseThrow(), archive.path(), archive.id()));
       return Optional.empty();
     }
     return switch (archive.inspection().orElseThrow().result()) {
