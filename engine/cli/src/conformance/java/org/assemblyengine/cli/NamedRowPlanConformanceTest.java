@@ -17,6 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+/// Compare order, payload and freshness with the same elements written separately.
 class NamedRowPlanConformanceTest {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String MIDDLE = "  each middle(start = [4, 0, 2]) {}\n";
