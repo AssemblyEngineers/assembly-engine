@@ -81,6 +81,77 @@ class WorldSchemaTest {
   }
 
   @Test
+  void sharedAcceptanceUpdatesBothFilesWithoutNamingAReceipt() throws Exception {
+    var pending = schema("index-pending");
+    var change = JSON.createObjectNode().put("after", HASH);
+    var files = change.putObject("files").put("manifest.json", HASH);
+    String chunk = "minecraft/overworld/r.0.0/c.0.0";
+    files.putNull(chunk + ".own").putNull(chunk + ".claims.json");
+    assertFalse(pending.validate(change).isEmpty());
+    files.put("accepted/a-000000000001.json", HASH);
+    assertTrue(pending.validate(change).isEmpty());
+    change.put("receipt", "r-000000000001");
+    assertFalse(pending.validate(change).isEmpty());
+    change.remove("receipt");
+    files.putNull("accepted/a-000000000001.json");
+    assertFalse(pending.validate(change).isEmpty());
+  }
+
+  @Test
+  void sharedPendingChangesRetainNumericalHistoryAndCanRemoveAnEmptyCompanion() throws Exception {
+    var pending = schema("index-pending");
+    var change =
+        JSON.createObjectNode()
+            .put("after", HASH)
+            .put("prepared", HASH)
+            .put("receipt", "r-000000000001");
+    var files = change.putObject("files").put("manifest.json", HASH);
+    String chunk = "minecraft/overworld/r.0.0/c.0.0";
+    files.put(chunk + ".own", HASH).putNull(chunk + ".claims.json");
+    assertTrue(pending.validate(change).isEmpty());
+    files.putNull(chunk + ".own");
+    assertTrue(pending.validate(change).isEmpty());
+    files.remove(chunk + ".own");
+    files.remove(chunk + ".claims.json");
+    assertFalse(pending.validate(change).isEmpty());
+    change.put("rolls_back", "r-000000000001").put("receipt", "r-000000000002");
+    assertTrue(pending.validate(change).isEmpty());
+    files.putNull(chunk + ".own").putNull(chunk + ".claims.json");
+    assertTrue(pending.validate(change).isEmpty());
+    change.remove("prepared");
+    assertFalse(pending.validate(change).isEmpty());
+    change.remove("rolls_back");
+    change.put("prepared", HASH);
+    files.put(chunk + ".own", HASH).put("scope.json", HASH);
+    assertFalse(pending.validate(change).isEmpty());
+    files.remove("scope.json");
+    change.remove("prepared");
+    assertFalse(pending.validate(change).isEmpty());
+  }
+
+  @Test
+  void sharedWritesRequireRollbackOrderEvenWhenTheTransactionFailed() throws Exception {
+    var schema = schema("receipt");
+    var receipt =
+        JSON.createObjectNode()
+            .put("format", 2)
+            .put("world", "hall")
+            .put("assembly", "bay")
+            .put("kind", "apply")
+            .put("plan_id", "p-0123456789abcdef")
+            .put("receipt_id", "r-000000000001")
+            .put("server", "sandbox")
+            .put("state", "failed")
+            .put("request", HASH);
+    assertTrue(schema.validate(receipt).isEmpty());
+    receipt.putArray("features").add("shared_claims");
+    receipt.put("claims", HASH);
+    assertFalse(schema.validate(receipt).isEmpty());
+    receipt.putArray("rollback_order").add(0);
+    assertTrue(schema.validate(receipt).isEmpty());
+  }
+
+  @Test
   void inspectionPathsShareOneNamespace() throws Exception {
     var schema = schema("inspection-record");
     String id = "p-0123456789abcdef";

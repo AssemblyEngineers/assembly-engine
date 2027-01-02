@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Site;
@@ -107,7 +108,7 @@ public final class SolutionBindings {
     var stale = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (String path : paths) {
       byte[] bytes = java.util.Objects.requireNonNull(data.get(path));
-      var expected = projection.row(path, Fingerprint.of(bytes));
+      var expected = projection.row(path, DataFingerprints.of(bytes));
       if (proposed.contains(path)) rows.put(path, expected);
       if (!expected.equals(rows.get(path))) stale.add(path);
     }
@@ -126,10 +127,13 @@ public final class SolutionBindings {
     return read(layout, paths).map(rows -> model(layout, rows));
   }
 
+  /// Include the canonical table only when there are solved files to bind.
   private static List<Site.ModelFile> model(WorldView layout, JsonObject rows) {
     return rows.members().isEmpty()
         ? List.of()
-        : List.of(new Site.ModelFile(path(layout), Fingerprint.of(rows).text()));
+        : List.of(
+            new Site.ModelFile(
+                path(layout), DataFingerprints.of(CanonicalJson.write(rows)).text()));
   }
 
   /// The full names of the elements the table binds to each of the solved files. A file is left out
@@ -264,7 +268,7 @@ public final class SolutionBindings {
       String path = entry.getKey();
       var source = capture.data().get(path);
       if (source == null) return Optional.empty();
-      var fingerprint = Fingerprint.of(source.bytes());
+      var fingerprint = DataFingerprints.of(source.bytes());
       if (!fingerprint.digits().equals(inventory.get(path))) return Optional.empty();
       String key = local(path);
       if (!key.startsWith("data/solved/")) continue;

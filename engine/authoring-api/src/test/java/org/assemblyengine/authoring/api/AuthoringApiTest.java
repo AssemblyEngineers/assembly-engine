@@ -70,6 +70,11 @@ class AuthoringApiTest {
     rows.put("ProposedView", rows(proposed).get("ProposedView"));
     rows.putAll(rows(section(text, "### Design questions")));
     rows.putAll(rows(section(text, "### Stop subjects")));
+    var published = rows(section(text, "### Published values"));
+    var problem = rows.get("Problem");
+    String reads = published.remove("Problem").members() + ", " + problem.members();
+    rows.put("Problem", new Row(problem.kind(), reads));
+    rows.putAll(published);
     return rows;
   }
 

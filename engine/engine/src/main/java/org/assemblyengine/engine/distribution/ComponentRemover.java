@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
@@ -22,6 +21,9 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.registry.CarriedLibrary;
 import org.assemblyengine.engine.registry.ComponentRegistry;
@@ -55,6 +57,17 @@ public final class ComponentRemover {
   ///
   /// @throws EngineIoException when a file cannot be read or the lock cannot be written
   public Outcome<ComponentsRemoved> remove(Collection<String> ids) throws EngineIoException {
+    if (layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      // An apply must not introduce a new claim between the history check and the lock replacement.
+      try (var _ = IndexFiles.sharedLock((OpenedWorld) layout, FileDurability.SYSTEM)) {
+        return removeLocked(ids);
+      }
+    }
+    return removeLocked(ids);
+  }
+
+  /// Serialize component edits within the shared world's ownership lock when one is required.
+  private Outcome<ComponentsRemoved> removeLocked(Collection<String> ids) throws EngineIoException {
     try (var _ = ComponentsLock.take(files)) {
       return switch (current.lock()) {
         case Outcome.Refused<SiteLock.Present> refused -> refused.refusedAs();
@@ -252,7 +265,10 @@ public final class ComponentRemover {
     if (elements.isEmpty()) return;
 
     var reason =
-        new StringBuilder("The world still has blocks of ")
+        new StringBuilder(
+                layout.features().contains(WorldFormat.SHARED_CLAIMS)
+                    ? "The world still has applied claims of "
+                    : "The world still has blocks of ")
             .append(id)
             .append(", built by the ")
             .append(elements(elements))
@@ -295,12 +311,10 @@ public final class ComponentRemover {
 
   /// The elements of a selection that a library declares, or none when it cannot be read.
   private SortedSet<String> declaredBy(Fingerprint library, SortedSet<String> elements) {
-    var declared = new TreeSet<>(elements);
-    declared.retainAll(DeclaredElements.in(layout, files.library(library)).orElse(Set.of()));
-    return declared;
+    return DeclaredElements.library(layout, files.library(library), elements);
   }
 
-  /// The elements by their names in the assembly: `element bell` or `elements arch, bell and pier`.
+  /// Shared worlds need full names even when the selected assembly owns every listed claim.
   private String elements(SortedSet<String> full) {
     List<String> names = local(full);
     int last = names.size() - 1;
@@ -310,6 +324,7 @@ public final class ComponentRemover {
   }
 
   private List<String> local(SortedSet<String> full) {
+    if (layout.features().contains(WorldFormat.SHARED_CLAIMS)) return List.copyOf(full);
     return full.stream().map(layout.scope()::local).toList();
   }
 

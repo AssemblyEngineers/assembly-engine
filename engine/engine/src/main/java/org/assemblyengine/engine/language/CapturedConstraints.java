@@ -42,7 +42,8 @@ public final class CapturedConstraints {
 
   /// Read the sole assembly header from retained bytes, including its visible directory identity.
   private static Headers.Assembly assembly(Map<String, EditorResult.Source> sources) {
-    Headers.world("world.ae", java.util.Objects.requireNonNull(sources.get("world.ae")).bytes());
+    Headers.capturedWorld(
+        "world.ae", java.util.Objects.requireNonNull(sources.get("world.ae")).bytes());
     var paths =
         sources.keySet().stream().filter(path -> path.matches("[^/]+/assembly[.]ae")).toList();
     if (paths.size() != 1) throw new IllegalArgumentException("Expected one captured assembly.");

@@ -19,6 +19,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.extension.api.space.Position;
 
@@ -26,8 +27,6 @@ import org.assemblyengine.extension.api.space.Position;
 public final class WorldInspection {
   private static final JsonArray EMPTY = new JsonArray(List.of());
   private static final JsonArray FORMATS = new JsonArray(List.of(new JsonInteger(2)));
-  private static final JsonObject ENGINE =
-      new JsonObject(Map.of("read", FORMATS, "write", FORMATS, "features", EMPTY));
   private static final String ORIGINAL = "site.ae";
 
   private WorldInspection() {}
@@ -36,8 +35,9 @@ public final class WorldInspection {
   public static JsonObject inspect(Path directory) {
     try {
       Path root = OpenedWorld.checkedDirectory(directory);
+      OpenedWorld.checkActivation(root);
       try {
-        OpenedWorld.checkFence(root);
+        OpenedWorld.checkConversionFence(root);
       } catch (WorldView.Invalid interrupted) {
         return interrupted(root, interrupted.path());
       }
@@ -45,9 +45,11 @@ public final class WorldInspection {
           && Files.isRegularFile(root.resolve(ORIGINAL), LinkOption.NOFOLLOW_LINKS)) {
         return original(root);
       }
-      return opened(WorldLayout.open(root));
+      return opened(OpenedWorld.readAll(root));
+
     } catch (PendingOperation.InvalidReceipt invalid) {
       return invalid(invalid.path(), invalid.reason());
+
     } catch (WorldView.Invalid invalid) {
       return invalid(invalid.path(), Objects.requireNonNull(invalid.getMessage()));
     } catch (IOException failure) {
@@ -120,27 +122,33 @@ public final class WorldInspection {
         new JsonString("ae world recover"));
   }
 
-  /// The assembly list has one entry in format 2.
-  private static JsonObject opened(WorldLayout layout) throws IOException {
+  /// Each assembly supplies its own dimension and bounds.
+  private static JsonObject assembly(WorldView layout) {
     var bounds =
         new JsonObject(
             Map.of("min", position(layout.bounds().min()), "max", position(layout.bounds().max())));
-    var assembly =
-        new JsonObject(
-            Map.of(
-                "name",
-                new JsonString(layout.assembly()),
-                "dimension",
-                new JsonString(layout.dimension()),
-                "bounds",
-                bounds));
-    var pending = PendingOperation.read(layout);
+    return new JsonObject(
+        Map.of(
+            "name",
+            new JsonString(layout.assembly()),
+            "dimension",
+            new JsonString(layout.dimension()),
+            "bounds",
+            bounds));
+  }
+
+  /// Report the shared receipt sequence without choosing an assembly for the client.
+  private static JsonObject opened(List<OpenedWorld> views) throws IOException {
+    var layout = views.getFirst();
+    var pending = PendingOperation.readAll(views);
+    boolean readOnly = layout.features().contains(WorldFormat.SHARED_CLAIMS);
     return result(
         "world",
         pending.map(PendingOperation::path).orElse(OpenedWorld.WORLD),
         new JsonString(layout.world()),
-        new JsonArray(List.of(assembly)),
-        JsonNull.NULL,
+        new JsonArray(views.stream().<JsonValue>map(WorldInspection::assembly).toList()),
+        new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList()),
+        readOnly ? new JsonString(OpenedWorld.READ_ONLY) : JsonNull.NULL,
         pending
             .<JsonValue>map(operation -> new JsonString(operation.operation()))
             .orElse(JsonNull.NULL),
@@ -175,6 +183,19 @@ public final class WorldInspection {
       JsonValue reason,
       JsonValue operation,
       JsonValue settlement) {
+    return result(kind, path, world, assemblies, EMPTY, reason, operation, settlement);
+  }
+
+  /// Advertise only the features required for this world so older clients can open ordinary worlds.
+  private static JsonObject result(
+      String kind,
+      String path,
+      JsonValue world,
+      JsonArray assemblies,
+      JsonArray features,
+      JsonValue reason,
+      JsonValue operation,
+      JsonValue settlement) {
     return new JsonObject(
         Map.of(
             "kind",
@@ -186,9 +207,18 @@ public final class WorldInspection {
             "assemblies",
             assemblies,
             "engine",
-            ENGINE,
+            new JsonObject(
+                Map.of(
+                    "read",
+                    FORMATS,
+                    "write",
+                    features.elements().contains(new JsonString(WorldFormat.SHARED_CLAIMS))
+                        ? EMPTY
+                        : FORMATS,
+                    "features",
+                    features)),
             "features",
-            EMPTY,
+            features,
             "reason",
             reason,
             "operation",

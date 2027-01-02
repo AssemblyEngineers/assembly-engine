@@ -130,6 +130,8 @@ public final class Conversion {
         if (files.contains(((JsonString) path).value())) count++;
       }
       return new ConversionPreview(result, count, stagingBytes(proposal.after()), Optional.empty());
+    } catch (WorldView.Invalid refusal) {
+      return new ConversionPreview(blockedPreview(root, null, refusal), 0, 0, Optional.of(refusal));
     } catch (IOException failure) {
       throw new EngineIoException(".", "Preparing undo", failure);
     }

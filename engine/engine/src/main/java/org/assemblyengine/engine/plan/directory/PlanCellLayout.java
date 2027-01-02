@@ -22,6 +22,7 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.core.DirectSupport;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.Contents;
@@ -54,12 +55,17 @@ final class PlanCellLayout {
 
   private final PlanReading.Cells cells;
   private final Map<Position, Cell> writes;
+  private final Map<Position, List<String>> contenders;
   private final @Nullable Staging staging;
 
   /// Takes ownership of the chunk accumulator's write index once validation is complete.
   private PlanCellLayout(
-      PlanReading.Cells cells, Map<Position, Cell> writes, @Nullable Staging staging) {
+      PlanReading.Cells cells,
+      Map<Position, Cell> writes,
+      @Nullable Staging staging,
+      Map<Position, List<String>> contenders) {
     this.cells = cells;
+    this.contenders = Map.copyOf(contenders);
     this.writes = Collections.unmodifiableMap(writes);
     this.staging = staging;
   }
@@ -84,7 +90,11 @@ final class PlanCellLayout {
     PlanReading.Cells cells = chunks.orderedCells(order.value());
     PlanFile stages = files.get(Staging.FILE);
     Staging staging = stages == null ? null : readStaging(stages.value(), cells.units());
-    return new PlanCellLayout(cells, chunks.writes, staging);
+    return new PlanCellLayout(cells, chunks.writes, staging, chunks.contenders);
+  }
+
+  Map<Position, List<String>> contenders() {
+    return contenders;
   }
 
   /// The transaction cells and the cells kept outside the transaction.
@@ -202,11 +212,7 @@ final class PlanCellLayout {
           .optional(write.block())
           .flatMap(block -> block.member("traits").optional("support"))
           .flatMap(rules -> supportOf(rules, write.properties()))
-          .map(direction ->
-              new Position(
-                  cell.at().x() + direction.dx(),
-                  cell.at().y() + direction.dy(),
-                  cell.at().z() + direction.dz()))
+          .map(direction -> DirectSupport.at(cell.at(), direction))
           .filter(at -> !writes.containsKey(at))
           .ifPresent(supports::add);
     }
@@ -241,6 +247,7 @@ final class PlanCellLayout {
     private final Map<Position, List<String>> coOwners = new LinkedHashMap<>();
     private final List<PlanReading.Confirm> confirms = new ArrayList<>();
     private final List<Position> conflicts = new ArrayList<>();
+    private final Map<Position, List<String>> contenders = new LinkedHashMap<>();
     private final Set<String> referencedElements = new LinkedHashSet<>();
     private @Nullable String firstOwnerProblem;
 
@@ -274,6 +281,7 @@ final class PlanCellLayout {
         }
         case CellEntry.Conflict(var at, var contenders) -> {
           conflicts.add(at);
+          if (scope.shared()) this.contenders.put(at, contenders);
           referencedElements.addAll(contenders);
         }
       }
@@ -283,7 +291,7 @@ final class PlanCellLayout {
     /// Co-owners are recorded even when their primary owner cannot be resolved.
     private void recordOwner(Position at, CellOwner owner) {
       PlanCell.Role role = declared.roles().get(owner.roleName());
-      boolean knownElement = declared.elements().contains(owner.element());
+      boolean knownElement = scope.shared() || declared.elements().contains(owner.element());
       if (knownElement && role != null) {
         owners.put(at, new PlanCell.Owner(owner.element(), role));
       } else if (firstOwnerProblem == null) {
@@ -301,6 +309,10 @@ final class PlanCellLayout {
 
     /// The manifest names all referenced elements and exactly the roles used by owners.
     void checkOwnership() {
+      if (scope.shared()) {
+        if (firstOwnerProblem != null) throw refusal(PlanReading.Stage.CELLS, firstOwnerProblem);
+        return;
+      }
       for (String element : referencedElements) {
         if (!declared.elements().contains(element)) {
           throw refusal(PlanReading.Stage.CELLS, "a cell names " + element + ", no element");
@@ -432,7 +444,7 @@ final class PlanCellLayout {
     List<String> coOwners =
         node.optional(CO_OWNERS).map(listed -> names(listed, 1, scope)).orElse(List.of());
     owner.object(List.of("element", "role"), List.of());
-    String element = scope.element(owner.member("element"));
+    String element = scope.contender(owner.member("element"));
     String roleName = owner.member("role").resourceId();
     return Optional.of(new CellOwner(element, roleName, coOwners));
   }
@@ -441,7 +453,7 @@ final class PlanCellLayout {
   private static List<String> names(Tree node, int minimum, PlanScope scope) {
     var names = new ArrayList<String>();
     for (Tree name : node.array(minimum)) {
-      String read = scope.element(name);
+      String read = scope.contender(name);
       if (names.contains(read)) {
         throw name.mismatch("must not repeat a name");
       }

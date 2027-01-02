@@ -92,6 +92,11 @@ in `format.json` and identify it in the diagnostic.
 {"features":[],"format":2,"world":"hall"}
 ```
 
+Creation and conversion write an empty feature list. No public command
+enables [shared claims](shared-claims.md) or [published values](published-values.md).
+Engine recognizes these flags in existing test worlds. Their records are
+internal proposals and may change before release.
+
 A converted world also has the required `legacy` record below. A reader must
 understand every feature in the sorted unique list. Keep this declaration, the
 history and its index together. A missing legacy record or required scope fails closed.
@@ -194,6 +199,7 @@ with the changes below. A digest in a path is 64 lowercase hex digits.
 | `.ae-world/snapshots/<digest>.json`, `.ae-world/manifests/<digest>.json` | snapshot, snapshot-manifest | Preserve referenced evidence, fetch new captures separately |
 | `.ae-world/registry/<digest>.json` | registry-dump | Preserve referenced evidence |
 | `.ae-world/plans/<id>/`, `.ae-world/history/legacy/plans/<id>/` | plan-manifest, plan-cells, plan-order, plan-stages, plan-views, plan-floating, plan-downgrades, registry-dump | Keep historical evidence, rebuild unused plans |
+| `.ae-world/plans/<id>.coverage.json` | [Shared claim coverage proof](shared-claims.md#coverage-proof) | Renew with the same checked plan ID after a fresh comparison |
 | `.ae-world/reviews/<id>.json`, `.ae-world/reviews/<id>.rollback.json` | inspection-record | Preserve, create notes through the Engine |
 | Both plan directories under `renders/` | renders and PNG files | Rebuild only unreferenced images |
 | `.ae-world/history/entries/<id>/` | receipt, receipt-request, inspection-record | Keep intact with the world |
@@ -433,6 +439,13 @@ restore the table with the solved files or refuse if it has changed.
 A later standalone acceptance uses the same checks and writing order.
 
 ## Plans and history
+
+With [shared claims](shared-claims.md#planning), a distant assembly can
+cost just a header read and the nested-world check. Its past applies still
+count toward the world history. Each plan reads that evidence once under
+the lock, so the volume read grows linearly with the history on disk.
+Planning shares evidence only for that run. Apply checks for changes under
+the lock before starting a transaction.
 
 Use the existing plan schemas with these changes for format 2. Require
 `format:2`, `world` and `assembly` in the manifest. Use full names for every typed
@@ -972,8 +985,9 @@ Return one canonical JSON object. For example,
 ```
 
 All fields are required. The Engine lists supported read and write
-formats and supported feature names. The root lists its required
-features and assemblies in name order. The `kind` is `world`,
+formats and the supported features required by this world. The root lists its required
+features and assemblies in name order. Both feature lists are empty for an ordinary world.
+The `kind` is `world`,
 `convertible`, `interrupted` or `invalid`. For a site return its name
 in `world`, empty assemblies, path `site.ae` and the conversion message.
 For an interruption return the affected path, reason and operation
@@ -994,6 +1008,13 @@ That root remains closed until recovery completes. Otherwise set
 
 Require `initializationOptions.ae` on `initialize` to include
 `{"worldFormat":2,"world":"hall","assembly":"bay"}` for this example.
+For a world with required features, also require the exact sorted list in
+`initializationOptions.ae.features`. For an empty list allow omission or
+`[]`. If the required list is omitted or the supplied list differs, refuse
+before recovery, jobs or edits with this message.
+
+> This world needs a newer client. Your files are unchanged.
+
 Check these before recovery, job ledger creation or edits. If the client
 omits the handshake or sends an unsupported format, return this message.
 

@@ -19,7 +19,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.FutureTask;
@@ -147,6 +146,12 @@ class SolveConformanceTest {
   }
 
   static com.networknt.schema.Schema schema(String name) throws IOException {
+    return schema(name, List.of());
+  }
+
+  /// Register the referenced contract documents locally, so validation never fetches a schema.
+  static com.networknt.schema.Schema schema(String name, List<String> references)
+      throws IOException {
     String address = "https://assembly.invalid/schemas/" + name;
     Path path = Path.of("..", "..", "contracts", "schemas", name);
     String schema = Files.readString(path);
@@ -154,10 +159,16 @@ class SolveConformanceTest {
         "https://json-schema.org/draft/2020-12/schema",
         JSON.readTree(schema).path("$schema").stringValue());
     var config = SchemaRegistryConfig.builder().locale(java.util.Locale.ROOT).build();
+    var documents = new TreeMap<String, String>();
+    documents.put(address, schema);
+    for (String reference : references) {
+      documents.put(
+          "https://assembly.invalid/schemas/" + reference,
+          Files.readString(path.resolveSibling(reference)));
+    }
     var registry =
         SchemaRegistry.withDialect(
-            Dialects.getDraft202012(),
-            b -> b.schemas(Map.of(address, schema)).schemaRegistryConfig(config));
+            Dialects.getDraft202012(), b -> b.schemas(documents).schemaRegistryConfig(config));
     var loaded = registry.getSchema(SchemaLocation.of(address));
     loaded.initializeValidators();
     return loaded;

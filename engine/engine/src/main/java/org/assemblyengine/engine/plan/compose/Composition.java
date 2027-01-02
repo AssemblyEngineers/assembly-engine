@@ -58,12 +58,12 @@ public final class Composition {
       String name, Content content, Optional<PlanCell.Owner> owner, Standing standing) {
     /// Whether the element sets the cell to a part whose role's class is the one given, such as
     /// `surface`.
-    boolean of(String spatialClass) {
+    public boolean of(String spatialClass) {
       return owner.filter(o -> o.role().spatialClass().equals(spatialClass)).isPresent();
     }
 
     /// Whether the element sets the cell to a part under a scoped role.
-    boolean scoped() {
+    public boolean scoped() {
       return owner.filter(o -> o.role().scoped()).isPresent();
     }
   }
@@ -431,28 +431,57 @@ public final class Composition {
             Math.min(one.max().z(), other.max().z())));
   }
 
+  /// Resolve already lowered content without a design, extension session or mutable site state. The
+  /// supplied places belong to the contributions, including those retained in history.
+  public static Outcome resolve(
+      List<Setter> setters, Map<String, Place.Position> places, Map<String, List<String>> merges) {
+    return decide(setters, places, merges).outcome();
+  }
+
+  /// The ordinary site planner also records which equal or earlier setters lost a cell.
+  private record Decision(Outcome outcome, List<String> alike, List<String> taken) {
+    private Decision(Outcome outcome) {
+      this(outcome, List.of(), List.of());
+    }
+  }
+
   /// How a cell that the elements set composes, noting each contender of a conflict.
   private Outcome outcome(Position at, List<Setter> setters) {
+    var decision = decide(setters, places, merges);
+    if (decision.outcome() instanceof Outcome.Conflict conflict) {
+      recordConflict(conflict, setters);
+    } else if (decision.outcome() instanceof Outcome.Won won) {
+      if (!decision.alike().isEmpty()) alike.put(at, decision.alike());
+      for (String loser : decision.taken()) {
+        taken.computeIfAbsent(loser, _ -> new TreeMap<>(BOTTOM_UP)).put(at, won.source().name());
+      }
+    }
+    return decision.outcome();
+  }
+
+  /// Apply the same standing, merge, overlay and file-order rules to site and shared claims.
+  private static Decision decide(
+      List<Setter> setters, Map<String, Place.Position> places, Map<String, List<String>> merges) {
     Standing top =
         setters.stream().map(Setter::standing).max(Comparator.naturalOrder()).orElseThrow();
     List<Setter> contenders =
         setters.stream().filter(s -> s.standing() == top).sorted(BY_NAME).toList();
     Setter first = contenders.getFirst();
     if (contenders.size() == 1) {
-      return new Outcome.Won(first, List.of());
+      return new Decision(new Outcome.Won(first, List.of()));
     }
 
     return switch (top) {
-      case AIR, YIELDING_EARTH -> byName(at, contenders);
+      case AIR, YIELDING_EARTH -> byName(contenders);
       case ENVELOPE, FIRM_EARTH ->
           contenders.stream().allMatch(s -> s.content().equals(first.content()))
-              ? byName(at, contenders)
-              : latest(at, contenders).orElseGet(() -> conflict(contenders, top));
+              ? byName(contenders)
+              : latest(contenders, places);
       case STRUCTURE ->
-          merged(contenders)
+          merged(contenders, merges)
               .or(() -> overlay(contenders))
-              .or(() -> latest(at, contenders))
-              .orElseGet(() -> conflict(contenders, top));
+              .map(Decision::new)
+              .orElseGet(() -> latest(contenders, places));
     };
   }
 
@@ -460,7 +489,7 @@ public final class Composition {
   /// those that set what it does.
   ///
   /// @param contenders the cell's contenders of the highest standing, by name
-  private Outcome byName(Position at, List<Setter> contenders) {
+  private static Decision byName(List<Setter> contenders) {
     Setter first = contenders.getFirst();
     List<String> equal =
         contenders.stream()
@@ -468,29 +497,18 @@ public final class Composition {
             .filter(s -> s.content().equals(first.content()))
             .map(Setter::name)
             .toList();
-    if (!equal.isEmpty()) {
-      alike.put(at, equal);
-    }
-
-    return new Outcome.Won(first, List.of());
+    return new Decision(new Outcome.Won(first, List.of()), equal, List.of());
   }
 
   /// The cell for contenders that would conflict when all of them are written in one design file:
-  /// the one written last takes it alone and the others lose it without a conflict. Empty when a
-  /// contender has no known place or the places are in more than one file, which conflict.
-  ///
-  /// Each contender that loses the cell is recorded as taken by the winner. The result, when
-  /// present, is the cell's outcome, so every loss recorded here is final.
-  ///
-  /// @param at the cell
-  /// @param contenders the cell's contenders of the highest standing, by name
-  private Optional<Outcome> latest(Position at, List<Setter> contenders) {
+  /// the one written last takes it alone. Missing, tied or different-file places leave a conflict.
+  private static Decision latest(List<Setter> contenders, Map<String, Place.Position> places) {
     var found = new ArrayList<Map.Entry<Setter, Place.Position>>();
     String path = null;
     for (Setter contender : contenders) {
       Place.Position place = places.get(contender.name());
       if (place == null || (path != null && !place.path().equals(path))) {
-        return Optional.empty();
+        return conflict(contenders);
       }
       path = place.path();
       found.add(Map.entry(contender, place));
@@ -503,15 +521,12 @@ public final class Composition {
     boolean unique =
         found.stream().filter(e -> SOURCE_ORDER.compare(e.getValue(), last.getValue()) == 0).count()
             == 1;
-    if (!unique) return Optional.empty();
+    if (!unique) return conflict(contenders);
 
     String winner = last.getKey().name();
-    for (Setter contender : contenders) {
-      if (!contender.name().equals(winner)) {
-        taken.computeIfAbsent(contender.name(), _ -> new TreeMap<>(BOTTOM_UP)).put(at, winner);
-      }
-    }
-    return Optional.of(new Outcome.Won(last.getKey(), List.of()));
+    var losers =
+        contenders.stream().map(Setter::name).filter(name -> !name.equals(winner)).toList();
+    return new Decision(new Outcome.Won(last.getKey(), List.of()), List.of(), losers);
   }
 
   /// The cell for overlays of several elements that merge: they are of one block whose family
@@ -521,7 +536,8 @@ public final class Composition {
   /// surface beneath, as for one overlay, which is the only other contender a merged cell can have.
   ///
   /// @param contenders the cell's contenders of the highest standing, by name
-  private Optional<Outcome> merged(List<Setter> contenders) {
+  private static Optional<Outcome> merged(
+      List<Setter> contenders, Map<String, List<String>> merges) {
     List<Setter> overlays = contenders.stream().filter(s -> s.of("overlay")).toList();
     if (overlays.size() < 2) {
       return Optional.empty();
@@ -601,21 +617,28 @@ public final class Composition {
     return Optional.empty();
   }
 
-  /// A conflict of the contenders, each of which gets the cause of their standing.
-  private Outcome conflict(List<Setter> contenders, Standing standing) {
-    Cause cause =
-        switch (standing) {
-          case STRUCTURE -> Cause.STRUCTURE;
-          case ENVELOPE -> Cause.ENVELOPE;
-          case FIRM_EARTH -> Cause.EARTH;
-          case AIR, YIELDING_EARTH ->
-              throw new EngineFault("air-and-yielding-earth-never-conflict", standing.name());
-        };
+  private static Decision conflict(List<Setter> contenders) {
+    return new Decision(new Outcome.Conflict(contenders.stream().map(Setter::name).toList()));
+  }
 
-    for (Setter contender : contenders) {
-      conflicting.computeIfAbsent(contender.name(), _ -> new TreeSet<>()).add(cause);
+  /// AE3004 names the standing of the contenders, including firm earth as earth.
+  public static Cause conflictCause(Standing standing) {
+    return switch (standing) {
+      case STRUCTURE -> Cause.STRUCTURE;
+      case ENVELOPE -> Cause.ENVELOPE;
+      case FIRM_EARTH -> Cause.EARTH;
+      case AIR, YIELDING_EARTH ->
+          throw new EngineFault("air-and-yielding-earth-never-conflict", standing.name());
+    };
+  }
+
+  /// All contenders in a conflict have the highest standing.
+  private void recordConflict(Outcome.Conflict conflict, List<Setter> setters) {
+    Standing standing =
+        setters.stream().map(Setter::standing).max(Comparator.naturalOrder()).orElseThrow();
+    Cause cause = conflictCause(standing);
+    for (String contender : conflict.contenders()) {
+      conflicting.computeIfAbsent(contender, _ -> new TreeSet<>()).add(cause);
     }
-
-    return new Outcome.Conflict(contenders.stream().map(Setter::name).toList());
   }
 }

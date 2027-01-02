@@ -31,9 +31,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntSupplier;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,6 +60,38 @@ class SolverStoreTest {
     var refusal = SolverStore.admission(site, COMPONENT, List.of()).orElseThrow();
     assertEquals("AE2343", refusal.code().text());
     assertThrows(IllegalArgumentException.class, () -> SolverStore.capture(site, COMPONENT));
+  }
+
+  @Test
+  void finalStoreScanReadsEachSameSizeFileOnceAndStreamsOnlyAMismatch() throws IOException {
+    var store = Files.createDirectories(site.resolve(STORE));
+    int count = 16;
+    int size = 65_537;
+    for (int i = 0; i < count; i++) {
+      byte[] bytes = new byte[size];
+      bytes[size - 1] = (byte) i;
+      Files.write(store.resolve("item" + i), bytes);
+    }
+    Engine.sharingPhysicalReplay(() -> {
+      var initial = SolverStore.capture(site, COMPONENT).fingerprint();
+      var read = new AtomicInteger();
+      var checked =
+          ScopedValue.where(StoreDescriptor.READ_BYTES, read::addAndGet)
+              .call(() -> SolverStore.fingerprint(site, COMPONENT));
+      assertEquals(initial, checked);
+      assertEquals(count * size, read.get());
+
+      var changed = new byte[size];
+      changed[size - 1] = 99;
+      Files.write(store.resolve("item0"), changed);
+      read.set(0);
+      var fresh =
+          ScopedValue.where(StoreDescriptor.READ_BYTES, read::addAndGet)
+              .call(() -> SolverStore.fingerprint(site, COMPONENT));
+      assertNotEquals(initial, fresh);
+      assertEquals((count + 1) * size, read.get());
+      return null;
+    });
   }
 
   @Test

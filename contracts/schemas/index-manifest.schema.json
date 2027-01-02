@@ -5,12 +5,31 @@
   "type": "object",
   "required": ["elements", "files", "next_element", "next_role", "receipt", "roles"],
   "additionalProperties": false,
-  "dependentRequired": {"format": ["world"], "world": ["format"]},
+  "dependentRequired": {
+    "format": ["world"],
+    "world": ["format"],
+    "features": ["format", "claims"],
+    "claims": ["format", "features"]
+  },
   "if": {"required": ["format"]},
   "then": {"properties": {"elements": {"propertyNames": {"$ref": "#/$defs/FullName"}}}},
   "else": {"properties": {"elements": {"propertyNames": {"$ref": "#/$defs/ElementName"}}}},
   "properties": {
     "format": {"const": 2},
+    "features": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+      "uniqueItems": true,
+      "contains": {"const": "shared_claims"}
+    },
+    "claims": {
+      "description": "Fingerprint of each shared companion, including chunks with only hidden claims or refresh markers.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z0-9_.-]+/[a-z0-9_./-]+/r\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.claims\\.json$"
+      },
+      "additionalProperties": {"$ref": "#/$defs/Fingerprint"}
+    },
     "world": {"$ref": "#/$defs/ElementName"},
     "elements": {
       "description": "The id of each element a merge gave one, by the element's name.",

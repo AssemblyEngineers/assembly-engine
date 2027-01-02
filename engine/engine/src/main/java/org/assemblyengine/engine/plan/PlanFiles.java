@@ -9,6 +9,7 @@ import java.util.OptionalInt;
 import java.util.SequencedMap;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -24,6 +25,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
+import org.assemblyengine.engine.plan.cells.ClaimPlan;
 import org.assemblyengine.engine.plan.compose.ConfirmCell;
 import org.assemblyengine.engine.plan.compose.ConflictCell;
 import org.assemblyengine.engine.plan.compose.PlanCell;
@@ -66,6 +68,11 @@ final class PlanFiles {
       Fingerprint snapshot) {}
 
   private PlanFiles() {}
+
+  /// Both a built plan and a checked directory have a manifest.
+  static byte[] manifest(Map<String, byte[]> files) {
+    return java.util.Objects.requireNonNull(files.get(MANIFEST), "Expected a checked manifest");
+  }
 
   /// The manifest without its `info`, which is the part of it that the plan id and the files vouch
   /// for, or nothing when the bytes are not the canonical JSON of an object.
@@ -196,6 +203,38 @@ final class PlanFiles {
   /// the site's downgrades made of its findings. The plan blocks when a finding that is not
   /// downgraded is an error. Only [CompiledPlan#files] calls this.
   static Built of(Source source, Planning planning, Downgrades downgrades, String engineBuild) {
+    return build(source, planning, downgrades, engineBuild, null);
+  }
+
+  /// The ordinary serializer always qualifies local cell names. Shared cells already have their
+  /// full identities, including any surviving foreign owners.
+  static Built shared(
+      Source source,
+      Planning planning,
+      Downgrades downgrades,
+      String engineBuild,
+      ClaimPlan claims,
+      List<List<WriteCell>> units) {
+    if (source.layout() != claims.acting() || planning.staging().isPresent()) {
+      throw new IllegalArgumentException("Expected the same locked assembly and an unstaged plan.");
+    }
+    var checked =
+        new Planning(
+            units,
+            claims.staging(),
+            planning.planned(),
+            planning.releases(),
+            planning.ruleMargin());
+    return build(source, checked, downgrades, engineBuild, claims);
+  }
+
+  /// Hash the same ordered contents for both formats, keeping coverage outside the plan.
+  private static Built build(
+      Source source,
+      Planning planning,
+      Downgrades downgrades,
+      String engineBuild,
+      @Nullable ClaimPlan claims) {
     Site site = source.site();
     List<Site.ModelFile> data = source.data();
     CellPlanner.Planned planned = planning.planned();
@@ -203,10 +242,7 @@ final class PlanFiles {
 
     // A position has at most one cell of the plan: its source's write or confirm cell, or its
     // conflict cell. So this order is strict.
-    var cells = new ArrayList<PlanCell>(planned.cells());
-    cells.addAll(planned.confirms());
-    cells.addAll(planned.conflicts());
-    cells.sort(PlanCell.BOTTOM_UP);
+    var cells = claims == null ? ordinaryCells(planned) : claims.cells();
 
     // The bytes of each file but the manifest, by path.
     var contents = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
@@ -216,6 +252,7 @@ final class PlanFiles {
 
     // A contributor's file is listed and fingerprinted like any other, so the plan id covers it.
     contents.putAll(planned.reports());
+    if (claims != null) contents.put(PlanPaths.CLAIMS, claims.bytes());
 
     // Listed like any other file, so the plan id covers each reason.
     downgrades
@@ -231,9 +268,10 @@ final class PlanFiles {
       contents.put(PlanPaths.FLOATING, CanonicalJson.write(floating(planned.floating())));
     }
 
+    Function<String, String> qualify = claims == null ? source::element : Function.identity();
     for (Map.Entry<String, List<PlanCell>> chunk : byChunk(cells).entrySet()) {
       JsonValue file =
-          new JsonArray(chunk.getValue().stream().map(cell -> cell(source, cell)).toList());
+          new JsonArray(chunk.getValue().stream().map(cell -> cell(qualify, cell)).toList());
       contents.put(chunk.getKey(), CanonicalJson.write(file));
     }
 
@@ -245,12 +283,21 @@ final class PlanFiles {
     // The plan id names what the plan says and what it was compiled from, so `info` is left out.
     var identity = new LinkedHashMap<String, JsonValue>();
     source.identity(identity);
-    identity.put("blocking", downgrades.blocking() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+    boolean blocked = downgrades.blocking() || (claims != null && claims.blocked());
+    identity.put("blocking", blocked ? JsonBoolean.TRUE : JsonBoolean.FALSE);
     identity.put("dimension", new JsonString(site.dimension()));
     identity.put("elements", elements(source));
     identity.put("files", new JsonObject(prints));
     identity.put("model", new JsonString(source.model()));
-    identity.put("roles", roles(cells));
+    identity.put(
+        "roles",
+        roles(
+            claims == null
+                ? cells.stream()
+                    .flatMap(cell -> cell.owned().stream())
+                    .map(PlanCell.Owner::role)
+                    .toList()
+                : List.copyOf(claims.roles().values())));
 
     if (!data.isEmpty()) {
       identity.put(
@@ -259,8 +306,13 @@ final class PlanFiles {
               data.stream().<JsonValue>map(file -> new JsonString(file.path())).toList()));
     }
 
-    if (!releases.names().isEmpty()) {
-      identity.put("releases", names(source, releases.names()));
+    if (claims != null) {
+      identity.put("features", names(Function.identity(), claims.acting().features()));
+      if (!claims.releases().isEmpty()) {
+        identity.put("releases", names(qualify, claims.releases()));
+      }
+    } else if (!releases.names().isEmpty()) {
+      identity.put("releases", names(qualify, releases.names()));
       identity.put("released_through", new JsonInteger(releases.through()));
     }
 
@@ -277,6 +329,15 @@ final class PlanFiles {
     files.putAll(contents);
 
     return new Built(planId, files, downgrades.findings(), downgrades.downgraded(), snapshot);
+  }
+
+  /// Combine the ordinary placement's three disjoint sets in chunk order.
+  private static List<PlanCell> ordinaryCells(CellPlanner.Planned planned) {
+    var cells = new ArrayList<PlanCell>(planned.cells());
+    cells.addAll(planned.confirms());
+    cells.addAll(planned.conflicts());
+    cells.sort(PlanCell.BOTTOM_UP);
+    return cells;
   }
 
   /// The name of each element of the site, `cells` and extension elements alike, in code point
@@ -306,21 +367,17 @@ final class PlanFiles {
   }
 
   /// Each role a cell's owner names, with the spatial class and flags it declares.
-  private static JsonValue roles(List<PlanCell> cells) {
+  private static JsonValue roles(List<PlanCell.Role> declarations) {
     var roles = new LinkedHashMap<String, JsonValue>();
-    for (PlanCell cell : cells) {
-      cell.owned()
-          .ifPresent(owner -> {
-            PlanCell.Role role = owner.role();
-            var declared = new LinkedHashMap<String, JsonValue>();
-            declared.put("class", new JsonString(role.spatialClass()));
-            declared.put("scoped", role.scoped() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
-            if (role.runningWater()) {
-              declared.put("running_water", JsonBoolean.TRUE);
-            }
+    for (var role : declarations) {
+      var declared = new LinkedHashMap<String, JsonValue>();
+      declared.put("class", new JsonString(role.spatialClass()));
+      declared.put("scoped", role.scoped() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+      if (role.runningWater()) {
+        declared.put("running_water", JsonBoolean.TRUE);
+      }
 
-            roles.put(role.name(), new JsonObject(declared));
-          });
+      roles.put(role.name(), new JsonObject(declared));
     }
 
     return new JsonObject(roles);
@@ -359,7 +416,7 @@ final class PlanFiles {
   }
 
   /// A `write`, `clear`, `confirm` or `conflict` cell as the object a cell file holds.
-  private static JsonValue cell(Source source, PlanCell cell) {
+  private static JsonValue cell(Function<String, String> qualify, PlanCell cell) {
     var members = new LinkedHashMap<String, JsonValue>();
     members.put("at", PositionJson.write(cell.at()));
 
@@ -368,7 +425,7 @@ final class PlanFiles {
         // Only a co-owned cell has `co_owners`, and air is never co-owned, so a clear cell has
         // none.
         if (!write.coOwners().isEmpty()) {
-          members.put("co_owners", names(source, write.coOwners()));
+          members.put("co_owners", names(qualify, write.coOwners()));
         }
 
         members.put("from", Contents.write(write.from()));
@@ -377,7 +434,7 @@ final class PlanFiles {
         members.put("kind", new JsonString(write.clears() ? "clear" : "write"));
         // A written cell no element owns has a null owner.
         members.put(
-            "owner", write.owner().map(owner -> owner(source, owner)).orElse(JsonNull.NULL));
+            "owner", write.owner().map(owner -> owner(qualify, owner)).orElse(JsonNull.NULL));
 
         if (!write.clears()) {
           members.put("to", Contents.write(write.to()));
@@ -387,11 +444,11 @@ final class PlanFiles {
       case ConfirmCell confirm -> {
         members.put("from", Contents.write(confirm.from()));
         members.put("kind", new JsonString("confirm"));
-        members.put("owner", owner(source, confirm.owner()));
+        members.put("owner", owner(qualify, confirm.owner()));
       }
       // A conflict writes nothing, so it has no `from`, `to` or `owner`, and names its contenders.
       case ConflictCell conflict -> {
-        members.put("elements", names(source, conflict.elements()));
+        members.put("elements", names(qualify, conflict.elements()));
         members.put("kind", new JsonString("conflict"));
       }
     }
@@ -399,15 +456,16 @@ final class PlanFiles {
     return new JsonObject(members);
   }
 
-  private static JsonValue names(Source source, List<String> names) {
+  /// Preserve the order of already qualified names or qualify the compiler's local names.
+  private static JsonValue names(Function<String, String> qualify, List<String> names) {
     return new JsonArray(
-        names.stream().map(name -> (JsonValue) new JsonString(source.element(name))).toList());
+        names.stream().map(name -> (JsonValue) new JsonString(qualify.apply(name))).toList());
   }
 
   /// A cell's owner as the `Owner` object of a cell file.
-  private static JsonValue owner(Source source, PlanCell.Owner owner) {
+  private static JsonValue owner(Function<String, String> qualify, PlanCell.Owner owner) {
     var members = new LinkedHashMap<String, JsonValue>();
-    members.put("element", new JsonString(source.element(owner.element())));
+    members.put("element", new JsonString(qualify.apply(owner.element())));
     members.put("role", new JsonString(owner.role().name()));
 
     return new JsonObject(members);

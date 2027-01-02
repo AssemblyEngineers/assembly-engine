@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
@@ -341,6 +343,10 @@ public final class DesignCheck {
         continue;
       for (var envelope : envelopes) {
         if (envelope
+                .values()
+                .filter(saved -> saved.asked(added.component(), added.kind()))
+                .isPresent()
+            || envelope
                 .selections()
                 .filter(saved -> saved.asked(added.component(), added.kind()))
                 .isPresent()
@@ -364,8 +370,24 @@ public final class DesignCheck {
       CapturedWorld world)
       throws EngineIoException {
     var bound = edited.boundSite().orElseThrow();
-    var facts = SolvedPreflight.editorFacts(bound, data, binding, world);
+    var facts = SolvedPreflight.editorFacts(bound, data, binding, world, Set.of(), layout);
     var states = facts.getOrDefault(localName(solve.element().name()), Map.of());
+    for (var file : solve.files()) {
+      var record =
+          SolvedData.read(Objects.requireNonNull(data.get(file.path())))
+              .flatMap(SolvedData.Envelope::values);
+      if (record.isEmpty()) continue;
+      for (var pair : record.orElseThrow().sources()) {
+        String producer = ((JsonString) pair.elements().getFirst()).value();
+        String member = ((JsonString) pair.elements().getLast()).value();
+        if (facts.getOrDefault(localName(producer), Map.of()).get(member) != SolveState.CURRENT) {
+          return valueEditLabels()
+              + " puts "
+              + producer
+              + " out of date. This change is not supported yet.";
+        }
+      }
+    }
     boolean current =
         solve.files().stream().allMatch(file -> states.get(file.member()) == SolveState.CURRENT);
     return current
@@ -540,6 +562,20 @@ public final class DesignCheck {
   private static boolean after(SourceText.LineColumn start, Place.Position position) {
     return start.line() > position.line()
         || (start.line() == position.line() && start.column() > position.column());
+  }
+
+  /// Name new elements in the same namespace as the producer in a value refusal.
+  private String valueEditLabels() {
+    var world = layout;
+    if (world == null) return labels();
+    return String.join(
+        ", ",
+        request.changes().stream()
+            .map(change ->
+                change instanceof DesignChange.NewElement added
+                    ? "new " + added.kind() + " " + world.scope().qualify(added.name())
+                    : change.label(subject()))
+            .toList());
   }
 
   private String labels() {

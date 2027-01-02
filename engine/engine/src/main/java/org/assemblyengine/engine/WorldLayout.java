@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Optional;
 import org.assemblyengine.engine.conversion.evidence.AcceptJournal;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 
 /// A single-assembly world validated against its headers and store declaration.
@@ -16,6 +17,13 @@ public final class WorldLayout extends WorldView {
   /// Finds the enclosing root without treating a lock or a store as a header.
   public static WorldLayout discover(Path directory) throws IOException {
     return new WorldLayout(OpenedWorld.discover(directory));
+  }
+
+  /// Only settlement admits a shared world. Its read-only view carries no ordinary write authority.
+  public static WorldView discoverForSettlement(Path directory) throws IOException {
+    var opened = OpenedWorld.discoverAll(directory).getFirst();
+    if (opened.features().contains(WorldFormat.SHARED_CLAIMS)) return opened;
+    return new WorldLayout(opened);
   }
 
   /// Before reporting an omitted assembly, check whether the enclosing site needs conversion. An
@@ -41,7 +49,8 @@ public final class WorldLayout extends WorldView {
   /// Accept only the internal opener's validated view. A caller cannot mint a layout by
   /// constructing a view with arbitrary paths or identities.
   public static WorldLayout checked(WorldView view) {
-    if (!(view instanceof OpenedWorld opened)) {
+    if (!(view instanceof OpenedWorld opened)
+        || opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
       throw new IllegalArgumentException("Expected a validated world.");
     }
     return new WorldLayout(opened);

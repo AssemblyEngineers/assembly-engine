@@ -7,6 +7,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
@@ -20,6 +21,8 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
@@ -128,6 +131,25 @@ public final class StoreLocks {
 
   /// Protects the world's snapshots through plan publication.
   public static Hold plan(WorldView layout) throws EngineIoException {
+    OpenedWorld.requireWritable(layout);
+    return plan(layout.root(), StorePaths.world(layout));
+  }
+
+  /// A preview pins an existing snapshot lock without creating a store or any lock files.
+  public static Hold previewPlan(WorldView layout) throws EngineIoException {
+    String directory = StorePaths.world(layout).snapshots();
+    if (Files.notExists(
+        layout.root().resolve(directory).resolve(PLAN), LinkOption.NOFOLLOW_LINKS)) {
+      return new Hold(null);
+    }
+    return share(layout.root(), directory, PLAN, List.of());
+  }
+
+  /// Pin the snapshot during a shared comparison without granting publication authority.
+  public static Hold sharedPlan(OpenedWorld layout) throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new IllegalArgumentException("Expected shared_claims.");
+    }
     return plan(layout.root(), StorePaths.world(layout));
   }
 
@@ -148,7 +170,46 @@ public final class StoreLocks {
 
   /// Serializes publication of world protections and plans.
   public static Publication publish(WorldView layout) throws EngineIoException {
-    return publication(layout.root(), publicationPath(layout), PublicationAccess.WRITE);
+    OpenedWorld.requireWritable(layout);
+    var held = publication(layout.root(), publicationPath(layout), PublicationAccess.WRITE);
+    try {
+      OpenedWorld.requireWritable(layout);
+      return held;
+    } catch (EngineIoException failure) {
+      held.close();
+      throw failure;
+    }
+  }
+
+  /// Serialize a shared plan and its sibling proof, without authorizing other world writes.
+  public static Publication sharedPublication(OpenedWorld layout) throws EngineIoException {
+    return sharedPublication(layout, PublicationAccess.WRITE);
+  }
+
+  /// A durable decision requires the publisher's original lock file. Do not create a new lock inode
+  /// beside an interrupted operation whose lock has disappeared.
+  public static Publication recoverSharedPublication(OpenedWorld layout) throws EngineIoException {
+    return sharedPublication(layout, PublicationAccess.RECOVER);
+  }
+
+  /// Recovery takes the existing lock before any layout can be issued.
+  public static Publication recoverActivation(Path root) throws EngineIoException {
+    WorldView.checkPublication(root, root.resolve(".ae-world"));
+    return publication(root, ".ae-world/.publish.lock", PublicationAccess.RECOVER);
+  }
+
+  /// A waiting publisher or recovery must still have authority when the lock becomes available.
+  private static Publication sharedPublication(OpenedWorld layout, PublicationAccess access)
+      throws EngineIoException {
+    OpenedWorld.requireSharedPublication(layout);
+    var held = publication(layout.root(), publicationPath(layout), access);
+    try {
+      OpenedWorld.requireSharedPublication(layout);
+      return held;
+    } catch (EngineIoException failure) {
+      held.close();
+      throw failure;
+    }
   }
 
   /// Takes a shared publication lock on an existing lock file. The file is opened for reading so a
@@ -180,7 +241,8 @@ public final class StoreLocks {
   /// A reader takes a shared OS lock, while a publisher takes an exclusive one.
   private enum PublicationAccess {
     READ,
-    WRITE
+    WRITE,
+    RECOVER
   }
 
   /// Reserves the file before opening the channel and hands the reservation to the returned hold.
@@ -210,6 +272,10 @@ public final class StoreLocks {
       if (access == PublicationAccess.WRITE) {
         Files.createDirectories(path.getParent());
         createLockFile(path);
+      }
+      if (access == PublicationAccess.RECOVER
+          && !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+        throw new IOException("Missing or invalid publication lock.");
       }
       Path file = path.toRealPath();
       while (RESERVED.contains(file) || SHARED.containsKey(file)) {
@@ -505,7 +571,7 @@ public final class StoreLocks {
       try {
         WorldView.checkManagedParent(site, site.resolve(directory));
         WorldView.checkManagedParent(site, site.resolve(path));
-        create(site.resolve(directory), created);
+        if (!created.isEmpty()) create(site.resolve(directory), created);
         Path file = site.resolve(path).toRealPath();
         awaitPrune(file);
         shared = SHARED.get(file);

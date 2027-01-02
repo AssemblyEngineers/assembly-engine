@@ -1,4 +1,4 @@
-package org.assemblyengine.engine.plan.element;
+package org.assemblyengine.engine.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -35,21 +36,36 @@ class DataFingerprintsTest {
     var file = site.resolve(TABLET);
     var original = Files.readAllBytes(file);
     var time = Files.getLastModifiedTime(file);
-    var count = new AtomicInteger();
-    var review = counting(count);
+    var hashes = new HashSet<Fingerprint>();
+    var review =
+        new DataFingerprints(bytes -> {
+          var fingerprint = Fingerprint.of(bytes);
+          assertTrue(hashes.add(fingerprint), fingerprint::text);
+          return fingerprint;
+        });
 
     review.during(() -> {
       var first = engine.compileWithProposals(inputs, Map.of(), Map.of());
+      int firstCount = hashes.size();
       var next = engine.compileWithProposals(inputs, Map.of(), Map.of());
       // Both files appear in the editor inputs. Only the tablet is named in the model and digest.
-      assertEquals(2, count.get());
+      assertEquals(firstCount, hashes.size());
+      var data =
+          first.inputs().orElseThrow().stream()
+              .filter(input -> input.kind().equals("data"))
+              .toList();
+      assertEquals(2, data.size());
+      for (var input : data) {
+        assertTrue(hashes.contains(new Fingerprint("sha256:" + input.digest().orElseThrow())));
+      }
       assertTrue(named(first).sameBytes(named(next)));
       var change = original.clone();
       change[change.length - 1] ^= 1;
       Files.write(file, change);
       Files.setLastModifiedTime(file, time);
       var replaced = engine.compileWithProposals(inputs, Map.of(), Map.of());
-      assertEquals(3, count.get());
+      assertTrue(hashes.contains(Fingerprint.of(change)));
+      int changedCount = hashes.size();
       assertTrue(
           replaced
               .inputs()
@@ -61,7 +77,7 @@ class DataFingerprintsTest {
       Files.write(file, original);
       var restored = engine.compileWithProposals(inputs, Map.of(), Map.of());
       assertTrue(named(first).sameBytes(named(restored)));
-      assertEquals(3, count.get());
+      assertEquals(changedCount, hashes.size());
       return null;
     });
   }

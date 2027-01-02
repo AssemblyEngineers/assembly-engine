@@ -178,7 +178,7 @@ public final class Explainer {
       case PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
       case PHYSICAL_SEAM, PHYSICAL_SUPPORT, PHYSICAL_MISSING_SEAM -> {}
       case PHYSICAL_UNCARRIED_SPAN, PHYSICAL_EMPTY_SPAN, PHYSICAL_SHARED_STRETCH -> {}
-      case RULE_EXTENSION, RULE_FINISHED -> {}
+      case RULE_EXTENSION, RULE_FINISHED, SHARED_EVIDENCE -> {}
       case PLAN_APPLY, PLAN_UNREADABLE, PLAN_SUPPORT, PLAN_UNCHANGED, PLAN_FILL_SKIPPED -> {}
       case PLAN_STILL_BUILT -> {}
       case INDEX, INDEX_DRIFT, PLAN_STAGE, PLAN_POST, PLAN_UNDESCRIBED, PLAN_DOWNGRADE -> {}
@@ -282,6 +282,7 @@ public final class Explainer {
 
   /// Who can resolve a finding of a code, before a handler refines it.
   private static Category category(Code code) {
+    if (code == Code.SHARED_EVIDENCE) return Category.ENVIRONMENT;
     if (code == Code.RULE_EXTENSION || code == Code.RULE_FINISHED) return Category.COMPONENT;
     return switch (code.text().charAt(2)) {
       case '1', '2', '3', '4' -> Category.SOURCE;

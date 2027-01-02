@@ -13,11 +13,13 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.StaleOrder;
 import org.assemblyengine.serve.JobLedger;
@@ -25,6 +27,9 @@ import org.assemblyengine.serve.JobLedger;
 /// Replays the same conditions before a guarded offer and again at acceptance. The caller supplies
 /// the exclusion that keeps its checked site and buffers in place through commit.
 final class SolveAcceptance {
+  static final ScopedValue<Runnable> BEFORE_FINAL_CHECK = ScopedValue.newInstance();
+  static final ScopedValue<Runnable> COMPONENT_CHECK = ScopedValue.newInstance();
+
   private SolveAcceptance() {}
 
   /// Checks every job against the state immediately before it, and its own answer against the state
@@ -37,23 +42,44 @@ final class SolveAcceptance {
   /// Verify all operations against the selected root without writing the overlay.
   static Fingerprint check(JobPaths jobs, EditorInputs inputs, SolveReviewRequest request)
       throws IOException {
+    var layout = jobs.layout();
+    if (layout != null && layout.features().contains(WorldFormat.PUBLISHED_VALUES)) {
+      return Engine.sharingPhysicalReplay(
+          () -> Engine.recheckingOwnership(() -> approve(jobs, inputs, request)));
+    }
+    return Engine.sharingPhysicalReplay(() -> approve(jobs, inputs, request));
+  }
+
+  /// Keep the capture through the final disk and artifact checks, including the binding table.
+  private static Fingerprint approve(JobPaths jobs, EditorInputs inputs, SolveReviewRequest request)
+      throws IOException {
     var entries = SolveReview.read(jobs, request.offers());
-    var result = Engine.sharingPhysicalReplay(() -> replay(jobs, inputs, request, entries));
-    if (jobs.layout() != null) {
+    var changes = new SolveChanges(jobs, inputs, request.open());
+    var result = replay(jobs, changes, entries);
+    var layout = jobs.layout();
+    if (layout != null) {
+      boolean published = layout.features().contains(WorldFormat.PUBLISHED_VALUES);
+      if (published && BEFORE_FINAL_CHECK.isBound()) BEFORE_FINAL_CHECK.get().run();
       var binding = BindingOffer.of(jobs, result, entries);
       for (var entry : entries) binding.verify(entry.job());
+      if (published) {
+        changes.verifyInputs(layout, entries);
+        if (!entries.equals(SolveReview.read(jobs, request.offers()))) {
+          throw new IllegalArgumentException("changed solve review during acceptance");
+        }
+      }
     }
+    verifyComponents(jobs, result);
     return SolveGuard.claimed(request.offers().getFirst());
   }
 
   /// Each staged compile still reads the site and compares each saved answer against its inputs.
   private static EditorResult replay(
-      JobPaths jobs,
-      EditorInputs inputs,
-      SolveReviewRequest request,
-      List<SolveReview.Entry> entries)
-      throws IOException {
-    var changes = new SolveChanges(jobs, inputs, request.open());
+      JobPaths jobs, SolveChanges changes, List<SolveReview.Entry> entries) throws IOException {
+    var layout = jobs.layout();
+    if (layout != null && !WorldLayout.open(jobs.root()).features().equals(layout.features())) {
+      throw new IllegalArgumentException("The required world features changed during review");
+    }
     var current = changes.compile();
     // A binding-table guard also covers ordinary served offers. Only a continuing condition or
     // a batch requires whole-site admission. Every job still replays its exact captured problem.
@@ -66,6 +92,7 @@ final class SolveAcceptance {
       if (whole) SolveAdmission.check(current);
     }
     var finalBinding = binding(current, entries.getFirst());
+    checkPublishedValues(jobs, current, entries);
     for (var entry : entries) {
       if (entry.evidence().acceptance().members().get("links") instanceof JsonObject links) {
         DesignLinks.checkFinal(links, finalBinding);
@@ -73,9 +100,14 @@ final class SolveAcceptance {
     }
     if (!guarded && jobs.layout() == null)
       throw new IllegalArgumentException("no guarded condition in the review");
-    if (jobs.layout() == null) Engine.verifyGuardedComponents(jobs.root(), current);
-    else Engine.verifyGuardedComponents(jobs.layout(), current);
     return current;
+  }
+
+  /// Count the live check even when the review already holds the matching fingerprints.
+  private static void verifyComponents(JobPaths jobs, EditorResult result) throws IOException {
+    if (COMPONENT_CHECK.isBound()) COMPONENT_CHECK.get().run();
+    if (jobs.layout() == null) Engine.verifyGuardedComponents(jobs.root(), result);
+    else Engine.verifyGuardedComponents(jobs.layout(), result);
   }
 
   /// Facts identify the element in the world, while the extension's saved answers use local names.
@@ -116,6 +148,9 @@ final class SolveAcceptance {
       }
       changes.stage(entry, before, original);
       var after = changes.compile();
+      if (evidence.acceptance().members().containsKey("publishedValues")) {
+        ValueOrder.checkEdit(before, after, evidence.acceptance());
+      }
       var edited = binding(after, entry);
       if (!evidence.after().members().isEmpty()) {
         var loop = StaleOrder.loopReason(original, edited);
@@ -135,6 +170,29 @@ final class SolveAcceptance {
           "solve " + target + " again. " + invalid.getMessage(), invalid);
     } catch (NoSuchElementException | IllegalStateException invalid) {
       throw new IllegalArgumentException("solve " + target + " again. Incomplete capture", invalid);
+    }
+  }
+
+  /// A later job can invalidate a source used in an earlier proposal. Check the final binding.
+  private static void checkPublishedValues(
+      JobPaths jobs, EditorResult result, List<SolveReview.Entry> entries) throws IOException {
+    var layout = jobs.layout();
+    if (layout == null || !layout.features().contains(WorldFormat.PUBLISHED_VALUES)) return;
+    var loops = ValueOrder.of(jobs, result).loops();
+    if (!loops.isEmpty()) {
+      throw new IllegalArgumentException("AE8029 cycle " + String.join(", ", loops.getFirst()));
+    }
+    for (var entry : entries) {
+      var facts = entry.evidence().acceptance();
+      if (!facts.members().containsKey("publishedValues")) continue;
+      String target = WorkerResult.text(facts, "element");
+      var element = SolveChanges.element(result, target);
+      for (var file : WorkerResult.members(facts)) {
+        String member = WorkerResult.text(file, "member");
+        if (element.solved().get(member) != EditorResult.SolveState.CURRENT) {
+          throw new IllegalArgumentException(target + " has changed published value inputs");
+        }
+      }
     }
   }
 
@@ -218,8 +276,15 @@ final class SolveAcceptance {
   /// Derive and stage one table from the checked final overlay, then seal the complete offer.
   static List<JsonObject> prepare(JobPaths jobs, EditorInputs inputs, SolveReviewRequest request)
       throws IOException {
+    return Engine.sharingPhysicalReplay(() -> prepareReview(jobs, inputs, request));
+  }
+
+  /// Seal the offer inside the capture that checked its proposed binding.
+  private static List<JsonObject> prepareReview(
+      JobPaths jobs, EditorInputs inputs, SolveReviewRequest request) throws IOException {
     var entries = SolveReview.read(jobs, request.offers());
-    var result = Engine.sharingPhysicalReplay(() -> replay(jobs, inputs, request, entries));
+    var result = replay(jobs, new SolveChanges(jobs, inputs, request.open()), entries);
+    verifyComponents(jobs, result);
     if (jobs.layout() == null) return request.offers();
     var binding = BindingOffer.of(jobs, result, entries);
     return SolveReview.withBindings(request.offers(), entries, binding);

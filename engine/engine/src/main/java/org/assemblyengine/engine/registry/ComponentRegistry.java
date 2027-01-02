@@ -25,6 +25,7 @@ import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
@@ -32,6 +33,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.ComponentCompatibility;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.plan.core.Reports;
@@ -50,6 +52,7 @@ import org.assemblyengine.extension.api.ReferencePlace;
 import org.assemblyengine.extension.api.Role;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.lowering.Lowerer;
 import org.assemblyengine.extension.api.lowering.PartLowerer;
 import org.assemblyengine.extension.api.report.ReportContributor;
@@ -287,7 +290,32 @@ public final class ComponentRegistry {
       var retained = jars.get(source.inputPath());
       if (retained == null || source.bytes().isEmpty()) return false;
       byte[] bytes = source.bytes().orElseThrow();
-      if (!retained.sameBytes(bytes) || !fingerprint.equals(Fingerprint.of(bytes))) return false;
+      if (!retained.sameBytes(bytes) || !fingerprint.equals(DataFingerprints.of(bytes)))
+        return false;
+    }
+    return !files.features().contains(WorldFormat.PUBLISHED_VALUES)
+        || matchesLibraries(files, accepted.value(), capture);
+  }
+
+  /// A descriptor alone cannot prove that the library files still match the locked inventory.
+  private static boolean matchesLibraries(
+      RegistryFiles files, Lock lock, EditorResult.RegisteredLoad capture)
+      throws EngineIoException {
+    var retained = capture.libraries().orElseThrow();
+    var libraries = Set.copyOf(lock.libraries().values());
+    if (retained.size() != libraries.size()) return false;
+    for (var fingerprint : libraries) {
+      var prior = retained.get(files.library(fingerprint));
+      if (prior == null
+          || !(Library.check(files, fingerprint, lock.components().keySet())
+              instanceof Reading.Accepted<Library.Kept> checked)) return false;
+      var current = checked.value();
+      if (!prior.descriptor().sameBytes(current.descriptor())
+          || prior.manifest().size() != current.manifest().size()
+          || current.manifest().entrySet().stream()
+              .anyMatch(
+                  entry -> !entry.getValue().text().equals(prior.manifest().get(entry.getKey()))))
+        return false;
     }
     return true;
   }
@@ -309,7 +337,7 @@ public final class ComponentRegistry {
       var jars = new LinkedHashMap<Fingerprint, byte[]>();
       for (var entry : capture.jars().orElseThrow().entrySet()) {
         byte[] bytes = entry.getValue().bytes();
-        var fingerprint = Fingerprint.of(bytes);
+        var fingerprint = DataFingerprints.of(bytes);
         if (files.store().equals(".ae-world") && !files.jar(fingerprint).equals(entry.getKey()))
           return Optional.empty();
         jars.put(fingerprint, bytes);
@@ -376,7 +404,7 @@ public final class ComponentRegistry {
     try {
       latch.captured();
       Inspection result =
-          finishLoad(checked, findings, libraries, libraryCaptures, session, generation);
+          finishLoad(checked, findings, libraries, libraryCaptures, session, generation, files);
       completed = true;
       return result;
     } finally {
@@ -391,7 +419,8 @@ public final class ComponentRegistry {
       Map<String, List<String>> libraries,
       Map<String, EditorResult.LibraryCapture> libraryCaptures,
       Session session,
-      Generation generation) {
+      Generation generation,
+      RegistryFiles files) {
     if (!findings.isEmpty()) {
       return new Inspection(refused(findings), checked, session, generation);
     }
@@ -403,6 +432,22 @@ public final class ComponentRegistry {
           case Outcome.Done<List<Family>> declared ->
               run(checked, declared.value(), libraries, libraryCaptures);
         };
+    if (outcome instanceof Outcome.Done<Loaded> loaded
+        && !files.features().contains(WorldFormat.PUBLISHED_VALUES)) {
+      for (var registration : loaded.value().registrations()) {
+        if (!registration.values().equals(ValueDeclarations.none())) {
+          var path = known(checked.held(), registration.component()).path();
+          findings.add(
+              new Finding.Named(
+                  Code.MEMBER_SHAPE,
+                  Cause.INVALID_VALUE_DECLARATION,
+                  new Place.WholeFile(path),
+                  registration.name()));
+        }
+      }
+      if (!findings.isEmpty())
+        return new Inspection(refused(findings), checked, session, generation);
+    }
     return new Inspection(outcome, checked, session, generation);
   }
 
@@ -463,9 +508,9 @@ public final class ComponentRegistry {
     /// Identifies the exact input paths, bytes and absences in a capture.
     private static Identity of(Checked checked) {
       var jars = new TreeMap<String, Fingerprint>(CodePointOrder.INSTANCE);
-      checked.jarBytes().forEach((path, bytes) -> jars.put(path, Fingerprint.of(bytes)));
+      checked.jarBytes().forEach((path, bytes) -> jars.put(path, DataFingerprints.of(bytes)));
       return new Identity(
-          checked.lockBytes().map(Fingerprint::of), Map.copyOf(jars), checked.absentJars());
+          checked.lockBytes().map(DataFingerprints::of), Map.copyOf(jars), checked.absentJars());
     }
   }
 
@@ -825,9 +870,14 @@ public final class ComponentRegistry {
 
     if (findings.isEmpty()) {
       for (var registration : gathered.registrations) {
-        if (registration.referencePlace().isPresent()
-            && !gathered.fits(registration, closure(held, registration.component()))) {
-          var refusal = new Recorder.Refusal(Cause.INVALID_PEER_PLACE, registration.name());
+        var reach = closure(held, registration.component());
+        boolean invalidPlace =
+            registration.referencePlace().isPresent() && !gathered.fits(registration, reach);
+        if (invalidPlace || !valueReach(registration, reach)) {
+          var refusal =
+              new Recorder.Refusal(
+                  invalidPlace ? Cause.INVALID_PEER_PLACE : Cause.INVALID_VALUE_DECLARATION,
+                  registration.name());
           var path = known(held, registration.component()).path();
           findings.add(
               new Finding.Named(
@@ -875,6 +925,16 @@ public final class ComponentRegistry {
 
   static Set<String> closure(SortedMap<String, Jar.Held> held, String id) {
     return Closure.of(id, member -> known(held, member).descriptor().requires());
+  }
+
+  /// A publisher may implement another component's value only through its declared dependencies.
+  static boolean valueReach(Registration registration, Set<String> reach) {
+    var values = registration.values();
+    var allowed = new TreeSet<String>(CodePointOrder.INSTANCE);
+    allowed.addAll(reach);
+    allowed.add(registration.component());
+    return values.publications().stream().allMatch(p -> allowed.contains(p.key().component()))
+        && values.reads().stream().allMatch(key -> allowed.contains(key.component()));
   }
 
   /// Gives each component a class loader over its jar, and lets it see the packages that the
@@ -1273,7 +1333,8 @@ public final class ComponentRegistry {
                       kind.place(),
                       kind.referencePlace().map(place -> isolate(id, name, place)),
                       recorder.nestedBlocks(name),
-                      kind.aspects())));
+                      kind.aspects(),
+                      kind.values())));
     }
 
     /// What lowers the elements of a kind, as the component's code behind a [Guarded] proxy.

@@ -2,12 +2,12 @@ package org.assemblyengine.engine.plan;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -17,8 +17,12 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -61,6 +65,85 @@ final class PlanPublisher {
     this.site = layout.root();
     this.layout = layout;
     this.durability = durability;
+  }
+
+  /// Publish only the checked comparison, replacing just this assembly's share.
+  Planned publishShared(Planner.SharedPlan comparison, Runnable beforeWrite) throws IOException {
+    var world = comparison.claims().acting();
+    if (layout != world) throw new IllegalArgumentException("Expected the locked assembly.");
+    var plan = comparison.files();
+    var id = plan.planId();
+    var checked = SharedCells.checked(world, id, plan.files());
+    if (!checked.rows().equals(comparison.claims().rows())
+        || !checked.rows().stream()
+            .map(row -> row.at())
+            .distinct()
+            .sorted()
+            .toList()
+            .equals(comparison.coverage().footprint())) {
+      throw new ClaimDesign.Refusal("AE4407 The plan's cells differ from the checked cells.");
+    }
+    try (var _ = StoreLocks.sharedPublication(world)) {
+      var publication = new SharedPublication(world, durability);
+      var shares = publication.read();
+      var directory = site.resolve(PlanPaths.directory(world, id));
+      WorldView.checkManagedParent(site, directory);
+      if (PlanPaths.imported(world, id)) {
+        throw new ClaimDesign.Refusal("AE4407 " + id + " collides with imported history.");
+      }
+      boolean installing = Files.notExists(directory, LinkOption.NOFOLLOW_LINKS);
+      var files = installing ? plan.files() : verifyShared(world, plan);
+      byte[] proof = CoverageProof.build(PlanFiles.manifest(files), comparison.coverage());
+      var next = shares.replace(world.assembly(), comparison.local().site());
+      var operation =
+          installing ? SharedPublication.Operation.INSTALL : SharedPublication.Operation.RENEW;
+      beforeWrite.run();
+      publication.publish(plan, files, proof, shares, next, operation);
+      // Shared reuse verifies the stored snapshot against the locked selection.
+      return new Planned(
+          id,
+          PlanPaths.directory(world, id),
+          plan.findings(),
+          Optional.of(new Planned.Publication(plan.snapshot(), plan.snapshot())));
+    }
+  }
+
+  /// Reuse can retain a different engine build, but the snapshot must be the one just compared.
+  private static Map<String, byte[]> verifyShared(OpenedWorld world, PlanFiles.Built plan)
+      throws IOException {
+    var stored = SharedCells.files(world, plan.planId(), PlanReader.Location.PUBLISHED);
+    var checked = SharedCells.checked(world, plan.planId(), stored);
+    var manifest = PlanFiles.manifest(stored);
+    if (!PlanFiles.withoutInfo(manifest)
+            .equals(PlanFiles.withoutInfo(PlanFiles.manifest(plan.files())))
+        || !plan.snapshot().text().equals(checked.plan().origin().snapshot())) {
+      throw new ClaimDesign.Refusal(
+          "AE4407 "
+              + PlanPaths.directory(world, plan.planId())
+              + "/manifest.json differs from the locked comparison.");
+    }
+    verifyContents(plan, stored);
+    return stored;
+  }
+
+  /// Even a matching short ID and file fingerprints must name the exact new bytes.
+  private static void verifyContents(PlanFiles.Built plan, Map<String, byte[]> stored)
+      throws ClaimDesign.Refusal {
+    if (!stored.keySet().equals(plan.files().keySet())) {
+      throw new ClaimDesign.Refusal(
+          "AE4407 " + plan.planId() + " holds the files " + stored.keySet());
+    }
+    for (var file : plan.files().entrySet()) {
+      if (!file.getKey().equals(PlanFiles.MANIFEST)
+          && !Arrays.equals(file.getValue(), stored.get(file.getKey()))) {
+        throw new ClaimDesign.Refusal(
+            "AE4407 "
+                + plan.planId()
+                + "/"
+                + file.getKey()
+                + " differs from the locked comparison.");
+      }
+    }
   }
 
   /// Installs the protections with the plan and returns the snapshot of the manifest that won
@@ -171,8 +254,7 @@ final class PlanPublisher {
   private static Fingerprint verifyManifest(Path directory, PlanFiles.Built plan)
       throws IOException {
     byte[] stored = Files.readAllBytes(directory.resolve(PlanFiles.MANIFEST));
-    byte[] built =
-        Objects.requireNonNull(plan.files().get(PlanFiles.MANIFEST), "a built plan has a manifest");
+    byte[] built = PlanFiles.manifest(plan.files());
     JsonObject expected =
         PlanFiles.withoutInfo(built).orElseThrow(() -> differentBytes(plan, PlanFiles.MANIFEST));
     if (!(CanonicalJson.read(stored) instanceof ReadResult.Accepted(JsonObject manifest))

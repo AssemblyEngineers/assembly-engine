@@ -22,6 +22,7 @@ import org.assemblyengine.extension.api.read.Read;
 /// @param lowerer the operation that turns an element into forms
 /// @param presentation metadata for writable members and their fields, with ordered display groups
 /// @param aspects explicit claims, in declaration order, requiring extension API 0.5.32
+/// @param values solved value questions and publications, requiring extension API 0.5.35
 public record ElementKind(
     Name name,
     List<Member> members,
@@ -29,7 +30,29 @@ public record ElementKind(
     List<Read> reads,
     Lowerer lowerer,
     MemberPresentation.Kind presentation,
-    List<Aspect.Id> aspects) {
+    List<Aspect.Id> aspects,
+    ValueDeclarations values) {
+  /// Declares a kind with aspect claims and no solved value questions or publications.
+  ///
+  /// @param name the element kind's name
+  /// @param members writable declarations in declaration order
+  /// @param features required declarations for values the lowerer publishes
+  /// @param reads declared reads through the kind's element references
+  /// @param lowerer the operation that turns an element into forms
+  /// @param presentation metadata for the kind's writable members and fields
+  /// @param aspects explicit claims in declaration order
+  /// @since 0.5.32
+  public ElementKind(
+      Name name,
+      List<Member> members,
+      List<Member> features,
+      List<Read> reads,
+      Lowerer lowerer,
+      MemberPresentation.Kind presentation,
+      List<Aspect.Id> aspects) {
+    this(name, members, features, reads, lowerer, presentation, aspects, ValueDeclarations.none());
+  }
+
   // What lowers an element of a kind registered by its name alone. A component cannot write this
   // lambda itself, since the classes it may name build no lambda.
   private static final Lowerer NO_FORMS = _ -> List.of();
@@ -59,6 +82,7 @@ public record ElementKind(
   ///
   /// @throws NullPointerException if any argument or list entry is null
   /// @throws IllegalArgumentException if a lowerer from [#noCells] is paired with features
+  /// @since 0.5.35
   public ElementKind {
     Objects.requireNonNull(name, "an element kind needs a name");
     members = List.copyOf(Objects.requireNonNull(members, "an element kind needs its members"));
@@ -67,6 +91,7 @@ public record ElementKind(
     Objects.requireNonNull(lowerer, "an element kind needs a lowerer");
     Objects.requireNonNull(presentation, "kind presentation");
     aspects = List.copyOf(aspects);
+    Objects.requireNonNull(values, "published values");
     if (lowerer instanceof NoCellsLowerer && !features.isEmpty()) {
       throw new IllegalArgumentException("a kind that gives no forms cannot publish features");
     }
@@ -111,7 +136,7 @@ public record ElementKind(
   /// @return a kind with the same declarations, reads and lowerer and the supplied presentation
   /// @throws NullPointerException if the presentation is null
   public ElementKind withPresentation(MemberPresentation.Kind facts) {
-    return new ElementKind(name, members, features, reads, lowerer, facts, aspects);
+    return new ElementKind(name, members, features, reads, lowerer, facts, aspects, values);
   }
 
   /// Replaces the kind's claims. The registry checks its top-level writable members against each
@@ -122,7 +147,19 @@ public record ElementKind(
   /// @return the kind with the supplied claims in order
   /// @throws NullPointerException if the array or any id is null
   public ElementKind withAspects(Aspect.Id... ids) {
-    return new ElementKind(name, members, features, reads, lowerer, presentation, List.of(ids));
+    return new ElementKind(
+        name, members, features, reads, lowerer, presentation, List.of(ids), values);
+  }
+
+  /// Declares which values a solver can publish and read on this kind. Requires extension API
+  /// 0.5.35.
+  ///
+  /// @param declarations the publications, reads and values-only reference members
+  /// @return the kind with these declarations
+  /// @since 0.5.35
+  public ElementKind withValues(ValueDeclarations declarations) {
+    return new ElementKind(
+        name, members, features, reads, lowerer, presentation, aspects, declarations);
   }
 
   /// Declares a block type with no members, features or reads and a lowerer that returns no forms.

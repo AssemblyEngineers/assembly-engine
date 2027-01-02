@@ -202,6 +202,11 @@ public final class PlanPublication {
     Files.deleteIfExists(next);
     Files.deleteIfExists(previous);
     Files.deleteIfExists(previousAbsent);
+    clearStagedPlan();
+  }
+
+  /// Remove an abandoned private tree only after its transaction has been resolved.
+  void clearStagedPlan() throws IOException {
     if (present(staged)) {
       for (Path path :
           DirectoryTree.paths(staged).stream().sorted(Comparator.reverseOrder()).toList()) {

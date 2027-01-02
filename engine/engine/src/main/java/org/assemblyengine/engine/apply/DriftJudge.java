@@ -3,9 +3,11 @@ package org.assemblyengine.engine.apply;
 import static org.assemblyengine.engine.ownership.OwnershipHistory.receipt;
 import static org.assemblyengine.engine.ownership.RecordedContent.finishedBy;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +28,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexChange;
@@ -37,6 +40,8 @@ import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.ownership.ScopedClaims;
+import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.SharedDrift;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.reader.Reading;
@@ -50,6 +55,7 @@ import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.assemblyengine.world.snapshot.SnapshotView;
+import org.jspecify.annotations.Nullable;
 
 /// `ae index diff` and `ae index accept-drift` below the command line: judges whether the live
 /// records of the ownership index hold, in a stored snapshot, the content their receipts left, from
@@ -162,6 +168,33 @@ public final class DriftJudge {
     }
   }
 
+  /// Judge and publish under the same shared lock. A partial acceptance carries both the retired
+  /// count and all blocked positions. The ordinary command retains its own publication gate.
+  public static Outcome<SharedDrift.Decision> acceptShared(
+      IndexFiles.SharedLock lock, DigestPrefix prefix) throws IOException {
+    var world = lock.world();
+    var judge = new DriftJudge(world);
+    var pending = PendingOperation.read(world);
+    if (pending.isPresent()) throw new Refusal(pending.orElseThrow().path(), "unsettled world");
+    var store = judge.history.receipts();
+    var checked = store.checked();
+    if (checked instanceof Outcome.Refused<List<StoredReceipt>> refused) return refused.refusedAs();
+    var receipts = ((Outcome.Done<List<StoredReceipt>>) checked).value();
+    var read = judge.history.whole(receipts);
+    if (read instanceof Reading.Refused<IndexView> refused)
+      return new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
+    var view = ((Reading.Accepted<IndexView>) read).value();
+    var loaded = judge.history.snapshots().loadSnapshot(prefix);
+    if (loaded instanceof Outcome.Refused<SnapshotLoad> refused) return refused.refusedAs();
+    var snapshot = ((Outcome.Done<SnapshotLoad>) loaded).value();
+    var shared = new SharedDrift(lock, view, receipts, snapshot);
+    return switch (judge.compare(store, receipts, view, snapshot, shared)) {
+      case Outcome.Refused<Judged> refused -> refused.refusedAs();
+      case Outcome.Done<Judged>(var judged) ->
+          new Outcome.Done<>(shared.accept(accepted(view, judged.drifted())));
+    };
+  }
+
   /// Makes the change that retires the drifted records, or none when no record drifted.
   private Outcome<DriftAccepted> retire(IndexFiles.Lock lock, ReceiptStore store, Judged judged)
       throws EngineIoException {
@@ -261,14 +294,19 @@ public final class DriftJudge {
 
     return switch (history.snapshots().loadSnapshot(prefix)) {
       case Outcome.Refused<SnapshotLoad> unusable -> unusable.refusedAs();
-      case Outcome.Done<SnapshotLoad> loaded -> compare(store, receipts, view, loaded.value());
+      case Outcome.Done<SnapshotLoad> loaded ->
+          compare(store, receipts, view, loaded.value(), null);
     };
   }
 
   /// Establish coverage and timing before reading receipt evidence. Refused history takes
   /// precedence over the lookup of adoption masks or any difference in the snapshot.
   private Outcome<Judged> compare(
-      ReceiptStore store, List<StoredReceipt> receipts, IndexView view, SnapshotLoad loaded)
+      ReceiptStore store,
+      List<StoredReceipt> receipts,
+      IndexView view,
+      SnapshotLoad loaded,
+      @Nullable SharedDrift shared)
       throws EngineIoException {
     SnapshotTiles snapshot = loaded.snapshot();
     var cells = WorldFaults.view(snapshot);
@@ -284,19 +322,30 @@ public final class DriftJudge {
 
     var history = new OwnershipHistory(store, view, byNumber, snapshot.dimension());
     var covered = coverage.read().stream().map(Read::record).toList();
-    return switch (history.expected(covered)) {
+    var evidence =
+        shared == null
+            ? history.expected(covered)
+            : sharedExpected(store, byNumber, covered, shared);
+    return switch (evidence) {
       case Outcome.Refused<Map<IndexRecord, Expected>> refused -> refused.refusedAs();
       case Outcome.Done<Map<IndexRecord, Expected>>(var expected) -> {
         Optional<StoredReceipt> earlySource = earlySource(expected, snapshot.tick());
         if (earlySource.isPresent()) {
           yield drift(Cause.EARLY_SNAPSHOT, earlySource.get().id());
         }
+        var inherited = new TreeMap<Long, StoredReceipt>();
         var adoptionMasks =
             RecordedContent.confirmationMasks(
                 store::walk,
                 byNumber,
                 RecordedContent.confirmationPositions(expected),
-                snapshot.dimension());
+                snapshot.dimension(),
+                source -> {
+                  if (shared != null && finishedBy(source, snapshot.tick()))
+                    inherited.put(source.number(), source);
+                });
+        if (!inherited.isEmpty())
+          yield drift(Cause.EARLY_SNAPSHOT, inherited.firstEntry().getValue().id());
         yield new Outcome.Done<>(
             new Judged(
                 receipts,
@@ -315,6 +364,34 @@ public final class DriftJudge {
                 coverage.unread()));
       }
     };
+  }
+
+  /// Claim replay already checked the content and provenance. Read each source request once to
+  /// distinguish a write with its own masks from an ownership change with inherited masks.
+  private static Outcome<Map<IndexRecord, Expected>> sharedExpected(
+      ReceiptStore store,
+      Map<Long, StoredReceipt> receipts,
+      List<IndexRecord> covered,
+      SharedDrift shared)
+      throws EngineIoException {
+    var expected = new TreeMap<IndexRecord, Expected>(IndexRecord.ORDER);
+    var changes = new TreeMap<Long, List<IndexRecord>>();
+    for (var record : covered)
+      changes.computeIfAbsent(record.since(), _ -> new ArrayList<>()).add(record);
+    for (var group : changes.entrySet()) {
+      var source = receipt(receipts, group.getKey());
+      var written = new LinkedHashSet<Position>();
+      var request = store.walk(source, cell -> written.add(cell.at()));
+      for (var record : group.getValue()) {
+        var content = shared.state(record.position()).result().content();
+        expected.put(
+            record,
+            written.contains(record.position())
+                ? new OwnershipHistory.Written(source, content, new Equality(request.masks()))
+                : new OwnershipHistory.Confirmed(source, content));
+      }
+    }
+    return new Outcome.Done<>(expected);
   }
 
   /// Coverage measures the live records eligible for drift judgment.

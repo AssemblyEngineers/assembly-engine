@@ -9,6 +9,8 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.plan.cells.ClaimPlan;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 
 /// A plan that is placed, ordered, staged and diagnosed, before any of its bytes exist. Both
 /// callers of a compile share it: an editor reads its findings and stops here, and publication, or
@@ -86,11 +88,21 @@ final class CompiledPlan {
     return downgrades.downgraded();
   }
 
+  /// Use the same decision as the manifest, including the site's downgrades.
+  boolean blocking() {
+    return downgrades.blocking();
+  }
+
   /// Serializes and hashes the plan: every file of its directory and its plan id. Each call does
   /// the work again and gives the same bytes.
   PlanFiles.Built files() {
     var built = PlanFiles.of(source, planning, downgrades, engineBuild);
     return new PlanFiles.Built(
         built.planId(), built.files(), findings, built.downgraded(), built.snapshot());
+  }
+
+  /// Preserve the local diagnostics and reports, using the checked shared cells for the plan.
+  PlanFiles.Built sharedFiles(ClaimPlan claims, List<List<WriteCell>> units) {
+    return PlanFiles.shared(source, planning, downgrades, engineBuild, claims, units);
   }
 }

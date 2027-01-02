@@ -44,21 +44,35 @@ final class WorkerElement implements KernelElement {
   private final SiteSettings settings;
   private final Runnable digestRead;
   private final Access files;
+  private final Runnable forbiddenRead;
 
   /// What the reader of an element may learn of its files.
   enum Access {
     /// The target, a named element and an element a tool session reads.
     FILES,
     /// A peer of the target.
-    NO_FILES
+    NO_FILES,
+    /// A values-only reference permits design reads but refuses any attempt to read a file.
+    VALUES_ONLY
   }
 
   /// Reads the captured values, running `digestRead` each time the element's digest is read.
   WorkerElement(ElementValues values, SiteSettings settings, Runnable digestRead, Access files) {
+    this(values, settings, digestRead, files, () -> {});
+  }
+
+  /// Remember a denied file read even when the solver catches its exception.
+  WorkerElement(
+      ElementValues values,
+      SiteSettings settings,
+      Runnable digestRead,
+      Access files,
+      Runnable forbiddenRead) {
     this.values = values;
     this.settings = settings;
     this.digestRead = digestRead;
     this.files = files;
+    this.forbiddenRead = forbiddenRead;
   }
 
   @Override
@@ -252,7 +266,7 @@ final class WorkerElement implements KernelElement {
   public boolean has(Name member) {
     Member declared = declared(member);
     // A peer holds no data file, a required one included.
-    if (files == Access.NO_FILES && declared.type() == Member.Type.DATA_FILE) return false;
+    if (files != Access.FILES && declared.type() == Member.Type.DATA_FILE) return false;
     if (declared.presence() == Member.Presence.REQUIRED) {
       throw new IllegalArgumentException(
           member.text() + " is required, so " + values.name().text() + " holds it");
@@ -489,6 +503,10 @@ final class WorkerElement implements KernelElement {
 
   /// Refuses a read that a peer's files would decide.
   private void withhold(String member) {
+    if (files == Access.VALUES_ONLY) {
+      forbiddenRead.run();
+      throw new IllegalArgumentException("Cannot read " + member + " through a values-only member");
+    }
     if (files == Access.NO_FILES) throw leftOut(member);
   }
 

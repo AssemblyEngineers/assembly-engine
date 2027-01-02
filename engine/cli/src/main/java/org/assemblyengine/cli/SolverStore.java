@@ -22,12 +22,14 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.assemblyengine.authoring.api.StoreFile;
 import org.assemblyengine.authoring.api.StoreName;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -213,9 +215,9 @@ final class SolverStore {
       throws IOException {
     if (!COMPONENT.matcher(component).matches()) throw invalid();
     if (org.assemblyengine.engine.Engine.reservedPathSpelling(site).isPresent()) throw invalid();
-    var scan = new Scan(mode);
+    var path = site.getFileSystem().getPath("data", "stores", component);
+    var scan = new Scan(mode, site.resolve(path));
     try (var root = StoreDescriptor.root(site)) {
-      var path = site.getFileSystem().getPath("data", "stores", component);
       descend(root, path.iterator(), scan);
     }
     scan.stage(staged);
@@ -279,25 +281,28 @@ final class SolverStore {
   /// Accumulates sizes and name-ordered digests; a capture takes ownership of the byte map.
   private static final class Scan {
     private final Mode mode;
+    private final Path directory;
     private final Map<String, byte[]> files;
     private final Set<String> directories = new LinkedHashSet<>();
     private int count;
     private final TreeMap<String, JsonValue> digests = new TreeMap<>(CodePointOrder.INSTANCE);
     private long bytes;
 
-    private Scan(Mode mode) {
+    private Scan(Mode mode, Path directory) {
       this.mode = mode;
+      this.directory = directory;
       files = mode == Mode.CAPTURE ? new LinkedHashMap<>() : Map.of();
     }
 
     private String fingerprint() {
-      return Fingerprint.of(new JsonArray(List.copyOf(digests.values()))).text();
+      return Engine.guardedFingerprint(
+              CanonicalJson.write(new JsonArray(List.copyOf(digests.values()))))
+          .text();
     }
 
     /// Puts each staged file in place of the file of its path, or beside the files, with the owner
     /// directory it names.
     private void stage(Map<String, byte[]> staged) {
-      var digest = sha256();
       for (var file : new TreeMap<>(staged).entrySet()) {
         String path = file.getKey();
         byte[] data = file.getValue();
@@ -314,11 +319,11 @@ final class SolverStore {
           bytes += data.length - (previous == null ? 0 : previous.length);
           if (count > MAX_FILES || bytes > MAX_TOTAL_BYTES) throw invalid();
         }
-        digest.update(data);
         digests.put(
             path,
             new JsonArray(
-                List.of(new JsonString(path), new JsonString(finishFingerprint(digest)))));
+                List.of(
+                    new JsonString(path), new JsonString(Engine.guardedFingerprint(data).text()))));
       }
     }
 
@@ -359,14 +364,13 @@ final class SolverStore {
         throws IOException {
       if (++count > MAX_FILES) throw invalid();
       String path = name.path();
+      String fingerprint;
       try (var channel = opened.regularChannel()) {
         int size = fileSize(channel.size());
-        readBytes(channel, path, size, block, digest);
+        fingerprint = readBytes(channel, path, size, block, digest);
         bytes += size;
       }
-      digests.put(
-          path,
-          new JsonArray(List.of(new JsonString(path), new JsonString(finishFingerprint(digest)))));
+      digests.put(path, new JsonArray(List.of(new JsonString(path), new JsonString(fingerprint))));
     }
 
     /// Bounds storage from the opened regular file before allocating its contents.
@@ -378,9 +382,10 @@ final class SolverStore {
     }
 
     /// Hashes exactly the validated size and rejects growth without reading the rest of the file.
-    private void readBytes(
+    private String readBytes(
         SeekableByteChannel channel, String name, int size, ByteBuffer block, MessageDigest digest)
         throws IOException {
+      String fingerprint;
       if (mode == Mode.CAPTURE) {
         byte[] captured = new byte[size];
         // Bound the temporary native buffer used by a channel reading into heap memory.
@@ -389,18 +394,29 @@ final class SolverStore {
           target.limit(Math.min(size, target.position() + READ_BLOCK_BYTES));
           fill(channel, target);
         }
-        digest.update(captured);
         files.put(name, captured);
+        fingerprint = Engine.guardedStoreFingerprint(directory.resolve(name), captured).text();
       } else {
-        for (int remaining = size; remaining > 0; remaining -= block.position()) {
-          block.clear().limit(Math.min(remaining, block.capacity()));
-          fill(channel, block);
-          digest.update(block.flip());
-        }
+        fingerprint =
+            Engine.guardedStoreFingerprint(
+                    directory.resolve(name),
+                    channel,
+                    size,
+                    block,
+                    () -> {
+                      for (int remaining = size; remaining > 0; remaining -= block.position()) {
+                        block.clear().limit(Math.min(remaining, block.capacity()));
+                        fill(channel, block);
+                        digest.update(block.flip());
+                      }
+                      return new Fingerprint(finishFingerprint(digest));
+                    })
+                .text();
       }
 
       block.clear().limit(EOF_PROBE_BYTES);
       if (channel.read(block) != -1) throw invalid();
+      return fingerprint;
     }
   }
 }

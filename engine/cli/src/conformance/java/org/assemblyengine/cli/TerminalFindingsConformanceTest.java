@@ -336,6 +336,35 @@ class TerminalFindingsConformanceTest {
     }
   }
 
+  @Test
+  void aStoppedStaleSolveLocatesTheReportedField(@TempDir Path directory) throws Exception {
+    var site = StopSubjectSite.install(directory.resolve("stale"), JSON.createObjectNode());
+    Files.writeString(
+        site.root().resolve("bay/pad.ae"),
+        """
+        platform pad {
+          rows = [{ base = 1 level = 8 }]
+          pulse first { level = 8 }
+        }
+        """);
+    var stops =
+        JSON.readTree(
+            """
+            [{"reason":"Check the level","box":{"min":[0,0,0],"max":[0,0,0]},
+              "subject":{"element":"pad","member":"rows","row":0,"field":"level"}}]
+            """);
+    var empty = JSON.createArrayNode();
+    site.solve("", "Cannot settle", stops, empty, empty, StopSubjectSite.Release.IMMEDIATE);
+    var run = StaleRun.run(site.root(), Rendering.JSON, StaleRun.Interruption.NONE);
+    assertEquals(ExitCode.REFUSED, run.exit(), run.out());
+    var event = JSON.readTree(run.out().lines().toList().getLast());
+    var primary = event.at("/findings/0/explanation/primary");
+    assertEquals("bay/pad.ae", primary.path("path").asString(), run.out());
+    assertEquals("[2,30]", primary.path("start").toString());
+    assertEquals("[2,31]", primary.path("end").toString());
+    assertEquals(event.at("/result/report/stops/0/reason"), primary.get("message"));
+  }
+
   /// Give this case one synthetic component, with no external registry or solver service.
   private void installPulse() throws IOException {
     StopSubjectSite.installComponent(root, "fixture.pulses");

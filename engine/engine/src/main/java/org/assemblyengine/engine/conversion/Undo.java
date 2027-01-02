@@ -51,7 +51,17 @@ final class Undo {
         || !Files.isDirectory(absolute, LinkOption.NOFOLLOW_LINKS)) {
       throw new IOException("Expected an unambiguous world directory.");
     }
-    var layout = WorldLayout.open(absolute.toRealPath());
+    var directory = absolute.toRealPath();
+    var features =
+        org.assemblyengine.engine.language.OpenedWorld.readAll(directory).getFirst().features();
+    if (!features.isEmpty()) {
+      throw new org.assemblyengine.engine.layout.WorldView.Invalid(
+          ".ae-world/format.json",
+          "Cannot undo conversion with "
+              + String.join(", ", features)
+              + " enabled. Later work in this world depends on these features.");
+    }
+    var layout = WorldLayout.open(directory);
     AcceptLock.checkPending(layout.root());
     var inputs = SiteInventory.converted(layout);
     var findings = new Findings();

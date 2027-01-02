@@ -150,8 +150,9 @@ public sealed interface Finding {
   /// @param cells the cells the finding is about, none unless the code is one that has cells
   /// @param reason the detail of a refused lowerer or class scan, the label of a span, the other
   ///   element and the carried one of a shared stretch, the other element of a pair of which one
-  ///   takes cells from a solved one, how to take out an element that is still built, or the field
-  ///   supplying a default of the wrong kind, empty for other findings
+  ///   takes cells from a solved one, how to take out an element that is still built, the field
+  ///   supplying a default of the wrong kind, or why shared claim evidence cannot be verified,
+  ///   empty for other findings
   /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
   ///   every other finding
   /// @param provider the other endpoint of a release check, empty for other findings
@@ -225,7 +226,8 @@ public sealed interface Finding {
           || code == Code.PHYSICAL_EMPTY_SPAN
           || code == Code.PHYSICAL_SHARED_STRETCH
           || code == Code.TAKEN_FROM_SOLVED
-          || code == Code.PLAN_STILL_BUILT;
+          || code == Code.PLAN_STILL_BUILT
+          || code == Code.SHARED_EVIDENCE;
     }
 
     /// The default field supplying a target, or the refusal of a lowering read.

@@ -31,6 +31,7 @@ import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
+import org.assemblyengine.extension.api.ValueDeclarations;
 
 /// A read-only compile for an editor, including the binding checkpoint when binding succeeded.
 ///
@@ -582,6 +583,7 @@ public record EditorResult(
   /// @param kits the names of the data file members that name a kit
   /// @param peerPlace the conservative bound for nearby peer questions, if given
   /// @param nestedBlocks the alternate spellings of records members
+  /// @param values the kind's published values and permitted value reads
   public record Kind(
       String component,
       String name,
@@ -600,7 +602,8 @@ public record EditorResult(
       Optional<PeerPlace> peerPlace,
       Optional<ReferenceDeclaration> referencePlace,
       List<NestedBlock> nestedBlocks,
-      Map<String, NameRule> rules) {
+      Map<String, NameRule> rules,
+      ValueDeclarations values) {
     /// Copies the parts, keeping the members in declaration order.
     public Kind {
       members = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(members));
@@ -617,6 +620,7 @@ public record EditorResult(
       kits = Set.copyOf(kits);
       nestedBlocks = List.copyOf(nestedBlocks);
       rules = Map.copyOf(rules);
+      Objects.requireNonNull(values);
       if (peerPlace.isPresent() && referencePlace.isPresent()) {
         throw new IllegalArgumentException("a kind has only one place");
       }
@@ -624,6 +628,48 @@ public record EditorResult(
           && !PeerPlaceShape.fits(peerPlace.orElseThrow(), members, optional)) {
         throw new IllegalArgumentException("peer place does not match the kind");
       }
+    }
+
+    /// A kind without published values.
+    public Kind(
+        String component,
+        String name,
+        Map<String, String> members,
+        List<Feature> features,
+        List<KindRead> reads,
+        Optional<KindDocs> docs,
+        Set<String> optional,
+        Map<String, List<String>> choices,
+        Map<String, List<Field>> fields,
+        Optional<Set<String>> solved,
+        Map<String, List<String>> peerAreas,
+        Presentation presentation,
+        Map<String, LocalNames> names,
+        Set<String> kits,
+        Optional<PeerPlace> peerPlace,
+        Optional<ReferenceDeclaration> referencePlace,
+        List<NestedBlock> nestedBlocks,
+        Map<String, NameRule> rules) {
+      this(
+          component,
+          name,
+          members,
+          features,
+          reads,
+          docs,
+          optional,
+          choices,
+          fields,
+          solved,
+          peerAreas,
+          presentation,
+          names,
+          kits,
+          peerPlace,
+          referencePlace,
+          nestedBlocks,
+          rules,
+          ValueDeclarations.none());
     }
 
     /// A kind without additional name requirements.
@@ -663,10 +709,11 @@ public record EditorResult(
           peerPlace,
           referencePlace,
           nestedBlocks,
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
-    /// A kind without alternate record spellings.
+    /// A kind without alternate record spellings or published values.
     public Kind(
         String component,
         String name,
@@ -702,7 +749,8 @@ public record EditorResult(
           peerPlace,
           referencePlace,
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
     /// A kind without a reference place.
@@ -740,7 +788,8 @@ public record EditorResult(
           peerPlace,
           Optional.empty(),
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
     /// A kind with no declared peer place.
@@ -777,7 +826,8 @@ public record EditorResult(
           Optional.empty(),
           Optional.empty(),
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
     /// A kind with no member that names a kit.
@@ -813,7 +863,8 @@ public record EditorResult(
           Optional.empty(),
           Optional.empty(),
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
     /// A kind with no member of type `NAME` and none that names a kit.
@@ -848,7 +899,8 @@ public record EditorResult(
           Optional.empty(),
           Optional.empty(),
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
     /// A kind with no member presentation.
@@ -882,7 +934,8 @@ public record EditorResult(
           Optional.empty(),
           Optional.empty(),
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
     /// The element's name or the library's file string that an element or data file member stands
@@ -943,7 +996,8 @@ public record EditorResult(
           Optional.empty(),
           Optional.empty(),
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
 
     /// A kind whose solved-data declarations were not captured.
@@ -975,7 +1029,8 @@ public record EditorResult(
           Optional.empty(),
           Optional.empty(),
           List.of(),
-          Map.of());
+          Map.of(),
+          ValueDeclarations.none());
     }
   }
 

@@ -41,6 +41,7 @@ import org.assemblyengine.extension.api.SeamCondition;
 import org.assemblyengine.extension.api.SettingsDeclaration;
 import org.assemblyengine.extension.api.SupportCondition;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.report.ReportContributor;
 import org.assemblyengine.extension.api.rule.Rule;
@@ -102,7 +103,8 @@ final class Recorder implements Registry {
       MemberPresentation.Kind presentation,
       Optional<PeerPlace> place,
       Optional<ReferencePlace> referencePlace,
-      List<Aspect.Id> aspects) {}
+      List<Aspect.Id> aspects,
+      ValueDeclarations values) {}
 
   /// A registration the recorder refused: the code, the cause, and the name of the element kind or
   /// the group of settings it is for, which the finding names.
@@ -232,6 +234,7 @@ final class Recorder implements Registry {
             .or(() -> memberShape(kind.members(), features, KIND_FIELDS))
             .or(() -> numberFeature(features))
             .or(() -> dataFileFeature(features))
+            .or(() -> valueShape(kind))
             .or(() ->
                 place
                     .filter(value -> !PeerPlaceShape.fits(value, kind.members()))
@@ -257,7 +260,30 @@ final class Recorder implements Registry {
             kind.presentation(),
             place,
             Optional.ofNullable(reference),
-            kind.aspects()));
+            kind.aspects(),
+            kind.values()));
+  }
+
+  /// Publications belong to solved files. Values-only access belongs to a direct reference.
+  private static Optional<Cause> valueShape(ElementKind kind) {
+    for (var publication : kind.values().publications()) {
+      if (!kind.members().contains(Member.solvedDataFile(publication.member()))) {
+        return Optional.of(Cause.INVALID_VALUE_DECLARATION);
+      }
+    }
+    for (var member : kind.values().valuesOnly()) {
+      if (kind.reads().stream()
+          .anyMatch(read -> read instanceof Read.OfDigest && read.member().equals(member))) {
+        return Optional.of(Cause.INVALID_VALUE_DECLARATION);
+      }
+      if (kind.members().stream()
+          .noneMatch(m ->
+              m.name().equals(member)
+                  && (m.type() == Member.Type.ELEMENT || m.type() == Member.Type.ELEMENTS))) {
+        return Optional.of(Cause.INVALID_VALUE_DECLARATION);
+      }
+    }
+    return Optional.empty();
   }
 
   /// Registers a part kind, or refuses it for the first rule it breaks: a kernel name, a name
@@ -290,7 +316,8 @@ final class Recorder implements Registry {
             kind.presentation(),
             Optional.empty(),
             Optional.empty(),
-            List.of()));
+            List.of(),
+            ValueDeclarations.none()));
   }
 
   /// Keeps the choices of a kind's members, which a take-out names one of.

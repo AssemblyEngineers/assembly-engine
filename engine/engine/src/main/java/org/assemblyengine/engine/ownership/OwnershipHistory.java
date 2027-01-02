@@ -340,7 +340,7 @@ public final class OwnershipHistory {
   /// Preserve the plan reader's finding when a receipt needs plan evidence. Only then rescan the
   /// fingerprinted request, since direct writes can supply content without a plan directory.
   private Outcome<AppliedPlan> readPlan(StoredReceipt since) throws EngineIoException {
-    return project(since, store.readPlan(since.planId()));
+    return project(since, store.readPlan(since, dimension));
   }
 
   /// Select only the stage that this receipt applied.

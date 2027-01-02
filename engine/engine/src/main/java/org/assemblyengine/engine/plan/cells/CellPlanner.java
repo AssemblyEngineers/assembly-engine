@@ -25,6 +25,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.DesignCells;
 import org.assemblyengine.engine.editor.DesignRecipe;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.plan.compose.Composition;
@@ -168,6 +169,7 @@ public final class CellPlanner {
   private final PartPayloads partPayloads;
   private final Equality equality;
   private final SnapshotView view;
+  private final CellPartners partners;
 
   /// The `cells` elements eligible to set cells because they own `core:base`.
   private final List<Site.Element> elements;
@@ -182,6 +184,20 @@ public final class CellPlanner {
   private final CellFindings cellFindings;
   private final SpanFindings spanFindings;
 
+  /// Predict each setter's content from its own design, retaining even the setters that lost local
+  /// composition. A placement round would discard these along with unchanged cells.
+  static Map<Position, List<DesignClaims.Checked>> claims(OpenedWorld view, ClaimDesign design)
+      throws ClaimDesign.Refusal {
+    var planner =
+        new CellPlanner(design.input(), design.stored(), design.families(), design.conditions());
+    var causes = new TreeMap<String, List<Cause>>(CodePointOrder.INSTANCE);
+    var places = new TreeMap<String, Place.Position>(CodePointOrder.INSTANCE);
+    var composed = Lowered.composed(design.input().lowered());
+    planner.findSettingElements(planner.elements, composed, causes, places);
+    return new DesignClaims(view, planner.composition, planner.prediction, planner.conditions)
+        .collect(planner.elements, composed, causes);
+  }
+
   /// A planner of one site's elements against what the snapshot and the registry dump give.
   private CellPlanner(
       SiteInput input, Stored stored, FamilyDeclarations families, Conditions conditions) {
@@ -194,6 +210,7 @@ public final class CellPlanner {
     this.payloads = families.payloads();
     this.equality = new Equality(families.masks());
     this.view = WorldFaults.view(stored.snapshot());
+    this.partners = new CellPartners(registry, view);
     this.elements = site.setting();
     this.partPayloads = new PartPayloads(registry, families.payloads(), families.designSets());
     this.composition =
@@ -1009,55 +1026,17 @@ public final class CellPlanner {
 
     var alone = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (int i = 0; i < round.cells().size(); i++) {
-      if (leavesAHalfAlone(round.cells().get(i), written)) {
+      var cell = round.cells().get(i);
+      if (partners.leavesHalf(
+          cell.at(),
+          cell.from(),
+          cell.to(),
+          at -> Optional.ofNullable(written.get(at)).map(WriteCell::to))) {
         alone.add(round.writers().get(i).name());
       }
     }
 
     return alone;
-  }
-
-  /// Checks the partner of any half the write places, then checks whether it strands an unchanged
-  /// snapshot half. For example, clearing one half of a door leaves the other half without a
-  /// partner when the plan leaves that cell untouched.
-  private boolean leavesAHalfAlone(WriteCell cell, Map<Position, WriteCell> written) {
-    Optional<Registry.Direction> sets = partnerOf(cell.to());
-    if (sets.isPresent()) {
-      Position next = CellPrediction.step(cell.at(), sets.get());
-      WriteCell there = written.get(next);
-      Optional<Content> holds =
-          there != null ? Optional.of(there.to()) : prediction.snapshotContent(next);
-
-      if (holds.filter(other -> isOtherHalf(cell.to(), sets.get(), other)).isEmpty()) {
-        return true;
-      }
-    }
-
-    Optional<Registry.Direction> took = partnerOf(cell.from());
-    if (took.isEmpty() || written.containsKey(CellPrediction.step(cell.at(), took.get()))) {
-      return false;
-    }
-
-    Registry.Direction toward = took.get();
-    // A snapshot neighbor can be stranded only if it was the matching half before the write.
-    return prediction
-        .snapshotContent(CellPrediction.step(cell.at(), toward))
-        .filter(stays -> isOtherHalf(cell.from(), toward, stays))
-        .filter(stays -> !isOtherHalf(stays, CellPrediction.opposite(toward), cell.to()))
-        .isPresent();
-  }
-
-  /// The direction from a content to the cell of its other half, if it is a half.
-  private Optional<Registry.Direction> partnerOf(Content content) {
-    Registry.Family family = registry.blocks().get(content.block());
-    return family == null ? Optional.empty() : family.traits().partnerOf(content.properties());
-  }
-
-  /// Whether `other` is the other half of `half`, which has its partner in `direction`: a content
-  /// of the same block whose partner lies in the opposite direction.
-  private boolean isOtherHalf(Content half, Registry.Direction direction, Content other) {
-    return other.block().equals(half.block())
-        && partnerOf(other).filter(CellPrediction.opposite(direction)::equals).isPresent();
   }
 
   /// The two facets a contributor reads for one element.

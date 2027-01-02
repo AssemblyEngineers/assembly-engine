@@ -57,8 +57,13 @@ public final class UndoArchive {
       }
       ArchiveEntry.checkFile(file, info);
       var history =
-          layout.legacyHistory().orElseThrow(() -> new IOException("Undeclared archive."));
-      return Optional.of(read(file, new Fingerprint(history.archive()), info.size()));
+          layout
+              .origin()
+              .flatMap(origin -> origin.declaration().legacyHistory())
+              .orElseThrow(() -> new IOException("Undeclared archive."));
+      var expected = new Fingerprint(history.archive());
+      return Optional.of(
+          HistoryReads.archive(file, expected, () -> read(file, expected, info.size())));
     } catch (IOException failure) {
       throw new EngineIoException(ARCHIVE, "Reading the undo archive", failure);
     }

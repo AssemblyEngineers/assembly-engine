@@ -24,6 +24,7 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.reader.Abort;
@@ -146,7 +147,7 @@ final class Library {
       capture.manifest().forEach((path, digest) -> manifest.put(path, new Fingerprint(digest)));
       byte[] descriptor = capture.descriptor().bytes();
       if (!fingerprint(manifest).equals(fingerprint)
-          || !Fingerprint.of(descriptor).equals(manifest.get(LIBRARY_FILE)))
+          || !DataFingerprints.of(descriptor).equals(manifest.get(LIBRARY_FILE)))
         return Optional.empty();
       if (!(CanonicalJson.readValue(descriptor) instanceof ReadResult.Accepted accepted))
         return Optional.empty();
@@ -189,7 +190,7 @@ final class Library {
 
   /// Checks the bytes of a `library.json` against its manifest and its schema.
   private static Kept declared(SortedMap<String, Fingerprint> manifest, byte[] bytes, String path) {
-    if (!Fingerprint.of(bytes).equals(manifest.get(LIBRARY_FILE))) {
+    if (!DataFingerprints.of(bytes).equals(manifest.get(LIBRARY_FILE))) {
       throw Abort.because(Cause.FINGERPRINT_MISMATCH);
     }
     List<String> uses =
@@ -246,7 +247,7 @@ final class Library {
                 throws IOException {
               if (attributes.isRegularFile()) {
                 try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                  files.put(relative(start, file), Fingerprint.of(in));
+                  files.put(relative(start, file), DataFingerprints.of(in, attributes.size()));
                 }
               } else if (!attributes.isDirectory()) {
                 other[0] = true;
@@ -270,7 +271,7 @@ final class Library {
     var pairs = new ArrayList<JsonValue>(files.size());
     files.forEach((path, file) ->
         pairs.add(new JsonArray(List.of(new JsonString(path), new JsonString(file.text())))));
-    return Fingerprint.of(new JsonArray(pairs));
+    return DataFingerprints.of(CanonicalJson.write(new JsonArray(pairs)));
   }
 
   /// A file's path relative to the library's directory, with `/` separators.

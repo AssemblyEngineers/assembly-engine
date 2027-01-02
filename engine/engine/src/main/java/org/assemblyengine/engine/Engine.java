@@ -2,6 +2,7 @@ package org.assemblyengine.engine;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -69,6 +70,7 @@ import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.command.TileFetch;
 import org.assemblyengine.engine.command.TileListener;
 import org.assemblyengine.engine.command.Verification;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
@@ -115,13 +117,13 @@ import org.assemblyengine.engine.plan.EditorPresentation;
 import org.assemblyengine.engine.plan.EngineBuild;
 import org.assemblyengine.engine.plan.HeightQueries;
 import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.SharedPublication;
 import org.assemblyengine.engine.plan.SolutionBindings;
 import org.assemblyengine.engine.plan.SolvedContext;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
-import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.receipt.RollbackComparison;
@@ -145,6 +147,7 @@ import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.DesignRewrite;
 import org.assemblyengine.engine.solve.LockedComponent;
+import org.assemblyengine.engine.solve.ValueEvidence;
 import org.assemblyengine.engine.store.BoxReader;
 import org.assemblyengine.engine.store.DecodedSnapshots;
 import org.assemblyengine.engine.store.PlanLayout;
@@ -312,6 +315,33 @@ public final class Engine {
     return DataFingerprints.sharing(() ->
         CapturedRegistration.sharingReplay(
             () -> CapturedPhysics.sharingReplay(() -> SolvedData.sharingReplay(operation))));
+  }
+
+  /// The same immutable input may appear in an offer, the staged model and its binding table.
+  public static Fingerprint guardedFingerprint(byte[] bytes) {
+    return DataFingerprints.of(bytes);
+  }
+
+  /// Associate the committed file with its checked bytes for the final store read.
+  public static Fingerprint guardedStoreFingerprint(Path path, byte[] bytes) {
+    return DataFingerprints.store(path, bytes);
+  }
+
+  /// Compare the pinned store file against retained bytes before streaming a fresh digest.
+  public static Fingerprint guardedStoreFingerprint(
+      Path path,
+      SeekableByteChannel channel,
+      int size,
+      ByteBuffer block,
+      ScopedValue.CallableOp<Fingerprint, IOException> fallback)
+      throws IOException {
+    return DataFingerprints.store(path, channel, size, block, fallback);
+  }
+
+  /// Recheck the observed ownership answers before returning a guarded decision.
+  public static <T, X extends Throwable> T recheckingOwnership(
+      ScopedValue.CallableOp<T, X> operation) throws X {
+    return Planner.recheckingOwnership(operation);
   }
 
   /// Checks the presentation of a survey's settings and gives its wire facts. A survey's setting
@@ -488,8 +518,12 @@ public final class Engine {
       JsonObject evidence,
       Map<String, EditorResult.Source> sources) {
     var world = capturedWorld(binding.constraints().world().orElseThrow()).orElseThrow();
-    BuilderQueries.verify(
-        layout, world, binding, target, evidence, () -> capturedDimension(sources));
+    Runnable verify =
+        () ->
+            BuilderQueries.verify(
+                layout, world, binding, target, evidence, () -> capturedDimension(sources));
+    verify.run();
+    Planner.onOwnershipCheck(verify);
   }
 
   /// Reconstructs one generation and its captured world and physics operation.
@@ -626,6 +660,16 @@ public final class Engine {
     return SolvedData.write(context, payload);
   }
 
+  /// Frame the old context and the new evidence together for an opted-in solution.
+  public static byte[] solvedEnvelope(byte[] context, byte[] payload, ValueEvidence evidence) {
+    return SolvedData.write(context, payload, evidence);
+  }
+
+  /// Only a structurally valid feature record can supply a publication.
+  public static Optional<ValueEvidence> solvedValues(byte[] bytes) {
+    return SolvedData.read(bytes).flatMap(SolvedData.Envelope::values);
+  }
+
   /// A guarded job must still see its original peer answers before applying its own edits.
   public static boolean originalPeersMatch(
       byte[] bytes, EditorResult.SolvedBinding binding, String target) {
@@ -747,6 +791,9 @@ public final class Engine {
   public Outcome<Formatted> format(
       FormatMode mode, List<String> files, Progress progress, Consumer<EditorResult> capture)
       throws EngineIoException {
+
+    if (layout != null) OpenedWorld.requireWritable(layout);
+
     List<String> paths =
         formattable(files).stream()
             .filter(path -> files.isEmpty() || files.contains(path))
@@ -803,6 +850,7 @@ public final class Engine {
   /// Retain the original designs for explaining a refusal.
   public Outcome<Fixed> fix(Progress progress, Consumer<EditorResult> capture)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new SiteFixer(site) : new SiteFixer(layout)).fix(progress, capture);
   }
 
@@ -839,6 +887,7 @@ public final class Engine {
   ///   it
   public Outcome<ComponentsAdded> addComponents(ComponentSource source, Duration readTimeout)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null
             ? new ComponentAdder(site, readTimeout)
             : new ComponentAdder(layout, readTimeout))
@@ -876,6 +925,7 @@ public final class Engine {
   /// Fetches the registry dump of the server `server` of the `servers` file, and stores it in the
   /// site under its hash. Gives the stored path, relative to the site.
   public Outcome<String> fetchRegistry(String servers, String server) throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return snapshots().fetchRegistry(servers, server);
   }
 
@@ -884,6 +934,7 @@ public final class Engine {
   /// chunks of the snapshot that hold no blocks.
   public Outcome<FetchedSnapshot> fetchSnapshot(String servers, String server, SnapshotBox box)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return snapshots().fetchSnapshot(servers, server, box);
   }
 
@@ -906,6 +957,7 @@ public final class Engine {
   /// fetches too, or with its `dryRun` only lists them. Writes nothing else, and refuses while a
   /// fetch, a plan or another prune runs on the site.
   public Outcome<Pruned> pruneSnapshots(PruneRequest request) throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     var plans = new PlanLayout(PlanPaths.PLANS, PlanPaths.MANIFEST);
     return layout == null
         ? new SnapshotPruner(site, plans).prune(request)
@@ -919,6 +971,7 @@ public final class Engine {
   public Outcome<FetchedSnapshot> fetchTiles(
       String servers, String server, TileFetch request, TileListener listener)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return snapshots().fetchTiles(servers, server, request, listener);
   }
 
@@ -997,6 +1050,16 @@ public final class Engine {
   public EditorCapture captureForEditor(EditorInputs inputs, Map<String, byte[]> buffers)
       throws EngineIoException {
     return planner().capture(inputs, buffers);
+  }
+
+  /// Read the selected assembly's editor inputs without granting access to commands or recovery.
+  public static EditorCapture captureAssembly(
+      Path root, String assembly, EditorInputs inputs, Map<String, byte[]> buffers)
+      throws IOException {
+    var view = OpenedWorld.readAssembly(root, assembly);
+    return new Planner(
+            view, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache())
+        .capture(inputs, buffers);
   }
 
   /// Explains every diagnostic of an editor compile from what that compile captured, in the order
@@ -1257,6 +1320,16 @@ public final class Engine {
         .map(receipts -> receipts.stream().map(receipt -> receipt.id()).toList());
   }
 
+  /// A shared world can settle its recorded publication without granting receipt or index writes.
+  public static Outcome<List<String>> settle(WorldView layout, String servers)
+      throws EngineIoException {
+    if (layout instanceof WorldLayout ordinary) return settle(ordinary, servers);
+    if (layout instanceof OpenedWorld shared) {
+      return SharedPublication.settle(shared).map(_ -> List.of());
+    }
+    throw new IllegalArgumentException("Expected a validated world.");
+  }
+
   /// Rolls back the apply receipt on the server `server` of the `servers` file: a sandbox, or the
   /// live server it was applied to.
   public RollbackOutcome rollBack(String receipt, String servers, String server)
@@ -1317,6 +1390,7 @@ public final class Engine {
 
   /// Draws one view of a plan as one image kind into the plan's renders.
   public RenderOutcome render(RenderRequest request) throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new Renderer(site) : new Renderer(layout)).render(request);
   }
 
@@ -1339,6 +1413,7 @@ public final class Engine {
   /// none given twice.
   public Outcome<Noted> note(String plan, String by, List<String> renders)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new InspectionNote(site) : new InspectionNote(layout))
         .note(plan, by, renders);
   }
@@ -1357,6 +1432,7 @@ public final class Engine {
   /// [#isRollbackNoteRender] accepts and none given twice.
   public Outcome<Noted> noteRollback(String plan, String by, List<String> renders)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return (layout == null ? new InspectionNote(site) : new InspectionNote(layout))
         .noteRollback(plan, by, renders);
   }
@@ -1384,6 +1460,7 @@ public final class Engine {
 
   /// Recover only the selected world's scratch files after a matching Studio handshake.
   public static void recoverScene(WorldLayout layout) throws EngineIoException {
+    OpenedWorld.requireWritable(layout);
     new SceneStore(layout).recover();
   }
 
@@ -1411,7 +1488,8 @@ public final class Engine {
     return new TilesRequest(sceneStore(), selected).answer(params, retained);
   }
 
-  private SceneStore sceneStore() {
+  private SceneStore sceneStore() throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return layout == null ? new SceneStore(site) : new SceneStore(layout);
   }
 
@@ -1453,6 +1531,7 @@ public final class Engine {
   /// @param progress told after each source of the request has been read
   public Outcome<AssetsBuilt> buildAssets(AssetsRequest request, Progress progress)
       throws EngineIoException {
+    if (layout != null) OpenedWorld.requireWritable(layout);
     return new AssetsBuilder(site).build(request, progress);
   }
 }

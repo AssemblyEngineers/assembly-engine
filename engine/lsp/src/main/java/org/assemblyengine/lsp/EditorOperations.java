@@ -96,11 +96,17 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
     var layout = WorldLayout.open(selection.site());
     if (!(params instanceof JsonObject root)
         || !(root.members().get("initializationOptions") instanceof JsonObject options)
-        || !(options.members().get("ae") instanceof JsonObject ae)) return true;
+        || !(options.members().get("ae") instanceof JsonObject ae))
+      return layout.features().isEmpty();
     var fields = ae.members();
+    if (!layout.features().isEmpty() || fields.containsKey("features")) {
+      var features =
+          new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList());
+      if (!features.equals(fields.get("features"))) return false;
+    }
     if (!fields.containsKey("worldFormat")
         && !fields.containsKey("world")
-        && !fields.containsKey("assembly")) return true;
+        && !fields.containsKey("assembly")) return layout.features().isEmpty();
     return new JsonInteger(2).equals(fields.get("worldFormat"))
         && new JsonString(layout.world()).equals(fields.get("world"))
         && new JsonString(layout.assembly()).equals(fields.get("assembly"));

@@ -190,21 +190,22 @@ class UpdateNoticeTest {
       value = OS.WINDOWS,
       disabledReason = "The home folders of macOS and Linux are no absolute paths on Windows.")
   void theFoldersAreTheOnesOfTheSystem() {
-    Path home = Path.of("/home/sam");
+    Path home = temporary.resolve("home/sam");
+    Path cache = temporary.resolve("cache");
     assertEquals(
         Optional.of(
             new UserFolders(
                 home.resolve("Library/Application Support/Assembly Engine"),
                 home.resolve("Library/Caches/Assembly Engine"))),
-        UserFolders.of("Mac OS X", "/home/sam", Map.of("XDG_CACHE_HOME", "/cache")));
+        UserFolders.of("Mac OS X", home.toString(), Map.of("XDG_CACHE_HOME", cache.toString())));
     assertEquals(
         Optional.of(
             new UserFolders(
-                home.resolve(".config/assembly-engine"), Path.of("/cache/assembly-engine"))),
+                home.resolve(".config/assembly-engine"), cache.resolve("assembly-engine"))),
         UserFolders.of(
             "Linux",
-            "/home/sam",
-            Map.of("XDG_CACHE_HOME", "/cache", "XDG_CONFIG_HOME", "relative")));
+            home.toString(),
+            Map.of("XDG_CACHE_HOME", cache.toString(), "XDG_CONFIG_HOME", "relative")));
     assertEquals(Optional.empty(), UserFolders.of("Linux", "", Map.of()));
   }
 

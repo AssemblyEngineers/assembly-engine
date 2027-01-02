@@ -11,9 +11,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
@@ -24,7 +24,6 @@ import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.plan.element.DataFingerprints;
 import org.assemblyengine.engine.plan.element.Digests;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
@@ -35,6 +34,7 @@ import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.assemblyengine.extension.api.read.Read;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Registry;
@@ -424,7 +424,8 @@ final class EditorProjection {
                             EditorResult.Presentation.EMPTY,
                             Optional.empty(),
                             Optional.empty(),
-                            kinds.nestedBlocks(component, name))))));
+                            kinds.nestedBlocks(component, name),
+                            ValueDeclarations.none())))));
     var groups = new ArrayList<EditorResult.Group>();
     kinds
         .groups()
@@ -557,7 +558,8 @@ final class EditorProjection {
                 .map(place ->
                     new EditorResult.ReferenceDeclaration(
                         place.implementation(), place.inputs(), requires)),
-            registration.nestedBlocks()));
+            registration.nestedBlocks(),
+            registration.values()));
   }
 
   /// What a registration adds to a kind's declared members.
@@ -568,7 +570,8 @@ final class EditorProjection {
       EditorResult.Presentation presentation,
       Optional<PeerPlace> peerPlace,
       Optional<EditorResult.ReferenceDeclaration> referencePlace,
-      List<NestedBlock> nestedBlocks) {}
+      List<NestedBlock> nestedBlocks,
+      ValueDeclarations values) {}
 
   /// One kind's members with the annotations a registration, if any, gives.
   private static EditorResult.Kind kind(
@@ -604,7 +607,8 @@ final class EditorProjection {
         annotations.peerPlace(),
         annotations.referencePlace(),
         annotations.nestedBlocks(),
-        rules);
+        rules,
+        annotations.values());
   }
 
   /// Retains only the declarations explicitly marked for other solvers.
@@ -831,7 +835,7 @@ final class EditorProjection {
   }
 
   private static EditorResult.Input input(String kind, String path, byte[] bytes) {
-    return new EditorResult.Input(kind, path, Optional.of(Fingerprint.of(bytes).digits()));
+    return new EditorResult.Input(kind, path, Optional.of(DataFingerprints.of(bytes).digits()));
   }
 
   private static EditorResult.Input absent(String kind, String path) {

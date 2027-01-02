@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
@@ -36,13 +37,15 @@ import org.jspecify.annotations.Nullable;
 ///   then in the order of each file
 /// @param snapshot the fingerprint of the stored snapshot
 /// @param tick the snapshot's tick
+/// @param claims the shared history rows, checked against the manifest roles during replay
 public record IndexAcceptance(
     String after,
     String dimension,
     String receipt,
     List<Accepted> records,
     String snapshot,
-    long tick) {
+    long tick,
+    Optional<JsonArray> claims) {
   /// The directory of the acceptance files, relative to `index/`.
   public static final String DIRECTORY = "accepted";
 
@@ -83,6 +86,17 @@ public record IndexAcceptance(
     records = List.copyOf(records);
   }
 
+  /// Preserve the exact earlier shape for ordinary drift acceptance.
+  public IndexAcceptance(
+      String after,
+      String dimension,
+      String receipt,
+      List<Accepted> records,
+      String snapshot,
+      long tick) {
+    this(after, dimension, receipt, records, snapshot, tick, Optional.empty());
+  }
+
   /// The path relative to `index/` of the acceptance file with the number.
   public static String path(long number) {
     return String.format(Locale.ROOT, "accepted/a-%012d.json", number);
@@ -106,7 +120,8 @@ public record IndexAcceptance(
 
   /// Read the acceptance in its original namespace before resolving its element references.
   static IndexAcceptance parse(Tree tree, IndexScope scope) {
-    Tree root = scope.check(tree, MEMBERS);
+    boolean shared = scope.shared() && !scope.imported();
+    Tree root = scope.check(tree, MEMBERS, shared ? List.of("features", "claims") : List.of());
 
     // The records are read first, and the other members after them in the order of their names.
     List<Accepted> records = records(root.member("records"), scope);
@@ -118,7 +133,24 @@ public record IndexAcceptance(
         details.receipt(),
         records,
         details.snapshot(),
-        details.tick());
+        details.tick(),
+        claims(root, scope));
+  }
+
+  /// The feature declaration and evidence travel together, including at the activation boundary.
+  private static Optional<JsonArray> claims(Tree root, IndexScope scope) {
+    if (!root.has("features") && !root.has("claims")) return Optional.empty();
+    if (!root.has("features")
+        || !root.has("claims")
+        || !root.member("features").array().stream()
+            .map(Tree::string)
+            .toList()
+            .equals(Objects.requireNonNull(scope.layout()).features())) {
+      throw root.mismatch("must identify the world features and shared acceptance rows");
+    }
+    var rows = root.member("claims");
+    for (var row : rows.array(1)) row.object(List.of("at", "before", "after"), List.of());
+    return Optional.of((JsonArray) rows.value());
   }
 
   /// The values after the records, in the order of their names.
@@ -178,8 +210,10 @@ public record IndexAcceptance(
 
   /// The historical prefix includes the original local spellings, before the table was qualified.
   public byte[] prefixBytes(WorldView layout, long number) {
-    long last = layout.legacyHistory().map(WorldView.LegacyHistory::acceptances).orElse(0L);
-    return number <= last ? bytes(null, layout.scope()::local) : bytes(layout);
+    long last = layout.historyPrefix().map(WorldView.LegacyHistory::acceptances).orElse(0L);
+    return number <= last
+        ? bytes(null, layout.origin().orElseThrow().scope()::local)
+        : bytes(layout);
   }
 
   /// The owner projection applies only to element fields, including co-owners in their ID order.
@@ -203,6 +237,15 @@ public record IndexAcceptance(
 
     var members = new LinkedHashMap<String, JsonValue>();
     IndexScope.identify(members, layout);
+    claims.ifPresent(rows -> {
+      members.put(
+          "features",
+          new JsonArray(
+              Objects.requireNonNull(layout).features().stream()
+                  .<JsonValue>map(JsonString::new)
+                  .toList()));
+      members.put("claims", rows);
+    });
     members.put("after", new JsonString(after));
     members.put("dimension", new JsonString(dimension));
     members.put("receipt", new JsonString(receipt));

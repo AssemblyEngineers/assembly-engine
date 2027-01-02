@@ -23,6 +23,7 @@ import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.plan.cells.CellPlanner;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.TakeOutDeclaration;
+import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
 import org.assemblyengine.world.snapshot.SnapshotTiles;
 import org.jspecify.annotations.Nullable;
@@ -79,7 +80,8 @@ record StillBuilt(
 
   /// A finding of `AE5009` for each released element that is still built, given the placement whose
   /// held elements the plan has settled.
-  List<Finding> findings(CellPlanner.Placement placement) throws EngineIoException {
+  List<Finding> findings(CellPlanner.Placement placement, Set<Position> restored)
+      throws EngineIoException {
     if (releases.isEmpty() || takeOuts.isEmpty()) {
       return List.of();
     }
@@ -97,7 +99,7 @@ record StillBuilt(
     }
 
     Map<String, Judged> judged = judged(owned, shared);
-    Set<IndexRecord> standing = standing(judged.values(), owned.keySet(), placement);
+    Set<IndexRecord> standing = standing(judged.values(), owned.keySet(), placement, restored);
 
     var findings = new ArrayList<Finding>();
     judged.forEach((name, element) -> {
@@ -153,10 +155,16 @@ record StillBuilt(
   /// The records that count as standing: those no element that stays takes over and whose blocks
   /// are not gone for certain.
   private Set<IndexRecord> standing(
-      Iterable<Judged> judged, Set<Integer> owners, CellPlanner.Placement placement)
+      Iterable<Judged> judged,
+      Set<Integer> owners,
+      CellPlanner.Placement placement,
+      Set<Position> restored)
       throws EngineIoException {
     var asked = new LinkedHashSet<IndexRecord>();
     judged.forEach(element -> asked.addAll(element.records()));
+
+    // A complete restoration ends the claim even when the original was the same block.
+    asked.removeIf(record -> restored.contains(Coordinates.fromSync(record.position())));
 
     // Only an element that is built takes a cell over, so a renamed element's new name does not.
     Set<String> staying =

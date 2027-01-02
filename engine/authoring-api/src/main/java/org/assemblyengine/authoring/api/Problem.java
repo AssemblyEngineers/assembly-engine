@@ -10,6 +10,7 @@ import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Setting;
+import org.assemblyengine.extension.api.ValueKey;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -22,6 +23,78 @@ import org.assemblyengine.extension.api.space.Position;
 /// current, it compares settings and assembly constraints and replays recorded queries. See
 /// [SnapshotWorld] for cell reads and the methods below for peer areas and physical checks.
 public interface Problem extends ProblemWorld {
+  /// A source returned by this problem. Its selection grants access only to the named element.
+  ///
+  /// @since 0.2.22
+  interface ValueSource {
+    /// {@return the selected element's local name}
+    ///
+    /// @since 0.2.22
+    Name name();
+  }
+
+  /// Select a written reference in member order, using index zero for a single reference.
+  ///
+  /// @param member the reference member on the target
+  /// @param index the zero-based index in design order
+  /// @return the referenced element for this attempt
+  /// @since 0.2.22
+  default ValueSource reference(Name member, int index) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// Select eligible peers by kind, with the same membership as [#peerNames(Name)].
+  ///
+  /// @param kind the eligible peer kind
+  /// @return the ordered sources for this attempt
+  /// @since 0.2.22
+  default List<ValueSource> valueSources(Name kind) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// Select eligible peers by place without taking a view or its digest.
+  ///
+  /// @param kind the eligible peer kind
+  /// @param boxes the unexpanded boxes to match
+  /// @return the ordered sources for this attempt
+  /// @since 0.2.22
+  default List<ValueSource> valueSourcesNear(Name kind, List<Box> boxes) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// An optional question can return absence or oversize. Both modes require currency.
+  ///
+  /// @since 0.2.22
+  enum ValueMode {
+    /// Refuse an absent or oversized publication.
+    REQUIRED,
+    /// Return absence or the measured size and limit.
+    OPTIONAL
+  }
+
+  /// Read the exact declared value. A required missing or oversized value refuses the attempt.
+  /// Requires extension API 0.5.35.
+  ///
+  /// @param source a source selected in this attempt
+  /// @param key the exact identity declared by the reader
+  /// @param mode whether absence or oversize is allowed
+  /// @return the typed answer or the reason the value is unavailable
+  /// @since 0.2.22
+  default ValueAnswer value(ValueSource source, ValueKey key, ValueMode mode) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
+  /// Supply a typed value once for the returned solved member that owns it. Requires extension API
+  /// 0.5.35.
+  ///
+  /// @param member the owning solved member
+  /// @param key the declared publication identity
+  /// @param value the integer or position set to publish
+  /// @since 0.2.22
+  default void publish(Name member, ValueKey key, ValueAnswer value) {
+    throw new UnsupportedOperationException("Published values are not supported");
+  }
+
   /// Gives the target of this solve. As with [#named(Name)], the engine provides captured element
   /// values and data files. Reads of features and facets require a plan and throw
   /// [IllegalStateException] in the solver.

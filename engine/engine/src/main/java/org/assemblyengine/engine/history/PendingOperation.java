@@ -11,11 +11,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.Baseline;
+import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -23,9 +28,12 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.jspecify.annotations.Nullable;
 
 /// Reports the first operation requiring settlement without opening a writer or contacting a
 /// server.
@@ -56,7 +64,7 @@ public record PendingOperation(String operation, String path) {
   /// Writers need the same finding whether they are publishing a plan or starting a transaction.
   public static Optional<Finding> preflight(WorldView layout) throws EngineIoException {
     try {
-      return read(layout, Purpose.WRITE)
+      return read(List.of(layout), Purpose.WRITE)
           .map(operation ->
               new Finding.Named(
                   Code.INDEX,
@@ -77,19 +85,101 @@ public record PendingOperation(String operation, String path) {
 
   /// A recovery journal takes precedence over the receipt it may finish.
   public static Optional<PendingOperation> read(WorldView layout) throws IOException {
-    return read(layout, Purpose.INSPECT);
+    return readAll(List.of(layout));
+  }
+
+  /// Inspect the shared receipt sequence without selecting an assembly for the caller.
+  public static Optional<PendingOperation> readAll(List<? extends WorldView> views)
+      throws IOException {
+    return read(views, Purpose.INSPECT);
+  }
+
+  /// A shared publication cannot have started beside another unfinished operation. Check the rest
+  /// of the sequence under the world lock before acting on its own decision.
+  public static Optional<PendingOperation> competingWithPublication(WorldView layout)
+      throws IOException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new IllegalArgumentException("Expected shared_claims.");
+    }
+    return read(List.of(layout), Purpose.RECOVER_PUBLICATION);
   }
 
   /// Only writers require a declared imported history to be present.
   private enum Purpose {
     INSPECT,
-    WRITE
+    WRITE,
+    RECOVER_PUBLICATION
   }
 
   /// Inspection can identify a world from its headers alone. Writers require the imported history.
-  private static Optional<PendingOperation> read(WorldView layout, Purpose purpose)
+  private static Optional<PendingOperation> read(List<? extends WorldView> views, Purpose purpose)
       throws IOException {
-    OpenedWorld.requireValidated(layout);
+    var layout = checkedWorld(views);
+    long last =
+        layout
+            .origin()
+            .flatMap(origin -> origin.declaration().legacyHistory())
+            .map(WorldView.LegacyHistory::receipts)
+            .orElse(0L);
+    var imported =
+        !layout.features().isEmpty() && layout.origin().isPresent()
+            ? ConversionInventory.read(layout)
+                .orElseThrow(() ->
+                    new InvalidReceipt(Baseline.PATH, Cause.WRONG_FILES, "is missing or invalid"))
+            : null;
+
+    var journal = pendingJournal(layout, purpose);
+    if (journal.isPresent()) return journal;
+    String base = ReceiptStore.directory(layout);
+    Path entries = layout.root().resolve(base);
+    if (Files.notExists(entries, LinkOption.NOFOLLOW_LINKS)) {
+      if (purpose != Purpose.INSPECT || imported != null) checkImported(base, 0, last);
+      return Optional.empty();
+    }
+    if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+        .isDirectory()) {
+
+      throw invalidDirectory(layout, base, "is not a directory");
+    }
+    int count = 0;
+    try (var files = Files.list(entries)) {
+      var directories = files.sorted().toList();
+      if (imported != null) checkPrefix(base, directories, last);
+      for (Path directory : directories) {
+        String id = directory.getFileName().toString();
+        if (!ReceiptStore.isReceiptId(id)
+            || !Files.readAttributes(
+                    directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                .isDirectory()) {
+          throw invalidDirectory(layout, base + "/" + id, "is not a receipt directory");
+        }
+        String expected = ReceiptStore.idOf(++count);
+        if (!id.equals(expected)) {
+          throw new InvalidReceipt(base + "/" + id, Cause.MISNAMED, "is not the id " + expected);
+        }
+        Optional<PendingOperation> pending =
+            receipt(layout, base + "/" + id + "/receipt.json", id, last, imported);
+        if (pending.isPresent()) return pending;
+      }
+    }
+    checkImported(base, count, last);
+    return Optional.empty();
+  }
+
+  /// Ordinary worlds report directory faults as pending-work I/O errors. Feature readers also need
+  /// the offending path to identify invalid history evidence.
+  private static IOException invalidDirectory(WorldView layout, String path, String reason) {
+    if (layout.features().isEmpty()) {
+      return new IOException("Invalid receipt directory at " + layout.root().resolve(path));
+    }
+    return new InvalidReceipt(path, Cause.WRONG_FILES, reason);
+  }
+
+  /// An interrupted publication or index change can affect the receipt sequence itself.
+  private static Optional<PendingOperation> pendingJournal(WorldView layout, Purpose purpose)
+      throws IOException {
+    var publication = sharedPublication(layout, purpose);
+    if (publication.isPresent()) return publication;
     for (var marker :
         List.of(
             new PendingOperation("publish", PlanPaths.pending(layout)),
@@ -99,37 +189,35 @@ public record PendingOperation(String operation, String path) {
       requireRegular(file);
       return Optional.of(marker);
     }
-    String base = ReceiptStore.directory(layout);
-    Path entries = layout.root().resolve(base);
-    long imported = layout.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L);
-    if (Files.notExists(entries, LinkOption.NOFOLLOW_LINKS)) {
-      if (purpose == Purpose.WRITE) checkImported(base, 0, imported);
-      return Optional.empty();
-    }
-    if (!Files.readAttributes(entries, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
-        .isDirectory()) {
-      throw new IOException("Expected a receipt directory at " + entries);
-    }
-    int count = 0;
-    try (var files = Files.list(entries)) {
-      for (Path directory : files.sorted().toList()) {
-        String id = directory.getFileName().toString();
-        if (!ReceiptStore.isReceiptId(id)
-            || !Files.readAttributes(
-                    directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
-                .isDirectory()) {
-          throw new IOException("Invalid receipt directory at " + directory);
-        }
-        String expected = ReceiptStore.idOf(++count);
-        if (!id.equals(expected)) {
-          throw new InvalidReceipt(base + "/" + id, Cause.MISNAMED, "is not the id " + expected);
-        }
-        Optional<PendingOperation> pending = receipt(layout, base + "/" + id + "/receipt.json", id);
-        if (pending.isPresent()) return pending;
-      }
-    }
-    checkImported(base, count, imported);
     return Optional.empty();
+  }
+
+  /// Only an opted-in world recognizes the decision. Inspection needs its location, not its
+  /// contents, so even an unreadable decision can direct the user to settlement.
+  private static Optional<PendingOperation> sharedPublication(WorldView layout, Purpose purpose)
+      throws InvalidReceipt {
+    if (purpose == Purpose.RECOVER_PUBLICATION
+        || !layout.features().contains(WorldFormat.SHARED_CLAIMS)) return Optional.empty();
+    Path marker = layout.root().resolve(PlanPaths.SHARED_PENDING);
+    if (Files.notExists(marker, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+    if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
+      throw new InvalidReceipt(
+          PlanPaths.SHARED_PENDING, Cause.WRONG_FILES, "is not a regular file");
+    }
+    return Optional.of(new PendingOperation("publish", PlanPaths.SHARED_PENDING));
+  }
+
+  /// A surviving later receipt cannot stand in for a missing earlier one. Check the whole imported
+  /// prefix before a pending operation can interrupt the scan.
+  private static void checkPrefix(String base, List<Path> directories, long last)
+      throws InvalidReceipt {
+    int count = 0;
+    for (Path directory : directories) {
+      if (count == last) break;
+      if (!directory.getFileName().toString().equals(ReceiptStore.idOf(count + 1))) break;
+      count++;
+    }
+    checkImported(base, count, last);
   }
 
   /// The conversion record also detects a missing final entry with no later ID to expose the gap.
@@ -137,6 +225,31 @@ public record PendingOperation(String operation, String path) {
     if (count < imported) {
       throw new InvalidReceipt(
           base + "/" + ReceiptStore.idOf(count + 1), Cause.WRONG_FILES, "is missing");
+    }
+  }
+
+  /// Every view must come from the same validated world declaration.
+  private static WorldView checkedWorld(List<? extends WorldView> views) {
+    var layout = views.getFirst();
+    for (var view : views) {
+      OpenedWorld.requireValidated(view);
+      if (!view.root().equals(layout.root())
+          || !view.world().equals(layout.world())
+          || !view.features().equals(layout.features())) {
+        throw new IllegalArgumentException("Expected assemblies of one world.");
+      }
+    }
+    return layout;
+  }
+
+  /// Compare the exact bytes inspected for settlement against the sealed history prefix.
+  private static void checkImported(
+      WorldView layout, ConversionInventory inventory, String id, long last, byte[] bytes)
+      throws IOException {
+    if (Long.parseLong(id.substring(2)) > last) return;
+    String path = ReceiptStore.directory(layout) + "/" + id + "/receipt.json";
+    if (!Fingerprint.of(bytes).text().equals(inventory.files().get(path))) {
+      throw new InvalidReceipt(path, Cause.WRONG_FILES, "differs from the imported receipt");
     }
   }
 
@@ -148,14 +261,16 @@ public record PendingOperation(String operation, String path) {
     }
   }
 
-  /// An answered transaction still needs recovery until its index change is recorded.
-  private static Optional<PendingOperation> receipt(WorldView layout, String path, String id)
+  /// Check imported bytes against the sealed inventory before interpreting the receipt.
+  private static Optional<PendingOperation> receipt(
+      WorldView layout, String path, String id, long last, @Nullable ConversionInventory imported)
       throws IOException {
     Path file = layout.root().resolve(path);
     byte[] bytes;
     try {
       requireRegular(file);
-      bytes = Files.readAllBytes(file);
+      bytes = HistoryReads.read(file);
+      if (imported != null) checkImported(layout, imported, id, last, bytes);
     } catch (NoSuchFileException missing) {
       throw new InvalidReceipt(path, Cause.WRONG_FILES, "is missing");
     }
@@ -177,10 +292,17 @@ public record PendingOperation(String operation, String path) {
     if (!(fields.get("kind") instanceof JsonString kind)
         || !List.of("apply", "rollback").contains(kind.value())
         || !(fields.get("state") instanceof JsonString state)
-        || !identity(layout, id, fields)) {
+        || !identity(layout, file, id, fields, last)) {
       throw new InvalidReceipt(
           path, Cause.INVALID_MEMBERS, "has an invalid receipt identity or state");
     }
+    return settlement(path, kind, state, fields);
+  }
+
+  /// An answered transaction still needs recovery until its index change is recorded.
+  private static Optional<PendingOperation> settlement(
+      String path, JsonString kind, JsonString state, Map<String, JsonValue> fields)
+      throws InvalidReceipt {
     boolean indexed =
         fields.get("index") instanceof JsonObject index
             && index.members().get("after") instanceof JsonString after
@@ -198,16 +320,52 @@ public record PendingOperation(String operation, String path) {
   }
 
   /// Only a converted world can contain receipts with local identities.
-  private static boolean identity(WorldView layout, String id, Map<String, JsonValue> fields) {
+  private static boolean identity(
+      WorldView layout, Path file, String id, Map<String, JsonValue> fields, long last)
+      throws IOException {
     long number = Long.parseLong(id.substring(2));
-    long last = layout.legacyHistory().map(WorldView.LegacyHistory::receipts).orElse(0L);
     if (number <= last) {
       return !fields.containsKey("format")
           && !fields.containsKey("world")
-          && !fields.containsKey("assembly");
+          && !fields.containsKey("assembly")
+          && !fields.containsKey("features")
+          && !fields.containsKey("claims");
     }
-    return new JsonInteger(2).equals(fields.get("format"))
-        && new JsonString(layout.world()).equals(fields.get("world"))
-        && new JsonString(layout.assembly()).equals(fields.get("assembly"));
+    if (!new JsonInteger(2).equals(fields.get("format"))
+        || !new JsonString(layout.world()).equals(fields.get("world"))
+        || !(fields.get("assembly") instanceof JsonString assembly)) return false;
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      return assembly.value().equals(layout.assembly())
+          && !fields.containsKey("features")
+          && !fields.containsKey("claims");
+    }
+    try {
+      ElementScope.of(assembly.value());
+    } catch (IllegalArgumentException invalid) {
+      throw new IOException("Invalid receipt assembly at " + file, invalid);
+    }
+    if (!fields.containsKey("features") && !fields.containsKey("claims")) return true;
+    return checkedClaims(layout, file.resolveSibling("claims.json"), fields);
+  }
+
+  /// A historic assembly need not have a live header. Its receipt and fingerprinted evidence must
+  /// still identify the same world, assembly and feature set.
+  private static boolean checkedClaims(WorldView layout, Path file, Map<String, JsonValue> receipt)
+      throws IOException {
+    var features =
+        new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList());
+    if (!features.equals(receipt.get("features"))) return false;
+    requireRegular(file);
+    byte[] bytes = HistoryReads.read(file);
+    if (!new JsonString(Fingerprint.of(bytes).text()).equals(receipt.get("claims"))
+        || !(CanonicalJson.read(bytes) instanceof ReadResult.Accepted(var value))
+        || !(value instanceof JsonObject object)) return false;
+    var claims = object.members();
+    return new JsonInteger(2).equals(claims.get("format"))
+        && new JsonString(layout.world()).equals(claims.get("world"))
+        && features.equals(claims.get("features"))
+        && Objects.equals(receipt.get("assembly"), claims.get("assembly"))
+        && (!receipt.containsKey("dimension")
+            || Objects.equals(receipt.get("dimension"), claims.get("dimension")));
   }
 }

@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.apply;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,6 +33,9 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.RestoredWater;
+import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.SharedRollback;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.RequestMasks;
@@ -119,12 +123,34 @@ public final class Rollbacker {
       boolean stages,
       Consumer<RollbackOutcome.StageRolledBack> finished) {}
 
+  /// Which index decision can publish a completed inverse under the held lock.
+  private sealed interface Journal {
+    /// An ordinary rollback unmerges the numerical records alone.
+    record Ordinary(IndexFiles.Lock lock) implements Journal {}
+
+    /// A shared rollback binds both the selection and the preceding ownership.
+    record Shared(IndexFiles.SharedLock lock, SharedRollback.Ready ready) implements Journal {
+      /// Check the exact selection before allocating a receipt, including each support input.
+      byte[] evidence(ReceiptStore.RollbackExtras extras) throws EngineIoException {
+        var left = new TreeSet<org.assemblyengine.extension.api.space.Position>();
+        for (var cell : extras.left())
+          left.add(
+              new org.assemblyengine.extension.api.space.Position(cell.x(), cell.y(), cell.z()));
+        try {
+          return ready.inverse(left);
+        } catch (Refusal refusal) {
+          throw new EngineIoException("claims.json", refusal.reason(), refusal);
+        }
+      }
+    }
+  }
+
   /// What the rollback holds once reconciliation is done: the index lock, the store, and its
   /// receipts as reconciliation, or the rollback of the stage before, left them.
-  private record Held(IndexFiles.Lock lock, ReceiptStore store, List<StoredReceipt> receipts) {
+  private record Held(Journal journal, ReceiptStore store, List<StoredReceipt> receipts) {
     /// The same lock and store with later receipts.
     Held withReceipts(List<StoredReceipt> later) {
-      return new Held(lock, store, later);
+      return new Held(journal, store, later);
     }
   }
 
@@ -176,6 +202,19 @@ public final class Rollbacker {
       Set<Position> eligible,
       boolean hasWater) {}
 
+  /// The caller checked the whole world under this lock. Use the same live gate, selection, water
+  /// proof, retries and submission as an ordinary rollback.
+  RollbackOutcome shared(
+      IndexFiles.SharedLock lock, SharedRollback.Sent checked, String serversFile)
+      throws EngineIoException {
+    var store = history.receipts();
+    var applied = checked.target();
+    var undo = new Undo(applied, cells(store, applied), checked.index(), store.directory());
+    var run = new Run(applied.id(), serversFile, applied.server(), false, _ -> {});
+    var held = new Held(new Journal.Shared(lock, checked.ready()), store, List.of());
+    return execute(run, held, undo, List.of());
+  }
+
   /// Rolls back the apply receipt with the id on the server `serverName` of the `servers.json` at
   /// the path `serversFile`, which is relative to the site. The index lock is taken before the
   /// store is read and held until the rollback ends.
@@ -222,7 +261,7 @@ public final class Rollbacker {
         return new RollbackOutcome.Refused(settled.notPutBack());
       }
 
-      return decide(run, new Held(lock, store, settled.receipts()));
+      return decide(run, new Held(new Journal.Ordinary(lock), store, settled.receipts()));
     }
   }
 
@@ -600,14 +639,16 @@ public final class Rollbacker {
   private Step send(Held held, Undo undo, Target target) throws EngineIoException {
     // Resolve local ownership once, before reading the server or starting the expiry window.
     var restored =
-        RestoredWater.positions(
-            site,
-            held.store(),
-            held.receipts(),
-            undo.view(),
-            undo.applied(),
-            undo.cells().dimension(),
-            undo.cells().positions());
+        held.journal() instanceof Journal.Shared shared
+            ? shared.ready().restoredWater()
+            : RestoredWater.positions(
+                site,
+                held.store(),
+                held.receipts(),
+                undo.view(),
+                undo.applied(),
+                undo.cells().dimension(),
+                undo.cells().positions());
     return target.review().isPresent()
         ? sendLive(held, undo, target, restored)
         : sendSandbox(held, undo, target, restored);
@@ -635,10 +676,10 @@ public final class Rollbacker {
           yield new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
         }
         RollbackWater water = ((Outcome.Done<RollbackWater>) checked).value();
-        var candidate = prepare(store, undo, target, read.value(), readback, restored, water);
+        var candidate = prepare(held, undo, target, read.value(), readback, restored, water);
         if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
           water = RollbackWater.TOO_LARGE;
-          candidate = prepare(store, undo, target, read.value(), readback, restored, water);
+          candidate = prepare(held, undo, target, read.value(), readback, restored, water);
         }
         if (candidate.isEmpty()) {
           yield new Step.Stopped(new RollbackOutcome.Refused(tooLarge(undo)));
@@ -669,7 +710,7 @@ public final class Rollbacker {
 
   /// The bound is checked on the exact bytes before a receipt is published or a key sent.
   private Optional<ReceiptStore.PendingRollback> prepare(
-      ReceiptStore store,
+      Held held,
       Undo undo,
       Target target,
       Info info,
@@ -677,15 +718,19 @@ public final class Rollbacker {
       Set<Position> restored,
       RollbackWater water)
       throws EngineIoException {
-    return store.rollbackWithin(
-        undo.applied(),
-        target.name(),
-        info.tick() + ServerRules.EXPIRY_TICKS,
-        target.posts(),
-        target.corners(),
-        RequestMasks.Form.of(info),
-        extras(target, readback, restored, water),
-        maxBodyBytes);
+    var extras = extras(target, readback, restored, water);
+    var claims = held.journal() instanceof Journal.Shared shared ? shared.evidence(extras) : null;
+    return held.store()
+        .rollbackWithin(
+            undo.applied(),
+            target.name(),
+            info.tick() + ServerRules.EXPIRY_TICKS,
+            target.posts(),
+            target.corners(),
+            RequestMasks.Form.of(info),
+            extras,
+            maxBodyBytes,
+            claims);
   }
 
   /// Neither the relaxed nor the exact request fits, so the apply receipt remains available.
@@ -810,7 +855,7 @@ public final class Rollbacker {
     boolean allLeft = selected.left().size() == run.request().cellCount();
     Optional<ReceiptStore.PendingRollback> candidate = Optional.empty();
     if (!allLeft) {
-      candidate = prepare(store, run.undo(), target, info, selected, run.restored(), water);
+      candidate = prepare(from.held(), run.undo(), target, info, selected, run.restored(), water);
       if (candidate.isEmpty() && water == RollbackWater.AVAILABLE) {
         return submit(from, run, info, readback, RollbackWater.TOO_LARGE);
       }
@@ -909,6 +954,11 @@ public final class Rollbacker {
   private Step unsent(Held held, Undo undo, Target target, List<RollbackOutcome.LeftCell> left)
       throws EngineIoException {
     ReceiptStore store = held.store();
+    if (held.journal() instanceof Journal.Shared shared) {
+      var extras = target.extras(left);
+      var prepared = store.prepareSharedUnsent(undo.applied(), extras, shared.evidence(extras));
+      return publishShared(held, undo, shared, prepared);
+    }
     StoredReceipt prepared =
         store.prepareUnsentRollback(undo.applied(), target.name(), target.extras(left));
     StoredReceipt completed =
@@ -921,6 +971,8 @@ public final class Rollbacker {
   /// ownership change follows. If it stops short, reconciliation can finish the unmerge without
   /// submitting the transaction again.
   private Step finish(Held held, Undo undo, StoredReceipt completed) throws EngineIoException {
+    if (held.journal() instanceof Journal.Shared shared)
+      return publishShared(held, undo, shared, completed);
     StoredReceipt applied = undo.applied();
     StoredReceipt rolledBack = held.store().markRolledBack(applied, completed);
 
@@ -930,7 +982,31 @@ public final class Rollbacker {
     }
     current.add(completed);
 
-    return switch (unmerge(held.withReceipts(current), rolledBack, completed, undo.cells())) {
+    return finished(
+        held,
+        undo,
+        completed,
+        unmerge(held.withReceipts(current), rolledBack, completed, undo.cells()));
+  }
+
+  /// A shared target changes status inside the pending decision, after both chunk types verify.
+  private Step publishShared(Held held, Undo undo, Journal.Shared shared, StoredReceipt receipt)
+      throws EngineIoException {
+    try {
+      Planner.publishSharedWrite(shared.lock(), receipt);
+      return finished(held, undo, receipt, held.store().checked());
+    } catch (EngineIoException e) {
+      throw e;
+    } catch (IOException e) {
+      throw new EngineIoException(held.store().directory(), "publishing shared inverse", e);
+    }
+  }
+
+  /// Report the selection only after the index and target have been updated.
+  private static Step finished(
+      Held held, Undo undo, StoredReceipt completed, Outcome<List<StoredReceipt>> recorded) {
+    var applied = undo.applied();
+    return switch (recorded) {
       case Outcome.Refused<List<StoredReceipt>> refused ->
           new Step.Stopped(new RollbackOutcome.Refused(refused.findings()));
       case Outcome.Done<List<StoredReceipt>> made ->
@@ -960,7 +1036,7 @@ public final class Rollbacker {
           new Outcome.Done<>(
               List.copyOf(
                   IndexFiles.commit(
-                      current.lock(),
+                      ((Journal.Ordinary) current.journal()).lock(),
                       site,
                       current.store(),
                       current.receipts(),

@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.EngineFault;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.reader.Abort;
@@ -30,6 +31,7 @@ import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.Purpose;
 import org.assemblyengine.sync.protocol.RefusalCode;
 import org.assemblyengine.sync.protocol.TransactionRequest;
 import org.assemblyengine.sync.protocol.TransactionState;
@@ -169,7 +171,22 @@ final class ReceiptFiles {
     if (layout != null) {
       members.put("format", new JsonInteger(2));
       members.put("world", new JsonString(layout.world()));
-      members.put("assembly", new JsonString(layout.assembly()));
+      members.put(
+          "assembly",
+          new JsonString(
+              receipt
+                  .claimEntry()
+                  .map(StoredReceipt.ClaimEntry::assembly)
+                  .orElse(layout.assembly())));
+      receipt
+          .claimEntry()
+          .flatMap(StoredReceipt.ClaimEntry::fingerprint)
+          .ifPresent(print -> {
+            members.put(
+                "features",
+                new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList()));
+            members.put("claims", new JsonString(print));
+          });
       unkept.version().ifPresent(version -> members.put(VERSION, new JsonString(version)));
     }
     members.put("kind", new JsonString(kindText(receipt.kind())));
@@ -400,13 +417,36 @@ final class ReceiptFiles {
       throw root.member("plan_id").mismatch("must not apply an imported plan");
     }
     if (requestFile != null) {
+      if (kind instanceof StoredReceipt.Kind.Apply && root.has("claims")) {
+        if (requestFile.outline().purpose() != Purpose.PLAN)
+          throw context.abort(Cause.INCONSISTENT, "A shared apply needs a plan transaction");
+        if (!root.has(ROLLBACK_ORDER))
+          throw context.abort(Cause.INCONSISTENT, "A shared apply needs " + ROLLBACK_ORDER);
+      }
       checkRollbackOrder(root, requestFile.outline(), context);
     }
 
+    var claims = claimEntry(root, context);
     StoredReceipt.Status status = status(root, request);
     Optional<String> indexAfter = indexAfter(root, status);
 
-    return new StoredReceipt(id, kind, planId, server, request, status, indexAfter);
+    return new StoredReceipt(id, kind, planId, server, request, status, indexAfter, claims);
+  }
+
+  /// A converted receipt has its original identity in the checked conversion declaration.
+  private static Optional<StoredReceipt.ClaimEntry> claimEntry(
+      Tree root, ReceiptReading.Context context) {
+    var layout = context.layout();
+    if (layout == null || !layout.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      return Optional.empty();
+    }
+    String assembly =
+        ReceiptStore.imported(layout, context.id())
+            ? layout.origin().orElseThrow().scope().assembly()
+            : root.member("assembly").string();
+    var fingerprint =
+        root.optional("claims").map(node -> node.string(FINGERPRINT, "must be a fingerprint"));
+    return Optional.of(new StoredReceipt.ClaimEntry(assembly, fingerprint));
   }
 
   /// Requires the request declaration and `request.json` to agree on presence. A mismatch is a file
@@ -683,13 +723,14 @@ final class ReceiptFiles {
 
   /// The state, and the result it takes: none for `prepared`, a `done` answer for `done` and
   /// `rolled_back`, and a `failed` answer or none for `failed`. An index-only receipt has no
-  /// transaction to answer or fail, so it takes no result, and is never `failed`.
+  /// transaction to answer, so it takes no result. A shared index-only change can fail before
+  /// publication commits its evidence.
   private static StoredReceipt.Status status(Tree root, StoredReceipt.Request request) {
     Tree state = root.member("state");
     State named = State.of(state);
 
     return switch (request) {
-      case StoredReceipt.Request.Unsent _ -> indexOnlyStatus(state, named);
+      case StoredReceipt.Request.Unsent _ -> indexOnlyStatus(root, named);
       case StoredReceipt.Request.Sent _ -> sentStatus(root, state, named);
     };
   }
@@ -701,13 +742,17 @@ final class ReceiptFiles {
         .orElseGet(() -> unansweredStatus(state, named));
   }
 
-  /// The status of an index-only receipt, which holds no answer and is never `failed`.
-  private static StoredReceipt.Status indexOnlyStatus(Tree state, State named) {
+  /// Only a shared claim receipt can fail without sending a request.
+  private static StoredReceipt.Status indexOnlyStatus(Tree root, State named) {
     return switch (named) {
       case PREPARED -> new StoredReceipt.Status.Prepared();
       case DONE -> new StoredReceipt.Status.Done(Optional.empty());
       case ROLLED_BACK -> new StoredReceipt.Status.RolledBack(Optional.empty());
-      case FAILED -> throw state.mismatch("is never failed when it has no request");
+      case FAILED -> {
+        if (!root.has("claims"))
+          throw root.member("state").mismatch("is never failed when it has no request");
+        yield new StoredReceipt.Status.FailedUnanswered();
+      }
     };
   }
 
@@ -804,8 +849,14 @@ final class ReceiptFiles {
     }
 
     resultOf(receipt.status())
-        .ifPresent(
-            result -> checkResult(result, request.outline(), request.fingerprint(), context));
+        .ifPresent(result -> {
+          checkResult(result, request.outline(), request.fingerprint(), context);
+          if (receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()
+              && !result.request().records(request.fingerprint())) {
+            throw context.abort(
+                Cause.INCONSISTENT, "A shared result needs the request fingerprint");
+          }
+        });
   }
 
   /// A full read checks the count of cells after the result's key and before its fingerprint.

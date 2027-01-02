@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -27,12 +28,15 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.SiteDirectory;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.core.Reports;
@@ -44,7 +48,9 @@ import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.engine.store.NameMatch;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.world.Coordinates;
 
 /// Reads a plan directory by the plan's id and refuses it exactly when it breaks a rule of the plan
@@ -140,6 +146,12 @@ public final class PlanReader {
   /// A historical plan is read only from its declared namespace and checked against its old hash.
   public static Reading<PlanReading.Accepted> read(WorldView layout, String planId)
       throws EngineIoException {
+    return readHistorical(layout, planId, layout.assembly(), layout.dimension());
+  }
+
+  /// Read a confirmation against the receipt's original scope without opening a current design.
+  public static Reading<PlanReading.Accepted> readHistorical(
+      WorldView layout, String planId, String assembly, String dimension) throws EngineIoException {
     if (!PLAN_ID.matcher(planId).matches()) {
       return new Reading.Refused<>(refusalValue(PlanReading.Stage.UNKNOWN, "Invalid plan ID"));
     }
@@ -152,7 +164,71 @@ public final class PlanReader {
       return new Reading.Refused<>(
           refusalValue(PlanReading.Stage.IDENTITY, "Plan ID occurs in both namespaces"));
     }
-    return read(layout.root(), planId, relative, new PlanScope(layout, imported));
+    String scope = imported ? layout.origin().orElseThrow().scope().assembly() : assembly;
+    return read(
+        layout.root(), planId, relative, new PlanScope(layout, imported, scope, dimension, false));
+  }
+
+  /// The checked directory and the evidence still to be compared by the claims reader.
+  public record Shared(
+      PlanReading.Accepted plan,
+      Map<Position, List<String>> contenders,
+      JsonValue claims,
+      Registry registry) {}
+
+  /// Select the current directory or the private staging tree during publication recovery.
+  public enum Location {
+    PUBLISHED,
+    STAGED
+  }
+
+  /// Read the exact covered files under the publication lock. Recovery uses the same checks for the
+  /// private staging tree, even if the publishing assembly has since disappeared.
+  public static Map<String, byte[]> sharedFiles(OpenedWorld world, String id, Location location)
+      throws IOException {
+    if (!PLAN_ID.matcher(id).matches() || PlanPaths.imported(world, id)) {
+      throw new IOException("Expected a new shared plan ID.");
+    }
+    String relative =
+        location == Location.STAGED
+            ? PlanPaths.plans(world) + "/.publish"
+            : PlanPaths.directory(world, id);
+    Path directory = world.root().resolve(relative);
+    WorldView.checkManagedParent(world.root(), directory);
+    if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+      throw new IOException(relative + " Expected a plan directory.");
+    }
+    return rawFiles(directory, relative, PlanScope.sharedWorld(world));
+  }
+
+  /// The ordinary disk reader still refuses this feature's files.
+  public static Reading<Shared> readShared(
+      OpenedWorld world, String id, Map<String, byte[]> bytes) {
+    try {
+      if (!world.features().contains(WorldFormat.SHARED_CLAIMS)) {
+        throw refusal(PlanReading.Stage.SCHEMA, "Expected shared_claims");
+      }
+      var raw = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
+      raw.putAll(bytes);
+      var scope = PlanScope.sharedWorld(world);
+      var files = readFiles(raw, scope);
+      var checked = check(id, files, scope);
+      if (!(Registry.read(present(files, REGISTRY).bytes())
+          instanceof Parsed.Accepted<Registry> accepted)) {
+        throw refusal(PlanReading.Stage.SCHEMA, "Invalid registry for shared cells");
+      }
+      return new Reading.Accepted<>(
+          new Shared(
+              checked.plan(),
+              checked.contenders(),
+              present(files, PlanPaths.CLAIMS).value(),
+              accepted.value()));
+    } catch (Abort e) {
+      return new Reading.Refused<>(e.refusal());
+    } catch (IllegalArgumentException e) {
+      return new Reading.Refused<>(
+          refusalValue(PlanReading.Stage.CELLS, "claims.json " + e.getMessage()));
+    }
   }
 
   /// Read one selected directory without falling back to a second namespace on failure.
@@ -164,12 +240,12 @@ public final class PlanReader {
       return new Reading.Refused<>(
           refusalValue(PlanReading.Stage.UNKNOWN, relative + " is not a directory"));
     }
-    SortedMap<String, byte[]> raw = rawFiles(directory, relative);
+    SortedMap<String, byte[]> raw = rawFiles(directory, relative, scope);
 
     try {
       var world = scope.world();
       if (scope.imported() && world != null) {
-        var declared = world.legacyHistory().orElseThrow().plans().get(planId);
+        var declared = world.historyPrefix().orElseThrow().plans().get(planId);
         byte[] manifest = raw.get(PlanPaths.MANIFEST);
         if (declared == null
             || manifest == null
@@ -179,7 +255,7 @@ public final class PlanReader {
               relative + "/manifest.json differs from imported evidence");
         }
       }
-      return new Reading.Accepted<>(check(planId, readFiles(raw), scope));
+      return new Reading.Accepted<>(check(planId, readFiles(raw, scope), scope).plan());
     } catch (Abort e) {
       return new Reading.Refused<>(e.refusal());
     }
@@ -242,18 +318,28 @@ public final class PlanReader {
   }
 
   /// The bytes of the files of the plan by path, in code point order, outside `renders/` and `ir/`.
-  private static SortedMap<String, byte[]> rawFiles(Path directory, String relative)
-      throws EngineIoException {
+  private static SortedMap<String, byte[]> rawFiles(
+      Path directory, String relative, PlanScope scope) throws EngineIoException {
     var raw = new TreeMap<String, byte[]>(CodePointOrder.INSTANCE);
     try {
       for (Path file : DirectoryTree.paths(directory)) {
         String path = SiteDirectory.relative(directory, file);
+        if (scope.shared()) {
+          var attributes =
+              Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+          if (!attributes.isDirectory() && !attributes.isRegularFile()) {
+            throw new EngineIoException(
+                relative + "/" + path,
+                "checking the file",
+                new IOException("Expected a regular file"));
+          }
+        }
         if (!Files.isRegularFile(file) || OUTSIDE_THE_PLAN.stream().anyMatch(path::startsWith)) {
           continue;
         }
 
         try {
-          raw.put(path, Files.readAllBytes(file));
+          raw.put(path, HistoryReads.read(file));
         } catch (IOException e) {
           throw new EngineIoException(relative + "/" + path, "reading the file", e);
         }
@@ -270,7 +356,8 @@ public final class PlanReader {
   /// Checks the names of the files and reads every file as canonical JSON. A file under `reports/`
   /// is held to its own name and must be a canonical JSON object instead, and what it breaks is
   /// refused after what any other file breaks.
-  private static SequencedMap<String, PlanFile> readFiles(SortedMap<String, byte[]> raw) {
+  private static SequencedMap<String, PlanFile> readFiles(
+      SortedMap<String, byte[]> raw, PlanScope scope) {
     var files = new LinkedHashMap<String, PlanFile>();
     Refusal report = null;
 
@@ -288,7 +375,10 @@ public final class PlanReader {
         continue;
       }
 
-      boolean named = path.equals(PlanPaths.MANIFEST) || FILE_NAME.matcher(path).matches();
+      boolean named =
+          path.equals(PlanPaths.MANIFEST)
+              || FILE_NAME.matcher(path).matches()
+              || (scope.shared() && path.equals(PlanPaths.CLAIMS));
       if (!named) {
         throw refusal(PlanReading.Stage.FILES, path + " is not a file of a plan");
       }
@@ -297,6 +387,9 @@ public final class PlanReader {
       files.put(path, new PlanFile(bytes, canonical(path, bytes)));
     }
 
+    if (scope.shared() && !files.containsKey(PlanPaths.CLAIMS)) {
+      throw refusal(PlanReading.Stage.FILES, "claims.json is missing");
+    }
     for (String required : List.of(PlanPaths.MANIFEST, REGISTRY, ORDER)) {
       if (!files.containsKey(required)) {
         throw refusal(PlanReading.Stage.FILES, required + " is missing");
@@ -333,8 +426,11 @@ public final class PlanReader {
     };
   }
 
+  /// Keep the parsed contenders beside the common plan until the claims are checked.
+  private record Checked(PlanReading.Accepted plan, Map<Position, List<String>> contenders) {}
+
   /// Checks identity before the contents it covers, then assembles the result from validated data.
-  private static PlanReading.Accepted check(
+  private static Checked check(
       String planId, SequencedMap<String, PlanFile> files, PlanScope scope) {
     PlanFile manifestFile = present(files, PlanPaths.MANIFEST);
     Manifest manifest = manifest(manifestFile.value(), scope);
@@ -359,18 +455,20 @@ public final class PlanReader {
     var families =
         BlockFamily.of(
             registry.bytes(), PlanReading.Accepted.blocksOf(cells.units(), cells.confirms()));
-    return new PlanReading.Accepted(
-        planId,
-        manifest.dimension(),
-        manifest.origin(),
-        manifest.blocking(),
-        cells,
-        manifest.declared(),
-        layout.supports(registry.value()),
-        layout.staging(),
-        manifest.releases(),
-        floating,
-        new PlanReading.PlanMetadata(families, manifest.dataFiles(), views));
+    var plan =
+        new PlanReading.Accepted(
+            planId,
+            manifest.dimension(),
+            manifest.origin(),
+            manifest.blocking(),
+            cells,
+            manifest.declared(),
+            layout.supports(registry.value()),
+            layout.staging(),
+            manifest.releases(),
+            floating,
+            new PlanReading.PlanMetadata(families, manifest.dataFiles(), views));
+    return new Checked(plan, layout.contenders());
   }
 
   /// Reads `floating.json` against its schema and the order of its cells: each component from the
@@ -474,7 +572,7 @@ public final class PlanReader {
 
     String snapshot = snapshotOf(root);
 
-    Map<String, String> prints = listedFiles(root.member("files"));
+    Map<String, String> prints = listedFiles(root.member("files"), scope);
     Set<String> elements = elements(root.member("elements"), scope);
     PlanReading.Releases releases = releases(root, elements, scope);
     List<String> dataFiles =
@@ -506,14 +604,15 @@ public final class PlanReader {
 
   /// The fingerprint of each file the manifest lists, by path. It lists at least the order and the
   /// registry.
-  private static Map<String, String> listedFiles(Tree listed) {
+  private static Map<String, String> listedFiles(Tree listed, PlanScope scope) {
     if (!(listed.has(ORDER) && listed.has(REGISTRY))) {
       throw listed.mismatch("must list order.json and registry.json");
     }
 
     var prints = new LinkedHashMap<String, String>();
     for (Map.Entry<String, Tree> file : listed.entries().entrySet()) {
-      if (!FILE_NAME.matcher(file.getKey()).matches()) {
+      if (!FILE_NAME.matcher(file.getKey()).matches()
+          && !(scope.shared() && file.getKey().equals(PlanPaths.CLAIMS))) {
         throw file.getValue().mismatch("is not a plan file");
       }
 
@@ -555,6 +654,10 @@ public final class PlanReader {
     // The point in the index's history the plan released from, in the manifest exactly when it
     // releases.
     Optional<Tree> through = root.optional(RELEASED_THROUGH);
+    if (scope.shared()) {
+      if (through.isPresent()) throw root.mismatch("shared releases use the before rows");
+      return new PlanReading.Releases(names, 0);
+    }
     if (through.isPresent() != released.isPresent()) {
       throw root.mismatch("has released_through exactly when it has releases");
     }

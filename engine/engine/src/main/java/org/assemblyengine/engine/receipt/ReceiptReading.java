@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.layout.ElementScope;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Refusal;
@@ -44,12 +46,26 @@ final class ReceiptReading {
       fields.addAll(List.of("format", "world", "assembly"));
       var additions = new ArrayList<>(optional);
       additions.add(ReceiptFiles.VERSION);
+      boolean shared = world.features().contains(WorldFormat.SHARED_CLAIMS);
+      if (shared) additions.addAll(List.of("features", "claims"));
       root.object(fields, additions);
       root.optional(ReceiptFiles.VERSION).ifPresent(Tree::nonEmptyString);
       if (root.member("format").integer() != 2
           || !world.world().equals(root.member("world").string())
-          || !world.assembly().equals(root.member("assembly").string())) {
+          || (!shared && !world.assembly().equals(root.member("assembly").string()))) {
         throw root.mismatch("must identify this world and assembly in format 2");
+      }
+      if (shared) {
+        var assembly = root.member("assembly");
+        assembly.build(() -> ElementScope.of(assembly.string()));
+        if (root.has("features") != root.has("claims")
+            || (root.has("features")
+                && !root.member("features").array().stream()
+                    .map(Tree::string)
+                    .toList()
+                    .equals(world.features()))) {
+          throw root.mismatch("must pair the world features with a claims fingerprint");
+        }
       }
       return root;
     }

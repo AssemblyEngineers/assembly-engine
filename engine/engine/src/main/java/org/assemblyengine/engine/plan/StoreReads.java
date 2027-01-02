@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 final class StoreReads implements ElementWrites.Reads {
   private final Path site;
   private final @Nullable WorldView layout;
+  private final IndexMode mode;
   private @Nullable Outcome<List<StoredReceipt>> checked;
   private @Nullable Part judged;
   private @Nullable IndexView whole;
@@ -26,14 +27,34 @@ final class StoreReads implements ElementWrites.Reads {
   /// The index as a saved solve read it, with every chunk file of one dimension.
   private record Part(String dimension, IndexView view) {}
 
+  /// A shared comparison always needs every dimension. Other plans can restrict their reads.
+  enum IndexMode {
+    SCOPED,
+    WHOLE
+  }
+
   StoreReads(Path site) {
     this.site = site;
     layout = null;
+    mode = IndexMode.SCOPED;
   }
 
   StoreReads(WorldView layout) {
+    this(layout, IndexMode.SCOPED);
+  }
+
+  /// A shared comparison needs the entire index even when a solver asks for one dimension.
+  StoreReads(WorldView layout, IndexMode mode) {
     this.site = layout.root();
     this.layout = layout;
+    this.mode = mode;
+  }
+
+  /// The final ownership checks require fresh receipts and index records.
+  void refresh() {
+    checked = null;
+    judged = null;
+    whole = null;
   }
 
   /// The receipts of the store, or the findings that refuse them.
@@ -63,13 +84,25 @@ final class StoreReads implements ElementWrites.Reads {
   @Override
   public Optional<IndexView> whole(WorldView layout, List<StoredReceipt> receipts)
       throws EngineIoException {
-    if (whole == null) whole = ElementWrites.Reads.super.whole(layout, receipts).orElse(null);
+    if (whole == null) sharedIndex(layout, receipts);
     return Optional.ofNullable(whole);
+  }
+
+  /// Preserve the precise refusal for the comparison after any earlier solver queries.
+  Reading<IndexView> sharedIndex(WorldView world, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    if (whole != null) return new Reading.Accepted<>(whole);
+    var result = IndexReader.whole(world, receipts);
+    if (result instanceof Reading.Accepted<IndexView>(var view)) whole = view;
+    return result;
   }
 
   @Override
   public Optional<IndexView> index(List<StoredReceipt> receipts, String dimension)
       throws EngineIoException {
+    if (mode == IndexMode.WHOLE && layout != null) {
+      return whole(layout, receipts).map(view -> view.in(dimension));
+    }
     if (whole != null) return Optional.of(whole.in(dimension));
     var result =
         layout == null

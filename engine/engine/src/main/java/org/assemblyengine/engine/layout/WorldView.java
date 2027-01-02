@@ -23,6 +23,10 @@ public abstract class WorldView {
   private final String dimension;
   private final Box bounds;
   private final WorldFormat format;
+  private final @Nullable Origin origin;
+
+  /// The converted identity remains part of world history even after its assembly is removed.
+  public record Origin(ElementScope scope, WorldFormat declaration) {}
 
   /// Keep the validated identities together so paths and selectors share a single scope.
   protected WorldView(
@@ -33,6 +37,18 @@ public abstract class WorldView {
       String dimension,
       Box bounds,
       WorldFormat format) {
+    this(root, world, uses, assembly, dimension, bounds, Map.of(assembly, format));
+  }
+
+  /// Keep historical scope separate from the design paths of the selected assembly.
+  protected WorldView(
+      Path root,
+      String world,
+      List<String> uses,
+      String assembly,
+      String dimension,
+      Box bounds,
+      Map<String, WorldFormat> formats) {
     this.sourceType = getClass();
     this.root = root;
     this.world = world;
@@ -40,7 +56,18 @@ public abstract class WorldView {
     this.scope = ElementScope.of(assembly);
     this.dimension = dimension;
     this.bounds = bounds;
-    this.format = format;
+    this.format = java.util.Objects.requireNonNull(formats.get(assembly));
+    this.origin = convertedOrigin(formats);
+  }
+
+  /// The converted assembly may be absent from the current design.
+  private static @Nullable Origin convertedOrigin(Map<String, WorldFormat> formats) {
+    for (var entry : formats.entrySet()) {
+      if (entry.getValue().legacyHistory().isPresent()) {
+        return new Origin(ElementScope.of(entry.getKey()), entry.getValue());
+      }
+    }
+    return null;
   }
 
   /// Publish an already opened view without rereading the headers.
@@ -53,6 +80,7 @@ public abstract class WorldView {
     dimension = opened.dimension;
     bounds = opened.bounds;
     format = opened.format;
+    origin = opened.origin;
   }
 
   /// Only the opener and a direct copy of its immutable fields carry the opener's identity. Copying
@@ -174,7 +202,12 @@ public abstract class WorldView {
     return uses;
   }
 
-  /// The sole assembly's name.
+  /// Required features are fixed by the validated world declaration.
+  public final List<String> features() {
+    return format.features();
+  }
+
+  /// The selected assembly's name.
   public final String assembly() {
     return scope.assembly();
   }
@@ -217,6 +250,16 @@ public abstract class WorldView {
   /// The validated declaration alone. Each history reader verifies its own evidence.
   public final Optional<LegacyHistory> legacyHistory() {
     return format.legacyHistory();
+  }
+
+  /// The original declaration belongs to history, independently of the open design.
+  public final Optional<Origin> origin() {
+    return Optional.ofNullable(origin);
+  }
+
+  /// The immutable history belongs to the world even when a sibling opens it.
+  public final Optional<LegacyHistory> historyPrefix() {
+    return origin().flatMap(value -> value.declaration().legacyHistory());
   }
 
   /// Logical to visible assembly-relative paths for a relocated design.

@@ -5,8 +5,10 @@ import org.assemblyengine.engine.layout.WorldView;
 /// Names shared by a published plan's reader and writer.
 public final class PlanPaths {
   public static final String PLANS = ".ae/plans";
+  public static final String SHARED_PENDING = ".ae-world/.protection-shares-pending";
 
   public static final String MANIFEST = "manifest.json";
+  public static final String CLAIMS = "claims.json";
   public static final String REGISTRY = "registry.json";
   public static final String ORDER = "order.json";
   public static final String VIEWS = "views.json";
@@ -43,9 +45,14 @@ public final class PlanPaths {
     return plans(layout) + "/" + planId;
   }
 
+  /// Coverage belongs only to a new plan, outside its hashed directory.
+  public static String coverage(WorldView layout, String planId) {
+    return directory(layout, planId) + ".coverage.json";
+  }
+
   /// Imported plans are recognized by their declared IDs, never by a failed read of a new plan.
   public static boolean imported(WorldView layout, String planId) {
-    return layout.legacyHistory().map(history -> history.plans().containsKey(planId)).orElse(false);
+    return layout.historyPrefix().map(history -> history.plans().containsKey(planId)).orElse(false);
   }
 
   /// The one namespace permitted to supply the named plan.

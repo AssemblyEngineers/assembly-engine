@@ -28,6 +28,7 @@ import org.assemblyengine.sync.protocol.TransactionState;
 /// @param indexAfter the fingerprint of the bytes of the `index/manifest.json` the receipt wrote
 ///   (`index.after` in `receipt.json`), and empty while its change to the ownership index is not
 ///   made
+/// @param claimEntry the recorded assembly and companion fingerprint in a shared world
 public record StoredReceipt(
     String id,
     Kind kind,
@@ -35,15 +36,33 @@ public record StoredReceipt(
     String server,
     Request request,
     Status status,
-    Optional<String> indexAfter) {
+    Optional<String> indexAfter,
+    Optional<ClaimEntry> claimEntry) {
+  /// A shared world keeps the recorded assembly even when its header has disappeared. Only the
+  /// earlier prefix can lack a claim fingerprint.
+  public record ClaimEntry(String assembly, Optional<String> fingerprint) {}
+
+  /// Existing stores have no claim companions.
+  public StoredReceipt(
+      String id,
+      Kind kind,
+      String planId,
+      String server,
+      Request request,
+      Status status,
+      Optional<String> indexAfter) {
+    this(id, kind, planId, server, request, status, indexAfter, Optional.empty());
+  }
+
   /// The same receipt in another status.
   public StoredReceipt withStatus(Status next) {
-    return new StoredReceipt(id, kind, planId, server, request, next, indexAfter);
+    return new StoredReceipt(id, kind, planId, server, request, next, indexAfter, claimEntry);
   }
 
   /// The same receipt with its change to the index made.
-  StoredReceipt withIndexAfter(String after) {
-    return new StoredReceipt(id, kind, planId, server, request, status, Optional.of(after));
+  public StoredReceipt withIndexAfter(String after) {
+    return new StoredReceipt(
+        id, kind, planId, server, request, status, Optional.of(after), claimEntry);
   }
 
   /// What the receipt keeps of the request it sends. An index-only receipt sends none, so asking

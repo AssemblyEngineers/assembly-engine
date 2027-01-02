@@ -49,6 +49,18 @@ final class WorldCommand {
         });
   }
 
+  /// Settlement alone can finish a shared publication.
+  static ExitCode runSettlement(Path directory, EventSink events, Operation<WorldView> operation) {
+    return run(
+        directory,
+        events,
+        WorldLayout::discoverForSettlement,
+        layout -> {
+          events.inWorld(layout.root());
+          return operation.run(layout);
+        });
+  }
+
   /// Only info can run against a directory ready for creation.
   static ExitCode runInfo(Path directory, EventSink events, Operation<Path> operation) {
     return run(

@@ -13,10 +13,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.Yields;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.CapturedPhysics;
@@ -189,6 +193,219 @@ class WorldLayoutTest {
   }
 
   @Test
+  void readsDirectYieldsOnlyInAnOptedInWorld() throws IOException {
+    write("world.ae", WORLD + "\nyields amber { to = [cyan, bay] }\nyields bay { to = [cyan] }");
+    refused("world.ae");
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write("cyan/assembly.ae", ASSEMBLY.replace("bay", "cyan"));
+    var view = OpenedWorld.readAssembly(root, "bay");
+    assertEquals(
+        List.of(
+            new Yields.Pair("amber", "bay"),
+            new Yields.Pair("amber", "cyan"),
+            new Yields.Pair("bay", "cyan")),
+        view.yields());
+    assertEquals(
+        Set.of("world.ae", HEADER),
+        Engine.captureAssembly(root, "bay", EditorInputs.NONE, Map.of())
+            .parsed()
+            .sources()
+            .keySet());
+    refused(IDENTITY);
+    assertTrue(Files.notExists(root.resolve("world.lock")));
+  }
+
+  @Test
+  void rejectsInvalidYieldsBeforeSelectingAnAssembly() throws IOException {
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write("cyan/assembly.ae", ASSEMBLY.replace("bay", "cyan"));
+    for (String declaration :
+        List.of(
+            "yields missing { to = [bay] }",
+            "yields amber { to = [missing] }",
+            "yields amber { to = [amber] }",
+            "yields amber { to = [bay, bay] }",
+            "yields amber { to = [bay] }\nyields amber { to = [cyan] }",
+            "yields amber { to = [bay] }\nyields bay { to = [amber] }",
+            "yields amber { to = [bay] }\nyields bay { to = [cyan] }\nyields cyan { to = [amber] }",
+            "yields amber { to = [] }",
+            "yields amber { to = [\"bay\"] }",
+            "yields amber { to = [bay] extra = 1 }")) {
+      write("world.ae", WORLD + "\n" + declaration);
+      var error = assertThrows(WorldView.Invalid.class, () -> OpenedWorld.readAll(root));
+      assertEquals("world.ae", error.path());
+      assertTrue(error.getMessage().startsWith("AE4400 yields "), error.getMessage());
+      assertTrue(error.getMessage().contains("ae plan --assembly"));
+      if (declaration.equals("yields amber { to = [amber] }")) {
+        SharedFindingExamples.check("AE4400", declaration);
+      }
+    }
+  }
+
+  @Test
+  void admitsSiblingsOnlyForExplicitReadOnlySelection() throws IOException {
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber").replace("overworld", "the_end"));
+    write("amber/parts.ae", "dab same {}");
+    write("bay/parts.ae", "pin same {}");
+    write("amber/data/input.bin", "amber");
+    write("bay/data/input.bin", "bay");
+    refused(HEADER);
+    assertThrows(
+        WorldView.Invalid.class,
+        () -> Engine.captureAssembly(root, "amber", EditorInputs.NONE, Map.of()));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var capture =
+        Engine.captureAssembly(
+            root,
+            "amber",
+            EditorInputs.NONE,
+            Map.of("bay/parts.ae", new byte[0], "bay/extra.ae", new byte[0]));
+    assertEquals(
+        Set.of("world.ae", "amber/assembly.ae", "amber/parts.ae"),
+        capture.parsed().sources().keySet());
+    assertTrue(
+        capture.inputs().stream().anyMatch(input -> input.path().equals("amber/data/input.bin")));
+    assertTrue(capture.inputs().stream().noneMatch(input -> input.path().startsWith("bay/")));
+    assertEquals(
+        Set.of("world.ae", HEADER, "bay/parts.ae"),
+        Engine.captureAssembly(root, "bay", EditorInputs.NONE, Map.of())
+            .parsed()
+            .sources()
+            .keySet());
+    assertThrows(
+        WorldView.Invalid.class,
+        () -> Engine.captureAssembly(root, "other", EditorInputs.NONE, Map.of()));
+    refused(IDENTITY);
+    assertThrows(WorldView.Invalid.class, () -> WorldLayout.discover(root.resolve("amber")));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> WorldLayout.checked(OpenedWorld.readAssembly(root, "bay")));
+    assertTrue(Files.notExists(root.resolve("world.lock")));
+  }
+
+  @Test
+  void inspectionEchoesOnlySupportedSortedFeaturesAndListsEveryAssembly() throws IOException {
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber").replace("overworld", "the_end"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"published_values\",\"shared_claims\"]"));
+    var fields = WorldInspection.inspect(root).members();
+    var engine = ((JsonObject) fields.get("engine")).members();
+    var features =
+        new JsonArray(List.of(new JsonString("published_values"), new JsonString("shared_claims")));
+    assertEquals(features, fields.get("features"));
+    assertEquals(features, engine.get("features"));
+    assertEquals(new JsonArray(List.of()), engine.get("write"));
+    assertEquals(new JsonString(OpenedWorld.READ_ONLY), fields.get("reason"));
+    var assemblies = ((JsonArray) fields.get("assemblies")).elements();
+    assertEquals(2, assemblies.size());
+    assertEquals(
+        new JsonString("amber"), ((JsonObject) assemblies.getFirst()).members().get("name"));
+    assertEquals(
+        new JsonString("minecraft:the_end"),
+        ((JsonObject) assemblies.getFirst()).members().get("dimension"));
+    assertEquals(new JsonString("bay"), ((JsonObject) assemblies.getLast()).members().get("name"));
+    for (String invalid :
+        List.of(
+            "[\"shared_claims\",\"published_values\"]",
+            "[\"shared_claims\",\"shared_claims\"]",
+            "[\"shared_claims\",\"unknown\"]",
+            "[42]")) {
+      write(IDENTITY, FORMAT.replace("[]", invalid));
+      assertEquals(new JsonString("invalid"), WorldInspection.inspect(root).members().get("kind"));
+    }
+  }
+
+  @Test
+  void inspectionChecksPendingReceiptsForEitherAssembly() throws IOException {
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var receipt = ".ae-world/history/entries/r-000000000001/receipt.json";
+    write(
+        receipt,
+        "{\"assembly\":\"bay\",\"format\":2,\"kind\":\"apply\","
+            + "\"receipt_id\":\"r-000000000001\",\"state\":\"prepared\",\"world\":\"hall\"}");
+    assertEquals(new JsonString(receipt), WorldInspection.inspect(root).members().get("path"));
+    Files.delete(root.resolve(HEADER));
+    assertEquals(new JsonString(receipt), WorldInspection.inspect(root).members().get("path"));
+    write(receipt, Files.readString(root.resolve(receipt)).replace("bay", "bad.name"));
+    assertEquals(new JsonString("invalid"), WorldInspection.inspect(root).members().get("kind"));
+  }
+
+  @Test
+  void ignoresTheSharedMarkerWhenTheFeatureIsOff() throws IOException {
+    var marker = ".ae-world/.protection-shares-pending";
+    write(marker, "{}");
+    var layout = WorldLayout.open(root);
+    assertTrue(PendingOperation.read(layout).isEmpty());
+    assertTrue(PendingOperation.preflight(layout).isEmpty());
+    assertEquals(new JsonString("world.ae"), WorldInspection.inspect(root).members().get("path"));
+    assertTrue(
+        Engine.settle(WorldLayout.discoverForSettlement(root), "missing.json")
+            instanceof org.assemblyengine.engine.core.Outcome.Done<?>);
+    assertEquals("{}", Files.readString(root.resolve(marker)));
+  }
+
+  @Test
+  void staleLayoutCannotCreateALockOrRecoverAPublication() throws IOException {
+    var layout = WorldLayout.open(root);
+    var pending = root.resolve(".ae-world/.publish-pending");
+    write(root.relativize(pending).toString(), "pending");
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    assertThrows(
+        org.assemblyengine.engine.core.EngineIoException.class,
+        () -> Engine.settle(layout, "servers.json"));
+    assertTrue(Files.notExists(root.resolve(".ae-world/ownership")));
+    assertTrue(Files.notExists(root.resolve(".ae-world/.publish.lock")));
+    assertEquals("pending", Files.readString(pending));
+  }
+
+  @Test
+  void rechecksTheDeclarationUnderAnAlreadyHeldIndexLock() throws IOException {
+    var layout = WorldLayout.open(root);
+    var store = new org.assemblyengine.engine.receipt.ReceiptStore(layout);
+    try (var lock = org.assemblyengine.engine.index.IndexFiles.lock(layout)) {
+      write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+      assertThrows(
+          org.assemblyengine.engine.core.EngineIoException.class,
+          () ->
+              org.assemblyengine.engine.index.IndexFiles.completePending(
+                  lock, root, store, List.of()));
+    }
+  }
+
+  @Test
+  void checksRemovedAssemblyAgainstItsReceiptCompanion() throws IOException {
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var directory = ".ae-world/history/entries/r-000000000001/";
+    var bytes =
+        Files.readAllLines(
+                Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "first.jsonl"))
+            .get(1)
+            .replace("amber", "bay");
+    write(directory + "claims.json", bytes);
+    var hash =
+        org.assemblyengine.canonical.json.Fingerprint.of(
+                Files.readAllBytes(root.resolve(directory + "claims.json")))
+            .text();
+    var receipt =
+        "{\"assembly\":\"bay\",\"claims\":\""
+            + hash
+            + "\",\"features\":[\"shared_claims\"],\"format\":2,\"index\":{\"after\":\""
+            + hash
+            + "\"},\"kind\":\"apply\",\"receipt_id\":\"r-000000000001\",\"state\":\"done\",\"world\":\"hall\"}";
+    write(directory + "receipt.json", receipt);
+    Files.delete(root.resolve(HEADER));
+    assertEquals(new JsonString("world"), WorldInspection.inspect(root).members().get("kind"));
+    write(directory + "receipt.json", receipt.replace("bay", "other"));
+    assertEquals(new JsonString("invalid"), WorldInspection.inspect(root).members().get("kind"));
+    write(directory + "receipt.json", receipt);
+    write(directory + "claims.json", bytes.replace("bay", "other"));
+    assertEquals(new JsonString("invalid"), WorldInspection.inspect(root).members().get("kind"));
+  }
+
+  @Test
   void rejectsInconsistentOrNoncanonicalIdentity() throws IOException {
     for (String text :
         List.of(
@@ -224,6 +441,21 @@ class WorldLayoutTest {
     write("bay/sub/world.ae", WORLD);
     assertThrows(WorldView.Invalid.class, () -> WorldLayout.discover(root.resolve("bay/sub")));
     assertThrows(WorldView.Invalid.class, () -> WorldLayout.infoRoot(root.resolve("bay/sub")));
+  }
+
+  @Test
+  void rejectsLinkedStoreBeforeReadingItsDecisionOrFormat() throws IOException {
+    var store = root.resolve(".ae-world");
+    var other = Files.move(store, root.resolve("other"));
+    Files.createSymbolicLink(store, other);
+    Files.writeString(other.resolve(".activation-pending"), "pending");
+    refused(".ae-world");
+    var verdict = WorldInspection.inspect(root).members();
+    assertEquals(new JsonString("invalid"), verdict.get("kind"));
+    assertEquals(new JsonString(".ae-world"), verdict.get("path"));
+    Files.delete(other.resolve(".activation-pending"));
+    Files.writeString(other.resolve("format.json"), "invalid");
+    refused(".ae-world");
   }
 
   @Test

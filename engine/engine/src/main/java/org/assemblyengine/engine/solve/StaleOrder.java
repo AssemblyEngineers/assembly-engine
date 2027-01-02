@@ -50,6 +50,18 @@ public final class StaleOrder {
     return new StaleOrder(edges);
   }
 
+  /// Extend the digest graph with verified reads and waits without mutating the original graph.
+  public StaleOrder withDependencies(Map<String, Set<String>> dependencies) {
+    var updated = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
+    edges.forEach((name, targets) -> {
+      var all = new TreeSet<String>(CodePointOrder.INSTANCE);
+      all.addAll(targets);
+      all.addAll(dependencies.getOrDefault(name, Set.of()));
+      updated.put(name, all);
+    });
+    return new StaleOrder(updated);
+  }
+
   /// Adds the extension elements a member names to the targets.
   private static void names(String owner, JsonValue named, Set<String> known, Set<String> targets) {
     List<JsonValue> items = named instanceof JsonArray array ? array.elements() : List.of(named);
