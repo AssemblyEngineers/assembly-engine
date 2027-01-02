@@ -269,7 +269,7 @@ final class HoverDocs {
     EditorResult.LocalNames names = registered.map(kind -> kind.names().get(name)).orElse(null);
     MemberHelp.ValueHelp help =
         presented
-            ? MemberHelp.valueHelp(facts, type, names)
+            ? MemberHelp.memberHelp(name, facts, type, names)
             : new MemberHelp.ValueHelp(
                 "Takes " + Explainer.typeText(type, names) + ".", Optional.empty());
     List<String> words = queries.choices(path, block).getOrDefault(name, List.of());
@@ -287,6 +287,9 @@ final class HoverDocs {
                   .toList()));
     }
     var notes = new ArrayList<String>();
+    if (!presented && type.equals("RECORDS")) {
+      MemberHelp.memberHelp(name, facts, type, names).guidance().ifPresent(notes::add);
+    }
     registered.ifPresent(kind ->
         kind.reads().stream()
             .filter(read -> read.member().equals(name))
