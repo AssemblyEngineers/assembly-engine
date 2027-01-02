@@ -240,9 +240,8 @@ final class TemplateValues {
             fields.addAll(fields(definition.path(), block, member, placeholder));
           }
         }
-        var arguments = block.header().call().flatMap(EditorHeaders.Call::arguments);
-        if (arguments.isEmpty()) continue;
-        for (var slot : arguments.orElseThrow().slots()) {
+        if (block.header().call().isEmpty()) continue;
+        for (var slot : TemplateQueries.arguments(block)) {
           if (!contains(slot.value(), placeholder)) continue;
           queries
               .templates()
