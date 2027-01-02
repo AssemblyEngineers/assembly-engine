@@ -153,8 +153,7 @@ class WorldAssemblyChangeConformanceTest {
   void removesOnlyTheAbsentAssemblyProtections() throws IOException {
     report(DROP + " --preview --json", 1);
     Files.writeString(
-        root.resolve("bay/guard.ae"),
-        "protection guard { box = { min = [5,1,1] max = [5,1,1] } }");
+        root.resolve("bay/guard.ae"), "protection guard { box = { min = [5,1,1] max = [5,1,1] } }");
     var first = report(ADD + " --preview --json", 0);
     report(next(first).substring(3) + " --json", 0);
     report(DROP + " --preview --json", 1);
@@ -199,8 +198,7 @@ class WorldAssemblyChangeConformanceTest {
     run(root.resolve("bay"), next(preview).substring(3), 1);
     CaseFiles.assertSameFiles(before, CaseFiles.read(root));
     Files.writeString(
-        root.resolve("bay/guard.ae"),
-        "protection guard { box = { min = [5,1,1] max = [5,1,1] } }");
+        root.resolve("bay/guard.ae"), "protection guard { box = { min = [5,1,1] max = [5,1,1] } }");
     report(next(preview).substring(3) + " --json", 1);
     assertFalse(Files.exists(root.resolve("loft")));
   }
@@ -218,7 +216,7 @@ class WorldAssemblyChangeConformanceTest {
     refusal.put("fingerprint", "sha256:" + "0".repeat(64));
     assertFalse(schema.validate(refusal).isEmpty());
     for (var words : List.of(ADD, DROP)) {
-      var publicRun = CaseFiles.run(List.of((words + " --preview --json").split(" ")), root);
+      var publicRun = CaseFiles.run(List.of(("--json " + words + " --preview").split(" ")), root);
       assertEquals(2, publicRun.status(), publicRun::printed);
       assertTrue(publicRun.printed().contains("unknown_command"), publicRun::printed);
     }

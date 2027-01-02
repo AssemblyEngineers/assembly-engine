@@ -13,12 +13,12 @@ import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.FindingText;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.SharedPlanReport;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
@@ -45,7 +45,7 @@ public final class SharedPlanCommand {
       DigestPrefix snapshot,
       DigestPrefix registry,
       OptionalInt stage,
-      boolean preview,
+      SharedPlanReport.Mode mode,
       Runnable beforeWrite)
       throws EngineIoException {
     if (!(selected instanceof OpenedWorld opened)
@@ -53,17 +53,18 @@ public final class SharedPlanCommand {
       throw new IllegalArgumentException("Expected an assembly in a shared world.");
     }
     var planner =
-        new Planner(opened, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache());
+        new Planner(
+            opened, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache());
     try {
       var response =
-          preview
+          mode == SharedPlanReport.Mode.PREVIEW
               ? SharedPlanning.preview(planner, snapshot, registry, stage)
               : SharedPlanning.publish(planner, snapshot, registry, stage, beforeWrite);
       return switch (response) {
         case SharedPlanning.Preview(var id, var findings, var review) ->
-            report(id, Optional.empty(), findings, review);
+            report(new Reviewed(id, Optional.empty(), findings, review));
         case SharedPlanning.Published(var plan, var review) ->
-            report(plan.planId(), Optional.of(plan.path()), plan.findings(), review);
+            report(new Reviewed(plan.planId(), Optional.of(plan.path()), plan.findings(), review));
         case SharedPlanning.Refused refused -> refusal(refused);
         case SharedPlanning.Checked _ -> throw new IllegalStateException("Expected a new plan.");
       };
@@ -80,43 +81,58 @@ public final class SharedPlanCommand {
     fields.put("message", new JsonString(refusal.message()));
     var path = refusal.path();
     if (path.isEmpty() && !refusal.findings().isEmpty()) {
-      path = switch (refusal.findings().getFirst().place()) {
-        case Place.Position position -> Optional.of(position.path());
-        case Place.WholeFile file -> Optional.of(file.path());
-        case Place.None _ -> Optional.empty();
-      };
+      path =
+          switch (refusal.findings().getFirst().place()) {
+            case Place.Position position -> Optional.of(position.path());
+            case Place.WholeFile file -> Optional.of(file.path());
+            case Place.None _ -> Optional.empty();
+          };
     }
     path.ifPresent(value -> fields.put("path", new JsonString(value)));
     return new SharedPlanReport(
-        true, refusal.findings(), new JsonObject(fields), FindingText.printable(refusal.message()) + "\n");
+        true,
+        refusal.findings(),
+        new JsonObject(fields),
+        ScalarText.printable(refusal.message()) + "\n");
   }
 
-  private static SharedPlanReport report(
-      String id, Optional<String> path, List<Finding> findings, Review review) {
+  /// Only a published comparison has a directory.
+  private record Reviewed(
+      String id, Optional<String> path, List<Finding> findings, Review review) {}
+
+  /// Both renderings use the same comparison and publication status.
+  private static SharedPlanReport report(Reviewed plan) {
+    var review = plan.review();
     var fields = new LinkedHashMap<String, JsonValue>();
-    fields.put("plan_id", new JsonString(id));
+    fields.put("plan_id", new JsonString(plan.id()));
     fields.put("review", data(review));
     fields.put("next", new JsonString(review.next()));
-    path.ifPresentOrElse(
-        value -> fields.put("path", new JsonString(value)),
-        () -> fields.put("preview", JsonBoolean.TRUE));
-    return new SharedPlanReport(false, findings, new JsonObject(fields), text(id, path, review));
+    plan.path()
+        .ifPresentOrElse(
+            value -> fields.put("path", new JsonString(value)),
+            () -> fields.put("preview", JsonBoolean.TRUE));
+    return new SharedPlanReport(false, plan.findings(), new JsonObject(fields), text(plan));
   }
 
+  /// Keep the diagnostics and proposed cells in the comparison's order.
   private static JsonObject data(Review review) {
     var takeOuts = new LinkedHashMap<String, JsonValue>();
     review.takeOuts().forEach((name, count) -> takeOuts.put(name, new JsonInteger(count)));
     return new JsonObject(
         Map.of(
             "dimension", new JsonString(review.dimension()),
-            "blocking", flag(review.blocking()),
-            "findings", new JsonArray(review.findings().stream().map(SharedPlanCommand::finding).toList()),
+            "blocking", review.blocking() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
+            "findings",
+                new JsonArray(review.findings().stream().map(SharedPlanCommand::finding).toList()),
             "unplanned_assemblies", names(review.unplannedAssemblies()),
             "take_outs", new JsonObject(takeOuts),
             "cells", new JsonArray(review.cells().stream().map(SharedPlanCommand::cell).toList()),
-            "proposals", new JsonArray(review.proposals().stream().map(SharedPlanCommand::proposal).toList())));
+            "proposals",
+                new JsonArray(
+                    review.proposals().stream().map(SharedPlanCommand::proposal).toList())));
   }
 
+  /// Identify the exact position even for a warning that changes no blocks.
   private static JsonValue finding(ClaimPlan.Finding finding) {
     return new JsonObject(
         Map.of(
@@ -124,9 +140,10 @@ public final class SharedPlanCommand {
             "at", PositionJson.write(finding.at()),
             "element", new JsonString(finding.element()),
             "message", new JsonString(finding.message()),
-            "blocking", flag(finding.blocking())));
+            "blocking", finding.blocking() ? JsonBoolean.TRUE : JsonBoolean.FALSE));
   }
 
+  /// Distinguish a confirmation from a write or an unresolved conflict.
   private static JsonValue cell(PlanCell cell) {
     var fields = new LinkedHashMap<String, JsonValue>();
     fields.put("at", PositionJson.write(cell.at()));
@@ -150,17 +167,17 @@ public final class SharedPlanCommand {
     return new JsonObject(fields);
   }
 
+  /// A finished design can win without supplying a block to place.
   private static JsonValue proposal(Proposal proposal) {
     return new JsonObject(
         Map.of(
             "at", PositionJson.write(proposal.at()),
-            "intended", result(proposal.intended()),
-            "built", result(proposal.built())));
+            "intended", proposal.intended().map(SharedPlanCommand::result).orElse(JsonNull.NULL),
+            "built", proposal.built().map(SharedPlanCommand::result).orElse(JsonNull.NULL)));
   }
 
-  private static JsonValue result(Optional<Result> result) {
-    if (result.isEmpty()) return JsonNull.NULL;
-    var value = result.orElseThrow();
+  /// Restoring the original block can leave the cell without an owner.
+  private static JsonValue result(Result value) {
     var fields = new LinkedHashMap<String, JsonValue>();
     fields.put("content", Contents.write(value.content()));
     fields.put("co_owners", names(value.coOwners()));
@@ -172,41 +189,52 @@ public final class SharedPlanCommand {
     return new JsonArray(names.stream().<JsonValue>map(JsonString::new).toList());
   }
 
-  private static JsonBoolean flag(boolean value) {
-    return value ? JsonBoolean.TRUE : JsonBoolean.FALSE;
-  }
-
   /// Show the differences between the intended design and the blocks this plan can place.
-  private static String text(String id, Optional<String> path, Review review) {
+  private static String text(Reviewed plan) {
+    var review = plan.review();
     var out = new StringBuilder();
     out.append("Dimension ").append(review.dimension()).append('\n');
     for (var finding : review.findings()) {
       out.append(finding.blocking() ? "error[" : "warning[")
-          .append(finding.code()).append("] ").append(finding.element())
-          .append(" at ").append(finding.at()).append(" ")
-          .append(FindingText.printable(finding.message())).append('\n');
+          .append(finding.code())
+          .append("] ")
+          .append(finding.element())
+          .append(" at ")
+          .append(finding.at())
+          .append(" ")
+          .append(ScalarText.printable(finding.message()))
+          .append('\n');
     }
     for (var name : review.unplannedAssemblies()) {
       out.append("Assembly ").append(name).append(" has no published plan.\n");
     }
-    review.takeOuts().forEach((name, count) ->
-        out.append("Take out ").append(count).append(" cells of ").append(name).append('\n'));
+    review
+        .takeOuts()
+        .forEach((name, count) ->
+            out.append("Take out ").append(count).append(" cells of ").append(name).append('\n'));
     long writes = review.cells().stream().filter(WriteCell.class::isInstance).count();
     long confirms = review.cells().stream().filter(ConfirmCell.class::isInstance).count();
-    out.append("Write ").append(writes).append(" cells, confirm ").append(confirms).append(" cells.\n");
+    out.append("Write ")
+        .append(writes)
+        .append(" cells, confirm ")
+        .append(confirms)
+        .append(" cells.\n");
     for (var proposal : review.proposals()) {
       if (proposal.intended().equals(proposal.built())) continue;
-      out.append(proposal.at()).append(" Design ").append(describe(proposal.intended()))
-          .append(", proposed ").append(describe(proposal.built())).append('\n');
+      out.append(proposal.at())
+          .append(" Design ")
+          .append(proposal.intended().map(SharedPlanCommand::describe).orElse("none"))
+          .append(", proposed ")
+          .append(proposal.built().map(SharedPlanCommand::describe).orElse("none"))
+          .append('\n');
     }
     if (review.blocking()) out.append("This plan blocks apply.\n");
-    out.append(path.map(value -> "planned: " + value).orElse("preview: " + id)).append('\n');
+    out.append(plan.path().map(value -> "planned: " + value).orElse("preview: " + plan.id()))
+        .append('\n');
     return out.append("Run ").append(review.next()).append('\n').toString();
   }
 
-  private static String describe(Optional<Result> result) {
-    if (result.isEmpty()) return "none";
-    var value = result.orElseThrow();
+  private static String describe(Result value) {
     return value.owner().map(owner -> owner.element() + " ").orElse("") + value.content().block();
   }
 }

@@ -253,10 +253,7 @@ final class EventSink {
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
-      case Event.SharedPlan shared -> {
-        findings(shared.report().findings());
-        out.print(shared.report().text());
-      }
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Settled _ -> out.print("World settled.\n");
       case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
@@ -291,6 +288,12 @@ final class EventSink {
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> failed(failed.fault());
     }
+  }
+
+  /// Preserve the ordinary finding explanations before showing the checked comparison.
+  private void sharedPlan(Event.SharedPlan shared) {
+    findings(shared.report().findings());
+    out.print(shared.report().text());
   }
 
   /// A failure is its line, and below it what the person has to set up first, if that is why.

@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -14,6 +13,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.AssemblyConfirmation;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -22,7 +22,6 @@ import org.assemblyengine.engine.plan.SharedPublication.Mode;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.store.FileDurability;
-import org.assemblyengine.engine.world.WorldAssemblyChange;
 import org.assemblyengine.sync.protocol.Box;
 import org.jspecify.annotations.Nullable;
 
@@ -37,7 +36,7 @@ public final class DropProtections {
           + " remaining assembly.";
 
   /// The text and JSON forms describe the same checked operation.
-  record Report(JsonObject data, String text) {}
+  public record Report(JsonObject data, String text) {}
 
   /// The checked inputs and changes are identical for preview and confirmation.
   private record Preview(
@@ -58,15 +57,16 @@ public final class DropProtections {
   }
 
   /// A malformed confirmation is a refusal, never an implicit preview.
-  public static WorldAssemblyChange change(
-      OpenedWorld world, String assembly, Optional<String> confirmation) throws IOException {
+  public static Report change(OpenedWorld world, String assembly, AssemblyConfirmation request)
+      throws IOException {
+    var confirmation = request.fingerprint();
     var operation = new DropProtections(world, assembly);
     var fingerprint = confirmation.flatMap(Fingerprint::parse);
     var report =
         confirmation.isPresent() && fingerprint.isEmpty()
             ? operation.refused("Invalid fingerprint. Run " + operation.command() + " --preview.")
             : operation.run(fingerprint.orElse(null));
-    return new WorldAssemblyChange(report.data(), report.text());
+    return report;
   }
 
   static Report preview(OpenedWorld world, String assembly) throws IOException {

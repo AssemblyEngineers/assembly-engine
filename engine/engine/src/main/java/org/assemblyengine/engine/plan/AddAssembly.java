@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.AssemblyConfirmation;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.history.PendingOperation;
@@ -29,7 +30,6 @@ import org.assemblyengine.engine.plan.SharedPublication.Mode;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.store.FileDurability;
-import org.assemblyengine.engine.world.WorldAssemblyChange;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
@@ -39,7 +39,7 @@ public final class AddAssembly {
   private static final String OPERATION = "add-assembly";
 
   /// Text and JSON describe the same locked comparison.
-  record Report(JsonObject data, String text) {}
+  public record Report(JsonObject data, String text) {}
 
   private final OpenedWorld world;
   private final Headers.Assembly added;
@@ -59,21 +59,22 @@ public final class AddAssembly {
   }
 
   /// A malformed confirmation is a refusal, never an implicit preview.
-  public static WorldAssemblyChange change(
+  public static Report change(
       OpenedWorld world,
       String assembly,
       String dimension,
       Box bounds,
-      Optional<String> confirmation,
+      AssemblyConfirmation request,
       Progress progress)
       throws IOException {
+    var confirmation = request.fingerprint();
     var operation = new AddAssembly(world, new Headers.Assembly(assembly, dimension, bounds));
     var fingerprint = confirmation.flatMap(Fingerprint::parse);
     var report =
         confirmation.isPresent() && fingerprint.isEmpty()
             ? operation.refused("Invalid fingerprint. Run " + operation.command() + " --preview.")
             : operation.run(fingerprint.orElse(null), Objects.requireNonNull(progress));
-    return new WorldAssemblyChange(report.data(), report.text());
+    return report;
   }
 
   static Report preview(OpenedWorld world, Headers.Assembly added) throws IOException {

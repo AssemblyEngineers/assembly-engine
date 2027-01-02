@@ -76,7 +76,8 @@ class CommandLogProcessTest {
   }
 
   @Test
-  void recordsTheSharedPlanOutcomeWithoutQuotingReviewData() throws IOException, InterruptedException {
+  void recordsTheSharedPlanOutcomeWithoutQuotingReviewData()
+      throws IOException, InterruptedException {
     var site = temp.resolve("site");
     SharedPlanCommandTest.sharedWorld(site);
     var design = site.resolve("loft/cells.ae");

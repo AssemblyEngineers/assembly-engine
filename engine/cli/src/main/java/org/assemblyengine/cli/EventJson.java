@@ -117,9 +117,12 @@ final class EventJson {
       case Event.Refused refused -> findingEvent("refused", refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting.findings());
-      case Event.Failed failed ->
-          object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
+      case Event.Failed failed -> failed(failed);
     };
+  }
+
+  private static JsonValue failed(Event.Failed failed) {
+    return object(Map.of("event", text("failed"), "fault", fault(failed.fault())));
   }
 
   private static JsonValue finished(JsonValue result) {

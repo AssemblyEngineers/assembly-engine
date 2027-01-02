@@ -16,6 +16,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.world.WorldPlanning;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -124,7 +125,7 @@ final class PlanCommand implements SiteCommand {
   private ExitCode open(Path directory, EventSink events, Started started) {
     WorldView layout;
     try {
-      layout = SharedPlanReport.discover(directory, assembly);
+      layout = WorldPlanning.discover(directory, assembly);
     } catch (WorldView.Invalid invalid) {
       started.decideWithoutStarting();
       events.worldFailure(invalid);
@@ -157,7 +158,13 @@ final class PlanCommand implements SiteCommand {
   private ExitCode sharedPlan(WorldView layout, EventSink events, Started started)
       throws EngineIoException {
     var report =
-        SharedPlanReport.run(layout, snapshot, registry, stage.cells(), false, started::emit);
+        WorldPlanning.run(
+            layout,
+            snapshot,
+            registry,
+            stage.cells(),
+            SharedPlanReport.Mode.PUBLISH,
+            started::emit);
     started.emit();
     events.emit(new Event.SharedPlan(report));
     return report.refused() ? ExitCode.REFUSED : ExitCode.FINISHED;
