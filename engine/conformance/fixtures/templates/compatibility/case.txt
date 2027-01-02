@@ -1,5 +1,6 @@
 Open a copy of the written design with ae and Studio 0.6.0. Both
-refuse the new syntax at line 6 and leave every file unchanged.
+refuse the new syntax at line 6 and leave the design unchanged.
+Studio may create its usual session files when opening the copy.
 The first block alone still binds as an ordinary element. Compare
 the ordinary design's canonical bytes and freshness before and
 after the change. Use the existing plan and payload hash fixtures
