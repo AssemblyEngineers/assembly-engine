@@ -81,7 +81,9 @@ class SharedClaimsConformanceTest {
 
   @Test
   void validatesHeadShapeIndependentlyOfClaimAvailability() throws IOException {
-    var schema = SolveConformanceTest.schema("index-head.schema.json", List.of("index-manifest.schema.json"));
+    var schema =
+        SolveConformanceTest.schema(
+            "index-head.schema.json", List.of("index-manifest.schema.json"));
     var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
     var rows = Files.readAllLines(path);
     var json = new ObjectMapper();
@@ -109,7 +111,9 @@ class SharedClaimsConformanceTest {
   @Test
   void requiresBothLinkTablesOnlyForSharedHistory() throws IOException {
     var manifest = SolveConformanceTest.schema("index-manifest.schema.json");
-    var head = SolveConformanceTest.schema("index-head.schema.json", List.of("index-manifest.schema.json"));
+    var head =
+        SolveConformanceTest.schema(
+            "index-head.schema.json", List.of("index-manifest.schema.json"));
     var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
     var rows = Files.readAllLines(path);
     var json = new ObjectMapper();
