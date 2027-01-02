@@ -876,12 +876,15 @@ final class WorkerProblem implements Problem {
 
   @Override
   public synchronized OwnBlocks ownBlocks() {
-    var answer = whole;
-    if (answer == null) {
+    var cached = whole;
+    final WholeOwnership answer;
+    if (cached == null) {
       var worldLayout = layout;
       String identity = worldLayout == null ? target : worldLayout.scope().qualify(target);
       answer = openCells().whole(target, identity);
       whole = answer;
+    } else {
+      answer = cached;
     }
     if (answer.saved() instanceof WholeOwnership.Unavailable unavailable) {
       return new OwnBlocksUnavailable(
