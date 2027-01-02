@@ -699,7 +699,7 @@ record as a legacy gap.
 
 At activation preserve the earlier receipt and acceptance bytes. Verify
 the preceding manifest by reconstructing its canonical bytes without
-the added features, companions and heads. Use the last acceptance's fingerprint
+the added features, companions, heads and `last`. Use the last acceptance's fingerprint
 when it replaced the manifest while keeping the receipt pointer. Use the
 sealed conversion identity and original local names for a manifest still
 in the imported format. Historical names and confirmation plans retain

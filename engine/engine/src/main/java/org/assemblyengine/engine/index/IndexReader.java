@@ -584,14 +584,18 @@ public final class IndexReader {
   /// The retained manifest must be exactly the predecessor of the proposed map. Full replay
   /// independently checks the head's paths and links against the complete receipt sequence.
   private void checkLinks(
-      IndexManifest previous, IndexManifest proposed, IndexManifest.Head pair, String path, byte[] bytes) {
+      IndexManifest previous,
+      IndexManifest proposed,
+      IndexManifest.Head pair,
+      String path,
+      byte[] bytes) {
     var value = canonical(bytes, path, "the history head is not canonical JSON");
     var root = Tree.of(value, Cause.INVALID_MEMBERS, path, path);
     var links = IndexManifest.Head.previous(root.member("previous"));
     var expected = new TreeMap<String, IndexManifest.Head>();
     previous.last().ifPresent(expected::putAll);
     for (var link : links.entrySet()) {
-      if (!link.getValue().equals(Optional.ofNullable(expected.put(link.getKey(), pair))))
+      if (!link.getValue().head().equals(Optional.ofNullable(expected.put(link.getKey(), pair))))
         throw breaks(Cause.INCONSISTENT, path, "wrong preceding history link");
     }
     if (!expected.equals(proposed.last().orElseThrow()))

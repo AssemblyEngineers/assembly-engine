@@ -15,7 +15,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
-import org.assemblyengine.engine.index.IndexManifest;
+import org.assemblyengine.engine.index.IndexManifest.Predecessor;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
@@ -62,6 +62,7 @@ final class HistoryHeads {
         || (claims.isPresent() && !head.complete()))
       throw ClaimHistory.refusal(head.path(), "history head differs from receipt declarations");
     var paths = new Paths();
+    var possible = List.<String>of();
     store.supports(receipt, at -> paths.dependency(Chunk.of(dimension, at)));
     switch (receipt.kind()) {
       case StoredReceipt.Kind.Apply apply -> {
@@ -74,31 +75,32 @@ final class HistoryHeads {
       }
       case StoredReceipt.Kind.Rollback inverse -> {
         paths.left(dimension, inverse);
-        checkTarget(head, earlier.get(inverse.rollsBack()));
+        possible = checkTarget(head, earlier.get(inverse.rollsBack()));
       }
     }
     if (!paths.chunks.stream().allMatch(head::hasChunk)
         || !paths.dependencies.stream().allMatch(head::hasDependency))
       throw ClaimHistory.refusal(head.path(), "missing declared history paths");
-    checkKeys(head, receipt, earlier);
+    checkKeys(head, possible);
   }
 
-  private static void checkTarget(HistoryHead head, @Nullable HistoryHead target) throws Refusal {
+  /// An incomplete inverse must link all possible affected chunks of its checked target.
+  private static List<String> checkTarget(HistoryHead head, @Nullable HistoryHead target)
+      throws Refusal {
     if (target == null
         || !target.dimension().equals(head.dimension())
         || (head.claims().isEmpty()
             && head.complete()
             && !target.chunks().stream().allMatch(head::hasChunk)))
       throw ClaimHistory.refusal(head.path(), "inconsistent inverse head");
+    return head.complete() ? List.of() : target.chunks();
   }
 
-  /// An incomplete inverse has already established the identity of its target above.
-  private static void checkKeys(
-      HistoryHead head, ReceiptMetadata receipt, Map<String, HistoryHead> earlier) throws Refusal {
+  /// Overlapping changes and dependencies share a single link.
+  private static void checkKeys(HistoryHead head, List<String> possible) throws Refusal {
     var keys = new LinkedHashSet<>(head.chunks());
     keys.addAll(head.dependencies());
-    if (!head.complete() && receipt.kind() instanceof StoredReceipt.Kind.Rollback inverse)
-      keys.addAll(earlier.get(inverse.rollsBack()).chunks());
+    keys.addAll(possible);
     if (!keys.equals(head.previous().keySet()))
       throw ClaimHistory.refusal(head.path(), "wrong history link paths");
   }
@@ -271,11 +273,11 @@ final class HistoryHeads {
     private final Set<String> dependencies = new TreeSet<>(CodePointOrder.INSTANCE);
 
     /// An incomplete inverse must also link every chunk the target could have changed.
-    Map<String, Optional<IndexManifest.Head>> previous(Set<String> possible) {
-      var links = new LinkedHashMap<String, Optional<IndexManifest.Head>>();
-      for (var path : chunks) links.put(path, Optional.empty());
-      for (var path : dependencies) links.put(path, Optional.empty());
-      for (var path : possible) links.put(path, Optional.empty());
+    Map<String, Predecessor> previous(Set<String> possible) {
+      var links = new LinkedHashMap<String, Predecessor>();
+      for (var path : chunks) links.put(path, Predecessor.FIRST);
+      for (var path : dependencies) links.put(path, Predecessor.FIRST);
+      for (var path : possible) links.put(path, Predecessor.FIRST);
       return links;
     }
 

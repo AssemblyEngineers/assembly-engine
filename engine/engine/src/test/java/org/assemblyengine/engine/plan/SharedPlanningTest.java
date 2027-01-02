@@ -3644,6 +3644,7 @@ class SharedPlanningTest {
             ((ReadResult.Accepted) CanonicalJson.read(preview.files().get(IndexManifest.NAME)))
                 .value();
     fields.put("heads", projected.members().get("heads"));
+    fields.put("last", projected.members().get("last"));
     Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
     for (var file : preview.files().entrySet())
       assertArrayEquals(Files.readAllBytes(directory.resolve(file.getKey())), file.getValue());
