@@ -91,7 +91,7 @@ public final class EditorQueries {
   /// The binder strips the selected qualifier only from element declarations. A dotted view or
   /// protection name is invalid and keeps its spelling in the shared namespace.
   String designName(Block block) {
-    String name = block.name().spelling();
+    String name = block.instanceName();
     String kind = block.kind().spelling();
     if (kind.equals("view") || kind.equals("protection")) return name;
     String prefix = elementPrefix();
@@ -165,9 +165,10 @@ public final class EditorQueries {
     if (document == null) return List.of();
     return document.blocks().stream()
         .filter(block -> block.complete() && element(path, block).isPresent())
+        .flatMap(block -> block.instances().stream())
         .map(block ->
             new EditorQuery.Symbol(
-                identity(block.name().spelling()), range(path, block.kind().start(), block.end())))
+                identity(block.instanceName()), range(path, block.start(), block.end())))
         .toList();
   }
 
@@ -198,7 +199,7 @@ public final class EditorQueries {
       } else if (offset <= enclosing.get().open()) {
         templates.complete(path, enclosing.get(), enclosing.get(), cursor, items);
       } else {
-        completeBody(path, enclosing.get(), cursor, items);
+        completeBody(path, enclosing.get().at(offset), cursor, items);
       }
     }
     if (items.values().stream().anyMatch(EditorQueries::keepsOrder)) {
@@ -287,7 +288,11 @@ public final class EditorQueries {
   /// A recovered value takes precedence over field names even when its type is unknown.
   private void completeBody(
       String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
-    if (templates.inReservedRow(block, cursor.offset())) return;
+    if (TemplateQueries.inInvalidRow(block, cursor.offset())) return;
+    if (block.row().isPresent() && cursor.offset() <= block.open()) {
+      templates.complete(path, block, block, cursor, items);
+      return;
+    }
     var kind = registered(path, block);
     var rows = kind.map(found -> NestedQueries.rows(found, block)).orElse(List.of());
     if (kind.isPresent()) {
@@ -1060,8 +1065,7 @@ public final class EditorQueries {
     if (local.isPresent()) return LocalNameQueries.definition(local.orElseThrow());
     Optional<Declaration> declaration = selected(path, offset, EditorQuery.Declaration.OMIT);
     return declaration
-        .map(value ->
-            List.of(range(value.path(), value.block().kind().start(), value.block().end())))
+        .map(value -> List.of(range(value.path(), value.block().start(), value.block().end())))
         .orElseGet(() -> namedKit(path, offset));
   }
 
@@ -1134,7 +1138,7 @@ public final class EditorQueries {
     if (selected.isEmpty()) return List.of();
 
     Declaration declaration = selected.orElseThrow();
-    String name = identity(declaration.block().name().spelling());
+    String name = identity(declaration.block().instanceName());
     var locations = new ArrayList<EditorQuery.Range>();
     if (include == EditorQuery.Declaration.INCLUDE) {
       Token token = declaration.block().name();
@@ -1167,6 +1171,14 @@ public final class EditorQueries {
     for (var member : block.members()) {
       names.addAll(elementNames(fields.getOrDefault(member.name().spelling(), ""), member));
     }
+    if (block.hasRows()) {
+      for (var child : block.children()) {
+        if (!child.header().row()) continue;
+        for (var member : child.members()) {
+          names.addAll(elementNames(fields.getOrDefault(member.name().spelling(), ""), member));
+        }
+      }
+    }
     return names;
   }
 
@@ -1197,6 +1209,7 @@ public final class EditorQueries {
         .filter(entry -> Language.editorDesign(assembly, libraries, entry.getKey()))
         .flatMap(entry ->
             entry.getValue().blocks().stream()
+                .flatMap(block -> block.instances().stream())
                 .filter(block -> !designName(block).contains("."))
                 .map(block -> new Declaration(entry.getKey(), block)))
         .toList();
@@ -1215,20 +1228,21 @@ public final class EditorQueries {
         EditorSyntax.firstPassing(document.blocks(), block -> offset < block.end())
             .filter(block -> block.start() <= offset);
     if (enclosing.isEmpty()) return Optional.empty();
-    var block = enclosing.orElseThrow();
+    var block = enclosing.orElseThrow().at(offset);
     boolean declaration =
         allowDeclaration == EditorQuery.Declaration.INCLUDE
             && block.name().equals(token)
+            && !block.hasRows()
             && element(path, block).isPresent();
     if (!declaration && !elementNames(path, block, new TemplateValues(this)).contains(token))
       return Optional.empty();
     var name = named(token);
     if (name.isEmpty()) return Optional.empty();
-    String target = identity(name.orElseThrow());
+    String target = identity(declaration ? block.instanceName() : name.orElseThrow());
     List<Declaration> matches =
         declarations().stream()
             .filter(value -> declaration || !scoped(block) || visible(path, value.path()))
-            .filter(value -> identity(value.block().name().spelling()).equals(target))
+            .filter(value -> identity(value.block().instanceName()).equals(target))
             .toList();
     return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
   }

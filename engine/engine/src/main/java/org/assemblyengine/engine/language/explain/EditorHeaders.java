@@ -28,7 +28,7 @@ final class EditorHeaders {
   /// The equals sign and any template name and arguments written so far.
   record Call(Token equals, Optional<Token> name, Optional<Parameters> arguments) {}
 
-  /// The parameters before the equals sign belong to a definition or a reserved row. The next token
+  /// The parameters before the equals sign belong to a definition or a named row. The next token
   /// is the body opener, if present, or the first token outside this header.
   record Header(
       Token kind,

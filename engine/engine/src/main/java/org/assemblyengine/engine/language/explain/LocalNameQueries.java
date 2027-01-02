@@ -164,14 +164,7 @@ final class LocalNameQueries {
       var children = NestedQueries.rows(kind, source.block(), body.parent(), body.prefix());
       remaining -= children.size() + 1;
       if (remaining < 0) return;
-      var arguments =
-          body.caller()
-              .block()
-              .header()
-              .call()
-              .flatMap(EditorHeaders.Call::arguments)
-              .map(EditorHeaders.Parameters::slots)
-              .orElse(List.of());
+      var arguments = TemplateQueries.arguments(body.caller().block());
       values.definingInputs(source, body.caller().path(), arguments, written);
       if (body.parent() == null) {
         members(source.path(), kind, source.block(), written, Contribution.DEFINITIONS);
@@ -252,7 +245,7 @@ final class LocalNameQueries {
     if (document == null) return Optional.empty();
     for (Block block : document.blocks()) {
       if (offset < block.start() || offset >= block.end()) continue;
-      List<Written> element = queries.localNames(path, block);
+      List<Written> element = queries.localNames(path, block.at(offset));
       for (Written value : element) {
         if (value.path().equals(path)
             && value.word().start() <= offset
