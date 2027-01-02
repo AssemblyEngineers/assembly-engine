@@ -353,7 +353,10 @@ class SharedPlanningTest {
         assertInstanceOf(
             SharedPlanning.Refused.class,
             SharedPlanning.preview(planner, snapshot, registry, stage));
-    assertTrue(history.message().contains(".ae-world/history/entries/notes.txt"));
+    assertEquals(
+        "AE4407 .ae-world/history/entries/notes.txt is not a receipt directory"
+            + " Run ae world inspect to check the world.",
+        history.message());
     assertEquals(history, SharedPlanning.publish(planner, snapshot, registry, stage, () -> {}));
     assertEquals(history, SharedPlanning.check(acting, id, stage));
   }

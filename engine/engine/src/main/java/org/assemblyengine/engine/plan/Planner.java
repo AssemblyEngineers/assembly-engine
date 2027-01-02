@@ -787,7 +787,9 @@ public final class Planner {
     try {
       pending = PendingOperation.readAll(views);
     } catch (PendingOperation.InvalidReceipt invalid) {
-      throw new ClaimDesign.Refusal("receipts", invalid.reason());
+      // The settlement reader includes the path in its message for callers without a file field.
+      var path = invalid.path();
+      throw new ClaimDesign.Refusal(path, invalid.reason().substring(path.length() + 1));
     } catch (NoSuchFileException missing) {
       var path = Path.of(Objects.requireNonNull(missing.getFile()));
       throw new ClaimDesign.Refusal(
