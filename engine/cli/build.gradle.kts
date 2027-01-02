@@ -126,6 +126,14 @@ tasks.named<Test>("conformance") {
     if (part != null) {
         val solves = part == "1/2"
         exclude { !it.isDirectory && it.name.startsWith("Solve") != solves }
+        if (!solves) {
+            // The hosted checks retain the log, not the test report directory.
+            val coverage = layout.buildDirectory.file("reports/shared-world-coverage.tsv")
+            doLast {
+                val report = coverage.get().asFile
+                if (report.isFile) logger.lifecycle(report.readText())
+            }
+        }
     }
     // The scaling tests at target size take long and are timed, so they run alone and only when
     // asked for with -PscalingTarget. -PscalingRuns sets how often each size is timed.
