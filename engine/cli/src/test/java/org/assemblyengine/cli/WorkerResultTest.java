@@ -49,8 +49,10 @@ class WorkerResultTest {
     assertEquals(
         new JsonObject(Map.of("reason", new JsonString("unknown_element"))),
         projected.members().get("refused"));
-    assertThrows(
-        IllegalStateException.class, () -> WorkerResult.response(site, record(), retained));
+    var refused =
+        assertThrows(
+            IllegalArgumentException.class, () -> WorkerResult.response(site, record(), retained));
+    assertEquals("unsupported checkpoint format", refused.getMessage());
   }
 
   /// The site has no directory for the job, so nothing of either solve can be staged.
