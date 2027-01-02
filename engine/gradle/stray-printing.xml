@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+    "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+    "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<module name="Checker">
+    <module name="TreeWalker">
+        <module name="RegexpSinglelineJava">
+            <property name="format" value="\bSystem\s*\.\s*(out|err)\b|\bIO\s*\.\s*print(ln)?\b|\bprintStackTrace\s*\(\s*\)|::\s*printStackTrace\b|\bdumpStack\s*\("/>
+            <property name="ignoreComments" value="true"/>
+            <property name="message" value="Programs read what ae prints, and a line on standard error is easily lost. Write the output of a command to the stream it is given, and log the rest through SLF4J."/>
+        </module>
+    </module>
+</module>

@@ -17,8 +17,8 @@ public final class Main {
 
   /// Runs `ae` and exits with its status.
   public static void main(String[] arguments) {
-    var out = new PrintStream(System.out, false, StandardCharsets.UTF_8);
-    var err = new PrintStream(System.err, false, StandardCharsets.UTF_8);
+    var out = new PrintStream(ProcessStreams.out(), false, StandardCharsets.UTF_8);
+    var err = new PrintStream(ProcessStreams.err(), false, StandardCharsets.UTF_8);
     Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
     RunLog.start(System.getenv());
     Path site = Path.of(System.getProperty("user.dir"));

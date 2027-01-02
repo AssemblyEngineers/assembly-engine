@@ -97,6 +97,26 @@ Comments and documentation explain why, never what the code used to be or who as
 it. Use American spelling and sentence-case headings. Reserve bold for labels a reader
 will look up. Use commas, periods or parentheses in place of em and en dashes.
 
+## Printing and logging
+
+Product code never uses `System.out`, `System.err`, `IO.println` or `printStackTrace()`. The
+`strayPrinting` check refuses them everywhere but in `ProcessStreams`, the only class that reads
+`System.out` and `System.err`. A command writes its output to the stream it is given. Log everything
+else through SLF4J. Logging never changes what a command prints, its status or any file it writes.
+
+| Level | What to log |
+|---|---|
+| `ERROR` | A fault in the product itself: a broken invariant, or a file that could not be written |
+| `WARN` | A refusal, or a problem the product worked around |
+| `INFO` | The start, the end and the result of a command, a process or a job |
+| `DEBUG` | Detail that helps only while looking for a cause |
+
+Never log a password, key or token, the name of a user, the name or address of a server, the
+contents of a design file, or a conversation with an agent. Never log a server profile, a request
+header or a whole settings file either. Masking is a second line of defense, not a reason to pass
+such a value. Messages of exceptions can quote these, so log the type and the stack without the
+message when the exception comes from a file, a request or an extension.
+
 ## Java checks
 
 Use explicit imports, named domain types and operations with one clear responsibility. Keep parsing,

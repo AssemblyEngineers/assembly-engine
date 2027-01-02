@@ -38,7 +38,7 @@ public final class ServeChild {
     // `System.out`, a component's or a tool's, goes to standard error instead, so it can never
     // break a frame of the pipe.
     var pipe = new BufferedOutputStream(new FileOutputStream(FileDescriptor.out));
-    var err = new PrintStream(System.err, true, StandardCharsets.UTF_8);
+    var err = new PrintStream(ProcessStreams.err(), true, StandardCharsets.UTF_8);
     var log = new WorkerLog(err);
     authoringOutput(log);
     Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
@@ -76,7 +76,7 @@ public final class ServeChild {
 
   /// Runs the child the arguments name on the channel and returns its status.
   static int run(List<String> arguments, ChildChannel channel) throws IOException {
-    return run(arguments, channel, new WorkerLog(System.err));
+    return run(arguments, channel, new WorkerLog(ProcessStreams.err()));
   }
 
   /// Runs a worker with one serialized authoring executor and its process-wide output router.
