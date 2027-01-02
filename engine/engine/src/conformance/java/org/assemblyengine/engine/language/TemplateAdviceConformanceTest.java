@@ -252,10 +252,11 @@ class TemplateAdviceConformanceTest {
     assertEquals(
         "Use named rows only in a template instance with a unique block name.",
         explanation.steps().getFirst().text());
-    var repaired = fixtures.inspect(
-        "template pale = ink { each west {} }", "template template ink { each = 2 }", "");
+    var repaired =
+        fixtures.inspect(
+            "template pale = ink { each west {} }", "template template ink { each = 2 }", "");
     assertEquals(List.of(), repaired.findings());
-    assertEquals("pale_west", repaired.elements().orElseThrow().getFirst().name());
+    assertEquals("main.pale_west", repaired.elements().orElseThrow().getFirst().name());
     var fallback = context("", "");
     assertEquals(
         "Give the row a distinct name.",
