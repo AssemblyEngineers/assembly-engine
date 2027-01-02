@@ -161,11 +161,11 @@ public sealed interface Finding {
   /// A finding whose message names a member, a block type or an element.
   ///
   /// @param cells the cells the finding is about, none unless the code is one that has cells
-  /// @param reason the detail of a refused lowerer or class scan, the label of a span, the other
-  ///   element and the carried one of a shared stretch, the other element of a pair of which one
-  ///   takes cells from a solved one, how to take out an element that is still built, the field
-  ///   supplying a default of the wrong kind, or why shared claim evidence cannot be verified,
-  ///   empty for other findings
+  /// @param reason guidance for a malformed box, the detail of a refused lowerer or class scan,
+  ///   the label of a span, the other element and the carried one of a shared stretch, the other
+  ///   element of a pair of which one takes cells from a solved one, how to take out an element
+  ///   that is still built, the field supplying a default of the wrong kind, or why shared claim
+  ///   evidence cannot be verified, empty for other findings
   /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
   ///   every other finding
   /// @param provider the other endpoint of a release check, empty for other findings
@@ -232,7 +232,8 @@ public sealed interface Finding {
 
     /// Whether a finding of the code with the cause can show a reason beside its message.
     private static boolean takesReason(Code code, Cause cause) {
-      return referenceReason(code, cause)
+      return (code == Code.VALUE && cause == Cause.WRONG_TYPE)
+          || referenceReason(code, cause)
           || updateRefusal(code, cause)
           || code == Code.COMPONENT_REMOVAL
           || (code == Code.LOCK_COMPONENT && componentCause(cause))

@@ -35,7 +35,16 @@ final class ValueExplanations {
 
   /// Explains a rejected member or record field value (`AE2004` and `AE2500`).
   static void value(Explainer explainer, Draft draft, Located at) {
-    ValueContext value = context(explainer, at, ((Finding.Named) draft.finding()).name());
+    var finding = (Finding.Named) draft.finding();
+    if (finding.code() == Code.VALUE && !finding.reason().isEmpty()) {
+      draft
+          .fact("member", finding.name())
+          .fact("expected_type", "POINT")
+          .summary(finding.message())
+          .step(finding.reason());
+      return;
+    }
+    ValueContext value = context(explainer, at, finding.name());
     Cause cause = draft.finding().cause();
     draft.fact("member", value.name()).fact("expected_type", value.type());
     // An inverted box is placed at its member's name, so the token there is not its value.

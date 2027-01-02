@@ -84,7 +84,7 @@ public record Member(
 
   /// The types available for member declarations.
   public enum Type {
-    /// A box written as a record with `min` and `max` positions.
+    /// A box written with inclusive `min` and `max` positions or with `at` and positive `size`.
     BOX,
     /// An integer in the signed 64-bit range.
     INTEGER,

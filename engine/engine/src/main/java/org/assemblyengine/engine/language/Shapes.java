@@ -11,7 +11,7 @@ import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 
 /// Reads the values the binding and form stages need out of a tree: a position as three integers
-/// and a box as a `min` and a `max`. Each is present only when the tree has that shape, which is
+/// and a box as two inclusive corners. Each is present only when the tree has that shape, which is
 /// what the stages test before they look inside a value. The integers lie in the signed 64-bit
 /// range because the syntax stage has already refused any that do not, so parsing one cannot
 /// overflow.
@@ -63,9 +63,9 @@ final class Shapes {
     return Optional.of(new Position(axes[0], axes[1], axes[2]));
   }
 
-  /// A record with exactly one `min` and one `max`, each a position, as a box. A box whose `min` is
-  /// above its `max` on an axis is not a box, so it gives nothing.
+  /// Read either spelling as the same inclusive box.
   static Optional<Box> box(RecordValue record) {
+    if (SizedBox.used(record)) return SizedBox.read(record);
     return corners(record)
         .filter(corners -> !corners.inverted())
         .map(corners -> new Box(corners.min(), corners.max()));
