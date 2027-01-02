@@ -143,14 +143,7 @@ public record Member(
       throw new IllegalArgumentException("exactly a member of type NAME has local names");
     }
     elementKinds = elementKinds.map(List::copyOf);
-    if (elementKinds.isPresent() && type != Type.ELEMENT && type != Type.ELEMENTS) {
-      throw new IllegalArgumentException("only element references can require a target");
-    }
-    elementKinds.ifPresent(accepted -> {
-      if (Set.copyOf(accepted).size() != accepted.size()) {
-        throw new IllegalArgumentException("accepted kinds must be distinct");
-      }
-    });
+    elementKinds.ifPresent(accepted -> checkKinds(type, accepted));
     if (warnOnUnmatchedName
         && names.filter(local -> local.use() == LocalNames.Use.OPEN).isEmpty()) {
       throw new IllegalArgumentException("only an open name can warn about a missing match");
@@ -172,6 +165,16 @@ public record Member(
     }
     if (peerArea && type != Type.BOX) {
       throw new IllegalArgumentException("only a member of type BOX can declare a peer area");
+    }
+  }
+
+  /// An empty list requires existence alone. A nonempty list names each accepted kind once.
+  private static void checkKinds(Type type, List<Name> accepted) {
+    if (type != Type.ELEMENT && type != Type.ELEMENTS) {
+      throw new IllegalArgumentException("only element references can require a target");
+    }
+    if (Set.copyOf(accepted).size() != accepted.size()) {
+      throw new IllegalArgumentException("accepted kinds must be distinct");
     }
   }
 
