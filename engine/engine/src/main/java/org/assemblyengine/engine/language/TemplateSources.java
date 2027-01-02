@@ -33,18 +33,27 @@ final class TemplateSources {
 
     @Override
     public int hashCode() {
+      // Hashing a container structurally would traverse all its children on every lookup.
+      if (syntax instanceof ListValue list) return list.offset();
+      if (syntax instanceof RecordValue record) return record.offset();
       return syntax instanceof Block block ? block.name().hashCode() : syntax.hashCode();
     }
   }
 
   private final Map<SourceText, Map<Integer, Integer>> ends = new LinkedHashMap<>();
   private final Map<String, SourceText> files = new LinkedHashMap<>();
-  private final Map<Node, SourceChain> chains = new LinkedHashMap<>();
+  private Map<Node, SourceChain> chains = new LinkedHashMap<>();
   private final ExpansionIndex.Builder index = new ExpansionIndex.Builder();
   final List<Finding> findings;
 
   TemplateSources(List<Finding> findings) {
     this.findings = findings;
+  }
+
+  /// The index retains bound paths. Discard syntax keys between blocks to avoid collisions
+  /// across copies of the same written body.
+  void nextBlock() {
+    if (!chains.isEmpty()) chains = new LinkedHashMap<>();
   }
 
   SourceRange range(SourceText source, int start) {
