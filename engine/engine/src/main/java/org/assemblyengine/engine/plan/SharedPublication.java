@@ -25,6 +25,7 @@ import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.SharedCells;
@@ -261,7 +262,7 @@ public final class SharedPublication {
     return switch (ProtectionShareFile.read(world.world(), bytes)) {
       case Reading.Accepted<ProtectionShares> accepted -> accepted.value();
       case Reading.Refused<ProtectionShares> refused ->
-          throw new Refusal(world.root().relativize(path).toString(), refused.refusal().reason());
+          throw new Refusal(SiteDirectory.relative(world.root(), path), refused.refusal().reason());
     };
   }
 
@@ -373,7 +374,7 @@ public final class SharedPublication {
     boolean staged = present(publication.stagedPlan());
     if (staged && !decision.installing()) {
       throw new Refusal(
-          world.root().relativize(publication.stagedPlan()).toString(),
+          SiteDirectory.relative(world.root(), publication.stagedPlan()),
           "A renewal retains the published plan and cannot have a staged directory.");
     }
     if (staged && present(target)) throw damaged(target);
@@ -385,7 +386,7 @@ public final class SharedPublication {
       if (!SharedCommit.fingerprint(files).equals(decision.plan())) throw damaged(directory);
     } catch (Refusal invalid) {
       if (invalid.path().isPresent()) throw invalid;
-      throw new Refusal(world.root().relativize(directory).toString(), invalid.reason());
+      throw new Refusal(SiteDirectory.relative(world.root(), directory), invalid.reason());
     }
   }
 
@@ -397,7 +398,7 @@ public final class SharedPublication {
       if (!Fingerprint.of(bytes(nextProof)).equals(decision.proof())) throw damaged(nextProof);
       if (!previousProof(coverage).equals(decision.previousProof())) {
         throw new Refusal(
-            world.root().relativize(coverage).toString(), "Cannot prove the previous coverage.");
+            SiteDirectory.relative(world.root(), coverage), "Cannot prove the previous coverage.");
       }
     } else if (present(nextServer)
         || present(nextShares)
@@ -477,6 +478,7 @@ public final class SharedPublication {
   }
 
   private Refusal damaged(Path path) {
-    return new Refusal(world.root().relativize(path).toString(), "Missing, unreadable or altered.");
+    return new Refusal(
+        SiteDirectory.relative(world.root(), path), "Missing, unreadable or altered.");
   }
 }

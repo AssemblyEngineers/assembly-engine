@@ -470,9 +470,11 @@ public final class OpenedWorld extends WorldView {
     checkConversionFence(root);
   }
 
-  private static void checkActivation(Path root) throws Invalid {
+  /// Check the store before looking for an activation decision beneath it.
+  public static void checkActivation(Path root) throws Invalid {
+    checkManagedParent(root, root.resolve(STORE));
     if (!Files.notExists(root.resolve(ACTIVATION), LinkOption.NOFOLLOW_LINKS)) {
-      throw new Invalid(ACTIVATION, "Interrupted activation. Run ae world settle.");
+      throw new Invalid(ACTIVATION, "This version of ae cannot recover an interrupted activation.");
     }
   }
 
@@ -603,6 +605,7 @@ public final class OpenedWorld extends WorldView {
 
   /// Preserve the empty store diagnosis when sampling the format before the header scan.
   private static byte[] initialFormat(Path root) throws IOException {
+    checkManagedParent(root, root.resolve(STORE));
     if (Files.notExists(root.resolve(FORMAT), LinkOption.NOFOLLOW_LINKS) && emptyStore(root)) {
       throw new Invalid(
           FORMAT,
@@ -615,6 +618,7 @@ public final class OpenedWorld extends WorldView {
   private static Map<String, WorldFormat> formats(
       Path root, String world, List<Headers.Assembly> assemblies, byte[] initial)
       throws IOException {
+    checkManagedParent(root, root.resolve(STORE));
     if (!java.util.Arrays.equals(initial, read(root, FORMAT))) {
       throw new Invalid(FORMAT, "The world declaration changed. Reopen the world.");
     }

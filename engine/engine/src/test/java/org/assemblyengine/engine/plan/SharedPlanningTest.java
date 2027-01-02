@@ -71,6 +71,7 @@ import org.assemblyengine.engine.language.HeaderWriter;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.PhysicalReads;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
@@ -1582,7 +1583,7 @@ class SharedPlanningTest {
       var finding = refusal.findings().getFirst();
       assertEquals("AE4407", finding.code().text());
       var evidence = path.endsWith("manifest.json") ? path.getParent() : path;
-      assertEquals(new Place.WholeFile(root.relativize(evidence).toString()), finding.place());
+      assertEquals(new Place.WholeFile(SiteDirectory.relative(root, evidence)), finding.place());
       Files.write(path, original);
       assertTrue(Files.exists(pending));
       assertArrayEquals(old, Files.readAllBytes(server()));
@@ -1786,7 +1787,7 @@ class SharedPlanningTest {
     var linked = assertThrows(ClaimDesign.Refusal.class, () -> Planner.readShared(acting, id));
     assertEquals(
         "AE4407 "
-            + root.relativize(claims)
+            + SiteDirectory.relative(root, claims)
             + " checking the file failed: IOException Run ae world inspect to check the world.",
         linked.getMessage());
     Files.delete(claims);

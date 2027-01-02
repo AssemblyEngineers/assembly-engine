@@ -35,8 +35,9 @@ public final class WorldInspection {
   public static JsonObject inspect(Path directory) {
     try {
       Path root = OpenedWorld.checkedDirectory(directory);
+      OpenedWorld.checkActivation(root);
       try {
-        OpenedWorld.checkFence(root);
+        OpenedWorld.checkConversionFence(root);
       } catch (WorldView.Invalid interrupted) {
         return interrupted(root, interrupted.path());
       }

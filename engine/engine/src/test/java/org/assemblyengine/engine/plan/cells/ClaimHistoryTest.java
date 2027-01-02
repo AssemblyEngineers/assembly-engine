@@ -49,6 +49,7 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
@@ -728,7 +729,7 @@ class ClaimHistoryTest {
             var inputs = HistoryReads.inputs(world);
             for (var file : companions) {
               var bytes = Files.readAllBytes(file);
-              assertEquals(Fingerprint.of(bytes), inputs.get(root.relativize(file).toString()));
+              assertEquals(Fingerprint.of(bytes), inputs.get(SiteDirectory.relative(root, file)));
               assertArrayEquals(bytes, HistoryReads.read(file));
               Files.writeString(file, "changed");
               assertThrows(IOException.class, () -> HistoryReads.read(file));

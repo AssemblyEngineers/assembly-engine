@@ -36,6 +36,7 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.PlanData;
@@ -319,7 +320,7 @@ class ConversionTest {
     Files.writeString(receipt, Files.readString(receipt).replace("done", "failed"));
     var invalid = WorldInspection.inspect(world).members();
     assertEquals(new JsonString("invalid"), invalid.get("kind"));
-    assertEquals(new JsonString(world.relativize(receipt).toString()), invalid.get("path"));
+    assertEquals(new JsonString(SiteDirectory.relative(world, receipt)), invalid.get("path"));
   }
 
   /// A surviving second receipt must not be mistaken for a complete first entry.

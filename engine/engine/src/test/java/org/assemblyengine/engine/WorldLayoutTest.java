@@ -444,6 +444,21 @@ class WorldLayoutTest {
   }
 
   @Test
+  void rejectsLinkedStoreBeforeReadingItsDecisionOrFormat() throws IOException {
+    var store = root.resolve(".ae-world");
+    var other = Files.move(store, root.resolve("other"));
+    Files.createSymbolicLink(store, other);
+    Files.writeString(other.resolve(".activation-pending"), "pending");
+    refused(".ae-world");
+    var verdict = WorldInspection.inspect(root).members();
+    assertEquals(new JsonString("invalid"), verdict.get("kind"));
+    assertEquals(new JsonString(".ae-world"), verdict.get("path"));
+    Files.delete(other.resolve(".activation-pending"));
+    Files.writeString(other.resolve("format.json"), "invalid");
+    refused(".ae-world");
+  }
+
+  @Test
   void rejectsLinkedStoreParentsAndRechecksLocksAfterOpening() throws IOException {
     var legacy = Files.createDirectories(root.resolve(".ae/old"));
     for (var directory :
