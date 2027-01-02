@@ -453,7 +453,7 @@ the enclosing dimension.
 | State | `original, claims, result, legacy, refresh` |
 | Plan row | `at, stage, design, intended, yields, before, after` |
 | History row | `at, before, after` |
-| Plan file | `format, features, world, assembly, dimension, rows` |
+| Plan file | `format, features, world, assembly, dimension, rows, states, comparisons` |
 | Receipt file | `format, features, world, assembly, dimension, roles, rows, states` |
 
 Each contribution has a full element name, role resource ID or null for
@@ -608,37 +608,46 @@ stages for earlier changes. Check the same cells for new claims, including
 previously empty lookups. A changed projection blocks even an offline
 apply. Unrelated receipts do not invalidate the plan.
 
-### Packed receipt rows
+### Packed rows
 
-Only a shared receipt packs its history rows. Keep the plan, chunk and
-acceptance forms unchanged. Use the following encoding for every shared
-receipt, including an inverse or a failed proposal. There is no second
-receipt encoding. Earlier receipts without this feature keep their
-existing readers.
+Use one packed form for shared plans and one for shared receipts,
+including inverses and failed proposals. Keep the chunk and acceptance
+forms unchanged. Earlier records without this feature keep their
+existing readers. A table belongs only to the file that contains it.
 
-Write each changed position as `[x,y,z,beforeId,afterId]` in the usual
-position order. Use integer IDs. Zero means an absent state. Positive
-IDs are one-based indices into the receipt's `states` array. Each entry
-is a recorded state as above, with one exception. In each contribution,
+Write each receipt position as `[x,y,z,beforeId,afterId]` in the usual
+position order. Write each plan position as
+`[x,y,z,beforeId,afterId,comparisonId]` in stage then position order.
+Use integer IDs. Zero means an absent state. Positive IDs are one-based
+indices into the file's `states` array. Each entry is a state as above,
+with the same recorded or proposed rules as its logical row. In each contribution,
 write `unit` as null for a singleton unit consisting of the row's own
 position. For a larger unit keep the full sorted list of absolute
 positions. All other fields, including supports and source receipts,
 keep their exact values.
 
+The plan's `comparisons` array holds exactly `stage, design, intended,
+yields` for each distinct comparison. Apply the same singleton unit
+rule to design contributions. A comparison ID is always positive and
+one-based. Each plan row expands to the full comparison and both states
+at its own position. Preserve empty lookups and repeat all reads required
+by each stage. Check the source and refresh rules on every use, even if
+another row has already used the same state.
+
 Visit the rows in order, before then after. Assign the next ID on the
 first use of a distinct normalized state. Reuse that ID for every equal
 state in this receipt. Compare the canonical bytes after replacing the
-singleton unit with null. Never share a table between receipts. An
-empty change has empty rows and states.
+singleton unit with null. Assign comparison IDs independently in
+first-use order by the same rule. Empty rows require empty tables.
 
 On reading, require the exact tuple shape and valid positions. Reject
-duplicate or unordered positions, negative or out-of-range IDs, unused
+duplicate or unordered positions within each stage, negative or out-of-range IDs, unused
 or duplicate entries, noncanonical first use and explicit singleton
 units. Expand each null unit to the position in its row. Validate the
 expanded states, role coverage, unit membership, transitions and
-history exactly as for the logical rows. The receipt fingerprints the
-packed bytes. See the [byte-exact example](../engine/conformance/fixtures/shared-claims/first.jsonl),
-whose second line is the receipt evidence.
+history exactly as for the logical rows. The plan and receipt fingerprints
+cover the packed bytes. The [byte-exact example](../engine/conformance/fixtures/shared-claims/first.jsonl)
+gives the plan, receipt and chunk in that order, one file per line.
 
 ### History and recovery
 
