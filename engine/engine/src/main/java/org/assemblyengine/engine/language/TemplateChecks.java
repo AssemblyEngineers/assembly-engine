@@ -15,7 +15,9 @@ import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
 import org.assemblyengine.engine.language.TemplateGraph.Written;
+import org.assemblyengine.engine.language.TemplateRows.Instance;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Entry;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.Name;
@@ -150,7 +152,7 @@ final class TemplateChecks {
   /// Resolve callees first so their fields and paths are available to every caller.
   void check() {
     for (var root : graph.ordered) {
-      if (!graph.usesTemplates(root) || graph.namedRows.contains(root)) continue;
+      if (!graph.usesTemplates(root) || graph.rejectedRows.contains(root)) continue;
       check(root);
     }
   }
@@ -169,7 +171,11 @@ final class TemplateChecks {
     inputs.put(root, input);
     var parent = shape.parent();
     var fields = parent == null ? shape.fields() : shape.row(parent);
-    supplied.put(root, body(root, root.block(), shape, fields, parent, null, ""));
+    for (var instance : graph.rows(root.block()).instances(root.block(), "")) {
+      paths.clear();
+      String prefix = instance.row() == null ? "" : instance.row().name().text() + "_";
+      supplied.put(root, body(root, instance, shape, fields, parent, null, prefix));
+    }
     if (root.definition() && !paths.isEmpty()) inheritedPaths.put(root, paths);
     input.finish();
     if (root.definition() && !localNames.isEmpty()) inheritedNames.put(root, localNames);
@@ -203,22 +209,62 @@ final class TemplateChecks {
   /// Merge inherited contributions before visiting this block's own entries.
   private Map<String, Assignment> body(
       Written root,
-      Block block,
+      Instance instance,
       Shape shape,
       List<Field> fields,
       @Nullable NestedBlock parent,
       @Nullable String inferredParent,
       String prefix) {
     var assignments = new LinkedHashMap<String, Assignment>();
+    var block = instance.block();
     var call = graph.call(block);
     if (call != null && !graph.invalid.contains(call.target())) {
-      var overridden = inputs(root).call(block, inputs(call.target()));
+      var overridden = inputs(root).call(instance, inputs(call.target()));
       assignments.putAll(Objects.requireNonNull(supplied.get(call.target())));
       inherited(call, assignments, inferredParent, prefix, overridden);
     } else if (block.call().isPresent()) {
       inputs(root).unresolved(block);
     }
-    for (var entry : block.body().entries()) {
+    entries(
+        root,
+        instance,
+        shape,
+        fields,
+        parent,
+        inferredParent,
+        prefix,
+        assignments,
+        graph.rows(block).common(),
+        false);
+    if (instance.row() != null) {
+      entries(
+          root,
+          instance,
+          shape,
+          fields,
+          parent,
+          inferredParent,
+          prefix,
+          assignments,
+          instance.row().body().entries(),
+          true);
+    }
+    return assignments;
+  }
+
+  /// Check row additions against the fields supplied by both the definition and the block.
+  private void entries(
+      Written root,
+      Instance instance,
+      Shape shape,
+      List<Field> fields,
+      @Nullable NestedBlock parent,
+      @Nullable String inferredParent,
+      String prefix,
+      Map<String, Assignment> assignments,
+      List<Entry> entries,
+      boolean addition) {
+    for (var entry : entries) {
       if (entry instanceof Member member) {
         if (parent != null
             && (parent.nameField().text().equals(member.name().text())
@@ -230,7 +276,14 @@ final class TemplateChecks {
               List.of(sources.mark(root.source(), member.name(), "Inferred field")));
           continue;
         }
-        assign(root, block, assignments, member.name().text(), member.name(), Contribution.MEMBER);
+        assign(
+            root,
+            instance,
+            assignments,
+            member.name().text(),
+            member.name(),
+            Contribution.MEMBER,
+            addition);
         member(root, fields, member);
       } else if (entry instanceof Block child) {
         var declaration = shape.word(child.type().text());
@@ -239,26 +292,33 @@ final class TemplateChecks {
           continue;
         }
         var word = declaration.orElseThrow();
-        assign(root, block, assignments, word.member().text(), child.type(), Contribution.ROW);
-        String path = prefix + child.name().text();
-        var mark = sources.mark(root.source(), child.name(), "Nested name");
+        assign(
+            root,
+            instance,
+            assignments,
+            word.member().text(),
+            child.type(),
+            Contribution.ROW,
+            addition);
         var rowFields = shape.row(word);
-        var names =
-            rowFields.stream()
-                .filter(field -> field.name().equals(word.nameField().text()))
-                .flatMap(field -> field.names().stream())
-                .findFirst();
-        if (paths.putIfAbsent(path, new RowName(mark, names)) != null) {
-          sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(mark));
-          continue;
-        }
+        var names = rowNames(rowFields, word);
         var parentField = parent == null ? null : word.parents().get(parent.word());
         String inferred = parentField == null ? null : parentField.text();
-        var row = body(root, child, shape, rowFields, word, inferred, path + "_");
-        checkNestedRow(root, child, rowFields, row, word, inferred);
+        for (var nested : graph.rows(child).instances(child, prefix)) {
+          var token = nested.row() == null ? child.name() : nested.row().name();
+          var mark = sources.mark(root.source(), token, "Nested name");
+          String path = nested.path();
+          var prior = paths.putIfAbsent(path, new RowName(mark, names));
+          if (prior != null) {
+            sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(mark));
+            continue;
+          }
+          var described = describeNested(root, nested);
+          var row = body(root, described, shape, rowFields, word, inferred, path + "_");
+          checkNestedRow(root, child, rowFields, row, word, inferred);
+        }
       }
     }
-    return assignments;
   }
 
   private TemplateInputs inputs(Written root) {
@@ -333,31 +393,34 @@ final class TemplateChecks {
   /// Only two nested contributions may share a member.
   private void assign(
       Written root,
-      Block block,
+      Instance instance,
       Map<String, Assignment> assigned,
       String name,
       Name token,
-      Contribution contribution) {
+      Contribution contribution,
+      boolean addition) {
     var site = sources.mark(root.source(), token, "Assignment");
     var earlier = assigned.putIfAbsent(name, new Assignment(site, root, contribution));
     if (earlier == null
         || (earlier.contribution() == Contribution.ROW && contribution == Contribution.ROW)) return;
-    if (earlier.owner().equals(root)) {
+    if (earlier.owner().equals(root) && !addition) {
       sources.named(Code.MEMBER, Cause.DUPLICATE, name, List.of(site, earlier.site()));
     } else {
+      boolean shared = earlier.owner().equals(root);
       sources.finding(
           Code.TEMPLATE_OVERRIDE,
           Cause.DUPLICATE,
-          "`"
-              + earlier.owner().name()
-              + "` already sets `"
+          (shared ? "The block" : "`" + earlier.owner().name() + "`")
+              + " already sets `"
               + name
-              + "` for `"
-              + block.name().text()
-              + "`.",
+              + "` for "
+              + instance.description()
+              + ".",
           site,
           earlier.site(),
-          earlier.owner().mark(sources));
+          shared
+              ? sources.mark(root.source(), instance.block().name(), "Instance")
+              : earlier.owner().mark(sources));
     }
   }
 
@@ -557,12 +620,28 @@ final class TemplateChecks {
     }
   }
 
+  /// Include the enclosing element in the expanded name of a named row.
+  private static Instance describeNested(Written root, Instance nested) {
+    return root.definition() || nested.row() == null
+        ? nested
+        : new Instance(nested.block(), nested.row(), root.name() + "_" + nested.path());
+  }
+
+  /// Look up the name constraint on the field supplied by the nested block.
+  private static Optional<LocalNames> rowNames(List<Field> fields, NestedBlock word) {
+    return fields.stream()
+        .filter(field -> field.name().equals(word.nameField().text()))
+        .flatMap(field -> field.names().stream())
+        .findFirst();
+  }
+
   /// Literal rows cannot acquire further fields from an instance.
   private void row(Written root, List<Field> fields, RecordValue row) {
     var assignments = new LinkedHashMap<String, Assignment>();
     for (var piece : Shapes.members(row)) {
       assign(
-          root, root.block(), assignments, piece.name().text(), piece.name(), Contribution.MEMBER);
+          root, new Instance(root.block(), null, root.name()), assignments,
+          piece.name().text(), piece.name(), Contribution.MEMBER, false);
       member(root, fields, piece);
     }
     for (var field : fields) {

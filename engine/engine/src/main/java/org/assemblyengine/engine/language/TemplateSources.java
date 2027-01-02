@@ -161,6 +161,11 @@ final class TemplateSources {
     index.reserve(name, origin);
   }
 
+  /// A joined name has one primary site even when its block produces other elements.
+  boolean reserveRow(String name, String parent, String row, Origin origin) {
+    return index.row(name, parent, row, List.of(origin), ExpansionIndex.PathKind.GENERATED, this);
+  }
+
   /// An ordinary row can conflict with a generated path in a different instance.
   void row(SourceText source, Name instance, Block child, String prefix, String path) {
     if (!index.hasDeclarations()) return;

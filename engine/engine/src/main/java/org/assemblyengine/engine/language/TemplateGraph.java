@@ -16,6 +16,7 @@ import org.assemblyengine.engine.editor.EditorResult.NameRule;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Each;
+import org.assemblyengine.engine.language.syntax.Syntax.Entry;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.Name;
@@ -65,8 +66,15 @@ final class TemplateGraph {
   private final Map<String, Written> definitions = new LinkedHashMap<>();
   private final Map<Written, List<Edge>> edges = new LinkedHashMap<>();
   private final Map<String, List<Written>> declarations = new LinkedHashMap<>();
+  private final Map<String, Written> generated = new LinkedHashMap<>();
   private final Set<Written> finished = new LinkedHashSet<>();
-  final Set<Written> namedRows = new LinkedHashSet<>();
+  private final Map<TemplateSources.Node, TemplateRows> bodies = new LinkedHashMap<>();
+  final Set<Written> rejectedRows = new LinkedHashSet<>();
+
+  /// Keep the common contributions shared through checks and materialization.
+  TemplateRows rows(Block block) {
+    return bodies.computeIfAbsent(new TemplateSources.Node(block), _ -> TemplateRows.of(block));
+  }
 
   @Nullable Edge call(Block block) {
     return calls.get(new TemplateSources.Node(block));
@@ -87,11 +95,29 @@ final class TemplateGraph {
       }
     }
     collisions(binder);
-    registerTargets(binder);
     for (Written root : roots) collect(root, root.block());
+    reserveRows(binder);
+    registerTargets(binder);
     edges.replaceAll((_, calls) -> List.copyOf(calls));
     for (Written root : roots) if (!finished.contains(root)) order(root);
     for (Written root : ordered) if (failedDependency(root)) invalid.add(root);
+  }
+
+  /// Reserve joined names after all written names, including ones later in another file.
+  private void reserveRows(Binder binder) {
+    for (var root : roots) {
+      if (invalid.contains(root) || !element(root)) continue;
+      String parent = binder.localElement(root.name());
+      for (var row : rows(root.block()).rows()) {
+        String path = parent + "_" + row.name().text();
+        var mark = sources.mark(root.source(), row.name(), "Row");
+        if (sources.reserveRow(path, parent, row.name().text(), mark)) {
+          generated.put(path, root);
+        } else {
+          invalid.add(root);
+        }
+      }
+    }
   }
 
   /// Check even unused definitions against the component that registers each written element.
@@ -104,16 +130,22 @@ final class TemplateGraph {
         continue;
       }
       var written = group.getFirst();
-      if (!element(written)) continue;
-      String type = written.block().type().text();
-      if (BuiltIn.of(type).isPresent()) {
-        targets.element(name, "kernel", type);
-        continue;
-      }
-      var owners = kinds.registering(type, binder.used(written.source()));
-      if (owners.size() == 1) targets.element(name, owners.getFirst(), type);
-      else targets.uncertain(name);
+      if (element(written) && rows(written.block()).rows().isEmpty())
+        register(binder, name, written);
     }
+    generated.forEach((name, written) -> register(binder, name, written));
+  }
+
+  /// Each generated element has the same declaring kind as its written block.
+  private void register(Binder binder, String name, Written written) {
+    String type = written.block().type().text();
+    if (BuiltIn.of(type).isPresent()) {
+      targets.element(name, "kernel", type);
+      return;
+    }
+    var owners = kinds.registering(type, binder.used(written.source()));
+    if (owners.size() == 1) targets.element(name, owners.getFirst(), type);
+    else targets.uncertain(name);
   }
 
   Optional<Cause> refusal(NameRule rule, String name) {
@@ -156,33 +188,62 @@ final class TemplateGraph {
           resolve(root, block, call.name());
           call.parameters().ifPresent(p -> collectInputs(root, p.items()));
         });
-    collect(root, block.body());
+    var body = rows(block);
+    collectEntries(root, body.common());
+    if (body.rows().isEmpty()) return;
+    if (block.call().isEmpty() || block.declaration().isPresent()) {
+      reject(root, body.rows().getFirst());
+      return;
+    }
+    var names = new LinkedHashMap<String, Origin>();
+    for (var row : body.rows()) {
+      var mark = sources.mark(root.source(), row.name(), "Row");
+      var first = names.putIfAbsent(row.name().text(), mark);
+      if (first != null) {
+        sources.finding(
+            Code.TEMPLATE_ROW,
+            Cause.DUPLICATE_NAME,
+            "This block already has a row named `" + row.name().text() + "`.",
+            mark,
+            first);
+        invalid.add(root);
+        continue;
+      }
+      row.parameters().ifPresent(p -> collectInputs(root, p.items()));
+      collect(root, row.body());
+    }
   }
 
   private void collectInputs(Written root, List<Parameter> parameters) {
     for (var parameter : parameters) parameter.value().ifPresent(value -> collect(root, value));
   }
 
-  /// Reject the first named row in each written block before input inference.
+  /// Rows are allowed directly in an instance body, never in a value or another row.
   private void collect(Written root, Value value) {
     if (value instanceof ListValue list) {
       for (var item : list.items()) collect(root, item);
     }
-    if (!(value instanceof RecordValue record)) return;
-    for (var entry : record.entries()) {
+    if (value instanceof RecordValue record) collectEntries(root, record.entries());
+  }
+
+  /// Descend through child blocks, but reject a row without a block of its own.
+  private void collectEntries(Written root, List<Entry> entries) {
+    for (var entry : entries) {
       if (entry instanceof Member member) collect(root, member.value());
       if (entry instanceof Block child) collect(root, child);
-      if (entry instanceof Each each) {
-        if (!namedRows.add(root)) return;
-        sources.finding(
-            Code.TEMPLATE_EACH,
-            Cause.NOT_ACCEPTED,
-            Code.TEMPLATE_EACH.template(),
-            sources.mark(root.source(), each.keyword(), "Named row"));
-        invalid.add(root);
-        return;
-      }
+      if (entry instanceof Each each) reject(root, each);
     }
+  }
+
+  /// Keep the first illegal keyword as the primary site.
+  private void reject(Written root, Each each) {
+    if (!rejectedRows.add(root)) return;
+    sources.finding(
+        Code.TEMPLATE_EACH,
+        Cause.NOT_ACCEPTED,
+        Code.TEMPLATE_EACH.template(),
+        sources.mark(root.source(), each.keyword(), "Named row"));
+    invalid.add(root);
   }
 
   /// Only visible definitions of the required kind can contribute edges.
@@ -277,6 +338,7 @@ final class TemplateGraph {
 
   /// A failed expansion still reserves its instance name.
   boolean failedElement(String name) {
+    if (generated.containsKey(name)) return true;
     return declarations.getOrDefault(name, List.of()).stream()
         .anyMatch(w -> element(w) && usesTemplates(w));
   }
@@ -289,10 +351,14 @@ final class TemplateGraph {
             .isEmpty();
   }
 
-  /// Resolve literal references without consulting generated instances.
+  /// Literal references see generated names only within the supplying file's visibility.
   boolean visibleElement(SourceText source, String name) {
+    var row = generated.get(name);
+    if (row != null) return visible(source, row);
     for (var declaration : declarations.getOrDefault(name, List.of())) {
-      if (element(declaration) && visible(source, declaration)) return true;
+      if (element(declaration)
+          && rows(declaration.block()).rows().isEmpty()
+          && visible(source, declaration)) return true;
     }
     return false;
   }

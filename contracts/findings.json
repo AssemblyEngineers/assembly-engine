@@ -439,7 +439,7 @@
     "causes": ["duplicate"],
     "message": "The template already supplies this field or argument.",
     "remedy": "Remove this assignment or make the value an input.",
-    "explanation": "The later assignment links to the original assignment and its owner. A list and nested blocks can supply the same member only separately.",
+    "explanation": "The later assignment links to the original assignment and its owner. A row cannot replace an argument or field shared by all rows. A list and nested blocks can supply the same member only separately.",
     "example": "cells amber = column { box = { min = [0, 0, 0] max = [0, 0, 0] } }"
   },
   "AE2707": {
@@ -476,8 +476,8 @@
     "causes": ["not_accepted"],
     "message": "This block cannot use `each`.",
     "remedy": "Use named rows only in a template instance with a unique block name.",
-    "explanation": "Named rows are reserved. The first each keyword marks the unavailable form.",
-    "example": "cells amber = column { each west {} }"
+    "explanation": "The first each keyword marks a row outside the body of a template instance with a unique block name. A row cannot contain another row directly.",
+    "example": "cells amber { each west {} }"
   },
   "AE3001": {
     "name": "form.outside_bounds",
