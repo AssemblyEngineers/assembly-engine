@@ -8,7 +8,7 @@ file       ::= Gap? ( (definition | block) ( Gap (definition | block) )* Gap? )?
 
 /* Only designs admit definitions, calls and named rows. A definition has three words,
    beginning with the literal template. The two-word header remains a block. Named rows
-   are reserved for template instances and refused at each until that feature ships.
+   belong only in the body of a template instance with a unique block name.
    A placeholder is legal only inside a definition's body or a call within that definition.
    A declaration's default is always literal. Binding checks the type of every input,
    including whether a bracketed input is a position of three integers. */
