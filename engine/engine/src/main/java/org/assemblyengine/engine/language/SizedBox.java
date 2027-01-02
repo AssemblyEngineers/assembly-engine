@@ -51,11 +51,12 @@ final class SizedBox {
 
   /// Use the original supplying value for a substituted axis.
   static Optional<Box> check(RecordValue record, SourceText source, TemplateSources sources) {
-    return read(record, error -> report(error, source, sources));
+    return read(record, error -> report(error, source, sources, null));
   }
 
   /// Ordinary fields have a local range. Expanded fields carry the range from their supplier.
-  private static void report(Problem error, SourceText source, TemplateSources sources) {
+  private static void report(
+      Problem error, SourceText source, TemplateSources sources, @Nullable Origin call) {
     var chain = sources.chain(error.node());
     var start = error.low();
     var low = start == null ? null : sources.chain(start);
@@ -65,6 +66,7 @@ final class SizedBox {
     var range = chain == null ? sources.range(source, error.offset()) : chain.token();
     var marks = new ArrayList<Origin>();
     marks.add(new Origin("Box " + field, range));
+    if (call != null) marks.add(call);
     if (chain != null && start != null) {
       marks.addAll(chain.origins());
       var other = at ? sources.chain(error.node()) : low;
@@ -98,7 +100,7 @@ final class SizedBox {
       return true;
     }
     if (!(value instanceof IntegerValue integer) || Long.parseLong(integer.text()) > 0) return true;
-    report(nonPositive(integer, extent), source, sources);
+    report(nonPositive(integer, extent), source, sources, null);
     return false;
   }
 
@@ -229,6 +231,7 @@ final class SizedBox {
       Extent extent,
       boolean at,
       SourceText source,
+      @Nullable Origin call,
       TemplateSources sources) {
     long count = Long.parseLong(length.text());
     if (count <= 0) return;
@@ -239,7 +242,8 @@ final class SizedBox {
       report(
           at ? new Problem("at", start, start.offset(), error.guidance(), null) : error,
           source,
-          sources);
+          sources,
+          call);
     }
   }
 

@@ -311,7 +311,11 @@ final class TemplateInputs {
     if (owner.definition()) {
       var arguments =
           new BoxConstraints.Arguments(
-              owner.source(), values, target.owner.source(), target.defaults);
+              owner.source(),
+              sources.mark(owner.source(), call.name(), "Call"),
+              values,
+              target.owner.source(),
+              target.defaults);
       boxes.inherit(target.boxes, arguments, sources);
     }
   }
