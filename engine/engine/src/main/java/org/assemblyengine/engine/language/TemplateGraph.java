@@ -113,13 +113,13 @@ final class TemplateGraph {
   /// Reserve joined names after all written names, including ones later in another file.
   private void reserveRows(Binder binder) {
     for (var root : roots) {
-      if (invalid.contains(root) || !element(root)) continue;
+      if (invalid.contains(root) || root.definition()) continue;
       String parent = binder.localElement(root.name());
       for (var row : rows(root.block()).rows()) {
         String path = parent + "_" + row.name().text();
         var mark = sources.mark(root.source(), row.name(), "Row");
         if (sources.reserveRow(path, parent, row.name().text(), mark)) {
-          generated.put(path, root);
+          if (element(root)) generated.put(path, root);
         } else {
           invalid.add(root);
         }
@@ -164,10 +164,7 @@ final class TemplateGraph {
     for (var entry : declarations.entrySet()) {
       var group = entry.getValue();
       if (!definitions.containsKey(entry.getKey())) {
-        group.removeIf(w ->
-            BuiltIn.of(w.block().type().text())
-                .filter(k -> k == BuiltIn.OWNS || k == BuiltIn.DOWNGRADE || k == BuiltIn.SETTINGS)
-                .isPresent());
+        group.removeIf(w -> ancillary(w.block()));
       }
       for (var declaration : group) {
         sources.reserve(entry.getKey(), declaration.mark(sources));
@@ -181,6 +178,13 @@ final class TemplateGraph {
         invalid.addAll(group);
       }
     }
+  }
+
+  /// These names select an existing element or settings group, not a fresh declaration.
+  private static boolean ancillary(Block block) {
+    return BuiltIn.of(block.type().text())
+        .filter(k -> k == BuiltIn.OWNS || k == BuiltIn.DOWNGRADE || k == BuiltIn.SETTINGS)
+        .isPresent();
   }
 
   /// Include calls and named rows inside arguments as well as bodies.
@@ -198,7 +202,7 @@ final class TemplateGraph {
     var body = rows(block);
     collectEntries(root, body.common());
     if (body.rows().isEmpty()) return;
-    if (block.call().isEmpty() || block.declaration().isPresent()) {
+    if (block.call().isEmpty() || block.declaration().isPresent() || ancillary(block)) {
       reject(root, body.rows().getFirst());
       return;
     }
@@ -347,7 +351,7 @@ final class TemplateGraph {
   boolean failedElement(String name) {
     if (generated.containsKey(name)) return true;
     return declarations.getOrDefault(name, List.of()).stream()
-        .anyMatch(w -> element(w) && usesTemplates(w));
+        .anyMatch(w -> element(w) && usesTemplates(w) && rows(w.block()).rows().isEmpty());
   }
 
   /// Ancillary blocks and definitions do not introduce element references.
