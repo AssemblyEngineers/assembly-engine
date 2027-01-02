@@ -6,6 +6,8 @@ move by itself from one that somebody placed. `Problem.ownBlocks(positions)` tel
 its own target wrote. `Problem.firstBlocks(positions)` tells it what a cell held before the design
 built there.
 
+The [whole-element cases](whole.md) cover `Problem.ownBlocks()` without a position list.
+
 Each case directory contains `cases.jsonl`: one case per line with its requirement numbers from
 `R-BUILDER-1` through `R-BUILDER-16`.
 

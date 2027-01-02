@@ -22,6 +22,9 @@ import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.assemblyengine.authoring.api.Builder;
+import org.assemblyengine.authoring.api.OwnBlocksComplete;
+import org.assemblyengine.authoring.api.OwnBlocksReason;
+import org.assemblyengine.authoring.api.OwnBlocksUnavailable;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -167,6 +170,10 @@ class SolverBuildersConformanceTest {
     var binding = binding(row, row);
     String target = text(row.get("target"));
     var problem = problem(site, binding, target, world(row));
+    if (row.containsKey("whole")) {
+      checkWhole(row, problem);
+      return;
+    }
 
     if (row.containsKey("refuses")) checkRefusal(problem::builders, text(row.get("refuses")));
     if (row.containsKey("ownRefuses")) {
@@ -194,6 +201,27 @@ class SolverBuildersConformanceTest {
     var recorded = object(parse(new String(context, StandardCharsets.UTF_8)));
     checkRecorded(row, asked, askedOwn, askedFirst, recorded);
     if (row.containsKey("after")) checkReplay(row, context, target, site);
+  }
+
+  /// The complete question records its own digest instead of individual world reads.
+  private static void checkWhole(Map<String, JsonValue> row, WorkerProblem problem) {
+    var expected = object(row.get("whole"));
+    var actual = problem.ownBlocks();
+    assertEquals(actual, problem.ownBlocks());
+    if (row.containsKey("positions")) {
+      assertEquals(new OwnBlocksComplete(positions(row.get("positions"))), actual);
+    } else {
+      var cell = expected.get("cell");
+      assertEquals(
+          new OwnBlocksUnavailable(
+              OwnBlocksReason.valueOf(text(expected.get("reason"))),
+              cell == JsonNull.NULL ? Optional.empty() : Optional.of(position(cell))),
+          actual);
+    }
+    byte[] context = problem.context(new Name("answer"));
+    var recorded = object(parse(new String(context, StandardCharsets.UTF_8)));
+    assertEquals(row.get("whole"), recorded.get("wholeOwnership"));
+    assertFalse(recorded.containsKey("world"));
   }
 
   /// Whether the row is one about a context alone, which is then checked.
