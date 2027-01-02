@@ -1,0 +1,1 @@
+There is no world in this folder or above it. Go to the folder of your world, or start one with `ae world create`.

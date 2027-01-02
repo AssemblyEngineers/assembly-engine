@@ -1,0 +1,2 @@
+{"assembly":"bay","command":"validate","event":"started"}
+{"event":"finished","result":{"assembly":"bay","checks":[{"name":"components","needs":[],"state":"passed"},{"name":"source","needs":[],"state":"passed"},{"name":"references","needs":[],"state":"passed"},{"name":"registry","needs":["registry"],"state":"unavailable"},{"name":"world","needs":["snapshot","registry"],"state":"unavailable"}],"findings":[],"valid":true}}

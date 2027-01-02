@@ -1,0 +1,26 @@
+error[AE2003]: `cells wall` is missing `block`, and `blok` on line 6 looks like `block` misspelled.
+ --> bay/wall.ae:1:1
+  |
+1 | cells wall {
+  | ^^^^^
+  = note: Member block
+  = note: Block cells wall
+  = note: Declared members `box` (BOX), `block` (RESOURCE_ID), `adopt` (ADOPTION), `properties` (PROPERTIES)
+  = note: Expected type RESOURCE_ID
+  = note: Misspelled as blok
+  = help: Rename `blok` to `block`; that clears this finding and the one on `blok`.
+error[AE2003]: `cells wall` has no member `blok`. Did you mean `block`, a resource id in quotes, such as `"minecraft:stone"`?
+ --> bay/wall.ae:6:3
+  |
+6 |   blok = "minecraft:stone"
+  |   ^^^^
+  = note: Member blok
+  = note: Block cells wall
+  = note: Declared members `box` (BOX), `block` (RESOURCE_ID), `adopt` (ADOPTION), `properties` (PROPERTIES)
+  = help: Rename `blok` to `block`.
+2 problems found in assembly `bay`.
+Checked: the locked extensions, the design files.
+Not checked:
+- the names that refer to other elements (after the problems above are fixed)
+- the block packs against the server's blocks (needs --registry)
+- block names, cells that two files both want and the blocks in the world (needs --snapshot and --registry)

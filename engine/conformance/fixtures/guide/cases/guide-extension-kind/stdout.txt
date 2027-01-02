@@ -1,0 +1,17 @@
+Guide of ae {version} with fixture.blocks (version unknown).
+
+# probe (from fixture.blocks)
+
+- `at` (required): Write { min = [x, y, z] max = [x, y, z] } or { at = [x, y, z] size = [dx, dy, dz] } with positive sizes.
+- `way` (required): Write an integer.
+- `fault` (required): Write an integer.
+
+The required members. The values are a pattern and not a recommendation:
+
+```
+probe <name> {
+  at = { min = [0, 0, 0] max = [0, 0, 0] }
+  way = 1
+  fault = 1
+}
+```

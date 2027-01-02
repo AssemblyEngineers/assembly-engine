@@ -1,0 +1,13 @@
+Usage: ae validate [--assembly <name>] [--snapshot <hash>] [--registry <hash>]
+                   [--help]
+Checks the designs of an assembly, and says what it could not check.
+A stored snapshot and registry dump let it check more. It reaches no server and
+writes nothing.
+      --assembly <name>   The assembly to check. The world's own when left out.
+      --snapshot <hash>   The stored snapshot: its digest or a prefix of it.
+      --registry <hash>   The stored registry dump: its digest or a prefix of
+                            it.
+      --help              Print this help, and run nothing. Not with --json.
+
+Example:
+  ae validate --registry 7b1d04aa

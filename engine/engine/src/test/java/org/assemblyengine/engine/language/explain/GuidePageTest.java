@@ -55,10 +55,10 @@ class GuidePageTest {
     List<String> examples = examples(GuidePage.language("bay"));
 
     assertEquals(2, examples.size());
-    for (int at = 0; at < examples.size(); at++) write("bay/example" + at + ".ae", examples.get(at));
+    for (int at = 0; at < examples.size(); at++)
+      write("bay/example" + at + ".ae", examples.get(at));
     assertEquals(List.of(), problems());
-    assertEquals(
-        List.of("bay.corner", "bay.floor", "bay.gate_left", "bay.gate_right"), names());
+    assertEquals(List.of("bay.corner", "bay.floor", "bay.gate_left", "bay.gate_right"), names());
   }
 
   @Test

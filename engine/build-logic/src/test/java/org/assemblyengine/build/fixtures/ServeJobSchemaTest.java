@@ -172,7 +172,7 @@ class ServeJobSchemaTest {
             """
             {"event":"failed","fault":{"kind":"io","path":"world.ae","message":"Missing world header."}}
             """);
-    for (String name : List.of("query-events", "solve-events", "check-solve")) {
+    for (String name : List.of("query-events", "solve-events", "check-solve", "guide-events")) {
       var schema =
           ContractSchemas.load(repository, name + ".schema.json").loaded().orElseThrow().schema();
       assertTrue(schema.validate(failed).isEmpty(), name);

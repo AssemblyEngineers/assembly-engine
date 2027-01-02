@@ -1,0 +1,10 @@
+error[AE8006]: the component `fixture.blocks` cannot be loaded (missing), so no kind it would register is available and no design file can be bound.
+ --> .ae-world/components/f4f34683d315a65b6ee5f54d10c925b446255496b895342668e2dc1ac8a1b176.jar
+  = help: Put the file `world.lock` names into `.ae-world/components/` (or `.ae-world/libraries/` for a library), or remove it from the lock and from `uses`.
+1 problem found in assembly `bay`.
+Checked: the locked extensions.
+Not checked:
+- the design files (after the problems above are fixed)
+- the names that refer to other elements (after the problems above are fixed)
+- the block packs against the server's blocks (after the problems above are fixed)
+- block names, cells that two files both want and the blocks in the world (needs --snapshot and --registry)

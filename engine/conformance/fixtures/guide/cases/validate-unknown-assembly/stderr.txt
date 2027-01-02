@@ -1,0 +1,1 @@
+The world `hall` has no assembly `yard`. Its assembly is `bay`.

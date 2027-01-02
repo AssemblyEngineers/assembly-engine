@@ -1,0 +1,9 @@
+Usage: ae guide [<kind>...] [--all] [--help]
+Shows how to write a design, and every kind you can use.
+In a world this includes the kinds of its extensions. It writes nothing.
+      [<kind>...]   A kind to describe in full, with its members and an example.
+      --all         Describe every kind in full.
+      --help        Print this help, and run nothing. Not with --json.
+
+Example:
+  ae guide cells

@@ -72,8 +72,7 @@ class GuideTextTest {
   void aKindOfAnExtensionThatTheWorldDoesNotUseIsUnknown() {
     var outcome =
         GuideText.of(
-            new GuideText.World(
-                "bay", List.of(installed("example.rails")), metadata(ROAD, RAIL)),
+            new GuideText.World("bay", List.of(installed("example.rails")), metadata(ROAD, RAIL)),
             query(List.of("road"), Guide.Detail.LISTED));
 
     assertEquals(List.of("road"), unknownNames(outcome));

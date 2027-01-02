@@ -1,0 +1,9 @@
+error[AE8003]: No stored snapshot has a digest that starts with `99`.
+  = note: Input snapshot
+  = note: Selector 99
+  = help: Select a stored snapshot the world has, or fetch one with `ae fetch snapshot` (see `ae fetch --help`).
+1 problem found in assembly `bay`.
+Checked: the locked extensions, the design files, the names that refer to other elements.
+Not checked:
+- the block packs against the server's blocks (needs --registry)
+- block names, cells that two files both want and the blocks in the world (needs --snapshot and --registry)

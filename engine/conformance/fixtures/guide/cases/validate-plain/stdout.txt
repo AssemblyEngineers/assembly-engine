@@ -1,0 +1,5 @@
+No problems found in assembly `bay`.
+Checked: the locked extensions, the design files, the names that refer to other elements.
+Not checked:
+- the block packs against the server's blocks (needs --registry)
+- block names, cells that two files both want and the blocks in the world (needs --snapshot and --registry)

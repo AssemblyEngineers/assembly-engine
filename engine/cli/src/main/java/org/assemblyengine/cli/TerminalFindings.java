@@ -80,6 +80,18 @@ final class TerminalFindings {
     List<Finding> findings = findings(event);
     if (findings.isEmpty()) return encoded;
     var members = new LinkedHashMap<>(((JsonObject) encoded).members());
+    // `ae validate` answers with its findings, so they stand inside the result of its last event.
+    if (event instanceof Event.Validated) {
+      members.put("result", explained(findings, Objects.requireNonNull(members.get("result"))));
+      return new JsonObject(members);
+    }
+    return explained(findings, encoded);
+  }
+
+  /// Adds its explanation to each element of the member `findings`, which lists the same findings
+  /// in the same order.
+  private JsonObject explained(List<Finding> findings, JsonValue holder) {
+    var members = new LinkedHashMap<>(((JsonObject) holder).members());
     var originals = ((JsonArray) Objects.requireNonNull(members.get("findings"))).elements();
     var updated = new ArrayList<JsonValue>();
     for (int index = 0; index < findings.size(); index++) {
@@ -99,6 +111,7 @@ final class TerminalFindings {
     if (event instanceof Event.SolveRefused refused) return refused.findings();
     if (event instanceof Event.StaleSolveRefused refused) return refused.findings();
     if (event instanceof Event.Warned warned) return warned.findings();
+    if (event instanceof Event.Validated validated) return validated.validation().plainFindings();
     return List.of();
   }
 }

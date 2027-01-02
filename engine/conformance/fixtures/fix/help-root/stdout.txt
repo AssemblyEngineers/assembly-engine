@@ -18,11 +18,14 @@ Read the server
   query        Prints the cells of a box from a stored snapshot.
 
 Design
+  guide        Shows how to write a design, and every kind you can use.
   fmt          Writes the world's headers, design files and kits in canonical
                  form.
   fix          Applies the mechanical fixes of the world's findings, then
                  writes every design file of the world in canonical form. ae
                  fmt formats kits.
+  validate     Checks the designs of an assembly, and says what it could not
+                 check.
   kit          Inspects a kit.
   solve        Runs one solver and saves its result for review.
   explain      Prints what a finding code means and how to fix it.

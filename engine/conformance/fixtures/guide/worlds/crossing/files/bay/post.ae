@@ -1,0 +1,7 @@
+cells post {
+  box = {
+    min = [2, 4, 2]
+    max = [2, 8, 2]
+  }
+  block = "minecraft:dirt"
+}

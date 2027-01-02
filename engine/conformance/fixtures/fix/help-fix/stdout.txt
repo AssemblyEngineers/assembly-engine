@@ -1,6 +1,7 @@
 Usage: ae fix [--help]
 Applies the fixes the finding catalog marks mechanical, then writes every
-design file of the world in canonical form. ae fmt formats kits.
+design file of the world in canonical form. ae fmt formats kits. Findings
+without such a fix are not shown. ae validate shows them.
       --help   Print this help, and run nothing. Not with --json.
 Use ae --short before the command word for one line per finding.
 

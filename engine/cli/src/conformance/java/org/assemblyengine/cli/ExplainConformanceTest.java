@@ -8,17 +8,13 @@ import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.Socket;
-import java.net.SocketAddress;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -66,7 +62,7 @@ class ExplainConformanceTest {
 
   @Test
   void theWatchSeesARequestMadeOverASocket() throws IOException {
-    var watch = new Watch();
+    var watch = new ConnectionWatch();
     ProxySelector before = ProxySelector.getDefault();
     ProxySelector.setDefault(watch);
     try (var socket = new Socket()) {
@@ -76,7 +72,8 @@ class ExplainConformanceTest {
       ProxySelector.setDefault(before);
     }
 
-    assertFalse(watch.requests.isEmpty(), "a socket that connects goes through the proxy selector");
+    assertFalse(
+        watch.requests().isEmpty(), "a socket that connects goes through the proxy selector");
   }
 
   private void run(Path directory, Map<String, byte[]> files) throws IOException {
@@ -89,44 +86,18 @@ class ExplainConformanceTest {
       }
 
       List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
-      var watch = new Watch();
-      CaseFiles.Run run = watched(watch, arguments, work);
+      var watch = new ConnectionWatch();
+      CaseFiles.Run run = watch.run(arguments, work);
 
       CaseFiles.assertOutputs(directory, arguments, run);
-      assertTrue(watch.requests.isEmpty(), "requests sent: " + watch.requests);
+      assertTrue(watch.requests().isEmpty(), "requests sent: " + watch.requests());
       CaseFiles.assertSameFiles(files, CaseFiles.read(work));
     } finally {
       CaseFiles.delete(work);
     }
   }
 
-  // Runs the command with a proxy selector that records the address of every connection the run
-  // opens, since a connection of any kind asks the selector for a route first.
-  private static CaseFiles.Run watched(Watch watch, List<String> arguments, Path work) {
-    ProxySelector before = ProxySelector.getDefault();
-    ProxySelector.setDefault(watch);
-    try {
-      return CaseFiles.run(arguments, work);
-    } finally {
-      ProxySelector.setDefault(before);
-    }
-  }
-
   private static byte[] bytes(String text) {
     return text.getBytes(StandardCharsets.UTF_8);
-  }
-
-  /// A proxy selector that goes direct and remembers where each connection was meant to go.
-  private static final class Watch extends ProxySelector {
-    private final List<URI> requests = new CopyOnWriteArrayList<>();
-
-    @Override
-    public List<Proxy> select(URI uri) {
-      requests.add(uri);
-      return List.of(Proxy.NO_PROXY);
-    }
-
-    @Override
-    public void connectFailed(URI uri, SocketAddress address, IOException failure) {}
   }
 }

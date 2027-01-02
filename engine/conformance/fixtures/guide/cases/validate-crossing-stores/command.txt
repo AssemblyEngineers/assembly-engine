@@ -1,0 +1,5 @@
+validate
+--snapshot
+bda5
+--registry
+9e13

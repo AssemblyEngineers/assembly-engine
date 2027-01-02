@@ -1,0 +1,3 @@
+validate
+--snapshot
+99

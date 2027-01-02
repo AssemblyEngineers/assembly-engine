@@ -292,7 +292,7 @@
     "StandingFinding": {
       "description": "A finding with what it means for the design.",
       "type": "object",
-      "required": ["cause", "code", "message", "standing"],
+      "required": ["cause", "code", "explanation", "message", "standing"],
       "additionalProperties": false,
       "properties": {
         "cause": {
@@ -317,6 +317,19 @@
         "column": {
           "type": "integer",
           "minimum": 1
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        "cells_omitted": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "explanation": {
+          "$ref": "#/$defs/explanation"
         },
         "standing": {
           "enum": ["error", "warning", "pending"]
@@ -326,37 +339,6 @@
     "Code": {
       "type": "string",
       "pattern": "^AE[1-8][0-9]{3}$"
-    },
-    "Finding": {
-      "description": "A finding as every command prints it in an event.",
-      "type": "object",
-      "required": ["cause", "code", "message"],
-      "additionalProperties": false,
-      "properties": {
-        "cause": {
-          "$ref": "#/$defs/Text"
-        },
-        "code": {
-          "$ref": "#/$defs/Code"
-        },
-        "message": {
-          "$ref": "#/$defs/Text"
-        },
-        "name": {
-          "$ref": "#/$defs/Text"
-        },
-        "path": {
-          "$ref": "#/$defs/Text"
-        },
-        "line": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "column": {
-          "type": "integer",
-          "minimum": 1
-        }
-      }
     },
     "Refused": {
       "type": "object",
@@ -370,7 +352,7 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/Finding"
+            "$ref": "#/$defs/finding"
           }
         }
       }
@@ -418,6 +400,300 @@
               }
             }
           ]
+        }
+      }
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "standing",
+        "category",
+        "summary",
+        "source",
+        "facts",
+        "details",
+        "steps",
+        "primary",
+        "related",
+        "fixes",
+        "root",
+        "references"
+      ],
+      "properties": {
+        "standing": {
+          "enum": [
+            "error",
+            "warning",
+            "pending"
+          ]
+        },
+        "category": {
+          "enum": [
+            "source",
+            "input",
+            "component",
+            "environment",
+            "engine"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "value"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "example"
+            ],
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "example": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "primary": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/sourcePlace"
+            }
+          ]
+        },
+        "related": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourcePlace"
+          }
+        },
+        "fixes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "effect",
+              "preferred",
+              "edits"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string"
+              },
+              "preferred": {
+                "type": "boolean"
+              },
+              "edits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "path",
+                    "start",
+                    "end",
+                    "text"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "$ref": "#/$defs/sourcePosition"
+                    },
+                    "end": {
+                      "$ref": "#/$defs/sourcePosition"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "root": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/finding"
+            }
+          ]
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cause",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "cause": {
+          "type": "string",
+          "minLength": 1
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^AE[1-8][0-9]{3}$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          }
+        },
+        "cells_omitted": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "steps": {
+          "$ref": "#/$defs/steps"
+        },
+        "explanation": {
+          "$ref": "#/$defs/explanation"
+        }
+      }
+    },
+    "point": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": -2147483648,
+        "maximum": 2147483647
+      }
+    },
+    "sourcePlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "start",
+        "end",
+        "message"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/$defs/sourcePosition"
+        },
+        "end": {
+          "$ref": "#/$defs/sourcePosition"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "sourcePosition": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "steps": {
+      "description": "The commands an ambiguous_solver finding names: one for each element the run had picked a solver for before the ambiguous one, then one for each solver of that element.",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "example"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "example": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     }

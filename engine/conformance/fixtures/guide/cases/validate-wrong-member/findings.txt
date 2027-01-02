@@ -1,0 +1,2 @@
+AE2003 missing bay/wall.ae 1:1
+AE2003 unknown bay/wall.ae 6:3

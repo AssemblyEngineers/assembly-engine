@@ -1,0 +1,8 @@
+warning[AE4091]: The cells of bay.floor leave a component of blocks in the air.
+ --> bay/floor.ae:1:7
+  |
+1 | cells floor {
+  |       ^^^^^
+  = help: Nothing needs fixing when the component is meant to float, as the game lets most blocks do. Otherwise build a support under it, or join it to ground or to a block that stands on ground.
+No problems found in assembly `bay`, 1 warning.
+Checked: the locked extensions, the design files, the names that refer to other elements, the block packs against the server's blocks, block names, cells that two files both want and the blocks in the world.

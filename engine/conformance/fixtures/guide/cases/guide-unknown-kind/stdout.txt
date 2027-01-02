@@ -1,0 +1,2 @@
+error[AE8032]: No element kind here is named nosuch.
+  = help: Run ae guide for the list of kinds. If the kind belongs to an extension, run the command in a world whose uses list names that extension.

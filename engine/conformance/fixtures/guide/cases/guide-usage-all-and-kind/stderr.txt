@@ -1,0 +1,2 @@
+error[AE1003]: `--all` does not go with `cells`.
+  = help: Usage: ae guide [<kind>...] [--all] [--help]

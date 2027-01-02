@@ -1,0 +1,18 @@
+error[AE1001]: `bay/wall.ae` ends before `cells wall` is closed: the `{` on line 1 has no matching `}`.
+ --> bay/wall.ae:3:1
+  |
+3 | 
+  | ^
+ --> bay/wall.ae:1:12: This `{` is never closed.
+  |
+1 | cells wall {
+  |            -
+  = note: Open line 1
+  = note: Unclosed 2
+  = help: Add the missing `}` and the 1 after it where `cells wall` should end. Only you know where that is, so no edit is offered.
+1 problem found in assembly `bay`.
+Checked: the locked extensions, the design files.
+Not checked:
+- the names that refer to other elements (after the problems above are fixed)
+- the block packs against the server's blocks (needs --registry)
+- block names, cells that two files both want and the blocks in the world (needs --snapshot and --registry)

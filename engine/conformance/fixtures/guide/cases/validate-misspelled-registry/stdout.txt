@@ -1,0 +1,19 @@
+warning[AE4091]: The cells of bay.floor leave a component of blocks in the air.
+ --> bay/floor.ae:1:7
+  |
+1 | cells floor {
+  |       ^^^^^
+  = help: Nothing needs fixing when the component is meant to float, as the game lets most blocks do. Otherwise build a support under it, or join it to ground or to a block that stands on ground.
+error[AE5001]: `cells wall` sets `minecraft:stoen`, which the selected registry does not list, so the server would not know the block. Did you mean `minecraft:stone`?
+ --> bay/wall.ae:1:7
+  |
+1 | cells wall {
+  |       ^^^^
+ --> bay/wall.ae:6:11: The block id the registry does not list.
+  |
+6 |   block = "minecraft:stoen"
+  |           -----------------
+  = note: Block minecraft:stoen
+  = help: Use `minecraft:stone`.
+1 problem found in assembly `bay`, 1 warning.
+Checked: the locked extensions, the design files, the names that refer to other elements, the block packs against the server's blocks, block names, cells that two files both want and the blocks in the world.

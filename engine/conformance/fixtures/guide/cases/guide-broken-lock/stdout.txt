@@ -1,0 +1,3 @@
+error[AE8005]: `world.lock` cannot be loaded (not a value), so no kind it would register is available and no design file can be bound.
+ --> world.lock
+  = help: Fix `world.lock` so it is a JSON object of `components` and `libraries`.
