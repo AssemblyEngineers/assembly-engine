@@ -1619,7 +1619,7 @@ class ClaimHistoryTest {
     metadata.put("request", new JsonString(print));
     metadata.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
     Files.write(file, CanonicalJson.write(new JsonObject(metadata)));
-    install(FIRST, earlier, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    installEarlierOwner(earlier);
   }
 
   /// The failure remains mandatory even when its only surviving neighbor lies outside selection.
@@ -1627,7 +1627,7 @@ class ClaimHistoryTest {
       throws IOException {
     earlierFailure(DIMENSION, written, skipped);
     var full = assertThrows(ClaimDesign.Refusal.class, this::read);
-    assertTrue(full.getMessage().contains(reason));
+    assertTrue(full.getMessage().contains(reason), full.getMessage());
     try (var _ = IndexFiles.planningLock(world)) {
       var inventory = inventory();
       var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts());
@@ -1690,6 +1690,14 @@ class ClaimHistoryTest {
     Files.delete(second.resolve("claims.json"));
     Files.delete(second.resolve("receipt.json"));
     Files.delete(second);
+    installEarlierOwner(earlier);
+    assertEquals(Map.of(P, earlier), read());
+    assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
+    assertEquals(Map.of(), read());
+  }
+
+  /// The last ordinary receipt binds the manifest before activation added companions and heads.
+  private void installEarlierOwner(State earlier) throws IOException {
     install(FIRST, earlier, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
     var manifest = fields(Files.readAllBytes(ownership.resolve("manifest.json")));
     manifest.remove("claims");
@@ -1700,9 +1708,6 @@ class ClaimHistoryTest {
     var print = Fingerprint.of(CanonicalJson.write(new JsonObject(manifest))).text();
     fields.put("index", new JsonObject(Map.of("after", new JsonString(print))));
     Files.write(receipt, CanonicalJson.write(new JsonObject(fields)));
-    assertEquals(Map.of(P, earlier), read());
-    assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
-    assertEquals(Map.of(), read());
   }
 
   @Test
