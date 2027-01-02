@@ -35,8 +35,8 @@ public final class Syntax {
   /// An integer, spelled as the file spells it.
   public record IntegerValue(int offset, String text) implements Scalar {}
 
-  /// A decimal or a fraction. An ordinary list never holds one. A bracketed input may hold
-  /// one so binding can identify the supplied value that fails a position check.
+  /// A decimal or a fraction. An ordinary list never holds one. A bracketed input may hold one so
+  /// binding can identify the supplied value that fails a position check.
   public sealed interface NumberValue extends Value permits DecimalValue, FractionValue {
     /// The number as the file spells it.
     String text();
@@ -145,8 +145,8 @@ public final class Syntax {
       Name keyword, Name name, Optional<Parameters> parameters, RecordValue body, int end)
       implements Entry {}
 
-  /// A block, possibly a definition, a call or both. A call without braces has an empty body
-  /// at its end for traversal. Only a written body has a source range.
+  /// A block, possibly a definition, a call or both. A call without braces has an empty body at its
+  /// end for traversal. Only a written body has a source range.
   public record Block(
       Name type,
       Name name,
