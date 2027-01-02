@@ -69,6 +69,7 @@ public final class ExpansionIndex {
       if (namespace == Namespace.ELEMENT) elements.put(element, immutable);
     }
 
+    /// Keep both namespaces searchable by written range, but reserve only generated element names.
     void name(SourceChain written, String name, Namespace namespace) {
       instances.computeIfAbsent(written.token(), _ -> new ArrayList<>()).add(name);
       if (namespace == Namespace.ELEMENT && ExpansionIndex.generated(written)) {

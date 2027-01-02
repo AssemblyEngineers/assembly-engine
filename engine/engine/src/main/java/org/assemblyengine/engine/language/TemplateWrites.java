@@ -14,12 +14,28 @@ final class TemplateWrites {
   static Optional<MemberEdit.Template> refusal(Parsed file, Place.Position start) {
     if (!file.source().path().equals(start.path())) return Optional.empty();
     for (var block : file.blocks()) {
-      var header = block.declaration().map(Syntax.Declaration::keyword).orElse(block.type());
-      if (before(start, Positions.at(file.source(), header.offset()))
-          || !before(start, Positions.at(file.source(), block.end()))) continue;
-      return refusal(file, block);
+      if (contains(file, block, start)) return refusal(file, targeted(file, block, start));
     }
     return Optional.empty();
+  }
+
+  /// Follow the requested token through protected children. A request for the enclosing block
+  /// leaves the owner in place so its first protected call can explain the refusal.
+  private static Syntax.Block targeted(Parsed file, Syntax.Block block, Place.Position start) {
+    for (var entry : block.body().entries()) {
+      if (entry instanceof Syntax.Block child
+          && contains(file, child, start)
+          && TemplateExpansion.needed(child)) {
+        return targeted(file, child, start);
+      }
+    }
+    return block;
+  }
+
+  private static boolean contains(Parsed file, Syntax.Block block, Place.Position start) {
+    var header = block.declaration().map(Syntax.Declaration::keyword).orElse(block.type());
+    return !before(start, Positions.at(file.source(), header.offset()))
+        && before(start, Positions.at(file.source(), block.end()));
   }
 
   private static boolean before(Place.Position left, Place.Position right) {
