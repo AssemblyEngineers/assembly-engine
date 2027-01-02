@@ -24,7 +24,7 @@ final class UsageText {
   private static final Pattern PLAIN_WORD = Pattern.compile("(?!=)[A-Za-z0-9_./:,=@%+-]+");
 
   /// The commands that take `--short`.
-  static final List<String> SHORT_COMMANDS = List.of("fmt", "fix", "plan", "solve");
+  static final List<String> SHORT_COMMANDS = List.of("fmt", "fix", "validate", "plan", "solve");
 
   private static final String USAGE = "Usage: ";
 

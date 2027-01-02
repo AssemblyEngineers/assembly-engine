@@ -195,6 +195,11 @@ final class CommandLog {
       case Event.ViewFailed failed -> refused(List.of(failed.finding()));
       case Event.Warned warned -> findings(Level.INFO, "warning", warned.findings());
       case Event.Planned planned -> findings(Level.INFO, "warning", planned.findings());
+      case Event.Validated validated ->
+          findings(
+              validated.validation().valid() ? Level.INFO : Level.WARN,
+              validated.validation().valid() ? "warning" : "refused",
+              validated.validation().plainFindings());
       case Event.Checked checked -> checked(checked.verdict());
       case Event.Diffed diffed -> diffed(diffed.verdict());
       case Event.Started _,
@@ -217,6 +222,8 @@ final class CommandLog {
           Event.InfoStarted _,
           Event.QueryStarted _,
           Event.HeightsStarted _,
+          Event.GuideStarted _,
+          Event.ValidateStarted _,
           Event.NoteStarted _,
           Event.ExplainStarted _,
           Event.ComponentStarted _,
@@ -249,6 +256,7 @@ final class CommandLog {
           Event.Informed _,
           Event.QueryAnswered _,
           Event.HeightsAnswered _,
+          Event.GuideAnswered _,
           Event.Noted _,
           Event.Explained _,
           Event.SolveFinished _,

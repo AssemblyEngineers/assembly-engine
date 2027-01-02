@@ -18,6 +18,7 @@ import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.FormatMode;
+import org.assemblyengine.engine.command.Guide;
 import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.command.KitHeights;
 import org.assemblyengine.engine.command.PruneRequest;
@@ -39,9 +40,9 @@ import org.assemblyengine.engine.layout.WorldView;
 ///
 /// The records are grouped by the command that emits them, in the order the commands appear in
 /// [EventJson]: `ae fmt`, `fix`, `fetch`, `prune snapshots`, `prune scene`, `plan`, `apply`,
-/// `rollback`, `check`, `index`, `render`, `assets build`, `info`, `query`, `receipt note`,
-/// `explain`, `component add` and `component remove`, then the view of `ae render` that finished
-/// without an image, the refusal and the failure.
+/// `rollback`, `check`, `index`, `render`, `assets build`, `info`, `query`, `kit heights`, `guide`,
+/// `validate`, `receipt note`, `explain`, `component add` and `component remove`, then the view of
+/// `ae render` that finished without an image, the refusal and the failure.
 sealed interface Event {
   /// A conversion preview, confirmation or recovery returns one complete canonical object.
   ///
@@ -305,6 +306,22 @@ sealed interface Event {
 
   /// The written kit and any resolved heights.
   record HeightsAnswered(KitHeights result) implements Event {}
+
+  /// `ae guide` began, with the kinds the command line names. None stands for the language page.
+  record GuideStarted(List<String> kinds) implements Event {
+    public GuideStarted {
+      kinds = List.copyOf(kinds);
+    }
+  }
+
+  /// `ae guide` described the language or the kinds it was asked for.
+  record GuideAnswered(Guide guide) implements Event {}
+
+  /// `ae validate` began to check the designs of this assembly.
+  record ValidateStarted(String assembly) implements Event {}
+
+  /// `ae validate` ran every check that it had the stored files for.
+  record Validated(Validation validation) implements Event {}
 
   /// `ae receipt note` began, before it read anything, with the plan the command line names. It
   /// fires no progress, since a note is one record.

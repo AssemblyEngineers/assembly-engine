@@ -92,6 +92,11 @@ final class EventJson {
       case Event.QueryAnswered answered -> queried(answered.answer());
       case Event.HeightsStarted started -> started("kit heights", "path", text(started.path()));
       case Event.HeightsAnswered answered -> finished(answered.result().json());
+      case Event.GuideStarted started -> started("guide", "kinds", strings(started.kinds()));
+      case Event.GuideAnswered answered -> finished(answered.guide().json());
+      case Event.ValidateStarted started ->
+          started("validate", "assembly", text(started.assembly()));
+      case Event.Validated validated -> finished(validated.validation().json());
       case Event.NoteStarted started -> started("receipt note", "plan_id", text(started.planId()));
       case Event.Noted noted -> noted(noted);
       case Event.ExplainStarted started -> started("explain", "code", text(started.code()));

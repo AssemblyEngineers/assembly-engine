@@ -232,6 +232,8 @@ final class EventSink {
           Event.InfoStarted _,
           Event.QueryStarted _,
           Event.HeightsStarted _,
+          Event.GuideStarted _,
+          Event.ValidateStarted _,
           Event.NoteStarted _,
           Event.ExplainStarted _,
           Event.ComponentStarted _,
@@ -272,6 +274,11 @@ final class EventSink {
       case Event.Informed informed -> informed(informed.info());
       case Event.QueryAnswered answered -> queried(answered.answer());
       case Event.HeightsAnswered answered -> out.print(answered.result().text());
+      case Event.GuideAnswered answered -> out.print(answered.guide().text());
+      case Event.Validated validated -> {
+        findings(validated.validation().plainFindings());
+        out.print(validated.validation().summary());
+      }
       case Event.Noted noted -> out.print("noted: " + noted.path() + "\n");
       case Event.Explained explained -> explained(explained.entry());
       case Event.ViewFailed failed -> finding(failed.finding());

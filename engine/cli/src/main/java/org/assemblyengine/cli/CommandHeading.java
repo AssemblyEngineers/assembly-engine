@@ -18,7 +18,7 @@ record CommandHeading(String title, List<String> commands) {
       List.of(
           of("Start a world", "world", "component"),
           of("Read the server", "info", "fetch", "query"),
-          of("Design", "fmt", "fix", "kit", "solve", "explain"),
+          of("Design", "guide", "fmt", "fix", "validate", "kit", "solve", "explain"),
           of("Plan and look", "plan", "assets", "render"),
           of("Change the world", "receipt", "apply", "check", "rollback", "index"),
           of("Keep it small", "prune"),

@@ -62,8 +62,10 @@ record HelpExample(String line, Optional<Next> next) {
                   + BREAK
                   + "--dimension minecraft:overworld --cx 0 --cz 0 --count-x 2 --count-z 2"),
           alone("ae query", " --snapshot 3f9a2c1e --min 0,64,0 --max 15,64,15"),
+          alone("ae guide", " cells"),
           alone("ae fmt", ""),
           alone("ae fix", ""),
+          alone("ae validate", " --registry 7b1d04aa"),
           alone("ae kit heights", " kits/timber.aekit"),
           alone("ae solve", " --assembly bay melody --component sample.chime --solver tune"),
           alone("ae explain", " AE1003"),

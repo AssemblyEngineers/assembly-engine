@@ -28,7 +28,7 @@ public record Guide(JsonObject json, String text) {
   ///
   /// @param version the version of the tool that prints the guide
   /// @param kinds the kinds to describe in full without the language, in the order to print them,
-  ///     or none for the language and every kind
+  ///   or none for the language and every kind
   /// @param detail how much to say about the kinds when none is named
   public record Query(String version, List<String> kinds, Detail detail) {
     /// Copies the names.

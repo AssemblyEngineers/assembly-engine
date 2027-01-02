@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -35,6 +36,30 @@ final class WorldCommand {
   private interface Selection<T> {
     /// Resolve the command target or report the directory that prevented selection.
     T select(Path directory) throws IOException;
+  }
+
+  /// Runs `inside` with the world that holds the directory, or `outside` where there is none.
+  static ExitCode runInsideOrOutside(
+      Path directory,
+      EventSink events,
+      Operation<WorldLayout> inside,
+      SiteCommand.Attempt outside) {
+    try {
+      if (hasWorldHeader(directory)) return run(directory, events, inside);
+    } catch (WorldView.Invalid interrupted) {
+      events.worldFailure(interrupted);
+      return ExitCode.REFUSED;
+    }
+    return SiteCommand.reportingFailure(events, outside);
+  }
+
+  /// During conversion or undo the header can be absent even while the enclosing root is fenced.
+  private static boolean hasWorldHeader(Path directory) throws WorldView.Invalid {
+    for (Path parent = directory.toAbsolutePath(); parent != null; parent = parent.getParent()) {
+      WorldLayout.checkFence(parent);
+      if (Files.exists(parent.resolve("world.ae"), LinkOption.NOFOLLOW_LINKS)) return true;
+    }
+    return false;
   }
 
   /// Reject an invalid or original root before starting work or acquiring the world lock.

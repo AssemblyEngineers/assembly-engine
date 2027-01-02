@@ -51,8 +51,7 @@ public final class GuideText {
   /// @param assembly the folder of the designs
   /// @param components the extensions that the world names, in its order
   /// @param metadata the declarations of every installed extension
-  public record World(
-      String assembly, List<Component> components, EditorResult.Metadata metadata) {
+  public record World(String assembly, List<Component> components, EditorResult.Metadata metadata) {
     /// Copies the extensions.
     public World {
       components = List.copyOf(components);
@@ -61,7 +60,8 @@ public final class GuideText {
 
   /// Answers a request in a folder that belongs to no world.
   public static Outcome<Guide> withoutWorld(Guide.Query query) {
-    return answer(new Scope(ANY_ASSEMBLY, List.of(), GuideKinds.builtIn(), GuidePage.newWorld()), query);
+    return answer(
+        new Scope(ANY_ASSEMBLY, List.of(), GuideKinds.builtIn(), GuidePage.newWorld()), query);
   }
 
   /// Answers a request in a world. Extensions that the world does not name are left out.
@@ -195,7 +195,8 @@ public final class GuideText {
   private static void append(StringBuilder text, Member member, String indent) {
     var sentences = new ArrayList<String>();
     member.description().ifPresent(sentences::add);
-    boolean described = member.choices().stream().anyMatch(choice -> !choice.description().isEmpty());
+    boolean described =
+        member.choices().stream().anyMatch(choice -> !choice.description().isEmpty());
     if (member.choices().isEmpty()) {
       if (!member.write().isEmpty()) sentences.add(member.write());
     } else {

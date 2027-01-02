@@ -108,19 +108,20 @@ final class GuideKinds {
   private static Entry builtIn(String kind, KernelDocs.Block docs) {
     Set<String> optional = Binder.editorOptionalMembers(kind);
     var members = new ArrayList<Member>();
-    Binder.editorMembers(kind).forEach((name, type) -> {
-      String written = docs.members().get(name);
-      String text =
-          written != null && written.startsWith(OPTIONAL)
-              ? written.substring(OPTIONAL.length())
-              : written;
-      members.add(
-          member(
-              new Declared(name, type, optional.contains(name), List.of(), null, NameRule.NONE),
-              MemberPresentation.EMPTY,
-              text,
-              List.of()));
-    });
+    Binder.editorMembers(kind)
+        .forEach((name, type) -> {
+          String written = docs.members().get(name);
+          String text =
+              written != null && written.startsWith(OPTIONAL)
+                  ? written.substring(OPTIONAL.length())
+                  : written;
+          members.add(
+              member(
+                  new Declared(name, type, optional.contains(name), List.of(), null, NameRule.NONE),
+                  MemberPresentation.EMPTY,
+                  text,
+                  List.of()));
+        });
     // The editor's text sends its reader to the hover for the members of a group.
     String summary =
         kind.equals(SETTINGS)
@@ -142,30 +143,31 @@ final class GuideKinds {
   private static Entry declared(Kind kind) {
     Set<String> solved = kind.solved().orElse(Set.of());
     var members = new ArrayList<Member>();
-    kind.members().forEach((name, type) -> {
-      MemberPresentation facts = kind.presentation().member(name);
-      var declared =
-          new Declared(
-              name,
-              type,
-              kind.optional().contains(name),
-              kind.choices().getOrDefault(name, List.of()),
-              kind.names().get(name),
-              kind.rules().getOrDefault(name, NameRule.NONE));
-      Member member =
-          member(
-              declared,
-              facts,
-              MemberHelp.legacyDescription(kind, name).orElse(null),
-              kind.fields().getOrDefault(name, List.of()));
-      members.add(
-          solved.contains(name)
-              ? solvedMember(member)
-              : kind.namedDefault(name)
-                  .map(value -> type.equals("DATA_FILE") ? quoted(value) : value)
-                  .map(value -> withDefault(member, value))
-                  .orElse(member));
-    });
+    kind.members()
+        .forEach((name, type) -> {
+          MemberPresentation facts = kind.presentation().member(name);
+          var declared =
+              new Declared(
+                  name,
+                  type,
+                  kind.optional().contains(name),
+                  kind.choices().getOrDefault(name, List.of()),
+                  kind.names().get(name),
+                  kind.rules().getOrDefault(name, NameRule.NONE));
+          Member member =
+              member(
+                  declared,
+                  facts,
+                  MemberHelp.legacyDescription(kind, name).orElse(null),
+                  kind.fields().getOrDefault(name, List.of()));
+          members.add(
+              solved.contains(name)
+                  ? solvedMember(member)
+                  : kind.namedDefault(name)
+                      .map(value -> type.equals("DATA_FILE") ? quoted(value) : value)
+                      .map(value -> withDefault(member, value))
+                      .orElse(member));
+        });
     var notes = new ArrayList<String>();
     kind.nestedBlocks().stream().map(GuideKinds::nested).forEach(notes::add);
     kind.reads().stream().map(read -> sentence(HoverDocs.readText(read))).forEach(notes::add);
@@ -229,8 +231,7 @@ final class GuideKinds {
       List<Field> fields) {
     MemberHelp.ValueHelp help =
         MemberHelp.memberHelp(declared.name(), facts, declared.type(), declared.names());
-    String write =
-        (help.syntax() + " " + help.guidance().orElse("")).strip();
+    String write = (help.syntax() + " " + help.guidance().orElse("")).strip();
     var notes = new ArrayList<String>();
     condition(facts).ifPresent(notes::add);
     target(declared.rule()).ifPresent(notes::add);
@@ -376,7 +377,11 @@ final class GuideKinds {
     var text = new StringBuilder(word).append(' ').append(name).append(" {\n");
     for (Member member : members) {
       if (member.presence() != Presence.REQUIRED) continue;
-      text.append("  ").append(member.name()).append(" = ").append(placeholder(member)).append('\n');
+      text.append("  ")
+          .append(member.name())
+          .append(" = ")
+          .append(placeholder(member))
+          .append('\n');
     }
     return text.append('}').toString();
   }

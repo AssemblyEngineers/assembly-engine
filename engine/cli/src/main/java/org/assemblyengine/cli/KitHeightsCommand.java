@@ -1,16 +1,12 @@
 package org.assemblyengine.cli;
 
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.engine.Engine;
-import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.KitHeights;
 import org.assemblyengine.engine.core.UsageCause;
-import org.assemblyengine.engine.layout.WorldView;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -78,32 +74,14 @@ final class KitHeightsCommand implements SiteCommand, ArgumentOrder.OptionsToget
     var request = Optional.ofNullable(role).map(name -> new KitHeights.Request(name, height));
     var query =
         new KitHeights.Query(path, Optional.empty(), Optional.ofNullable(registry), request);
-    try {
-      if (hasWorldHeader(site)) {
-        return WorldCommand.run(
-            site,
-            events,
-            layout ->
-                SiteCommand.finish(
-                    events, new Engine(layout).kitHeights(query), Event.HeightsAnswered::new));
-      }
-    } catch (WorldView.Invalid interrupted) {
-      events.worldFailure(interrupted);
-      return ExitCode.REFUSED;
-    }
-    return SiteCommand.reportingFailure(
+    return WorldCommand.runInsideOrOutside(
+        site,
         events,
+        layout ->
+            SiteCommand.finish(
+                events, new Engine(layout).kitHeights(query), Event.HeightsAnswered::new),
         () ->
             SiteCommand.finish(
                 events, new Engine(site).kitHeights(query), Event.HeightsAnswered::new));
-  }
-
-  /// During conversion or undo the header can be absent even while the enclosing root is fenced.
-  private static boolean hasWorldHeader(Path directory) throws WorldView.Invalid {
-    for (Path parent = directory.toAbsolutePath(); parent != null; parent = parent.getParent()) {
-      WorldLayout.checkFence(parent);
-      if (Files.exists(parent.resolve("world.ae"), LinkOption.NOFOLLOW_LINKS)) return true;
-    }
-    return false;
   }
 }
