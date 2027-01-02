@@ -5,4 +5,4 @@ error[AE1001]: Members are written with `=`, so `rate:` should be `rate =`.
   |       ^
   = note: Character `:`
   = note: Expected a member such as `block = "minecraft:stone"`, or `}` to close the block
-  = help: Write `rate =` instead of `rate:`.
+  = help: Certain fix. Write `rate =` instead of `rate:`.
