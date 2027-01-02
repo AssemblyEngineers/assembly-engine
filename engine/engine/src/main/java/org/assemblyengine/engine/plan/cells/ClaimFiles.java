@@ -193,7 +193,7 @@ final class ClaimFiles {
       local.put(name, role);
     });
     var json = new ClaimJson(local);
-    var rows = root.build(() -> checkHistory(PackedReceiptRows.read(root, json)));
+    var rows = root.build(() -> checkHistory(PackedReceiptRows.read(root, json::readPackedState)));
     if (!local.equals(json.usedRoles()))
       throw root.member("roles").mismatch("must contain only referenced roles");
     return new Receipt(local, rows);

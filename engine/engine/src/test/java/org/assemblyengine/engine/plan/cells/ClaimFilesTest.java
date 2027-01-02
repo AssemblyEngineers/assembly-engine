@@ -4,14 +4,19 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
@@ -25,6 +30,7 @@ import org.assemblyengine.engine.plan.compose.Lowered.Standing;
 import org.assemblyengine.engine.plan.compose.PlanCell.Owner;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry.Direction;
@@ -99,6 +105,32 @@ class ClaimFilesTest {
     assertEquals(List.of(), receipt(empty));
   }
 
+  @Test
+  void decodesEachEntryOncePerReceiptAcrossBothSides() {
+    var first = files.get(1);
+    var state = firstState(first);
+    var text =
+        first
+            .replace("[1,1,1,0,1]", "[1,1,1,0,1],[2,1,1,1,2],[3,1,1,2,1],[4,1,1,1,0]")
+            .replace(state, state + "," + state.replace(FIRST, "r-000000000002"));
+    var accepted = (ReadResult.Accepted) CanonicalJson.read(text.getBytes(UTF_8));
+    var root = Tree.of(accepted.value(), Cause.INVALID_MEMBERS, "claims.json");
+    var decoded = new ArrayList<Position>();
+    var json = new ClaimJson(ROLES);
+    for (int read = 0; read < 2; read++) {
+      decoded.clear();
+      var rows =
+          PackedReceiptRows.read(
+              root,
+              (node, at) -> {
+                decoded.add(at);
+                return json.readPackedState(node, at);
+              });
+      assertEquals(List.of(P, new Position(2, 1, 1)), decoded);
+      assertArrayEquals(text.getBytes(UTF_8), ClaimFiles.writeReceipt(WORLD, "amber", ROLES, rows));
+    }
+  }
+
   /// Sharing a table entry cannot extend a multi-cell unit beyond its listed positions.
   @Test
   void keepsAbsoluteUnitsAndChecksMembershipAtEveryUse() {
@@ -112,6 +144,37 @@ class ClaimFilesTest {
     assertEquals(rows.getFirst().after(), rows.getLast().after());
     refuses(() -> receipt(text.replace("[2,1,1,0,1]", "[3,1,1,0,1]")));
     refuses(() -> receipt(text.replace("[[1,1,1],[2,1,1]]", "[[2,1,1],[1,1,1]]")));
+  }
+
+  @Test
+  void expandsOnlySingletonsInAMixedState() {
+    var base = receipt(files.get(1)).getFirst().after().orElseThrow();
+    var second = new Position(2, 1, 1);
+    var owner = new Owner("amber.b", ROLES.get("test:body"));
+    var setter =
+        new Setter(
+            owner.element(), base.result().content(), Optional.of(owner), Standing.STRUCTURE);
+    var absolute =
+        new Contribution(
+            setter, List.of(P, second), List.of(), Optional.of(FIRST), Optional.empty());
+    var result = new Result(setter.content(), Optional.of(owner), List.of());
+    var state =
+        new State(
+            base.original(),
+            List.of(base.claims().getFirst(), absolute),
+            result,
+            Optional.empty(),
+            Optional.empty());
+    var first = new HistoryRow(P, Optional.empty(), Optional.of(state));
+    var text =
+        new String(ClaimFiles.writeReceipt(WORLD, "amber", ROLES, List.of(first)), UTF_8)
+            .replace("[1,1,1,0,1]", "[1,1,1,0,1],[2,1,1,1,0]");
+    var rows = receipt(text);
+    var claims = rows.getLast().before().orElseThrow().claims();
+    assertEquals(List.of(second), claims.getFirst().unit());
+    assertEquals(absolute, claims.getLast());
+    assertArrayEquals(text.getBytes(UTF_8), ClaimFiles.writeReceipt(WORLD, "amber", ROLES, rows));
+    refuses(() -> receipt(text.replace("[2,1,1,1,0]", "[3,1,1,1,0]")));
   }
 
   /// Each mutation leaves the surrounding evidence intact to exercise the packed reader.
@@ -284,6 +347,10 @@ class ClaimFilesTest {
     var text = new String(receiptBytes, UTF_8);
     assertEquals(plans, plan(new String(planBytes, UTF_8)));
     assertEquals(receipts, receipt(text));
+    var repeated = text.replace("[1,1,1,0,1]", "[1,1,1,0,1],[2,1,1,0,1]");
+    var failure = assertThrows(Abort.class, () -> receipt(repeated));
+    assertTrue(failure.refusal().reason().contains("/rows/1"));
+    assertTrue(failure.refusal().reason().contains("Support conditions differ"));
     assertEquals(chunks, chunk(new String(chunkBytes, UTF_8)));
     assertArrayEquals(receiptBytes, ClaimFiles.writeReceipt(WORLD, "amber", ROLES, receipt(text)));
     for (var bad :
