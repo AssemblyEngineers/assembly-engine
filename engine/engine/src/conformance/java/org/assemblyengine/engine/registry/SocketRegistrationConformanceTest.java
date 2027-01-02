@@ -10,6 +10,7 @@ import fixture.sockets.cases.Cases;
 import fixture.sockets.duplicate.Duplicate;
 import fixture.sockets.failure.Failure;
 import fixture.sockets.first.First;
+import fixture.sockets.inherited.Inherited;
 import fixture.sockets.music.Music;
 import fixture.sockets.music.Music.OtherTone;
 import fixture.sockets.music.Music.Tone;
@@ -40,6 +41,21 @@ class SocketRegistrationConformanceTest {
     assertEquals(List.of("a2 at 0", "a_1 at 1"), notes(load()));
     site().trio("sample.zulu", "sample.alpha");
     assertEquals(List.of("a2 at 0", "a_1 at 1"), notes(load()));
+  }
+
+  @Test
+  void aProviderWithAnExtraApiInterfaceAnswersThroughThePublicSocketType() throws Exception {
+    var site = site();
+    site.add(
+        OWNER,
+        Inherited.class,
+        List.of(),
+        List.of(Inherited.class.getPackageName()),
+        Inherited.BASE,
+        Inherited.Tone.class,
+        Inherited.Provider.class);
+    site.lock();
+    assertEquals(List.of(), kind(load(), "solo").lower(null));
   }
 
   @Test
