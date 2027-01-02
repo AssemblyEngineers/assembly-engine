@@ -72,6 +72,8 @@ Use the same block boundaries, capture, strict reads, token checks and trial lim
 as for tested edits. Also check the block against its actual member declarations
 in the supplying scope, including required and optional members, nested records
 and values. A grammatical reading that leaves a field in the wrong record fails.
+An alternative that depends on an unverified reference, file or scope is still
+possible. Its uncertainty prevents another reading from establishing uniqueness.
 If several gaps work, none works, the declarations or other necessary facts are
 unavailable, or the trials run out, identify the open block and leave the position
 to the author. The linked boundary is evidence of where reading stopped. This
