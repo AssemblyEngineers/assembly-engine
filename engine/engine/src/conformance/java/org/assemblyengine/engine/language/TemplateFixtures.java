@@ -157,15 +157,11 @@ final class TemplateFixtures {
     return files;
   }
 
-  Outcome<BoundSite> measure(String design, int limit) {
-    return Binder.bindWorld(world, files(design, "", ""), kinds, path -> false, List.of(), limit);
-  }
-
-  Outcome<Integer> preflight(String design, int limit) {
+  Outcome<Integer> preflight(String design) {
     var binder = new Binder(kinds, path -> false, List.of());
     var graph = new TemplateGraph(List.of(parse("main/design.ae", design)), binder);
     var findings = binder.sources().findings;
-    int units = new TemplateBudget(graph, limit).check();
+    int units = new TemplateBudget(graph).check();
     return findings.isEmpty() ? new Outcome.Done<>(units) : new Outcome.Refused<>(findings);
   }
 }

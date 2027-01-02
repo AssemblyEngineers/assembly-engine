@@ -42,7 +42,7 @@ Replace an instance at its written position. Retain the surrounding file and blo
 
 Check expansion limits before allocating the expansion. Admit at most 10,000 expanded rows per element, counting nested rows and literal records together in an element using the new forms. Bound expansion work as well, including chains with no rows and unused definitions. Count visits to definitions and emitted blocks, with a limit of 10,000 per written top-level instance, and use the existing nesting limit of 64 for the expanded body. Check counts without wrapping and stop at the first excess. Report the call that crosses the limit and its definition. A failed expansion produces no partial element.
 
-Before materializing any expansion, also check a total of 100,000 units per compile across the selected assembly and locked libraries. Charge each definition visit, emitted block and expanded record once, including copies in different instances and rows. Count unused definitions when checking their bodies. Include repeated calls even when a definition is cached. Use bounded counts that stop at the first excess, in binding order. Compute sizes over the acyclic graph without first constructing the copies. Reject the compile at the call crossing the limit and link its definition. Do not charge ordinary blocks outside the new forms. Ordinary designs retain their existing limits.
+Before materializing any expansion, also check a total of 1,000,000 units per compile across the selected assembly and locked libraries. Charge each definition visit, emitted block and expanded record once, including copies in different instances and rows. Count unused definitions when checking their bodies. Include repeated calls even when a definition is cached. Use bounded counts that stop at the first excess, in binding order. Compute sizes over the acyclic graph without first constructing the copies. Reject the compile at the call crossing the limit and link its definition. Do not charge ordinary blocks outside the new forms. Ordinary designs retain their existing limits.
 
 ## Named rows
 
@@ -99,7 +99,7 @@ Use the following messages and first steps with the actual names, limits and typ
 | AE2706 | The block already gives `at` to every row. | Remove the row argument or give `at` separately in each row. |
 | AE2707 | This block already has a row named `first`. | Give the row a distinct name. |
 | AE2707 | Row `first` of `beacon` would make another `beacon_first`. | Change the row or block name and update references. |
-| AE2708 | Expanding `column` exceeds the limit of 100,000 units for this compile. | Reduce the number of instances or the size of the templates. |
+| AE2708 | Expanding `column` exceeds the limit of 1,000,000 units for this compile. | Reduce the number of instances or the size of the templates. |
 | AE2709 | This block cannot use `each`. | Use named rows only in a template instance with a unique block name. |
 | AE8026 | The solve for `amber` stopped. Show the solver's reason with its marked value. | Read the report and correct the inputs or the solver. |
 

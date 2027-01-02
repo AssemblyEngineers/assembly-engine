@@ -44,19 +44,11 @@ class TemplateLimitsConformanceTest {
   @Test
   void compileTotalIncludesUnusedDefinitionsAndEveryCopy() throws IOException {
     assertInstanceOf(Outcome.Done.class, fixtures.bind(total(4998, 19)));
-    var refusal = fixtures.bind(total(4998, 20));
-    assertEquals(List.of(range(5023, 19, 24), range(1, 16, 21)), limit(refusal));
-    TemplateBindingConformanceTest.checkFindings(
-        total(4998, 20), refusal, List.of(read("limits/findings").lines().toList().getFirst()));
-  }
-
-  @Test
-  void trialLimitUsesTheSamePreflight() throws IOException {
-    assertEquals(new Outcome.Done<>(1_000_000), fixtures.preflight(total(4998, 199), 1_000_000));
-    var refusal = fixtures.preflight(total(4998, 200), 1_000_000);
+    assertEquals(new Outcome.Done<>(1_000_000), fixtures.preflight(total(4998, 199)));
+    var refusal = fixtures.bind(total(4998, 200));
     assertEquals(List.of(range(5203, 20, 25), range(1, 16, 21)), limit(refusal));
     TemplateBindingConformanceTest.checkFindings(
-        total(4998, 200), refusal, List.of(read("limits/findings").lines().toList().getLast()));
+        total(4998, 200), refusal, List.of(read("limits/findings").strip()));
   }
 
   @Test
@@ -92,7 +84,7 @@ class TemplateLimitsConformanceTest {
           .append('\n');
     }
     design.append("template pale = spare_10000");
-    assertEquals(447, limit(fixtures.bind(design.toString())).getFirst().start().line());
+    assertEquals(1414, limit(fixtures.bind(design.toString())).getFirst().start().line());
   }
 
   @Test
