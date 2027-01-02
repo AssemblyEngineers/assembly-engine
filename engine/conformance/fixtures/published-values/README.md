@@ -8,7 +8,7 @@ store byte unchanged.
 ## Common binding
 
 Require `["published_values"]` in the world feature list. Declare extension API
-0.5.33 and authoring API 0.2.21 for the component. Use one assembly `east` in
+0.5.35 and authoring API 0.2.22 for the component. Use one assembly `east` in
 `minecraft:overworld` with bounds
 from `[0,0,0]` through `[15,15,15]`. The component `test.spark` registers
 three kinds. All have one solved member `result`. The kind `source` declares
