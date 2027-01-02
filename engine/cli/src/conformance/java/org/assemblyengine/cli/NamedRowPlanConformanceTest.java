@@ -108,7 +108,10 @@ class NamedRowPlanConformanceTest {
     CaseFiles.assertSameFiles(plain, CaseFiles.read(answers));
 
     Files.writeString(design, ROWS.replace(MIDDLE, ""));
-    var bound = StaleRun.compile(site, StaleRun.inputs(site)).result().bound().orElseThrow();
+    // The removed element's answer would otherwise stop binding as an orphan (AE2342).
+    Files.delete(answers.resolve("rail_middle.answer"));
+    var result = StaleRun.compile(site, StaleRun.inputs(site)).result();
+    var bound = result.bound().orElseThrow(() -> new AssertionError(result.findings()));
     assertEquals(
         List.of("bay.main", "bay.rail_east", "bay.rail_west"),
         bound.elements().stream().map(element -> element.name()).sorted().toList());
