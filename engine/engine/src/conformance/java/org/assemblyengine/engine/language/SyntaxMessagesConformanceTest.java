@@ -174,13 +174,33 @@ class SyntaxMessagesConformanceTest {
         "cells grade { rows = [max = 4] }",
         "cells grade { rows = [\n  max = 4\n] }",
         "cells grade { rows = [{ area = 1 }, area = 2 }, { area = 3 }] }",
-        "cells grade { rows = [{ area = 1 }, }] }"
+        "cells grade { rows = [{ area = 1 }, }] }",
+        "cells grade { rows = [{ sides = [{ x = 1 }, x = 2 }] }, { area = 3 }] }",
+        "cells grade { rows = [{ sides = [ x = 1 }, { x = 2 }] }, { area = 3 }] }",
+        "cells grade {\n  box = [\n    min = [0, 0]\n    max = [1, 1]\n  }\n  area = 1\n}",
+        "cells grade {\n  points = [[0, 1], [2, 3 # last\n  area = 1\n}",
+        "cells grade {\n  min = [0, 0, -\n  max = 4\n}"
       })
   void anotherMistakeInsideAListIsNotAMissingBracket(String source) {
     byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
     Explanation explanation = explain(bytes, parse(bytes));
 
     assertTrue(explanation.summary().contains(" cannot appear here after "), explanation::summary);
+    assertTrue(explanation.related().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "cells grade {\n  min = [0, 0, 0}\n  max = [4, 0, 4]\n}",
+        "cells grade {\n  rows = [{ area = 1 }, { area = 2 }}\n}"
+      })
+  void aBraceTypedForTheBracketGetsNoAdviceThatKeepsIt(String source) {
+    byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    Explanation explanation = explain(bytes, parse(bytes));
+
+    assertEquals("Expected `]` to close the list.", explanation.summary());
+    assertTrue(explanation.steps().stream().noneMatch(step -> step.text().contains("`]`")));
     assertTrue(explanation.related().isEmpty());
   }
 
@@ -197,6 +217,9 @@ class SyntaxMessagesConformanceTest {
     assertEquals(summary, explanation.summary());
     assertEquals(List.of(step), explanation.steps().stream().map(Explanation.Step::text).toList());
     assertTrue(explanation.fixes().isEmpty());
+    assertTrue(
+        explanation.facts().contains(new Explanation.Fact("open_line", "2")),
+        explanation.facts().toString());
     assertEquals(
         List.of(brackets),
         explanation.related().stream()

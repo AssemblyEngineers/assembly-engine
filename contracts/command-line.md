@@ -132,7 +132,9 @@ The help of a finding never shows `\n` in place of a line break. A step with an 
 
 ## A list without its `]`
 
-Reading stops at the next member or at `}`, and the finding keeps that place, its code and its cause. The explanation says on which line the open list starts, marks its `[` as a related place and says what the `]` belongs before. An open list inside an open list marks both. If a `]` closes the list further on, the mistake is another one and the general explanation stays.
+Reading stops at the next member or at `}`, and the finding keeps that place, its code and its cause. The explanation marks the open `[` as a related place, which gives its line, and says what the `]` belongs before. The summary names the line as well, except where a `}` follows the last item directly: there it stays `` Expected `]` to close the list. `` An open list inside an open list marks both.
+
+The advice appears only if it helps. If a `]` closes the list further on, if the file has more `{` than `}` or fewer, or if reading would still stop at the same place with the `]` added, the mistake is another one and the explanation does not point to the list.
 
 ## Verification
 

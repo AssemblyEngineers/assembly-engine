@@ -13,21 +13,20 @@ import org.assemblyengine.engine.language.syntax.Tokens.Token;
 ///
 /// @param brackets the `[` left open, the outer one first
 /// @param next the name of the member after the list, or the `}` of the record around it
-/// @param comma whether a comma stands between the last item and `next`
-record UnclosedList(List<Token> brackets, Token next, boolean comma) {
+/// @param comma the comma between the last item and `next`, if there is one
+record UnclosedList(List<Token> brackets, Token next, Optional<Token> comma) {
   UnclosedList {
     brackets = List.copyOf(brackets);
   }
 
   /// Finds the list left open where reading failed. It is empty when the list is closed further on,
-  /// or when a row without its `{` explains the failure as well, since then a missing `]` would be
-  /// a guess.
+  /// or when a brace is missing or extra, since then a missing `]` would be a guess.
   ///
   /// @param tokens the tokens of the file without comments
   /// @param failure the index of the token at which reading failed
   static Optional<UnclosedList> at(List<Token> tokens, int failure) {
     int next = follower(tokens, failure);
-    if (next < 0) return Optional.empty();
+    if (next < 0 || !hasEveryBrace(tokens)) return Optional.empty();
 
     Deque<Token> open = new ArrayDeque<>();
     tokens.subList(0, next).forEach(token -> step(open, token));
@@ -35,18 +34,26 @@ record UnclosedList(List<Token> brackets, Token next, boolean comma) {
     while (!open.isEmpty() && open.getFirst().spelling().equals("[")) {
       brackets.addFirst(open.pop());
     }
-    if (brackets.isEmpty() || !leftOpen(tokens, next, open)) return Optional.empty();
+    if (brackets.isEmpty() || !leftOpen(tokens, next)) return Optional.empty();
+    Token previous = tokens.get(next - 1);
     return Optional.of(
-        new UnclosedList(brackets, tokens.get(next), tokens.get(next - 1).spelling().equals(",")));
+        new UnclosedList(
+            brackets,
+            tokens.get(next),
+            previous.spelling().equals(",") ? Optional.of(previous) : Optional.empty()));
+  }
+
+  /// The brackets that close the list.
+  String closing() {
+    return "]".repeat(brackets.size());
   }
 
   /// What a person does to close the list.
   String repair() {
-    String closing = "`" + "]".repeat(brackets.size()) + "`";
     String place = " before `" + next.spelling() + "`";
-    return comma
-        ? "Replace the `,`" + place + " with " + closing + "."
-        : "Add the missing " + closing + place + ".";
+    return comma.isPresent()
+        ? "Replace the `,`" + place + " with `" + closing() + "`."
+        : "Add the missing `" + closing() + "`" + place + ".";
   }
 
   /// The index of the member name or `}` that follows the list, or -1. After a comma a name reads
@@ -63,30 +70,27 @@ record UnclosedList(List<Token> brackets, Token next, boolean comma) {
         && tokens.get(index + 1).spelling().equals("=");
   }
 
-  /// Whether the record around the list ends before a `]` closes the list. A `}` followed by a
-  /// comma or `]` ends a row, so outside a row it belongs to one whose `{` is missing.
-  ///
-  /// @param around the brackets open around the list, the innermost first
-  private static boolean leftOpen(List<Token> tokens, int next, Deque<Token> around) {
+  /// Whether the record around the list ends before a `]` closes the list.
+  private static boolean leftOpen(List<Token> tokens, int next) {
     Deque<Token> inner = new ArrayDeque<>();
-    for (int i = next; i < tokens.size(); i++) {
-      Token token = tokens.get(i);
+    for (Token token : tokens.subList(next, tokens.size())) {
       if (token.spelling().equals("]") && inner.isEmpty()) return false;
       if (token.spelling().equals("}")
           && inner.stream().noneMatch(bracket -> bracket.spelling().equals("{"))) {
-        boolean endsRow =
-            i + 1 < tokens.size() && List.of(",", "]").contains(tokens.get(i + 1).spelling());
-        return inRow(around) || !endsRow;
+        return true;
       }
       step(inner, token);
     }
     return true;
   }
 
-  /// Whether the innermost open record is an item of a list.
-  private static boolean inRow(Deque<Token> open) {
-    return open.size() > 1
-        && open.stream().skip(1).findFirst().orElseThrow().spelling().equals("[");
+  /// A row without its `{`, a `[` typed for `{` and a `}` typed for `]` all leave a `}` too many.
+  private static boolean hasEveryBrace(List<Token> tokens) {
+    return count(tokens, "{") == count(tokens, "}");
+  }
+
+  private static long count(List<Token> tokens, String brace) {
+    return tokens.stream().filter(token -> token.spelling().equals(brace)).count();
   }
 
   /// Follows one token. A `}` also ends the lists left open inside its record, so that two lists
