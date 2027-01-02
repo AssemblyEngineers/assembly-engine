@@ -11,6 +11,15 @@ Set `api` in `component.json` to the extension API level the component requires.
 that carries extension API 0.5.33 accepts components declaring 0.5.33 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.6.0 carries extension API 0.5.30.
 
+For [field aspects](../contracts/field-aspects.md), declare `"api": "0.5.34"`
+in `component.json`. Use `Member.needing(Aspect.Id... alternatives)` on an
+element reference or list to require each supplied target's kind to claim at
+least one of the given aspects. Each ID must belong to this component or a
+direct requirement. `requiredAspects()` gives the alternatives in declaration
+order. A matching member shape alone cannot satisfy the requirement. The reader
+still checks the values. An Engine carrying extension API 0.5.33 refuses the
+component with `AE8006 unsupported_api` before loading its entry class.
+
 For [field names](../contracts/field-names.md), declare `"api": "0.5.33"` in
 `component.json`. Use `requiringElement()` on an element reference or list to
 check each supplied name before solving. Use `acceptingKinds(Name...)` to

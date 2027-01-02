@@ -348,7 +348,7 @@ final class InputExplanations {
           .category(Category.COMPONENT)
           .reference("contracts/aspects.md")
           .step(
-              "Check the aspect declaration and claim in the component, then rebuild and lock "
+              "Check the aspect declaration, claim or field requirement, then rebuild and lock "
                   + "the corrected jar.");
       return;
     }

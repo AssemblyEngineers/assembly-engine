@@ -1,0 +1,3 @@
+chime ring { source = bay.peal }
+bell stone {}
+tone peal { pitch = 2 }

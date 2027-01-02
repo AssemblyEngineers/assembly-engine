@@ -89,7 +89,7 @@ final class FieldAdvice {
     return new Words(at, local);
   }
 
-  /// A wrong kind identifies both the actual kind and the kinds that fit.
+  /// Explain the requirement on the field that supplied this reference.
   private void element(
       Explainer explainer, Draft draft, Located at, Block block, Finding.Named finding) {
     String word = finding.name();
@@ -107,6 +107,10 @@ final class FieldAdvice {
             _ ->
                 new Candidates(
                     lookup.targets(reference.rule(), declared.name(), reference.name())));
+    if (!reference.rule().aspects().isEmpty()) {
+      aspect(draft, reference, word, candidates);
+      return;
+    }
     var allowed = reference.rule().kinds().orElse(List.of());
     String expected =
         allowed.isEmpty() ? "an existing element" : "an element of kind " + quoted(allowed);
@@ -120,6 +124,31 @@ final class FieldAdvice {
         candidates.words().isEmpty()
             ? "Declare " + expected + " or choose another field value."
             : "Choose " + candidates.values(word) + ".";
+    offer(draft, word, candidates, available);
+  }
+
+  /// The alternatives belong to the declaration, even if only some have claimants.
+  private static void aspect(Draft draft, Reference reference, String word, Candidates candidates) {
+    var ids = reference.rule().aspects().stream().map(EditorResult.Aspects::label).toList();
+    String required = String.join(" or ", ids.stream().map(id -> "`" + id + "`").toList());
+    String reason =
+        draft.finding().cause() == Cause.UNKNOWN_ELEMENT
+            ? "is missing"
+            : switch (ids.size()) {
+              case 1 -> "lacks it";
+              case 2 -> "has neither";
+              default -> "has none of them";
+            };
+    draft.summary(
+        "`" + reference.name() + "` needs " + required + ". `" + word + "` " + reason + ".");
+    String available =
+        candidates.words().isEmpty()
+            ? "No elements fit."
+            : "Choose " + candidates.values(word) + ".";
+    offer(draft, word, candidates, available);
+  }
+
+  private static void offer(Draft draft, String word, Candidates candidates, String available) {
     var near = candidates.near().single(word);
     draft.step(near.map(FieldAdvice::write).orElse(available));
     if (near.isPresent()) draft.step(available);

@@ -201,7 +201,7 @@ public record Loaded(
       groups.put(component, new Kinds.Group(declaration.group().text(), members));
     });
 
-    return new Kinds(byComponent, roles, libraries, groups, libraryIds(), blocks);
+    return new Kinds(byComponent, roles, libraries, groups, libraryIds(), blocks, aspects);
   }
 
   /// The directory of each locked library by its id, from the lock this load parsed.
@@ -265,7 +265,8 @@ public record Loaded(
   private static org.assemblyengine.engine.editor.EditorResult.NameRule rule(Member member) {
     return new org.assemblyengine.engine.editor.EditorResult.NameRule(
         member.elementKinds().map(kinds -> kinds.stream().map(name -> name.text()).toList()),
-        member.warnOnUnmatchedName());
+        member.warnOnUnmatchedName(),
+        member.requiredAspects());
   }
 
   /// The type of a member's value as binding and the editor name it.

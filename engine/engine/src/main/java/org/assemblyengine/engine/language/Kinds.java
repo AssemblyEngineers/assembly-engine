@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.NestedBlock;
 
 /// What the binding stage knows of a site's components: the id of each component its lock locks,
@@ -33,13 +34,15 @@ import org.assemblyengine.extension.api.NestedBlock;
 /// @param libraryIds the path of each locked library's directory relative to the site, by the
 ///   library's id, in code point order, which a data member that names a library's file looks up
 /// @param nestedBlocks the alternate record spellings by component id
+/// @param aspects checked definitions and claims for the same registration
 public record Kinds(
     Map<String, Map<String, Map<String, Declared>>> components,
     Map<String, Set<String>> roles,
     Map<String, List<String>> libraries,
     Map<String, Group> groups,
     Map<String, String> libraryIds,
-    Map<String, List<NestedBlock>> nestedBlocks) {
+    Map<String, List<NestedBlock>> nestedBlocks,
+    Optional<EditorResult.Aspects> aspects) {
   /// A site that locks no component.
   public static final Kinds NONE = new Kinds(Map.of(), Map.of(), Map.of(), Map.of());
 
@@ -68,6 +71,17 @@ public record Kinds(
       Map<String, Group> groups,
       Map<String, String> libraryIds) {
     this(components, roles, libraries, groups, libraryIds, Map.of());
+  }
+
+  /// A site without captured aspect declarations.
+  public Kinds(
+      Map<String, Map<String, Map<String, Declared>>> components,
+      Map<String, Set<String>> roles,
+      Map<String, List<String>> libraries,
+      Map<String, Group> groups,
+      Map<String, String> libraryIds,
+      Map<String, List<NestedBlock>> nestedBlocks) {
+    this(components, roles, libraries, groups, libraryIds, nestedBlocks, Optional.empty());
   }
 
   /// The record spellings of one kind, in declaration order.

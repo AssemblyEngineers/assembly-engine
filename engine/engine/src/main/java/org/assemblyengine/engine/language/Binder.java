@@ -111,7 +111,7 @@ public final class Binder {
   private final List<String> used = new ArrayList<>();
   // The names of the design files' `cells` and extension elements, which an `owns` block names.
   private final Set<String> elements = new LinkedHashSet<>();
-  private final FieldNames names = new FieldNames();
+  private final FieldNames names;
   private final List<FieldNames.Open> open = new ArrayList<>();
   private final List<Reference> references = new ArrayList<>();
 
@@ -138,6 +138,7 @@ public final class Binder {
   /// Separates spelling errors from entries that a declared slot can claim.
   private Binder(Kinds kinds, Predicate<String> dataFile, List<SolvedFiles.Entry> solvedEntries) {
     this.kinds = kinds;
+    names = new FieldNames(kinds.aspects());
     this.dataFile = dataFile;
     for (var entry : solvedEntries) {
       if (entry.requiredSpelling().isEmpty()) unclaimed.put(entry.path(), entry.regular());
@@ -336,6 +337,7 @@ public final class Binder {
         settings(source, block, fileUses).ifPresent(blocks::add);
         continue;
       }
+      String component = "kernel";
       if (kind == null) {
         List<String> registering = kinds.registering(type, fileUses);
         if (registering.size() > 1) {
@@ -348,7 +350,7 @@ public final class Binder {
           blockType(source, block, Cause.NOT_ACCEPTED);
           continue;
         }
-        String component = registering.getFirst();
+        component = registering.getFirst();
         var fields = declared(component, type);
         var expanded =
             NestedRows.expand(source, block, kinds.nestedBlocks(component, type), fields, findings);
@@ -387,7 +389,7 @@ public final class Binder {
         protections.add(new FileBlock(source, block));
       } else {
         elements.add(block.name().text());
-        names.element(block.name().text(), type);
+        names.element(block.name().text(), component, type);
       }
     }
     return new BoundFile(file, List.copyOf(blocks));
@@ -699,7 +701,7 @@ public final class Binder {
         field.kind() == Kind.ELEMENT
             ? taken(MemberChecks.name(source, member, Site.MemberValue.ElementValue::new))
             : taken(MemberChecks.elements(source, member));
-    if (field.rule().kinds().isEmpty()) return value;
+    if (!field.rule().requiresTarget()) return value;
     if (field.kind() == Kind.ELEMENTS && member.value() instanceof ListValue list) {
       for (var item : list.items()) {
         if (item instanceof WordValue word) reference(source, field.rule(), word);

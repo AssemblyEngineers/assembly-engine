@@ -436,7 +436,8 @@ final class EditorProjection {
         List.of(),
         groups,
         EditorResult.BlockStates.NONE,
-        kinds.libraryIds());
+        kinds.libraryIds(),
+        kinds.aspects());
   }
 
   /// Retains the registered lock and the uses resolved by this binding.

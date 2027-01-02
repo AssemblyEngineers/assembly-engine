@@ -1,0 +1,11 @@
+song dawn {
+  source = peak
+  voices = [peal, peak, peal]
+  notes = [{ source = peal }]
+  plain = absent
+}
+song dusk {}
+bell peal {}
+chime peak {}
+muted stone {}
+echo other {}

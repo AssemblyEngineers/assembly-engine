@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorQueries;
@@ -39,12 +40,38 @@ class FieldNamesAdmissionConformanceTest {
   @TempDir Path temporary;
 
   @Test
-  void optingInRefusesTheSameMissingTargetBeforeStartingAWorker() throws Exception {
+  void aQualifiedTargetMustHaveTheClaimBeforeASolverStarts() throws Exception {
     var root = temporary.toRealPath();
-    var jar = component("Checked", API);
-    Files.write(Files.createDirectories(CURRENT.resolve("checked")).resolve("component.jar"), jar);
-    install(root, jar, "missing");
+    install(root, component("Needs", "0.5.34"), "../field-aspects/solve");
     var inputs = StaleRun.inputs(root);
+    var text = refusedSolve(root, inputs);
+    assertTrue(text.contains("fixture.presence:audible"), text);
+    var editor = planner(root).editor(inputs, Map.of());
+    var finding = editor.blocking().findings().getFirst();
+    assertEquals("AE2530", finding.code().text());
+    var explanation = new Explainer(editor).explain(finding);
+    int start = offset(editor, "bay.stone");
+    assertEquals(
+        new EditorQuery.Range(DESIGN, start, start + "bay.stone".length()),
+        explanation.primary().orElseThrow().range());
+    assertEquals(List.of("peal"), completion(editor, "bay.stone"));
+    var qualified = Files.readString(FIXTURES.resolve("../field-aspects/qualified.ae"));
+    Files.writeString(root.resolve(DESIGN), qualified);
+    var valid = planner(root).editor(inputs, Map.of());
+    assertEquals(
+        List.of(Finding.Standing.PENDING),
+        valid.diagnostics().stream().map(EditorResult.Diagnostic::standing).toList());
+    assertEquals(List.of("peal"), completion(valid, "bay.peal"));
+    var metadata = valid.metadata().orElseThrow();
+    var kind =
+        metadata.kinds().stream().filter(k -> k.name().equals("chime")).findFirst().orElseThrow();
+    var source = WorkerBinding.members(kind).getFirst();
+    assertEquals(
+        List.of("fixture.presence:audible"),
+        source.requiredAspects().stream().map(EditorResult.Aspects::label).toList());
+  }
+
+  private static String refusedSolve(Path root, EditorInputs inputs) throws Exception {
     var starts = new AtomicInteger();
     var command =
         new SolveCommand((site, selected) -> {
@@ -70,6 +97,17 @@ class FieldNamesAdmissionConformanceTest {
     assertTrue(text.contains("AE2530"), text);
     assertTrue(text.contains("peal"), text);
     assertFalse(Files.exists(root.resolve(".ae-world/jobs")));
+    return text;
+  }
+
+  @Test
+  void optingInRefusesTheSameMissingTargetBeforeStartingAWorker() throws Exception {
+    var root = temporary.toRealPath();
+    var jar = component("Checked", API);
+    Files.write(Files.createDirectories(CURRENT.resolve("checked")).resolve("component.jar"), jar);
+    install(root, jar, "missing");
+    var inputs = StaleRun.inputs(root);
+    refusedSolve(root, inputs);
 
     var editor = planner(root).editor(inputs, Map.of());
     var advice = check(editor, "AE2530", "pealx", Finding.Standing.ERROR);
