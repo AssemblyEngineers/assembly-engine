@@ -29,6 +29,10 @@ final class WorldConversionCommand {
         description = "Confirm the exact preview.")
     private @Nullable String confirmation;
 
+    Optional<String> confirmation() {
+      return Optional.ofNullable(confirmation);
+    }
+
     /// Exactly one operation mode is required.
     Optional<Refusal> usage(UsageText.Typed line) {
       if (preview && confirmation != null) {

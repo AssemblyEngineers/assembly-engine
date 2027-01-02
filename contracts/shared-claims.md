@@ -130,7 +130,8 @@ fingerprint and confirmation command. For a successful preview give the
 exact confirmation command in `next`, outside the fingerprint. On
 confirmation report the checked changes and the next apply command.
 
-Both commands use the preview and confirmation rules of
+Both commands use the [assembly change schema](schemas/world-assembly-change.schema.json)
+and the preview and confirmation rules of
 [`ae world convert`](worlds.md). Require exactly one of `--preview` and
 `--confirm <fingerprint>`. With `--json`, return the preview as data with
 the fingerprint and require the same explicit confirmation. Show the

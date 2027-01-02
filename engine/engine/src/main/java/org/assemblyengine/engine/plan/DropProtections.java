@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -15,17 +16,19 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.SharedPublication.Mode;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.store.FileDurability;
+import org.assemblyengine.engine.world.WorldAssemblyChange;
 import org.assemblyengine.sync.protocol.Box;
 import org.jspecify.annotations.Nullable;
 
 /// A command can pass only the absent assembly and the fingerprint it showed the person. Neither a
 /// caller's count nor a supplied list of boxes can authorize a change.
-final class DropProtections {
+public final class DropProtections {
   private static final String OPERATION = "drop-protections";
   private static final String SERVER = ".ae-world/protections.json";
   private static final String APPLY = "ae apply <plan> --servers <file> --server <name>";
@@ -54,6 +57,18 @@ final class DropProtections {
     publication = new SharedPublication(world, FileDurability.SYSTEM);
   }
 
+  /// A malformed confirmation is a refusal, never an implicit preview.
+  public static WorldAssemblyChange change(
+      OpenedWorld world, String assembly, Optional<String> confirmation) throws IOException {
+    var operation = new DropProtections(world, assembly);
+    var fingerprint = confirmation.flatMap(Fingerprint::parse);
+    var report =
+        confirmation.isPresent() && fingerprint.isEmpty()
+            ? operation.refused("Invalid fingerprint. Run " + operation.command() + " --preview.")
+            : operation.run(fingerprint.orElse(null));
+    return new WorldAssemblyChange(report.data(), report.text());
+  }
+
   static Report preview(OpenedWorld world, String assembly) throws IOException {
     return new DropProtections(world, assembly).run(null);
   }
@@ -70,6 +85,9 @@ final class DropProtections {
       OpenedWorld.checkAssemblyName(assembly);
     } catch (IllegalArgumentException invalid) {
       return refused("Choose a valid assembly name. Run ae world inspect.");
+    }
+    if (!world.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      return refused("This world has no published protections to remove. Run ae world inspect.");
     }
     try {
       var mode = confirmation == null ? Mode.PREVIEW : Mode.CONFIRM;

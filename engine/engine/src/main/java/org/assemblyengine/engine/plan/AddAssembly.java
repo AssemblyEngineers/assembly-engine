@@ -29,11 +29,13 @@ import org.assemblyengine.engine.plan.SharedPublication.Mode;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.schema.PositionJson;
 import org.assemblyengine.engine.store.FileDurability;
+import org.assemblyengine.engine.world.WorldAssemblyChange;
+import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 
 /// A command supplies only the requested header and, for confirmation, the fingerprint it showed.
-final class AddAssembly {
+public final class AddAssembly {
   private static final String OPERATION = "add-assembly";
 
   /// Text and JSON describe the same locked comparison.
@@ -54,6 +56,24 @@ final class AddAssembly {
     header = ActivationPublication.header(added);
     Headers.assembly(path, header);
     publication = new ActivationPublication(world.root(), FileDurability.SYSTEM);
+  }
+
+  /// A malformed confirmation is a refusal, never an implicit preview.
+  public static WorldAssemblyChange change(
+      OpenedWorld world,
+      String assembly,
+      String dimension,
+      Box bounds,
+      Optional<String> confirmation,
+      Progress progress)
+      throws IOException {
+    var operation = new AddAssembly(world, new Headers.Assembly(assembly, dimension, bounds));
+    var fingerprint = confirmation.flatMap(Fingerprint::parse);
+    var report =
+        confirmation.isPresent() && fingerprint.isEmpty()
+            ? operation.refused("Invalid fingerprint. Run " + operation.command() + " --preview.")
+            : operation.run(fingerprint.orElse(null), Objects.requireNonNull(progress));
+    return new WorldAssemblyChange(report.data(), report.text());
   }
 
   static Report preview(OpenedWorld world, Headers.Assembly added) throws IOException {
