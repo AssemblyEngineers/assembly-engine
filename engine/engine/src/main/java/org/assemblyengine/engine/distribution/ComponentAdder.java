@@ -534,7 +534,7 @@ public final class ComponentAdder {
       case Reading.Refused<JarDeclaration> refused -> {
         var refusal = refused.refusal();
         if (refusal.cause() == Cause.NOT_A_COMPONENT) {
-          throw new Ended(component(Cause.NOT_A_COMPONENT, name));
+          throw new Ended(notAComponent(jar, name));
         }
         throw new Ended(
             new Finding.Named(
@@ -546,6 +546,22 @@ public final class ComponentAdder {
                 refusal.reason()));
       }
     };
+  }
+
+  /// An entry that cannot be read is named, since a jar's author cannot tell it from the rest of
+  /// the message.
+  private static Finding notAComponent(byte[] jar, String name) {
+    String reason =
+        JarDeclaration.unreadableEntry(jar)
+            .map(entry -> "The entry " + entry + " of the jar cannot be read.")
+            .orElse("");
+    return new Finding.Named(
+        Code.DISTRIBUTION_COMPONENT,
+        Cause.NOT_A_COMPONENT,
+        Place.NONE,
+        name,
+        FindingCells.NONE,
+        reason);
   }
 
   /// Adds the component of a jar from disk, unless the lock to be names it with this jar already

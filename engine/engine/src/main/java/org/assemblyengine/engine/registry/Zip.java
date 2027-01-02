@@ -2,6 +2,7 @@ package org.assemblyengine.engine.registry;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -116,6 +117,31 @@ final class Zip {
     };
   }
 
+  /// The name of the first entry that keeps a jar from being read, or nothing when every entry
+  /// reads or the jar is refused before any entry is read. A name that is not UTF-8 is given with
+  /// replacement characters, since it is only printed.
+  static Optional<String> unreadable(byte[] jar) {
+    Optional<Directory> found = directory(jar);
+    if (found.isEmpty() || tooLarge(jar, found.get())) {
+      return Optional.empty();
+    }
+
+    long start = found.get().start();
+    return found.get().headers().stream()
+        .filter(at -> entry(jar, at, start).isEmpty())
+        .findFirst()
+        .map(at -> {
+          int name = Math.toIntExact(at + CENTRAL_SIZE);
+          return new String(jar, name, u16(jar, at + 28), StandardCharsets.UTF_8);
+        });
+  }
+
+  /// Whether the sizes the central directory records pass the bound. They are summed before any
+  /// entry is read, so a jar recording sizes past the bound is never inflated.
+  private static boolean tooLarge(byte[] jar, Directory directory) {
+    return directory.headers().stream().mapToLong(at -> u32(jar, at + 24)).sum() > ENTRIES_BOUND;
+  }
+
   /// The entries of a jar's central directory with their data, or the cause of the first of the
   /// steps they break.
   private static Reading<List<Located>> located(byte[] jar) {
@@ -123,9 +149,7 @@ final class Zip {
     if (directory.isEmpty()) {
       return refused(Cause.NOT_A_ZIP);
     }
-    // Summed before any entry is read, so a jar recording sizes past the bound is never inflated.
-    long sizes = directory.get().headers().stream().mapToLong(at -> u32(jar, at + 24)).sum();
-    if (sizes > ENTRIES_BOUND) {
+    if (tooLarge(jar, directory.get())) {
       return refused(Cause.ENTRIES_TOO_LARGE);
     }
 
@@ -269,7 +293,11 @@ final class Zip {
       byte[] chunk = new byte[CHUNK];
       while (!inflater.finished()) {
         int n = inflater.inflate(chunk);
-        if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+        // The call that ends an empty stream gives no bytes and needs no more input, which is the
+        // end of the stream and not a stream cut short.
+        if (n == 0
+            && !inflater.finished()
+            && (inflater.needsInput() || inflater.needsDictionary())) {
           return Optional.empty();
         }
         out.write(chunk, 0, n);

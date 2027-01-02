@@ -136,6 +136,36 @@ class ComponentAdderTest {
     assertFalse(Files.exists(site.resolve("ae.lock")));
   }
 
+  // A build tool's default settings write each folder of a jar as a compressed empty entry.
+  @Test
+  void aJarWithCompressedFolderEntriesIsAdded() throws IOException {
+    Files.write(
+        site.resolve("plain.jar"),
+        rewritten(Files.readAllBytes(jar(BEDROCK_DIGEST)), Map.of("org/", new byte[0])));
+
+    assertInstanceOf(Outcome.Done.class, add("plain.jar"));
+
+    assertTrue(Files.readString(site.resolve("ae.lock")).contains("fixture.bedrock"));
+  }
+
+  @Test
+  void aJarWithAnEntryThatCannotBeReadIsRefusedByTheEntrysName() throws IOException {
+    byte[] jar = rewritten(Files.readAllBytes(jar(BEDROCK_DIGEST)), Map.of("org/", new byte[0]));
+    // The name's first place is the local header of the entry, which its data follows.
+    String bytes = new String(jar, StandardCharsets.ISO_8859_1);
+    jar[bytes.indexOf("org/") + "org/".length()] = (byte) 0xff;
+    Files.write(site.resolve("broken.jar"), jar);
+
+    var refused = assertInstanceOf(Outcome.Refused.class, add("broken.jar"));
+
+    var finding = (Finding) refused.findings().getFirst();
+    assertEquals(Cause.NOT_A_COMPONENT, finding.cause());
+    assertEquals(
+        "The component broken.jar cannot be added. The entry org/ of the jar cannot be read.",
+        finding.message());
+    assertFalse(Files.exists(site.resolve("ae.lock")));
+  }
+
   // No fixture can hold a symbolic link. The lock names the library in the first run that is
   // refused and nothing of the component in the second.
   @Test
