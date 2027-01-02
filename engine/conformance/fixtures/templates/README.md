@@ -25,5 +25,5 @@ gives a one-based line and an exact substring, separated by a space.
 An optional number before the substring selects its occurrence from the
 left, starting at one. Match whole tokens, including the dollar sign
 on a substitution. Match the complete range of each substring.
-The files under `named` exercise the later named-row change. Before
-that change, check the first named row's `each` for AE2709.
+The files under `named` compare explicit rows with their written-out blocks.
+Check AE2709 at `each` in an ordinary or repeatable block.

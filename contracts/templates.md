@@ -46,7 +46,7 @@ Before materializing any expansion, also check a total of 1,000,000 units per co
 
 ## Named rows
 
-The first change reserves the grammar and the representation below. Until named rows ship, refuse their use with a diagnostic at `each`. Only the named-row change relaxes the rule against loops, and only for the following finite list of explicit names.
+The only exception to the rule against loops is a finite list of explicitly named rows in a template instance.
 
 ```ae
 cells beacon = column {
@@ -103,7 +103,7 @@ Use the following messages and first steps with the actual names, limits and typ
 | AE2709 | This block cannot use `each`. | Use named rows only in a template instance with a unique block name. |
 | AE8026 | The solve for `amber` stopped. Show the solver's reason with its marked value. | Read the report and correct the inputs or the solver. |
 
-Use AE2708 for each expansion limit, naming what was counted and the applicable limit. Use AE2709 at `each` for unavailable named rows, an ordinary block or a repeatable block. For a bad box use AE2004 at the invalid field or value, with advice to supply exactly two corners or a corner and positive sizes. For overflow name the axis and ask for a smaller size or a different corner. Keep the existing AE2005 for duplicate written declarations and AE2520 for duplicate nested paths. Use the ordinary catalog, cause and fixture checks for new codes. Keep the solver's reason separate from the explanation of the source.
+Use AE2708 for each expansion limit, naming what was counted and the applicable limit. Use AE2709 at `each` for an ordinary block or a repeatable block. For a bad box use AE2004 at the invalid field or value, with advice to supply exactly two corners or a corner and positive sizes. For overflow name the axis and ask for a smaller size or a different corner. Keep the existing AE2005 for duplicate written declarations and AE2520 for duplicate nested paths. Use the ordinary catalog, cause and fixture checks for new codes. Keep the solver's reason separate from the explanation of the source.
 
 Use the shared finding ranges and labels in the editor, terminal, JSON, LSP and live job links. Keep one AE2005 per conflicting element identity, primary at the first declaration in binding order and all other declarations linked. The existing nested-name check points to the later local name. Preserve the solver reason and original report. A stop on a fixed value links the instance to the exact template field. An absent field has no fabricated value token. An error in a literal definition is reported once, not once per use.
 
