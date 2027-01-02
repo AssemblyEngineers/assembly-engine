@@ -1419,5 +1419,16 @@
     "remedy": "For unknown_component, name an id that world.lock has under components. For used, take the component's elements out of the designs, plan and apply, then remove the id from uses in world.ae. For a locked library that uses it, remove that library too. For required, remove the component that requires it in the same command. For built, follow the finding's steps. Taking an element out of a design leaves its blocks in the world. To take them out too, first roll back the apply that built them. For library_locked, clear the library as the finding says. For lock_changed, repeat the command.",
     "explanation": "ae component remove takes components and the libraries that came with them out of world.lock. It judges all ids of the command together against the lock that would remain, reports every refusal at once and leaves the lock as it was when anything refuses. unknown_component is an id the lock does not name as a component. used means world.ae or a locked library that stays names the id in uses, and the finding is placed at that file. required means a component that stays lists the id in requires. built means the ownership index still records blocks under a role of the component, in any dimension, and taking them out can need the component. library_locked means the lock has a library under the id that did not come with the component, or that cannot be checked because the world does not hold the component's locked jar. lock_changed means the lock changed while the command ran. The command deletes no file.",
     "example": "ae component remove example.transport\n"
+  },
+  "AE8031": {
+    "name": "environment.tool_update",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["homebrew", "no_answer", "no_terminal", "not_installed", "other_copy"],
+    "message": "ae was not updated: {cause}.",
+    "remedy": "For homebrew, run brew upgrade ae. For other_copy, update the copy the way it was installed. For no_answer, check the connection and try again. For no_terminal, run ae update --yes, which installs without asking. For not_installed, read the message of the install script above the finding, and run ae update again once its reason is gone.",
+    "explanation": "ae update replaces only a copy that the install script put in place, so that no two tools change the same files. homebrew means that Homebrew installed the running copy, and other_copy that neither the script nor Homebrew did, or that another version is in use by now. no_answer means that the file which names the newest version gave no valid answer in time. no_terminal means that there is a newer version, and that the command could not ask whether to install it, because its input or output is not a terminal. not_installed means that the install script stopped. It switches to a new version only after every check passed, so the old version stays in use. The finding has no place.",
+    "example": "ae update --yes\n"
   }
 }

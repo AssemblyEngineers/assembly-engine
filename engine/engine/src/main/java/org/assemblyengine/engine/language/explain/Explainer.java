@@ -191,6 +191,23 @@ public final class Explainer {
       case SOLVE, STALE_SOLVE -> solve(draft);
       case MISPLACED_SOLVER_STORE, ORPHAN_SOLVER_STORE -> {}
       case DISTRIBUTION_INDEX, DISTRIBUTION_COMPONENT, COMPONENT_REMOVAL -> {}
+      case TOOL_UPDATE -> update(draft);
+    }
+  }
+
+  /// How a copy of `ae` was installed decides how it is updated.
+  private static void update(Draft draft) {
+    var cause = draft.finding().cause();
+    if (cause == Cause.HOMEBREW) {
+      draft.step("Run `brew upgrade ae`.");
+    } else if (cause == Cause.OTHER_COPY) {
+      draft.step("Update it the way it was installed, or use the version that replaced it.");
+    } else if (cause == Cause.NO_ANSWER) {
+      draft.step("Check the connection and try again.");
+    } else if (cause == Cause.NO_TERMINAL) {
+      draft.step("Run `ae update --yes`.");
+    } else if (cause == Cause.NOT_INSTALLED) {
+      draft.step("The old version is still in use.");
     }
   }
 

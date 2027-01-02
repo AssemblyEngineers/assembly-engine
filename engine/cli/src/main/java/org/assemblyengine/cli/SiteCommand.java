@@ -41,6 +41,7 @@ sealed interface SiteCommand
         ComponentRemoveCommand,
         ExplainCommand,
         SolveCommand,
+        UpdateCommand,
         CheckSolveCommand {
   /// Runs the command on the site and returns how it ended, after emitting the event that says so.
   ExitCode run(Path site, EventSink events);

@@ -84,6 +84,7 @@ record HelpExample(String line, Optional<Next> next) {
           alone("ae index accept-drift", " --snapshot 7d01c2aa"),
           alone("ae prune snapshots", " --dry-run"),
           alone("ae prune scene", " --dry-run"),
+          alone("ae update", ""),
           alone("ae batch", ""),
           alone("ae lsp", ""),
           alone("ae serve", ""),

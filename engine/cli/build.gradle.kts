@@ -225,9 +225,20 @@ val runtimeImage = tasks.register<Exec>("runtimeImage") {
     doFirst { image.deleteRecursively() }
 }
 
+val release = version.toString()
+val installScript = copySpec {
+    from("src/package/install.sh")
+    filter { line -> line.replace("@version@", release) }
+}
+
 val packageFolder = tasks.register<Sync>("packageFolder") {
+    inputs.property("release", release)
     from("src/package/ae", rootProject.file("../LICENSE"))
-    into("libexec") { from(rootProject.file("../bin/ae-java")) }
+    // ae update runs the script of the copy it updates.
+    into("libexec") {
+        from(rootProject.file("../bin/ae-java"))
+        with(installScript)
+    }
     into("lib") { from(tasks.jar, configurations.runtimeClasspath) }
     into("jdk") { from(runtimeImage) }
     into("packs/vanilla-1.20.1") {
@@ -255,10 +266,8 @@ val packageAe = tasks.register<Tar>("packageAe") {
 val installer = tasks.register<Copy>("installer") {
     group = "distribution"
     description = "Writes the script that installs this version of ae, in build/release."
-    val release = version.toString()
     inputs.property("release", release)
-    from("src/package/install.sh")
-    filter { line -> line.replace("@version@", release) }
+    with(installScript)
     into(layout.buildDirectory.dir("release"))
 }
 
