@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - part: editor
-            tasks: ":cli:test --tests A* --tests B* --tests C* --tests E* --tests H* --tests I* --tests J* --tests K* --tests L*"
+            tasks: ":cli:test --tests 'A*' --tests 'B*' --tests 'C*' --tests 'E*' --tests 'H*' --tests 'I*' --tests 'J*' --tests 'K*' --tests 'L*'"
     name: ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 40
