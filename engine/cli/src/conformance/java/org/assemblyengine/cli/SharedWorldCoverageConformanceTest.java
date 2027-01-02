@@ -25,6 +25,7 @@ import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.lsp.LspProtocol;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 import picocli.CommandLine.Help.Ansi;
@@ -34,6 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 /// Exercise the public leaves, not help or argument errors. Each command starts from a fresh copy
 /// of the same activated world. A report row records the observed path, not a promise about other
 /// inputs. A refusal before initialization cannot establish what any request handler does.
+@Timeout(120)
 class SharedWorldCoverageConformanceTest {
   private static final Path ENGINE = Path.of(System.getProperty("assembly.engineDir"));
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
