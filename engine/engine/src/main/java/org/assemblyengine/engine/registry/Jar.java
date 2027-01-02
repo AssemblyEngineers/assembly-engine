@@ -42,7 +42,7 @@ import org.assemblyengine.engine.store.RegistryFiles;
 /// like any other, so the rules above cover their bytes, and nothing here reads inside one. Whether
 /// the parts are as declared is judged by [#partRefusal], which the registry applies after the scan
 /// of the jar's classes. The files of a [CarriedLibrary] are under the same directory as the parts
-/// and need no declaration.
+/// and need no separate declaration. Templates in those files require a sufficiently recent API.
 final class Jar {
   private static final String DIRECTORY = ".ae/components/";
   private static final String MANIFEST = "META-INF/MANIFEST.MF";
@@ -55,6 +55,7 @@ final class Jar {
   // A block pack's data, read from no other entry.
   private static final String FAMILIES_FILE = "families.json";
   private static final String CLASS = ".class";
+  private static final int TEMPLATE_PATCH = 34;
   private static final List<String> MEMBERS = List.of("id", "api", "requires", "exports", "entry");
   private static final List<String> OPTIONAL_MEMBERS =
       List.of("authoring", "studio", "minimumVersions", "compatibleSince");
@@ -445,6 +446,15 @@ final class Jar {
     if (!level.accepted()) {
       throw Abort.because(Cause.UNSUPPORTED_API);
     }
+    if (level.patch() < TEMPLATE_PATCH && CarriedLibrary.usesTemplates(data)) {
+      throw new Abort(
+          new Refusal(
+              Cause.INVALID_MEMBERS,
+              "Library templates require extension API 0.5."
+                  + TEMPLATE_PATCH
+                  + " or later. Set api in component.json to that level and rebuild the"
+                  + " component."));
+    }
     unmet(id, descriptor.requires(), locked, compatibility)
         .ifPresent(unmet -> {
           throw new Abort(new Refusal(Cause.UNKNOWN_REQUIREMENT, unmet));
@@ -555,16 +565,20 @@ final class Jar {
   }
 
   /// An API level that matched its pattern, read as its three numbers.
-  private record Level(String text) {
-    long patch() {
-      return Long.parseLong(text.substring(text.lastIndexOf('.') + 1));
+  private record Level(long major, long minor, long patch) {
+    /// The descriptor has already checked the spelling and the size of each part.
+    Level(String text) {
+      this(text.split("\\.", -1));
+    }
+
+    /// Read the three numbers once for both the engine and the library checks.
+    private Level(String[] parts) {
+      this(Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
     }
 
     /// Whether the engine accepts the level.
     boolean accepted() {
-      String[] parts = text.split("\\.", -1);
-      return Api.accepts(
-          Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
+      return Api.accepts(major, minor, patch);
     }
   }
 }

@@ -2,6 +2,8 @@ package org.assemblyengine.engine.registry;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.SortedSet;
@@ -10,6 +12,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.language.Language;
 import org.assemblyengine.engine.reader.Reading;
 
 /// The library a component's jar carries, when it has an entry under `META-INF/assembly/library/`
@@ -75,6 +78,13 @@ public final class CarriedLibrary {
     var entries = new TreeSet<String>(CodePointOrder.INSTANCE);
     paths(names).forEach(path -> entries.add(PREFIX + path));
     return entries;
+  }
+
+  /// Check the same files that would be installed, using the already captured entry bytes.
+  static boolean usesTemplates(Map<String, byte[]> data) {
+    return paths(data.keySet()).stream()
+        .anyMatch(
+            path -> Language.usesTemplates(path, Objects.requireNonNull(data.get(PREFIX + path))));
   }
 
   /// Matched run by run, since a pattern with a repeated group recurses once for each repetition
