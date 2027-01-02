@@ -68,7 +68,10 @@ public final class SharedPublication {
       }
       return new Outcome.Done<>(true);
     } catch (Refusal invalid) {
-      return refused(invalid.path().orElse(IndexReader.directory(opened)), invalid.reason());
+      if (invalid.path().isPresent()) {
+        return refused(invalid.path().orElseThrow(), invalid.reason());
+      }
+      return refused(IndexReader.directory(opened), invalid.reason());
     } catch (PendingOperation.InvalidReceipt invalid) {
       return refused(invalid.path(), invalid.reason());
     } catch (WorldView.Invalid invalid) {

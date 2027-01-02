@@ -4864,7 +4864,9 @@ class SharedPlanningTest {
     Files.writeString(staged, "{}");
     assertSettlementRefusesWithoutChanges(staged);
     Files.write(staged, original);
-    settle(root);
+    var settled = Engine.settle(WorldLayout.discoverForSettlement(root), "absent.json");
+    assertEquals(
+        new Outcome.Done<>(List.of("r-000000000001", "r-000000000002", "r-000000000003")), settled);
     assertFalse(Files.exists(marker));
   }
 
