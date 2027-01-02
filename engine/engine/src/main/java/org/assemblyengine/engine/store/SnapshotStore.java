@@ -330,6 +330,7 @@ public final class SnapshotStore {
     return dimension == null ? !paths.equals(StorePaths.SITE) : !dimension.equals(requested);
   }
 
+  /// Refuse before contacting the server, naming the option that selects the assembly's dimension.
   private <T> Outcome<T> wrongDimension(String requested) {
     String message =
         dimension == null
