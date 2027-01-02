@@ -17,8 +17,10 @@ import org.assemblyengine.extension.api.lowering.Lowerer;
 public final class Cases {
   private Cases() {}
 
+  /// A sealed interface cannot accept an engine proxy.
   public sealed interface Closed permits ClosedSocket {}
 
+  /// Attempts to open a socket using the sealed interface.
   public static final class ClosedSocket implements Component, Closed {
     @Override
     public void register(Registry registry) {
@@ -26,6 +28,7 @@ public final class Cases {
     }
   }
 
+  /// Signals that an unsupported API level reached the callback.
   public static final class MustNotRun implements Component {
     @Override
     public void register(Registry registry) {
@@ -33,6 +36,7 @@ public final class Cases {
     }
   }
 
+  /// Tries to open a socket owned by a required component.
   public static final class WrongOpener implements Component {
     @Override
     public void register(Registry registry) {
@@ -40,6 +44,7 @@ public final class Cases {
     }
   }
 
+  /// Offers a word under an undeclared local name.
   public static final class Unopened implements Component, Tone {
     @Override
     public void register(Registry registry) {
@@ -53,6 +58,7 @@ public final class Cases {
     }
   }
 
+  /// Opens the same declaration twice.
   public static final class DuplicateOpening implements Component {
     @Override
     public void register(Registry registry) {
@@ -61,6 +67,7 @@ public final class Cases {
     }
   }
 
+  /// Uses two different interfaces for one socket identity.
   public static final class ConflictingTypes implements Component {
     @Override
     public void register(Registry registry) {
@@ -69,6 +76,7 @@ public final class Cases {
     }
   }
 
+  /// Offers a second interface with the same method signature.
   public static final class WrongInterface implements Component, OtherTone {
     @Override
     public void register(Registry registry) {
@@ -82,6 +90,7 @@ public final class Cases {
     }
   }
 
+  /// Supplies a concrete class as the socket type.
   public static final class NotAnInterface implements Component {
     @Override
     public void register(Registry registry) {
@@ -89,9 +98,11 @@ public final class Cases {
     }
   }
 
+  /// Exports the package of a package-private interface.
   public static final class NonPublic implements Component {
     public static final Class<?> TYPE = Hidden.class;
 
+    /// The hidden socket type in an exported package.
     interface Hidden {
       long pitch();
     }
@@ -102,6 +113,7 @@ public final class Cases {
     }
   }
 
+  /// Uses an interface from the extension API instead of the owner.
   public static final class ForeignType implements Component {
     @Override
     public void register(Registry registry) {
@@ -109,6 +121,7 @@ public final class Cases {
     }
   }
 
+  /// Uses a raw call to pass an object that lacks the interface.
   public static final class WrongValue implements Component {
     @Override
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -118,6 +131,7 @@ public final class Cases {
     }
   }
 
+  /// Catches the refusal from reading words during registration.
   public static final class EarlyWords implements Component {
     @Override
     public void register(Registry registry) {
@@ -131,6 +145,7 @@ public final class Cases {
     }
   }
 
+  /// Lets the early read escape the registration callback.
   public static final class UncaughtRead implements Component {
     @Override
     public void register(Registry registry) {
@@ -138,6 +153,7 @@ public final class Cases {
     }
   }
 
+  /// Catches the refusal from looking up a word during registration.
   public static final class EarlyFind implements Component {
     @Override
     public void register(Registry registry) {
@@ -151,6 +167,7 @@ public final class Cases {
     }
   }
 
+  /// Offers the same word twice from one component.
   public static final class Repeat implements Component, Tone {
     @Override
     public void register(Registry registry) {
@@ -164,6 +181,7 @@ public final class Cases {
     }
   }
 
+  /// Checks that null arguments fail before recording a declaration.
   public static final class Nulls implements Component, Tone {
     @Override
     public void register(Registry registry) {
@@ -186,7 +204,7 @@ public final class Cases {
         // No unnamed offer is recorded.
       }
       try {
-        registry.offer(Tone.SOCKET, new Name("soft"), null);
+        registry.offer(Tone.SOCKET, new Name("soft"), (Tone) null);
         throw new AssertionError("accepted a null implementation");
       } catch (NullPointerException _) {
         // No missing implementation is recorded.
@@ -199,6 +217,7 @@ public final class Cases {
     }
   }
 
+  /// Offers to the owner's own socket and checks the registry lifetime.
   public static final class Self implements Component, Tone, Lowerer {
     private Offers<Tone> tones;
     private Registry registry;
@@ -219,7 +238,8 @@ public final class Cases {
 
     @Override
     public List<Form> lower(Element element) {
-      if (tones.words().size() != 1 || tones.find(new Name("soft")).orElse(null).pitch() != 3) {
+      var tone = tones.find(new Name("soft")).orElse(null);
+      if (tones.words().size() != 1 || tone == null || tone.pitch() != 3) {
         throw new AssertionError("the owner's offer was lost");
       }
       try {

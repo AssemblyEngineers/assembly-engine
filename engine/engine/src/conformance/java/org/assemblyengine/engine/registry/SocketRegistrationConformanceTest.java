@@ -28,6 +28,7 @@ import org.assemblyengine.extension.api.lowering.LoweringRefusal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// Loads the fixtures through separate component loaders and checks their handover to lowering.
 class SocketRegistrationConformanceTest {
   private static final List<String> EXPORTED = List.of(Tone.class.getPackageName());
   private static final List<String> DIRECT = List.of(OWNER);
@@ -258,6 +259,7 @@ class SocketRegistrationConformanceTest {
         .orElseThrow();
   }
 
+  /// The chord lowerer ignores its element and returns the offered words in iteration order.
   private static List<String> notes(Loaded loaded) throws LoweringRefusal {
     return kind(loaded, "chord").lower(null).stream()
         .map(form -> assertInstanceOf(Form.Solid.class, form))
@@ -265,6 +267,7 @@ class SocketRegistrationConformanceTest {
         .toList();
   }
 
+  /// Installs a single provider against a valid opener and checks the sole refusal.
   private void assertProviderRefused(Class<?> entry, String cause, String... expected)
       throws IOException {
     var site = site();
@@ -276,6 +279,7 @@ class SocketRegistrationConformanceTest {
     assertFinding(findings.getFirst(), cause, expected);
   }
 
+  /// Checks an opening in isolation, with both candidate interfaces available.
   private void assertOwnerRefused(Class<?> entry, String cause, String... expected)
       throws IOException {
     var site = site();
@@ -286,6 +290,7 @@ class SocketRegistrationConformanceTest {
     assertFinding(findings.getFirst(), cause, expected);
   }
 
+  /// Checks the catalog identity and the details needed to identify the offending declaration.
   private static void assertFinding(Finding finding, String cause, String... terms) {
     assertEquals("AE8008", finding.code().text(), finding.message());
     assertEquals(cause, finding.cause().text(), finding.message());
@@ -295,6 +300,7 @@ class SocketRegistrationConformanceTest {
     }
   }
 
+  /// Checks that the message lists every conflicting provider in component order.
   private static void assertProviders(Finding finding, String... providers) {
     String message = finding.message();
     int previous = -1;

@@ -24,10 +24,12 @@ public final class SocketSite {
   private final RegistryFiles files;
   private final Map<String, Fingerprint> components = new TreeMap<>();
 
+  /// Starts a new lock for the given site or world store.
   public SocketSite(RegistryFiles files) {
     this.files = files;
   }
 
+  /// Installs the opener and its two exported interfaces.
   public void music() throws IOException {
     add(
         OWNER,
@@ -46,12 +48,14 @@ public final class SocketSite {
     lock();
   }
 
+  /// Installs the entry and its helpers at the first API level supporting sockets.
   public void add(
       String id, Class<?> entry, List<String> requires, List<String> exports, Class<?>... helpers)
       throws IOException {
     addAtLevel("0.5.38", id, entry, requires, exports, helpers);
   }
 
+  /// Writes a component archive at the declared API level and records its fingerprint.
   public void addAtLevel(
       String level,
       String id,
@@ -80,6 +84,7 @@ public final class SocketSite {
     components.put(id, fingerprint);
   }
 
+  /// Replaces the lock with the components installed by this builder.
   public void lock() throws IOException {
     var entries =
         components.entrySet().stream()
@@ -94,6 +99,7 @@ public final class SocketSite {
     return String.join(",", names.stream().map(name -> "\"" + name + "\"").toList());
   }
 
+  /// Includes the compiled class bytes so the component loader defines its own copy.
   private static void writeClass(ZipOutputStream zip, Class<?> type) throws IOException {
     String path = type.getName().replace('.', '/') + ".class";
     try (var source = type.getResourceAsStream("/" + path)) {
@@ -101,6 +107,7 @@ public final class SocketSite {
     }
   }
 
+  /// Fixes the entry timestamp so identical inputs give identical archives.
   private static void write(ZipOutputStream zip, String name, byte[] data) throws IOException {
     var entry = new ZipEntry(name);
     entry.setTime(0);
