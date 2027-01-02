@@ -28,10 +28,12 @@ class ScalingConformanceTest {
     assertPlanGrowsAtMost(new ScalingWorld(64, 0, 0, 0), new ScalingWorld(1024, 0, 0, 0));
   }
 
-  /// This says nothing about the receipts and the ownership index that a plan reads, which grow
-  /// with the history. [ScalingTargetTest] counts the receipts and the walks over sorted maps.
+  /// The history is many blocks in a few receipts, so this catches work for each built block and
+  /// not work for each receipt. It says nothing about the receipts and the ownership index that a
+  /// plan reads, which grow with the history. [ScalingTargetTest] counts the receipts and the walks
+  /// over sorted maps.
   @Test
-  void historyAddsNoCompileSnapshotReadOrBlockToAPlan() throws IOException {
+  void builtBlocksAddNoCompileSnapshotReadOrBlockToAPlan() throws IOException {
     assertPlanGrowsAtMost(new ScalingWorld(64, 0, 0, 0), new ScalingWorld(64, 0, 100_000, 0));
   }
 
