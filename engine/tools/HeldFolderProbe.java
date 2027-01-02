@@ -256,6 +256,81 @@ public final class HeldFolderProbe {
     close(wide);
   }
 
+  private static final MethodHandle CREATE_BELOW =
+      LINKER.downcallHandle(
+          SymbolLookup.libraryLookup("ntdll", ARENA).find("NtCreateFile").orElseThrow(),
+          FunctionDescriptor.of(
+              INT,
+              ValueLayout.ADDRESS,
+              INT,
+              ValueLayout.ADDRESS,
+              ValueLayout.ADDRESS,
+              ValueLayout.ADDRESS,
+              INT,
+              INT,
+              INT,
+              INT,
+              ValueLayout.ADDRESS,
+              INT));
+
+  /// Opens (1) or creates (2) a name relative to an open folder, without following a link.
+  private static MemorySegment below(MemorySegment folder, String name, int disposition, int kind)
+      throws Throwable {
+    byte[] letters = name.getBytes(StandardCharsets.UTF_16LE);
+    MemorySegment buffer = ARENA.allocate(letters.length, 2);
+    MemorySegment.copy(letters, 0, buffer, ValueLayout.JAVA_BYTE, 0, letters.length);
+    MemorySegment text = ARENA.allocate(16, 8);
+    text.set(ValueLayout.JAVA_SHORT, 0, (short) letters.length);
+    text.set(ValueLayout.JAVA_SHORT, 2, (short) letters.length);
+    text.set(ValueLayout.ADDRESS, 8, buffer);
+    MemorySegment object = ARENA.allocate(48, 8);
+    object.set(INT, 0, 48);
+    object.set(ValueLayout.ADDRESS, 8, folder);
+    object.set(ValueLayout.ADDRESS, 16, text);
+    MemorySegment opened = ARENA.allocate(ValueLayout.ADDRESS);
+    int status =
+        (int)
+            CREATE_BELOW.invokeExact(
+                opened,
+                0x00100000 | LIST | READ_ATTRIBUTES,
+                object,
+                ARENA.allocate(16, 8),
+                MemorySegment.NULL,
+                0x80,
+                SHARE_READ_WRITE,
+                disposition,
+                0x00200000 | 0x20 | kind,
+                MemorySegment.NULL,
+                0);
+    if (status != 0) throw new IOException("status " + Integer.toHexString(status));
+    return opened.get(ValueLayout.ADDRESS, 0);
+  }
+
+  /// Creates the kept file and opens the next folder by the open handle instead of by path.
+  private static void relative(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== names relative to the open folder");
+    Path plain = Files.createDirectory(parent.resolve("relative-plain"));
+    MemorySegment held = open(plain, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    MemorySegment file = below(held, "kept", 2, 0x40);
+    System.out.println("  created in the folder: " + Files.exists(plain.resolve("kept")));
+    show("delete the kept file", () -> Files.delete(plain.resolve("kept")));
+    show("junction now", () -> turnIntoJunction(plain, elsewhere, 0x100));
+    close(file);
+    close(held);
+
+    Path swapped = Files.createDirectory(parent.resolve("relative-swapped"));
+    Path other = Files.createDirectory(elsewhere.resolve("next"));
+    MemorySegment before = open(swapped, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    show("junction before the kept file", () -> turnIntoJunction(swapped, elsewhere, 0x100));
+    show("  create the kept file", () -> close(below(before, "kept", 2, 0x40)));
+    System.out.println("  it landed elsewhere: " + Files.exists(elsewhere.resolve("kept")));
+    show("  open the next folder", () -> close(below(before, "next", 1, 0x1)));
+    System.out.println("  asked again, it is a link: " + isLink(before));
+    close(before);
+    Files.deleteIfExists(elsewhere.resolve("kept"));
+    Files.delete(other);
+  }
+
   /// A folder above is not protected until the next one is held.
   private static void wayDown(Path parent, Path elsewhere) throws Throwable {
     System.out.println("== a folder above, emptied before the next one is held");
@@ -437,6 +512,7 @@ public final class HeldFolderProbe {
     Path more = Files.createDirectory(root.resolve("more"));
     show("attributes only", () -> attributesOnly(more, elsewhere));
     show("the way down", () -> wayDown(more, elsewhere));
+    show("relative names", () -> relative(more, elsewhere));
     show("folders", () -> folders(root));
   }
 
