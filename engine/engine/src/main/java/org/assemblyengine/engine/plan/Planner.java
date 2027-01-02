@@ -65,6 +65,7 @@ import org.assemblyengine.engine.plan.cells.ClaimCoverage;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.ClaimPlan;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.cells.HistoryInventory;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.cells.SharedRefresh;
@@ -891,7 +892,10 @@ public final class Planner {
       throw new ClaimDesign.Refusal(
           "AE4407 " + reason.file().orElse(IndexReader.directory(acting)) + " " + reason.reason());
     }
-    return ((Reading.Accepted<IndexView>) ownership).value();
+    var index = ((Reading.Accepted<IndexView>) ownership).value();
+    if (index.manifest().heads().isPresent())
+      HistoryInventory.verifyChecked(acting, index, history, null);
+    return index;
   }
 
   /// A release can expose a foreign block or restore the original outside today's bounds.

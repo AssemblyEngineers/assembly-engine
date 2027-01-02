@@ -216,8 +216,8 @@ public record IndexManifest(
       var companions = new LinkedHashMap<String, JsonValue>();
       claims.orElseThrow().forEach((path, print) -> companions.put(path, new JsonString(print)));
       members.put("claims", new JsonObject(companions));
-      heads.ifPresent(history ->
-          members.put("heads", new JsonArray(history.stream().map(Head::json).toList())));
+      var history = heads.orElseThrow(() -> new IllegalStateException("Missing history heads."));
+      members.put("heads", new JsonArray(history.stream().map(Head::json).toList()));
     }
     return CanonicalJson.write(new JsonObject(members));
   }
@@ -268,8 +268,8 @@ public record IndexManifest(
   static IndexManifest parse(Tree tree, IndexScope scope) {
     boolean shared = scope.shared() && !scope.imported();
     var members = new ArrayList<>(MEMBERS);
-    if (shared) members.addAll(List.of("features", "claims"));
-    Tree root = scope.check(tree, members, shared ? List.of("heads") : List.of());
+    if (shared) members.addAll(List.of("features", "claims", "heads"));
+    Tree root = scope.check(tree, members, List.of());
     if (shared
         && !root.member("features").array().stream()
             .map(Tree::string)

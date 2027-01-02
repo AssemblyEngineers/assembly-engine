@@ -51,6 +51,7 @@ public final class SharedDrift {
     this.index = index;
     this.snapshot = snapshot;
     var world = lock.world();
+    HistoryInventory.verifyChecked(world, index, receipts, null);
     current =
         ClaimHistory.verify(
                 world,
@@ -92,7 +93,7 @@ public final class SharedDrift {
             change.manifest(), index.manifest(), companions.chunks(), companions.removed());
     var acceptance =
         new IndexAcceptance(
-            Fingerprint.of(manifest.bytes(world)).text(),
+            "",
             dimension,
             manifest.receipt(),
             selection.records(),
@@ -106,6 +107,9 @@ public final class SharedDrift {
           else companions.chunks().put(path, ChunkFile.write(records));
         });
     long number = index.acceptances().size() + 1L;
+    var head = new HistoryHeads(world, roles).acceptance(number, acceptance);
+    manifest = HistoryInventory.append(index, manifest, head, companions.chunks());
+    acceptance = acceptance.withAfter(Fingerprint.of(manifest.bytes(world)).text());
     lock.accept(
         manifest,
         companions.chunks(),

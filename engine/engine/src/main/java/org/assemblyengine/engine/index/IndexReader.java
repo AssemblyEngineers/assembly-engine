@@ -101,7 +101,6 @@ public final class IndexReader {
   /// Readers without full replay must refuse a manifest carrying heads.
   private enum Heads {
     ABSENT,
-    SETTLEMENT,
     REQUIRED
   }
 
@@ -210,11 +209,13 @@ public final class IndexReader {
     return new IndexReader(layout.root(), layout).whole(receipts);
   }
 
-  /// Settlement may have replaced the last proposal with a temporary failure. Keep that sequence
-  /// for the full read and allow heads only where the caller also verifies their projections.
-  static Reading<IndexView> settlement(WorldView layout, List<StoredReceipt> receipts)
+  /// Use the caller's checked receipt sequence, including any temporary failure during settlement.
+  /// The caller must replay the bodies and compare their projections under the same lock.
+  public static Reading<IndexView> shared(WorldView layout, List<StoredReceipt> receipts)
       throws EngineIoException {
-    return new IndexReader(layout.root(), layout, Heads.SETTLEMENT).whole(receipts);
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected shared_claims.");
+    return new IndexReader(layout.root(), layout, Heads.REQUIRED).whole(receipts);
   }
 
   /// The checked inputs to a shared history replay, before comparison with the head projections.
@@ -373,8 +374,7 @@ public final class IndexReader {
     var entries = new TreeMap<>(files);
     entries.put(IndexManifest.NAME, manifest);
     var change = new Proposed(entries, removed, Optional.ofNullable(before));
-    var mode = change.head().isPresent() ? Heads.REQUIRED : Heads.ABSENT;
-    return new IndexReader(layout.root(), layout, mode).whole(receipts, change);
+    return new IndexReader(layout.root(), layout, Heads.REQUIRED).whole(receipts, change);
   }
 
   /// Recovery uses the same ownership checks with the journal's proposed files in view.
@@ -382,7 +382,7 @@ public final class IndexReader {
       throws EngineIoException {
     try {
       if (proposed == null) pending();
-      checkSettlementPaths(proposed);
+      checkSettlementPaths();
 
       Listing listing = listing(proposed);
       List<IndexAcceptance> acceptances =
@@ -429,10 +429,9 @@ public final class IndexReader {
     }
   }
 
-  /// Inventory already checked both trees before reading the receipt sequence. Settlement supplies
-  /// that sequence separately and must check its paths before accepting the evidence.
-  private void checkSettlementPaths(@Nullable Proposed proposed) throws EngineIoException {
-    if (headsMode == Heads.SETTLEMENT || (proposed != null && headsMode == Heads.REQUIRED)) {
+  /// A shared read must check both trees even when the caller already checked the receipts.
+  private void checkSettlementPaths() throws EngineIoException {
+    if (headsMode == Heads.REQUIRED) {
       checkTree(indexPath);
       checkTree(new ReceiptStore(java.util.Objects.requireNonNull(layout)).directory());
     }
@@ -474,7 +473,7 @@ public final class IndexReader {
     var prior = accepting ? receipts : receipts.subList(0, receipts.size() - 1);
     var earlier = accepting ? acceptances.subList(0, acceptances.size() - 1) : acceptances;
     var previous = previousManifest(prior, earlier, change);
-    if (headsMode == Heads.REQUIRED) checkAppend(previous, proposed, change);
+    checkAppend(previous, proposed, change);
     if ((accepting || receipts.getLast().kind() instanceof StoredReceipt.Kind.Rollback)
         && (!proposed.elements().equals(previous.elements())
             || !proposed.roles().equals(previous.roles()))) {
@@ -927,8 +926,7 @@ public final class IndexReader {
     var tree = Tree.of(value, Cause.INVALID_MEMBERS, manifestPath, manifestPath);
     var scope = new IndexScope(layout, imported);
     IndexManifest manifest = IndexManifest.parse(tree, scope);
-    if (headsMode != Heads.SETTLEMENT
-        && (headsMode == Heads.REQUIRED) != manifest.heads().isPresent())
+    if ((headsMode == Heads.REQUIRED) != manifest.heads().isPresent())
       throw breaks(
           Cause.INVALID_MEMBERS,
           manifestPath,

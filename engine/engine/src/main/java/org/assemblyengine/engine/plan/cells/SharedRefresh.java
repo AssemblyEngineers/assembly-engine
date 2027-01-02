@@ -129,7 +129,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
                   return bytes;
                 });
     var rows = ClaimPreflight.resolve(changes, prepared.id());
-    return Optional.of(change(identity, index, verified.current(), used, prepared, rows));
+    return Optional.of(change(world, identity, index, verified.current(), used, prepared, rows));
   }
 
   /// Check a sent proposal against the old index. Its rows are available even if its plan is gone.
@@ -151,33 +151,47 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     }
     var identity = new Identity(world.world(), dimension, world.features());
     return change(
-        identity, index, verified.current(), last.claims().roles(), done, last.claims().rows());
+        world,
+        identity,
+        index,
+        verified.current(),
+        last.claims().roles(),
+        done,
+        last.claims().rows());
   }
 
   /// Retain unrelated rows, including hidden contributors and empty refresh boundaries.
   private static IndexFiles.SharedChange change(
+      OpenedWorld world,
       Identity identity,
       IndexView index,
       Map<Position, State> states,
       Map<String, Role> roles,
       StoredReceipt prepared,
-      List<HistoryRow> rows) {
+      List<HistoryRow> rows)
+      throws IOException {
     var companions = companions(identity, index, states, roles, rows);
     var ownership = new SharedOwnership(index, identity.dimension(), prepared, rows, roles);
     var manifest = ownership.manifest(companions.chunks(), companions.removed());
     companions.chunks().putAll(ownership.files());
+    var head =
+        new HistoryHeads(world, ClaimHistory.roles(manifest))
+            .proposed(prepared, HistoryHeads.Transition.APPLY);
+    manifest = HistoryInventory.append(index, manifest, head, companions.chunks());
     return new IndexFiles.SharedChange(
         prepared, manifest, companions.chunks(), companions.removed());
   }
 
   /// Undo the numerical merge while retaining ids, counters and every unrelated span.
   static IndexFiles.SharedChange inverse(
+      OpenedWorld world,
       Identity identity,
       IndexView index,
       Map<Position, State> states,
       StoredReceipt target,
       StoredReceipt receipt,
-      ClaimFiles.Receipt claims) {
+      ClaimFiles.Receipt claims)
+      throws IOException {
     var rows = claims.rows();
     var companions = companions(identity, index, states, claims.roles(), rows);
     var touched =
@@ -194,6 +208,9 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
           if (records.isEmpty()) companions.removed().add(path);
           else companions.chunks().put(path, ChunkFile.write(records));
         });
+    var transition = new HistoryHeads.Transition(Optional.of(target), Optional.empty());
+    var head = new HistoryHeads(world, ClaimHistory.roles(manifest)).proposed(receipt, transition);
+    manifest = HistoryInventory.append(index, manifest, head, companions.chunks());
     return new IndexFiles.SharedChange(
         receipt, manifest, companions.chunks(), companions.removed());
   }

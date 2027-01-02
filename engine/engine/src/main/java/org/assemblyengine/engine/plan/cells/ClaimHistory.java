@@ -12,6 +12,7 @@ import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -55,9 +56,13 @@ public final class ClaimHistory {
 
   /// Use the permanent declarations for both receipt and acceptance evidence.
   static Map<String, Role> roles(IndexView index) {
+    return roles(index.manifest());
+  }
+
+  /// Resolve the role table before the proposed manifest has a history fingerprint.
+  static Map<String, Role> roles(IndexManifest manifest) {
     var roles = new TreeMap<String, Role>();
-    index
-        .manifest()
+    manifest
         .roles()
         .forEach((name, role) ->
             roles.put(

@@ -14,15 +14,18 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimHistory;
+import org.assemblyengine.engine.plan.cells.HistoryInventory;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 
 /// Both world commands check the entire index, including dimensions outside the new bounds.
 record SharedHistory(OpenedWorld world, IndexView index, List<StoredReceipt> receipts) {
+  /// Check every head against the receipt and acceptance sequence used for this world command.
   static SharedHistory read(OpenedWorld world) throws IOException {
     var receipts = accepted(world, new ReceiptStore(world).read());
-    var index = accepted(world, IndexReader.whole(world, receipts));
+    var index = accepted(world, IndexReader.shared(world, receipts));
+    HistoryInventory.verifyChecked(world, index, receipts, null);
     return new SharedHistory(world, index, receipts);
   }
 
