@@ -266,10 +266,62 @@ class ClaimHistoryTest {
     assertArrayEquals(expected, Files.readAllBytes(entries.resolve(THIRD).resolve("claims.json")));
     assertArrayEquals(before, Files.readAllBytes(path));
     assertEquals(Map.of(P, visible), read());
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
+    var heads = new HistoryHeads(world, ROLES);
+    var transition = new HistoryHeads.Transition(Optional.of(receipts.get(1)), Optional.empty());
+    var head = heads.receipt(receipts.getLast(), transition).orElseThrow();
+    assertTrue(head.complete());
+    assertTrue(head.request().isEmpty());
+    assertEquals(List.of(CHUNK.path()), head.chunks());
+    assertEquals(List.of(CHUNK.path()), head.dependencies());
     assertThrows(
         ClaimDesign.Refusal.class,
         () -> SharedRollback.offline(world, THIRD, FileDurability.SYSTEM));
     assertEquals(Map.of(P, visible), read());
+  }
+
+  /// Only the changed row belongs in chunks. Both sides of that row supply dependencies even where
+  /// a contribution is hidden and the support lies outside the assembly.
+  @Test
+  void includesOffChunkDependenciesOnBothSidesOfAHiddenChange() throws IOException {
+    var at = new Position(15, 1, 1);
+    var prior = visible.claims().getFirst();
+    var body =
+        new Contribution(
+            prior.setter(),
+            List.of(at),
+            List.of(new Position(-1, 1, 1)),
+            prior.source(),
+            prior.place());
+    var clear =
+        new Contribution(
+            hidden.claims().getFirst().setter(),
+            List.of(at, new Position(16, 1, 1)),
+            List.of(),
+            Optional.of(SECOND),
+            Optional.empty());
+    var before =
+        new State(
+            PlanData.STONE, List.of(body), visible.result(), Optional.empty(), Optional.empty());
+    var after =
+        new State(
+            PlanData.STONE,
+            List.of(clear, body),
+            visible.result(),
+            Optional.empty(),
+            Optional.empty());
+    receipt(FIRST, "gone", "done", new HistoryRow(at, Optional.empty(), Optional.of(before)));
+    receipt(SECOND, "amber", "done", new HistoryRow(at, Optional.of(before), Optional.of(after)));
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
+    var head =
+        new HistoryHeads(world, ROLES)
+            .receipt(receipts.getLast(), HistoryHeads.Transition.APPLY)
+            .orElseThrow();
+    assertEquals(List.of(CHUNK.path()), head.chunks());
+    assertEquals(
+        List.of(
+            new Chunk(DIMENSION, -1, 0).path(), CHUNK.path(), new Chunk(DIMENSION, 1, 0).path()),
+        head.dependencies());
   }
 
   /// Neither the visible block nor the numerical record changes with the hidden clear.

@@ -11,7 +11,7 @@
     "id": {"type": "string", "pattern": "^[ra]-[0-9]{12}$"},
     "kind": {"enum": ["apply", "rollback", "acceptance"]},
     "dimension": {"type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$", "maxLength": 256},
-    "complete": {"type": "boolean"},
+    "complete": {"type": "boolean", "description": "Checked evidence establishes both path lists in full, independently of the presence of claim rows."},
     "chunks": {"$ref": "#/$defs/Paths"},
     "dependencies": {"$ref": "#/$defs/Paths"},
     "body": {"$ref": "#/$defs/Fingerprint"},
@@ -29,9 +29,8 @@
   },
   "else": {
     "properties": {"id": {"pattern": "^r-"}},
-    "if": {"properties": {"complete": {"const": true}}},
-    "then": {"properties": {"claims": {"$ref": "#/$defs/Fingerprint"}}},
-    "else": {"properties": {"claims": {"type": "null"}}}
+    "if": {"properties": {"claims": {"$ref": "#/$defs/Fingerprint"}}},
+    "then": {"properties": {"complete": {"const": true}}}
   },
   "$defs": {
     "Paths": {

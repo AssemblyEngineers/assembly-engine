@@ -428,8 +428,10 @@ index-only receipt with null request, then its inverse and the failed
 proposal with no head. Check the complete bodies on every plan.
 
 On activation compare heads for all earlier indexed changes, including
-ordinary acceptances and inverses. Require `complete:false` for earlier
-records without shared rows. Preserve their original bytes and check
+ordinary acceptances and inverses. Require `complete:true` when the checked
+history proves both path lists, including earlier records without shared
+rows. Require `complete:false` only when affected paths remain unknown.
+Preserve the original bytes and check
 the preceding manifest with the new fields omitted. Repeat with an
 imported manifest and after an ordinary acceptance replaced it.
 

@@ -49,6 +49,33 @@ class SharedClaimsConformanceTest {
   }
 
   @Test
+  void validatesHeadShapeIndependentlyOfClaimAvailability() throws IOException {
+    var schema = SolveConformanceTest.schema("index-head.schema.json", List.of());
+    var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
+    var rows = Files.readAllLines(path);
+    var json = new ObjectMapper();
+    var apply = rows.get(2);
+    var acceptance = rows.get(6);
+    var earlier = apply.replaceFirst("\"claims\":\"[^\"]+\"", "\"claims\":null");
+    for (var head : List.of(apply, acceptance, earlier, earlier.replace("true", "false"))) {
+      assertTrue(schema.validate(json.readTree(head)).isEmpty(), head);
+    }
+    for (var invalid :
+        List.of(
+            apply.replace("true", "false"),
+            apply.replace("r-000000000001", "a-000000000001"),
+            acceptance.replace(
+                "\"request\":null", "\"request\":\"" + "sha256:" + "0".repeat(64) + "\""),
+            acceptance.replace(
+                "\"chunks\":[\"minecraft/overworld/r.0.0/c.0.0.own\"]", "\"chunks\":[]"),
+            apply.replace(".own", ".claims.json"),
+            apply.replace("sha256:", "SHA256:"),
+            apply.replace("\"world\":", "\"extra\":1,\"world\":"))) {
+      assertFalse(schema.validate(json.readTree(invalid)).isEmpty(), invalid);
+    }
+  }
+
+  @Test
   void settlementCannotPublishAnInterruptedActivation(@TempDir Path root) throws IOException {
     Path store = PendingSolveSite.installWorld(root, "");
     Files.writeString(store.resolve(".activation-pending"), "pending");
