@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -44,7 +45,7 @@ final class StopPlaces {
       elements.put(WorkerBinding.local(element.name()), element);
     }
     var files = new LinkedHashMap<String, byte[]>();
-    var marked = new LinkedHashMap<Integer, EditorQuery.ValuePlace>();
+    var marked = new LinkedHashMap<Integer, Subject>();
     for (int i = 0; i < stops.size(); i++) {
       var stop = stops.get(i);
       if (stop.subject().isEmpty()) continue;
@@ -55,7 +56,7 @@ final class StopPlaces {
         var place =
             new EditorQuery.ValuePlace(
                 member, subject.row(), subject.field().map(name -> name.text()));
-        marked.put(i, place);
+        marked.put(i, new Subject(place, element.origin()));
         files.computeIfAbsent(place.path(), path -> bytes(binding, path));
       }
     }
@@ -111,13 +112,22 @@ final class StopPlaces {
     if (!related.isEmpty()) link.put("related", new JsonArray(related));
   }
 
+  /// A caller's additions carry the field site. The completed owner carries its template calls.
+  private record Subject(EditorQuery.ValuePlace place, Optional<SourceChain> element) {
+    Optional<SourceChain> owner() {
+      if (place.row().isEmpty()) return element;
+      return new EditorQuery.ValuePlace(place.member(), place.row(), Optional.empty()).origin();
+    }
+  }
+
   /// Keep the solver's reason on the written row or instance. The supplying token follows its
   /// owners, before the definitions and calls. A missing field has no value to mark.
-  private static List<Origin> marks(FindingContext context, EditorQuery.ValuePlace place) {
+  private static List<Origin> marks(FindingContext context, Subject subject) {
+    var place = subject.place();
     var chain = place.origin();
     if (chain.isPresent()) {
       var source = chain.orElseThrow();
-      var sites = source.origins();
+      var sites = sites(subject, source);
       int index = 0;
       while (index < sites.size() && !sites.get(index).label().equals("Definition")) index++;
       if (index < sites.size()) {
@@ -134,6 +144,19 @@ final class StopPlaces {
     var start = position(context, range.path(), range.start());
     var end = position(context, range.path(), range.end());
     return List.of(new Origin("Value", new SourceRange(start, end)));
+  }
+
+  /// Only inherit calls from the addressed owner. A plain sibling may share the same member.
+  private static List<Origin> sites(Subject subject, SourceChain source) {
+    var sites = source.origins();
+    if (sites.stream().anyMatch(site -> site.label().equals("Definition"))) return sites;
+    var owner = subject.owner();
+    if (owner.isEmpty()) return sites;
+    var combined = new ArrayList<>(owner.orElseThrow().origins());
+    for (var site : sites) {
+      if (!combined.contains(site)) combined.add(site);
+    }
+    return combined;
   }
 
   private static Place.Position position(FindingContext context, String path, int offset) {

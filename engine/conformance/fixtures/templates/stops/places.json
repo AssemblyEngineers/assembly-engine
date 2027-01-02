@@ -26,8 +26,15 @@
   {"path":"bay/dawn.ae","start":[1,17],"end":[1,21],"message":"Call"},
   {"path":"bay/notes.ae","start":[9,17],"end":[9,22],"message":"Field"},
   {"path":"bay/dawn.ae","start":[1,10],"end":[1,14],"message":"platform"},
-  {"path":"bay/notes.ae","start":[11,11],"end":[11,12],"message":"Value"},
+  {"path":"bay/dawn.ae","start":[2,11],"end":[2,12],"message":"Value"},
   {"path":"bay/notes.ae","start":[5,19],"end":[5,23],"message":"Definition"},
   {"path":"bay/dawn.ae","start":[1,17],"end":[1,21],"message":"Call"},
-  {"path":"bay/notes.ae","start":[11,3],"end":[11,8],"message":"Field"}
+  {"path":"bay/dawn.ae","start":[2,3],"end":[2,8],"message":"Field"},
+  {"path":"bay/dawn.ae","start":[3,9],"end":[3,14],"message":"extra"},
+  {"path":"bay/dawn.ae","start":[1,10],"end":[1,14],"message":"Instance"},
+  {"path":"bay/dawn.ae","start":[3,32],"end":[3,33],"message":"Value"},
+  {"path":"bay/notes.ae","start":[12,16],"end":[12,20],"message":"Definition"},
+  {"path":"bay/dawn.ae","start":[3,17],"end":[3,21],"message":"Call"},
+  {"path":"bay/dawn.ae","start":[3,24],"end":[3,29],"message":"Field"},
+  {"path":"bay/dawn.ae","start":[4,25],"end":[4,26],"message":"plain"}
 ]

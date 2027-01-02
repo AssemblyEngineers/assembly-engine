@@ -8,5 +8,9 @@
   {"reason":"fixed","box":{"min":[3,0,0],"max":[3,0,0]},
    "subject":{"element":"dawn","member":"beats","row":2,"field":"level"}},
   {"reason":"platform","box":{"min":[4,0,0],"max":[4,0,0]},
-   "subject":{"element":"dawn","member":"level"}}
+   "subject":{"element":"dawn","member":"level"}},
+  {"reason":"extra","box":{"min":[5,0,0],"max":[5,0,0]},
+   "subject":{"element":"dawn","member":"beats","row":4,"field":"level"}},
+  {"reason":"plain","box":{"min":[6,0,0],"max":[6,0,0]},
+   "subject":{"element":"dawn","member":"beats","row":5,"field":"level"}}
 ]
