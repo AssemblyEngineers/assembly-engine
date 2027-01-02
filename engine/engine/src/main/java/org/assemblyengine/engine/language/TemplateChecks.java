@@ -1,10 +1,12 @@
 package org.assemblyengine.engine.language;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Origin;
@@ -39,6 +41,16 @@ final class TemplateChecks {
   /// A literal name belongs to a single scope within the definition.
   private record Local(String scope, String word) {}
 
+  /// A nested path must be unique across the element, but defines a name only in its own scope.
+  private record RowName(Origin site, Optional<LocalNames> names) {
+    boolean defines(Local local) {
+      return names
+          .filter(name -> name.use() == LocalNames.Use.DEFINES)
+          .filter(name -> name.scope().text().equals(local.scope()))
+          .isPresent();
+    }
+  }
+
   /// Member and nested block declarations from the same registered kind.
   private record Shape(List<Field> fields, List<NestedBlock> words, @Nullable NestedBlock parent) {
     Shape {
@@ -64,10 +76,12 @@ final class TemplateChecks {
   private final Binder binder;
   private final Map<Written, TemplateInputs> inputs = new LinkedHashMap<>();
   private final Map<Written, Map<String, Assignment>> supplied = new LinkedHashMap<>();
-  private final Map<Local, Origin> localNames = new LinkedHashMap<>();
+  private final Map<Written, Map<Local, Origin>> inheritedNames = new LinkedHashMap<>();
+  private final Set<TemplateSources.Node> relative = new LinkedHashSet<>();
   private final Map<WordValue, Local> references = new LinkedHashMap<>();
-  private final Map<Written, Map<String, Origin>> inheritedPaths = new LinkedHashMap<>();
-  private Map<String, Origin> paths = new LinkedHashMap<>();
+  private final Map<Written, Map<String, RowName>> inheritedPaths = new LinkedHashMap<>();
+  private Map<Local, Origin> localNames = new LinkedHashMap<>();
+  private Map<String, RowName> paths = new LinkedHashMap<>();
 
   TemplateChecks(TemplateGraph graph, Binder binder) {
     this.graph = graph;
@@ -136,7 +150,7 @@ final class TemplateChecks {
     var shape = shape(root);
     if (shape == null) return;
     paths = new LinkedHashMap<>();
-    localNames.clear();
+    localNames = new LinkedHashMap<>();
     references.clear();
     inputs.put(root, input);
     var parent = shape.parent();
@@ -144,9 +158,25 @@ final class TemplateChecks {
     supplied.put(root, body(root, root.block(), shape, fields, parent, null, ""));
     if (root.definition() && !paths.isEmpty()) inheritedPaths.put(root, paths);
     input.finish();
+    if (root.definition() && !localNames.isEmpty()) inheritedNames.put(root, localNames);
+    checkReferences(root);
+    if (sources.findings.size() > before || graph.failedDependency(root)) graph.invalid.add(root);
+  }
+
+  /// Only references to inferred row names need the instance path during expansion.
+  Set<TemplateSources.Node> relativeReferences() {
+    return Set.copyOf(relative);
+  }
+
+  /// Resolve after both the body and its defaults have supplied all their definitions.
+  private void checkReferences(Written root) {
     for (var reference : references.entrySet()) {
-      if (!localNames.containsKey(reference.getValue())) {
-        var token = reference.getKey();
+      var local = reference.getValue();
+      var token = reference.getKey();
+      var row = paths.get(local.word());
+      if (row != null && row.defines(local)) {
+        relative.add(new TemplateSources.Node(token));
+      } else if (!localNames.containsKey(local)) {
         sources.named(
             Code.LOCAL_NAME,
             Cause.UNDEFINED_NAME,
@@ -154,7 +184,6 @@ final class TemplateChecks {
             List.of(new Origin("Local name", sources.range(root.source(), token.offset()))));
       }
     }
-    if (sources.findings.size() > before || graph.failedDependency(root)) graph.invalid.add(root);
   }
 
   /// Merge inherited contributions before visiting this block's own entries.
@@ -199,12 +228,17 @@ final class TemplateChecks {
         assign(root, block, assignments, word.member().text(), child.type(), Contribution.ROW);
         String path = prefix + child.name().text();
         var mark = sources.mark(root.source(), child.name(), "Nested name");
-        if (paths.putIfAbsent(path, mark) != null) {
+        var rowFields = shape.row(word);
+        var names =
+            rowFields.stream()
+                .filter(field -> field.name().equals(word.nameField().text()))
+                .flatMap(field -> field.names().stream())
+                .findFirst();
+        if (paths.putIfAbsent(path, new RowName(mark, names)) != null) {
           sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(mark));
           continue;
         }
         var parentField = parent == null ? null : word.parents().get(parent.word());
-        var rowFields = shape.row(word);
         String inferred = parentField == null ? null : parentField.text();
         var row = body(root, child, shape, rowFields, word, inferred, path + "_");
         checkNestedRow(root, child, rowFields, row, word, inferred);
@@ -255,12 +289,27 @@ final class TemplateChecks {
           inferredParent,
           List.of(call.mark(sources), assignments.get(inferredParent).site()));
     }
+    if (call.caller().definition()) inheritNames(call);
     for (var entry : inheritedPaths.getOrDefault(call.target(), Map.of()).entrySet()) {
       String path = prefix + entry.getKey();
       var prior = paths.putIfAbsent(path, entry.getValue());
       if (prior != null) {
         sources.named(
-            Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(call.mark(sources), prior));
+            Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(call.mark(sources), prior.site()));
+      }
+    }
+  }
+
+  /// Literal definitions keep their names across calls, unlike paths introduced by row headers.
+  private void inheritNames(TemplateGraph.Edge call) {
+    for (var entry : inheritedNames.getOrDefault(call.target(), Map.of()).entrySet()) {
+      var prior = localNames.putIfAbsent(entry.getKey(), entry.getValue());
+      if (prior != null) {
+        sources.named(
+            Code.LOCAL_NAME,
+            Cause.DUPLICATE_NAME,
+            entry.getKey().word(),
+            List.of(call.mark(sources), prior));
       }
     }
   }

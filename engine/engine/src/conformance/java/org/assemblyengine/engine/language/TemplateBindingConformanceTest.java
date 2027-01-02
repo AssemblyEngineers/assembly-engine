@@ -148,6 +148,68 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void nestedReferencesKeepTheirDefiningPathThroughDefaultsAndForwarding() {
+    String design =
+        """
+        template pulse note(n) { count = 1 parent = $n }
+        template chime band(n = high) {
+          pulse high { count = 1 }
+          pulse low = note(n = $n)
+        }
+        template chime duet = band
+        chime dawn = duet
+        chime dusk = duet
+        """;
+    var site = bound(fixtures.bind(design));
+    var written =
+        """
+        chime dawn { pulse high { count = 1 } pulse low { count = 1 parent = dawn_high } }
+        chime dusk { pulse high { count = 1 } pulse low { count = 1 parent = dusk_high } }
+        """;
+    assertEquals(inputs(bound(fixtures.bind(written))), inputs(site));
+  }
+
+  @Test
+  void inheritedLiteralKeysStayUnqualifiedInAForwardingDefinition() {
+    String definition =
+        """
+        template chime band(p) {
+          beats = [{ key = high count = 1 }, { key = low parent = $p count = 2 }]
+        }
+        template chime duet = band(p = high)
+        chime dawn = duet
+        """;
+    String ordinary =
+        "chime dawn { beats = [{ key = high count = 1 }, { key = low parent = high count = 2 }] }";
+    assertEquals(inputs(bound(fixtures.bind(ordinary))), inputs(bound(fixtures.bind(definition))));
+  }
+
+  @Test
+  void rowTemplatesResolveRelativeNamesBeneathEachCallingHeader() {
+    String definition =
+        """
+        template pulse note(n) { count = 1 parent = $n }
+        template pulse pair {
+          count = 1
+          pulse echo { count = 2 }
+        }
+        template chime band {
+          pulse high = pair
+          pulse low = note(n = high_echo)
+        }
+        chime main.dawn = band
+        """;
+    String ordinary =
+        """
+        chime main.dawn {
+          pulse high { count = 1 pulse echo { count = 2 } }
+          pulse low { count = 1 parent = dawn_high_echo }
+        }
+        """;
+    assertEquals(inputs(bound(fixtures.bind(ordinary))), inputs(bound(fixtures.bind(definition))));
+  }
+
+  @Test
   void unusedDefinitionsCheckNestedPathsAndLiteralRowsOnce() {
     check(
         "template chime band { pulse high { count = 1 } pulse high { count = 2 } }",

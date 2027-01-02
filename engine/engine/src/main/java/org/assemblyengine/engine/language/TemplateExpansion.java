@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.language.TemplateGraph.Written;
 import org.assemblyengine.engine.language.syntax.SourceText;
@@ -28,9 +29,14 @@ import org.jspecify.annotations.Nullable;
 
 /// Materialize only after the whole compile fits. Bindings point into the written tree.
 final class TemplateExpansion {
-  /// A written body and the environment in which its placeholders resolve.
+  /// A written body and the environment in which its placeholders resolve. A definition's prefix
+  /// stays fixed inside its descendants, even as their own paths grow.
   private record Frame(
-      Written owner, Block block, Map<String, Binding> bindings, List<Origin> chain) {
+      Written owner,
+      Block block,
+      Map<String, Binding> bindings,
+      List<Origin> chain,
+      String prefix) {
     Frame {
       bindings = Map.copyOf(bindings);
       chain = List.copyOf(chain);
@@ -43,6 +49,7 @@ final class TemplateExpansion {
   private final TemplateGraph graph;
   private final TemplateSources sources;
   private final Map<TemplateSources.Node, Written> written = new LinkedHashMap<>();
+  private final Set<TemplateSources.Node> relative;
   private final boolean refused;
 
   /// Check the graph and its budget before creating any expanded syntax nodes.
@@ -53,7 +60,9 @@ final class TemplateExpansion {
     int before = sources.findings.size();
     new TemplateBudget(graph).check();
     refused = sources.findings.size() > before;
-    if (!refused) new TemplateChecks(graph, binder).check();
+    var checks = new TemplateChecks(graph, binder);
+    if (!refused) checks.check();
+    relative = checks.relativeReferences();
   }
 
   static boolean needed(Block block) {
@@ -88,15 +97,18 @@ final class TemplateExpansion {
     if (root.definition() || graph.invalid.contains(root)) return null;
     if (!needed(block)) return block;
     if (refused || !graph.usesTemplates(root)) return null;
-    return block(new Frame(root, block, Map.of(), List.of(root.mark(sources))));
+    String name = block.name().text();
+    return block(
+        new Frame(root, block, Map.of(), List.of(root.mark(sources)), ""),
+        name.substring(name.indexOf('.') + 1));
   }
 
   /// Collect the call chain iteratively and apply contributions from the innermost body first.
-  private Block block(Frame frame) {
+  private Block block(Frame frame, String path) {
     var frames = new ArrayList<Frame>();
     frames.add(frame);
     while (graph.call(frame.block()) != null) {
-      frame = call(frame);
+      frame = call(frame, path);
       frames.add(frame);
     }
     var entries = new ArrayList<Entry>();
@@ -107,7 +119,10 @@ final class TemplateExpansion {
         } else if (entry instanceof Block child) {
           var chain = new ArrayList<>(part.chain());
           chain.addFirst(sources.mark(part.owner().source(), child.name(), "Row"));
-          entries.add(block(new Frame(part.owner(), child, part.bindings(), List.copyOf(chain))));
+          entries.add(
+              block(
+                  new Frame(part.owner(), child, part.bindings(), chain, part.prefix()),
+                  path + "_" + child.name().text()));
         } else {
           entries.add(entry);
         }
@@ -124,7 +139,7 @@ final class TemplateExpansion {
   }
 
   /// Arguments keep the caller's environment. Literal defaults belong to the definition.
-  private Frame call(Frame caller) {
+  private Frame call(Frame caller, String path) {
     var edge = Objects.requireNonNull(graph.call(caller.block()));
     var chain = new ArrayList<>(caller.chain());
     chain.add(edge.target().mark(sources));
@@ -134,14 +149,14 @@ final class TemplateExpansion {
         caller.block().call().orElseThrow().parameters().map(Parameters::items).orElse(List.of())) {
       bindings.put(argument.name().text(), new Binding(caller, argument.value().orElseThrow()));
     }
-    var target = new Frame(edge.target(), edge.target().block(), Map.of(), chain);
+    var target = new Frame(edge.target(), edge.target().block(), Map.of(), chain, path + "_");
     var declaration = target.block().declaration().orElseThrow();
     for (var input : declaration.parameters().map(Parameters::items).orElse(List.of())) {
       if (input.value().isPresent()) {
         bindings.putIfAbsent(input.name().text(), new Binding(target, input.value().orElseThrow()));
       }
     }
-    return new Frame(target.owner(), target.block(), bindings, target.chain());
+    return new Frame(target.owner(), target.block(), bindings, target.chain(), target.prefix());
   }
 
   private Name name(SourceText source, Name name, List<Origin> chain) {
@@ -180,12 +195,18 @@ final class TemplateExpansion {
           case DecimalValue v -> new DecimalValue(v.offset(), v.text());
           case FractionValue v -> new FractionValue(v.offset(), v.text());
           case StringValue v -> new StringValue(v.offset(), v.spelling());
-          case WordValue v -> new WordValue(v.offset(), v.text());
+          case WordValue v -> word(frame, v);
           case ListValue list -> list(frame, list, chain);
           case RecordValue record -> record(frame, record, chain);
           case Placeholder _ -> throw new IllegalStateException("Unresolved template input");
         };
     return sources.keep(result, token, chain);
+  }
+
+  /// Apply the path of the definition that supplied the token, even when a later call forwarded it.
+  private WordValue word(Frame frame, WordValue value) {
+    String prefix = relative.contains(new TemplateSources.Node(value)) ? frame.prefix() : "";
+    return new WordValue(value.offset(), prefix + value.text());
   }
 
   /// Substitute list items without moving comments.
