@@ -15,8 +15,11 @@ import java.util.TreeSet;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.DataFingerprints;
@@ -446,15 +449,10 @@ final class Jar {
     if (!level.accepted()) {
       throw Abort.because(Cause.UNSUPPORTED_API);
     }
-    if (level.patch() < TEMPLATE_PATCH && CarriedLibrary.usesTemplates(data)) {
-      throw new Abort(
-          new Refusal(
-              Cause.INVALID_MEMBERS,
-              "Library templates require extension API 0.5."
-                  + TEMPLATE_PATCH
-                  + " or later. Set api in component.json to that level and rebuild the"
-                  + " component."));
-    }
+    templateRefusal(level, data)
+        .ifPresent(refusal -> {
+          throw new Abort(refusal);
+        });
     unmet(id, descriptor.requires(), locked, compatibility)
         .ifPresent(unmet -> {
           throw new Abort(new Refusal(Cause.UNKNOWN_REQUIREMENT, unmet));
@@ -474,6 +472,35 @@ final class Jar {
         Optional.ofNullable(data.get(FAMILIES_FILE)),
         inputs.parts(),
         compatibility);
+  }
+
+  /// A staged repair can install a library even when the id rules skip the full archive check. Read
+  /// just the API promise and the carried designs, leaving other refusals to that check.
+  static Optional<Refusal> templateRefusal(byte[] jar) {
+    if (!(Zip.steps(jar) instanceof Reading.Accepted<Zip.Entries> entries)) return Optional.empty();
+    var data = entries.value().data();
+    byte[] descriptor = data.get(COMPONENT_FILE);
+    if (descriptor == null
+        || !(CanonicalJson.readValue(descriptor) instanceof ReadResult.Accepted read)
+        || !(read.value() instanceof JsonObject object)
+        || !(object.members().get("api") instanceof JsonString api)
+        || !LEVEL.matcher(api.value()).matches()) return Optional.empty();
+    return templateRefusal(new Level(api.value()), data);
+  }
+
+  /// A library's syntax sets a minimum level within the API line the engine accepts.
+  private static Optional<Refusal> templateRefusal(Level level, Map<String, byte[]> data) {
+    if (!level.accepted()
+        || level.patch() >= TEMPLATE_PATCH
+        || !CarriedLibrary.usesTemplates(data)) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new Refusal(
+            Cause.INVALID_MEMBERS,
+            "Library templates require extension API 0.5."
+                + TEMPLATE_PATCH
+                + " or later. Set api in component.json to that level and rebuild the component."));
   }
 
   /// What the lock does not give a component of what it requires, in words that name every such

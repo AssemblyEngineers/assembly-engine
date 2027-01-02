@@ -71,7 +71,8 @@ class TemplateLibraryTest {
     byte[] jar = archive("0.5.32", "tune.ae", "template tint {}");
     pinWithSharedSegment(jar);
     assertInstanceOf(Outcome.Done.class, add(jar));
-    assertTrue(Files.readString(site.resolve("ae.lock")).contains("sample.music"));
+    var library = CarriedLibrary.of(jar).orElseThrow();
+    assertTrue(Files.readString(site.resolve("ae.lock")).contains(library.fingerprint().text()));
     assertTrue(Files.exists(site.resolve(".ae/libraries")));
   }
 
