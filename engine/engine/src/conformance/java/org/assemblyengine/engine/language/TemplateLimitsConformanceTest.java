@@ -128,10 +128,14 @@ class TemplateLimitsConformanceTest {
     for (int i = 0; i < 14; i++) {
       body = "pulse branch = note { each west {} each east {} " + body + " }";
     }
-    String source = "template pulse note { count = 1 }\n"
-        + "chime dawn { pulse missing = absent " + body + " }";
+    String source =
+        "template pulse note { count = 1 }\n"
+            + "chime dawn { pulse missing = absent "
+            + body
+            + " }";
     var refused = (Outcome.Refused<?>) fixtures.bind(source);
-    assertEquals(List.of("AE2703", "AE2708"),
+    assertEquals(
+        List.of("AE2703", "AE2708"),
         refused.findings().stream().map(finding -> finding.code().text()).toList());
   }
 

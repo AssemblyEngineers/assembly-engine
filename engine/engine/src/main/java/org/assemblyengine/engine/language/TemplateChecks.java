@@ -274,16 +274,7 @@ final class TemplateChecks {
       Body body) {
     for (var entry : entries) {
       if (entry instanceof Member member) {
-        if (parent != null
-            && (parent.nameField().text().equals(member.name().text())
-                || member.name().text().equals(inferredParent))) {
-          sources.named(
-              Code.MEMBER,
-              Cause.DUPLICATE,
-              member.name().text(),
-              List.of(sources.mark(root.source(), member.name(), "Inferred field")));
-          continue;
-        }
+        if (inferredField(root, member, parent, inferredParent)) continue;
         assign(
             root,
             instance,
@@ -332,6 +323,22 @@ final class TemplateChecks {
         }
       }
     }
+  }
+
+  /// A row supplies its own name and, where declared, its parent's name.
+  private boolean inferredField(
+      Written root, Member member, @Nullable NestedBlock parent, @Nullable String inferredParent) {
+    String field = member.name().text();
+    if (parent == null
+        || !(parent.nameField().text().equals(field) || field.equals(inferredParent))) {
+      return false;
+    }
+    sources.named(
+        Code.MEMBER,
+        Cause.DUPLICATE,
+        field,
+        List.of(sources.mark(root.source(), member.name(), "Inferred field")));
+    return true;
   }
 
   private TemplateInputs inputs(Written root) {
