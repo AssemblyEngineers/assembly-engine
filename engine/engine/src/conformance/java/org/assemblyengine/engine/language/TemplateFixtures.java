@@ -23,7 +23,7 @@ import org.assemblyengine.extension.api.space.Position;
 /// Build the fixture kinds and compile designs in a synthetic assembly and library.
 final class TemplateFixtures {
   private static final Path ROOT = Path.of(System.getProperty("assembly.fixtureRoot"), "templates");
-  private static final String LIBRARY = ".ae/libraries/" + "a".repeat(64);
+  static final String LIBRARY = ".ae/libraries/" + "a".repeat(64);
   private static final String COMPONENT = "fixture.glint";
   private final Kinds kinds;
   private final WorldView world =
@@ -39,6 +39,10 @@ final class TemplateFixtures {
       List.of(parse("world.ae", read("world")), parse("main/assembly.ae", read("assembly")));
 
   TemplateFixtures() throws IOException {
+    this(List.of(COMPONENT), List.of("chime"));
+  }
+
+  TemplateFixtures(List<String> libraryUses, List<String> pulseKinds) throws IOException {
     var declared = new LinkedHashMap<String, Map<String, Kinds.Declared>>();
     Map<String, Kinds.Declared> members = Map.of();
     for (String line : read("kinds").lines().toList()) {
@@ -67,27 +71,26 @@ final class TemplateFixtures {
         .get("template")
         .put("file", new Kinds.Declared(Kinds.Type.DATA_FILE, true, List.of(), List.of(), false));
     var pulse = new Name("pulse");
-    var nested =
-        List.of(
-            new NestedBlock(
-                new Name("chime"),
-                new Name("beats"),
-                pulse,
-                new Name("key"),
-                true,
-                Map.of(pulse, new Name("parent"))),
-            new NestedBlock(
-                new Name("chime"),
-                new Name("taps"),
-                new Name("tap"),
-                new Name("key"),
-                true,
-                Map.of()));
+    var nested = new ArrayList<NestedBlock>();
+    for (var kind : pulseKinds) {
+      declared.put(kind, declared.get("chime"));
+      nested.add(
+          new NestedBlock(
+              new Name(kind),
+              new Name("beats"),
+              pulse,
+              new Name("key"),
+              true,
+              Map.of(pulse, new Name("parent"))));
+    }
+    nested.add(
+        new NestedBlock(
+            new Name("chime"), new Name("taps"), new Name("tap"), new Name("key"), true, Map.of()));
     kinds =
         new Kinds(
             Map.of(COMPONENT, declared),
             Map.of(),
-            Map.of(LIBRARY, List.of(COMPONENT)),
+            Map.of(LIBRARY, libraryUses),
             Map.of(),
             Map.of(),
             Map.of(COMPONENT, nested));

@@ -40,7 +40,7 @@ final class TemplateChecks {
   private record Local(String scope, String word) {}
 
   /// Member and nested block declarations from the same registered kind.
-  private record Shape(List<Field> fields, List<NestedBlock> words) {
+  private record Shape(List<Field> fields, List<NestedBlock> words, @Nullable NestedBlock parent) {
     Shape {
       fields = List.copyOf(fields);
       words = List.copyOf(words);
@@ -64,44 +64,60 @@ final class TemplateChecks {
   private final Binder binder;
   private final Map<Written, TemplateInputs> inputs = new LinkedHashMap<>();
   private final Map<Written, Map<String, Assignment>> supplied = new LinkedHashMap<>();
-  private final Map<String, Shape> nested = new LinkedHashMap<>();
   private final Map<Local, Origin> localNames = new LinkedHashMap<>();
   private final Map<WordValue, Local> references = new LinkedHashMap<>();
   private final Map<Written, Map<String, Origin>> inheritedPaths = new LinkedHashMap<>();
   private Map<String, Origin> paths = new LinkedHashMap<>();
 
-  /// Look up row templates against the enclosing kind that declares their spelling.
   TemplateChecks(TemplateGraph graph, Binder binder) {
     this.graph = graph;
     this.sources = graph.sources;
     this.binder = binder;
-    for (var root : graph.roots) {
-      var kinds = binder.kinds();
-      for (String component : binder.used(root.source())) {
-        for (var word : kinds.nestedBlocks().getOrDefault(component, List.of())) {
-          nested.computeIfAbsent(
-              word.word().text(),
-              _ ->
-                  new Shape(
-                      Binder.fields(kinds.members(component, word.kind().text()).orElseThrow()),
-                      kinds.nestedBlocks(component, word.kind().text())));
-        }
-      }
-    }
   }
 
   /// Resolve a top-level kind within the supplying file's component set.
-  private Shape shape(Written root) {
+  private @Nullable Shape shape(Written root) {
     String type = root.block().type().text();
     var kernel = BuiltIn.of(type);
-    if (kernel.isPresent()) return new Shape(kernel.orElseThrow().fields(), List.of());
+    if (kernel.isPresent()) return new Shape(kernel.orElseThrow().fields(), List.of(), null);
     Kinds kinds = binder.kinds();
-    var components = kinds.registering(type, binder.used(root.source()));
-    if (components.size() != 1) return new Shape(List.of(), List.of());
-    String component = components.getFirst();
+    var used = binder.used(root.source());
+    var components = kinds.registering(type, used);
+    if (components.size() == 1) return shape(components.getFirst(), type, null);
+    if (!root.definition()) return new Shape(List.of(), List.of(), null);
+    if (!components.isEmpty()) return invalidKind(root, Cause.AMBIGUOUS);
+    return nestedShape(root, used);
+  }
+
+  /// A row word is unique within its kind. A definition has no enclosing block to disambiguate it.
+  private @Nullable Shape nestedShape(Written root, List<String> used) {
+    String type = root.block().type().text();
+    Shape match = null;
+    for (var component : used.stream().distinct().toList()) {
+      for (var word : binder.kinds().nestedBlocks().getOrDefault(component, List.of())) {
+        if (!word.word().text().equals(type)) continue;
+        if (match != null) return invalidKind(root, Cause.AMBIGUOUS);
+        match = shape(component, word.kind().text(), word);
+      }
+    }
+    return match == null ? invalidKind(root, Cause.NOT_ACCEPTED) : match;
+  }
+
+  private Shape shape(String component, String type, @Nullable NestedBlock parent) {
+    var kinds = binder.kinds();
     return new Shape(
         Binder.fields(kinds.members(component, type).orElseThrow()),
-        kinds.nestedBlocks(component, type));
+        kinds.nestedBlocks(component, type),
+        parent);
+  }
+
+  /// Without a schema there is no basis for diagnosing individual members as unknown.
+  private @Nullable Shape invalidKind(Written root, Cause cause) {
+    var type = root.block().type();
+    sources.named(
+        Code.BLOCK_TYPE, cause, type.text(), List.of(sources.mark(root.source(), type, "Kind")));
+    graph.invalid.add(root);
+    return null;
   }
 
   /// Resolve callees first so their fields and paths are available to every caller.
@@ -116,26 +132,15 @@ final class TemplateChecks {
   private void check(Written root) {
     int before = sources.findings.size();
     var input = new TemplateInputs(graph, binder, root, (field, word) -> local(root, field, word));
+    var shape = shape(root);
+    if (shape == null) return;
     paths = new LinkedHashMap<>();
     localNames.clear();
     references.clear();
     inputs.put(root, input);
-    String type = root.block().type().text();
-    var shape = shape(root);
-    var word = Optional.<NestedBlock>empty();
-    if (root.definition() && shape.fields().isEmpty() && nested.containsKey(type)) {
-      shape = nested.get(type);
-      word = shape.word(type);
-    }
-    if (root.definition() && shape.fields().isEmpty()) {
-      sources.named(
-          Code.BLOCK_TYPE,
-          Cause.NOT_ACCEPTED,
-          type,
-          List.of(sources.mark(root.source(), root.block().type(), "Kind")));
-    }
-    var fields = word.isPresent() ? shape.row(word.orElseThrow()) : shape.fields();
-    supplied.put(root, body(root, root.block(), shape, fields, word.orElse(null), null, ""));
+    var parent = shape.parent();
+    var fields = parent == null ? shape.fields() : shape.row(parent);
+    supplied.put(root, body(root, root.block(), shape, fields, parent, null, ""));
     if (root.definition() && !paths.isEmpty()) inheritedPaths.put(root, paths);
     input.finish();
     for (var reference : references.entrySet()) {

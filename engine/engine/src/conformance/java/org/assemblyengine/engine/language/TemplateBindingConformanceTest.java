@@ -107,6 +107,29 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void libraryRowsUseOnlyTheirOwnComponentsEvenWhenTheAssemblyCallsThem() throws IOException {
+    var library = read("row-scope/library");
+    var design = read("row-scope/written");
+    bound(fixtures.bind(design, "", library));
+    var isolated = new TemplateFixtures(List.of(), List.of("chime"));
+    for (var caller : List.of("", "chime dawn {}", design)) {
+      checkFindings(
+          TemplateFixtures.LIBRARY + "/design.ae",
+          library,
+          isolated.bind(caller, "", library),
+          List.of("AE2002 not_accepted | 1 pulse"));
+    }
+  }
+
+  @Test
+  void aRowTemplateNeedsOneVisibleDeclarationOfItsWord() throws IOException {
+    var ambiguous = new TemplateFixtures(List.of(), List.of("chime", "bell"));
+    var source = "template pulse note { count = 1 }";
+    checkFindings(source, ambiguous.bind(source), List.of("AE2002 ambiguous | 1 pulse"));
+    bound(ambiguous.bind("chime dawn { pulse high { count = 1 } }"));
+  }
+
+  @Test
   void localDefaultsAndForwardedLiteralsCannotCaptureCallerRows() {
     for (String design :
         List.of(

@@ -1,0 +1,1 @@
+template pulse std_note { count = 1 }
