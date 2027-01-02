@@ -53,6 +53,10 @@ class WorldConversionCommandTest {
     assertEquals(251, inputCount(preview));
     String digest = ((JsonString) preview.members().get("fingerprint")).value();
     run(0, "--json", "convert", "--assembly", "bay", "--confirm", digest);
+    var format =
+        (ReadResult.Accepted)
+            CanonicalJson.read(Files.readAllBytes(root.resolve(".ae-world/format.json")));
+    assertEquals(new JsonArray(List.of()), ((JsonObject) format.value()).members().get("features"));
     assertEquals("entries 250 of 251\nentries 251 of 251\n", stderr());
     var undo = run(0, "--json", "undo-conversion", "--preview");
     String reverse = ((JsonString) undo.members().get("fingerprint")).value();

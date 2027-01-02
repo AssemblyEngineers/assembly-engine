@@ -103,6 +103,18 @@ class WorldCreateCommandTest {
   }
 
   @Test
+  void creationCannotSelectInternalFeatures() throws IOException {
+    for (String feature : List.of("shared_claims", "published_values")) {
+      var command = new ArrayList<>(CREATE);
+      command.addAll(List.of("--features", feature));
+      run(root, 2, command);
+    }
+    try (var paths = Files.list(root)) {
+      assertEquals(0, paths.count());
+    }
+  }
+
+  @Test
   void rejectsInvalidOrMissingInputsBeforeWriting() throws IOException {
     for (String value :
         List.of(
@@ -162,7 +174,8 @@ class WorldCreateCommandTest {
     Path child = Files.createDirectories(root.resolve("work/child"));
     for (String name : List.of("world.ae", "site.ae")) {
       Files.writeString(root.resolve(name), "keep");
-      run(child, 1, CREATE);
+      var refusal = run(child, 1, CREATE);
+      assertTrue(refusal.contains("../../" + name), refusal);
       Files.delete(root.resolve(name));
     }
     Files.createSymbolicLink(root.resolve("alias"), child);

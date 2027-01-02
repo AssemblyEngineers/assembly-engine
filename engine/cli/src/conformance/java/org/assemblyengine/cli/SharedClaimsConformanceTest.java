@@ -9,14 +9,56 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
 
-/// Check the three independently specified claim files against their shared record schema.
+/// Check the public command boundary and the internal shared record schema.
 class SharedClaimsConformanceTest {
+  @Test
+  void refusesAddingAnAssemblyWithoutChangingTheWorld(@TempDir Path root) throws IOException {
+    Path store = PendingSolveSite.installWorld(root, "");
+    var add =
+        List.of(
+            "--json",
+            "world",
+            "add-assembly",
+            "--assembly",
+            "loft",
+            "--dimension",
+            "minecraft:overworld",
+            "--min",
+            "0,80,0",
+            "--max",
+            "15,95,15");
+    for (var option : List.of(List.of("--preview"), List.of("--confirm", "0".repeat(64)))) {
+      var command = new ArrayList<>(add);
+      command.addAll(option);
+      var before = CaseFiles.read(root);
+      var refusal = CaseFiles.run(command, root);
+      assertEquals(2, refusal.status(), refusal.printed());
+      assertTrue(refusal.printed().contains("unknown_command"), refusal::printed);
+      CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+      assertFalse(Files.exists(root.resolve("loft")));
+      assertFalse(Files.exists(store.resolve(".activation-next")));
+    }
+  }
+
+  @Test
+  void settlementCannotPublishAnInterruptedActivation(@TempDir Path root) throws IOException {
+    Path store = PendingSolveSite.installWorld(root, "");
+    Files.writeString(store.resolve(".activation-pending"), "pending");
+    var before = CaseFiles.read(root);
+    var refusal = CaseFiles.run(List.of("--json", "world", "settle"), root);
+    assertEquals(1, refusal.status(), refusal.printed());
+    assertTrue(refusal.printed().contains(".ae-world/.activation-pending"), refusal::printed);
+    CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+  }
+
   @Test
   void acceptsCanonicalPlanReceiptAndChunkAndRejectsMalformedEvidence() throws IOException {
     var schema =

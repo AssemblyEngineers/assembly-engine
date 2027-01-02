@@ -41,6 +41,16 @@ class PublishedBatchConformanceTest {
     Files.writeString(
         store.resolve("format.json"),
         "{\"features\":[\"published_values\"],\"format\":2,\"world\":\"town\"}");
+    var jar = sparkJar();
+    var key = Fingerprint.of(jar);
+    Files.write(
+        Files.createDirectories(store.resolve("components")).resolve(key.digits() + ".jar"), jar);
+    Files.writeString(
+        site.resolve("world.lock"),
+        "{\"components\":{\"test.spark\":\"" + key.text() + "\"},\"libraries\":{}}");
+  }
+
+  private static byte[] sparkJar() throws IOException {
     String descriptor =
         "{\"id\":\"test.spark\",\"api\":\"0.5.35\",\"requires\":[],\"exports\":[],"
             + "\"entry\":\"fixture.published.engine.Entry\",\"authoring\":{\"api\":\"0.2.22\","
@@ -48,21 +58,66 @@ class PublishedBatchConformanceTest {
     var authoring =
         FixtureZip.write(
             List.of(PendingSolveSite.classEntry("fixture/published/authoring/Entry.class")));
-    var jar =
-        FixtureZip.write(
+    return FixtureZip.write(
+        List.of(
+            PendingSolveSite.classEntry("fixture/published/engine/Entry.class"),
+            new FixtureZip.Entry(
+                "component.json",
+                new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))),
+            new FixtureZip.Entry(
+                "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring))));
+  }
+
+  @Test
+  void addingAComponentCannotEnablePublications(@TempDir Path world) throws IOException {
+    Path format = PendingSolveSite.installWorld(world, "\"test.spark\"").resolve("format.json");
+    String ordinary = Files.readString(format);
+    Path lock = world.resolve("world.lock");
+    Files.writeString(lock, "{\"components\":{},\"libraries\":{}}");
+    var jar = sparkJar();
+    Files.write(world.resolve("spark.jar"), jar);
+
+    var add = List.of("component", "add", "--file", "spark.jar");
+    var result = CaseFiles.run(add, world);
+    assertEquals(0, result.status(), result.printed());
+    String installed = Files.readString(lock);
+    assertEquals(
+        Fingerprint.of(jar).text(),
+        JSON.readTree(installed).path("components").path("test.spark").asString());
+    assertEquals(ordinary, Files.readString(format));
+    var before = CaseFiles.read(world);
+    for (var option : List.of(List.of("--preview"), List.of("--confirm", "0".repeat(64)))) {
+      var command = new ArrayList<>(List.of("--json"));
+      command.addAll(add);
+      command.add("--replace");
+      command.addAll(option);
+      var refusal = CaseFiles.run(command, world);
+      assertEquals(2, refusal.status(), refusal.printed());
+      assertTrue(refusal.printed().contains("unknown_option"), refusal::printed);
+      CaseFiles.assertSameFiles(before, CaseFiles.read(world));
+    }
+
+    Files.writeString(world.resolve("bay/units.ae"), "unit a { revision = 1 }\n");
+    var inputs = StaleRun.inputs(world);
+    var plan =
+        CaseFiles.run(
             List.of(
-                PendingSolveSite.classEntry("fixture/published/engine/Entry.class"),
-                new FixtureZip.Entry(
-                    "component.json",
-                    new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))),
-                new FixtureZip.Entry(
-                    "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring))));
-    var key = Fingerprint.of(jar);
-    Files.write(
-        Files.createDirectories(store.resolve("components")).resolve(key.digits() + ".jar"), jar);
-    Files.writeString(
-        site.resolve("world.lock"),
-        "{\"components\":{\"test.spark\":\"" + key.text() + "\"},\"libraries\":{}}");
+                "--json",
+                "plan",
+                "--assembly",
+                "bay",
+                "--snapshot",
+                inputs.snapshot().orElseThrow().digits(),
+                "--registry",
+                inputs.registry().orElseThrow().digits()),
+            world);
+    assertEquals(1, plan.status(), plan.printed());
+    assertTrue(plan.printed().contains("invalid_value_declaration"), plan::printed);
+    var solve = solveRun(world, "a");
+    assertEquals(1, solve.status(), solve.printed());
+    assertTrue(solve.printed().contains("invalid_value_declaration"), solve::printed);
+    assertEquals(ordinary, Files.readString(format));
+    assertEquals(installed, Files.readString(lock));
   }
 
   @Test
@@ -404,25 +459,27 @@ class PublishedBatchConformanceTest {
 
   /// Select the same stored inputs as the local batch fixture.
   private JsonNode solve(String element) throws IOException {
-    var inputs = StaleRun.inputs(site);
-    var run =
-        CaseFiles.run(
-            List.of(
-                "--json",
-                "solve",
-                element,
-                "--component",
-                "test.spark",
-                "--solver",
-                "set",
-                "--assembly",
-                "bay",
-                "--snapshot",
-                inputs.snapshot().orElseThrow().digits(),
-                "--registry",
-                inputs.registry().orElseThrow().digits()),
-            site);
-    return JSON.readTree(run.out().lines().toList().getLast());
+    return JSON.readTree(solveRun(site, element).out().lines().toList().getLast());
+  }
+
+  private static CaseFiles.Run solveRun(Path world, String element) throws IOException {
+    var inputs = StaleRun.inputs(world);
+    return CaseFiles.run(
+        List.of(
+            "--json",
+            "solve",
+            element,
+            "--component",
+            "test.spark",
+            "--solver",
+            "set",
+            "--assembly",
+            "bay",
+            "--snapshot",
+            inputs.snapshot().orElseThrow().digits(),
+            "--registry",
+            inputs.registry().orElseThrow().digits()),
+        world);
   }
 
   @Test

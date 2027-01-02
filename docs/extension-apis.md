@@ -11,13 +11,14 @@ Set `api` in `component.json` to the extension API level the component requires.
 that carries extension API 0.5.35 accepts components declaring 0.5.35 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.7.0 carries extension API 0.5.34.
 
-For [published values](../contracts/published-values.md), declare `"api": "0.5.35"`
+For the internal [published values proposal](../contracts/published-values.md), declare `"api": "0.5.35"`
 and set `"api": "0.2.22"` inside `authoring` in `component.json` for a solver.
 Use `ElementKind.withValues` to declare the keys a solver can read and the
 solved member that publishes each value. Select a source with `Problem.reference`,
 `valueSources` or `valueSourcesNear`, then ask for a declared key with `Problem.value`.
 Supply each declared output of a returned member once with `Problem.publish`.
-The world must enable `published_values`.
+These calls require a test world with `published_values` already set.
+No public command enables the feature.
 
 For [field aspects](../contracts/field-aspects.md), declare `"api": "0.5.34"`
 in `component.json`. Use `Member.needing(Aspect.Id... alternatives)` on an

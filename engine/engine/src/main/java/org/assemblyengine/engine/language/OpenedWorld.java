@@ -245,7 +245,10 @@ public final class OpenedWorld extends WorldView {
         Path candidate = current.resolve(name);
         if (present(candidate)) {
           throw new Invalid(
-              root.relativize(candidate).toString(), "Existing world, site or conversion.");
+              root.relativize(candidate)
+                  .toString()
+                  .replace(candidate.getFileSystem().getSeparator(), "/"),
+              "Existing world, site or conversion.");
         }
       }
     }

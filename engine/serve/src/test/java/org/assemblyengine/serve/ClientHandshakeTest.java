@@ -61,6 +61,18 @@ class ClientHandshakeTest {
   }
 
   @Test
+  void rejectsFeatureRequestsOnAnOrdinaryWorldBeforeRecovery() throws IOException {
+    Path format = root.resolve(".ae-world/format.json");
+    String before = Files.readString(format);
+    for (String feature : List.of("shared_claims", "published_values")) {
+      String request = MATCH.replace("{", "{\"features\":[\"" + feature + "\"],");
+      assertRefused(request, "This world needs a newer client. Your files are unchanged.");
+      assertEquals(before, Files.readString(format));
+      assertFalse(Files.exists(root.resolve(".ae-world/jobs")));
+    }
+  }
+
+  @Test
   void requiresFeatureEchoBeforeRecoveryAndRechecksTheDeclaration() throws IOException {
     Path format = root.resolve(".ae-world/format.json");
     String legacy = Files.readString(format);

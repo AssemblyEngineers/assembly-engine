@@ -92,6 +92,11 @@ in `format.json` and identify it in the diagnostic.
 {"features":[],"format":2,"world":"hall"}
 ```
 
+Creation and conversion write an empty feature list. No public command
+enables [shared claims](shared-claims.md) or [published values](published-values.md).
+Engine recognizes these flags in existing test worlds. Their records are
+internal proposals and may change before release.
+
 A converted world also has the required `legacy` record below. A reader must
 understand every feature in the sorted unique list. Keep this declaration, the
 history and its index together. A missing legacy record or required scope fails closed.

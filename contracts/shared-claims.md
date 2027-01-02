@@ -1,5 +1,9 @@
 # Separate assemblies and shared claims
 
+This is an internal proposal. The shared claim records and activation protocol
+may change before release. No public command enables `shared_claims`.
+The commands below describe proposed behavior.
+
 Read with [world files and shared
 history](worlds.md) and the [synthetic cases](../engine/conformance/fixtures/shared-claims/README.md).
 

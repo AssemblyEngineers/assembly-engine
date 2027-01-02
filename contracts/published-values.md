@@ -1,5 +1,10 @@
 # Published values
 
+This is an internal proposal, including the single-assembly format.
+The records and activation protocol may change before release.
+No public command enables `published_values`. The activation steps below
+describe proposed behavior.
+
 The [fixtures](../engine/conformance/fixtures/published-values/) give the
 questions, observable answers and review outcomes for the example component
 `test.spark`.

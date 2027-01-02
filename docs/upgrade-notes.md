@@ -84,9 +84,9 @@ against this draft. The original constructor and `peers()` accessor remain avail
 
 ## Published values
 
-Extension API 0.5.35 and authoring API 0.2.22 add [published values](../contracts/published-values.md).
-Set the component's API levels before using these declarations and solver calls.
-Enable `published_values` in the world's feature list after checking client support.
+Extension API 0.5.35 and authoring API 0.2.22 include calls for the internal
+[published values proposal](../contracts/published-values.md).
+No public command enables `published_values`. The world records may change before release.
 A solver can read a declared integer or position set from another element in the
 same assembly. When the producer solves again, a reader can keep its solution
 if the requested values and its other inputs still match.
