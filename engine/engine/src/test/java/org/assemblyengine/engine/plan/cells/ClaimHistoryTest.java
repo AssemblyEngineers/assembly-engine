@@ -99,6 +99,7 @@ class ClaimHistoryTest {
   @TempDir Path root;
   private OpenedWorld world;
   private Path ownership;
+  private List<IndexAcceptance> acceptances = List.of();
   private Path entries;
   private State visible;
   private State hidden;
@@ -215,14 +216,18 @@ class ClaimHistoryTest {
     var manifest =
         new IndexManifest(
             new TreeMap<>(elements), roles, elements.size() + 1, roles.size() + 1, files, latest);
-    var fields = fields(manifest.bytes(world));
-    fields.put("features", FEATURES);
     var claims = ClaimFiles.writeChunk(IDENTITY, declarations, rows);
     Files.write(ownership.resolve(CHUNK.claimsPath()), claims);
-    fields.put(
-        "claims",
-        new JsonObject(Map.of(CHUNK.claimsPath(), new JsonString(Fingerprint.of(claims).text()))));
-    var bytes = CanonicalJson.write(new JsonObject(fields));
+    var shared =
+        new IndexManifest(
+            manifest.elements(),
+            roles,
+            manifest.nextElement(),
+            manifest.nextRole(),
+            files,
+            manifest.writtenBy(),
+            Optional.of(new TreeMap<>(Map.of(CHUNK.claimsPath(), Fingerprint.of(claims).text()))));
+    var bytes = HistoryFixtures.headed(world, shared, acceptances).bytes(world);
     Files.write(ownership.resolve("manifest.json"), bytes);
     var receipt = entries.resolve(latest).resolve("receipt.json");
     var metadata = fields(Files.readAllBytes(receipt));
@@ -518,7 +523,7 @@ class ClaimHistoryTest {
     if (history instanceof Reading.Refused<?> refused)
       throw new ClaimDesign.Refusal(refused.refusal().reason());
     var receipts = ((Reading.Accepted<List<StoredReceipt>>) history).value();
-    var index = IndexReader.whole(world, receipts);
+    var index = IndexReader.shared(world, receipts);
     if (index instanceof Reading.Refused<?> refused)
       throw new ClaimDesign.Refusal(refused.refusal().reason());
     return ClaimHistory.verify(
@@ -582,7 +587,7 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world)) {
       var receipts =
           ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
-      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(world, receipts)).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.shared(world, receipts)).value();
       assertEquals(1, ClaimHistory.ownedBlocks(world, index, receipts, "gone"));
       assertEquals(1, ClaimHistory.ownedBlocks(world, index, receipts, "amber"));
       assertEquals(0, ClaimHistory.ownedBlocks(world, index, receipts, "am"));
@@ -905,6 +910,11 @@ class ClaimHistoryTest {
   void ordersAcceptanceBetweenAppliesAndNamesTheRetiredOwner() throws IOException {
     writtenHandover();
     assertEquals(1, accept(FileDurability.SYSTEM).accepted().accepted());
+    acceptances =
+        ((Reading.Accepted<IndexReader.Inventory>) IndexReader.inventory(world))
+            .value()
+            .index()
+            .acceptances();
     var replacement =
         new State(
             PlanData.STONE,
@@ -1347,7 +1357,7 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world)) {
       var receipts =
           ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
-      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(world, receipts)).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.shared(world, receipts)).value();
       var replay = new ClaimOwnership(index, ROLES, "ownership/", "gone");
       for (int i = 0; i < rows.size(); i++) replay.advance(DIMENSION, receipts.get(i), rows.get(i));
       assertEquals(records.size(), replay.retirementBits());
@@ -1422,6 +1432,7 @@ class ClaimHistoryTest {
     var manifest = fields(Files.readAllBytes(ownership.resolve("manifest.json")));
     manifest.remove("claims");
     manifest.remove("features");
+    manifest.remove("heads");
     var receipt = entries.resolve(FIRST).resolve("receipt.json");
     var fields = fields(Files.readAllBytes(receipt));
     var print = Fingerprint.of(CanonicalJson.write(new JsonObject(manifest))).text();
@@ -1833,6 +1844,8 @@ class ClaimHistoryTest {
     var prior = IndexRecord.live(Coordinates.toSync(P), 1, 1, 1);
     install(SECOND, valid, List.of(prior));
     assertEquals(Map.of(P, valid), read());
+    var current = IndexRecord.live(Coordinates.toSync(P), 1, 2, 2);
+    install(SECOND, valid, List.of(prior.withUntil(2), current));
     var file = entries.resolve(SECOND).resolve("claims.json");
     var bytes =
         Files.readString(file)
@@ -1843,8 +1856,6 @@ class ClaimHistoryTest {
     var metadata = fields(Files.readAllBytes(receipt));
     metadata.put("claims", new JsonString(Fingerprint.of(Files.readAllBytes(file)).text()));
     Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
-    var current = IndexRecord.live(Coordinates.toSync(P), 1, 2, 2);
-    install(SECOND, valid, List.of(prior.withUntil(2), current));
     var companion = ownership.resolve(CHUNK.claimsPath());
     Files.writeString(
         companion,

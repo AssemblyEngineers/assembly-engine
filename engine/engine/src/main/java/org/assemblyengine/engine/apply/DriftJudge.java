@@ -33,6 +33,7 @@ import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.layout.WorldView;
@@ -180,7 +181,7 @@ public final class DriftJudge {
     var checked = store.checked();
     if (checked instanceof Outcome.Refused<List<StoredReceipt>> refused) return refused.refusedAs();
     var receipts = ((Outcome.Done<List<StoredReceipt>>) checked).value();
-    var read = judge.history.whole(receipts);
+    var read = IndexReader.shared(world, receipts);
     if (read instanceof Reading.Refused<IndexView> refused)
       return new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
     var view = ((Reading.Accepted<IndexView>) read).value();

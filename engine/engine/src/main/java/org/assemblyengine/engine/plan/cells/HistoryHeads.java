@@ -52,6 +52,12 @@ final class HistoryHeads {
             || receipt.status() instanceof StoredReceipt.Status.RolledBack)) {
       return Optional.empty();
     }
+    return Optional.of(proposed(receipt, transition));
+  }
+
+  /// A proposal is projected before its manifest exists. The checked physical receipt supplies the
+  /// result, while an offline decision commits the prepared body with state done.
+  HistoryHead proposed(StoredReceipt receipt, Transition transition) throws IOException {
     String path = store.directory() + "/" + receipt.id();
     var paths = new Paths();
     var request = store.walk(receipt, cell -> paths.request(cell.at()));
@@ -89,20 +95,19 @@ final class HistoryHeads {
         receipt.kind() instanceof StoredReceipt.Kind.Apply
             ? HistoryHead.Kind.APPLY
             : HistoryHead.Kind.ROLLBACK;
-    return Optional.of(
-        new HistoryHead(
-            world.world(),
-            receipt.id(),
-            kind,
-            dimension,
-            complete,
-            List.copyOf(paths.chunks),
-            List.copyOf(paths.dependencies),
-            Fingerprint.of(new JsonObject(projection)),
-            claims.map(Fingerprint::new),
-            receipt.indexOnly()
-                ? Optional.empty()
-                : Optional.of(new Fingerprint(receipt.requestFingerprint()))));
+    return new HistoryHead(
+        world.world(),
+        receipt.id(),
+        kind,
+        dimension,
+        complete,
+        List.copyOf(paths.chunks),
+        List.copyOf(paths.dependencies),
+        Fingerprint.of(new JsonObject(projection)),
+        claims.map(Fingerprint::new),
+        receipt.indexOnly()
+            ? Optional.empty()
+            : Optional.of(new Fingerprint(receipt.requestFingerprint())));
   }
 
   /// Ordinary unmerge visits only the target's request, confirmation and release chunks. If the

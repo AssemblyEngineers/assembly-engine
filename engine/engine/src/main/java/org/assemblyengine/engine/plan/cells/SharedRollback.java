@@ -218,7 +218,7 @@ public final class SharedRollback {
       var receipt = new ReceiptStore(world).prepareSharedInverse(target, ready.serialize(inverse));
       var change =
           SharedRefresh.inverse(
-              ready.identity, checked.index(), checked.current(), target, receipt, inverse);
+              world, ready.identity, checked.index(), checked.current(), target, receipt, inverse);
       return lock.commit(change, new SharedRefresh());
     }
   }
@@ -236,7 +236,8 @@ public final class SharedRollback {
     }
     var store = new ReceiptStore(world);
     var receipts = checked(store.read(), store.directory());
-    var index = checked(IndexReader.whole(world, receipts), IndexReader.directory(world));
+    var index = checked(IndexReader.shared(world, receipts), IndexReader.directory(world));
+    HistoryInventory.verifyChecked(world, index, receipts, null);
     var target = target(store, receipts, id);
     if (!(target.kind() instanceof StoredReceipt.Kind.Apply)
         || !(target.status() instanceof StoredReceipt.Status.Done)
@@ -274,7 +275,13 @@ public final class SharedRollback {
     proposal.add(done.withStatus(new StoredReceipt.Status.FailedUnanswered()));
     var checked = verifyInverse(world, index, proposal, Map.of());
     return SharedRefresh.inverse(
-        checked.identity(), index, checked.current(), checked.target(), done, checked.claims());
+        world,
+        checked.identity(),
+        index,
+        checked.current(),
+        checked.target(),
+        done,
+        checked.claims());
   }
 
   /// The checked selection and current states in the target's dimension.

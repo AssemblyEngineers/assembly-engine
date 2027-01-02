@@ -75,6 +75,7 @@ import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.cells.HistoryFixtures;
 import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.cells.SharedRefresh;
 import org.assemblyengine.engine.plan.cells.SharedRollback;
@@ -2126,6 +2127,11 @@ class SharedPlanningTest {
     assertFalse(Files.exists(directory.resolve("pending.json")));
     assertFalse(Files.exists(directory.resolve(chunk.path())));
     assertFalse(Files.exists(directory.resolve(chunk.claimsPath())));
+    for (var receipt : history) {
+      var head = fields(directory.resolve("heads/" + receipt.id() + ".json"));
+      assertEquals(new JsonString(receipt.requestFingerprint()), head.get("request"));
+      assertEquals(JsonBoolean.TRUE, head.get("complete"));
+    }
     assertEquals(
         fingerprint(directory.resolve("manifest.json")).value(),
         history.getLast().indexAfter().orElseThrow());
@@ -2251,7 +2257,7 @@ class SharedPlanningTest {
           Files.readAllBytes(
               root.resolve(store.directory()).resolve(inverse.id()).resolve("claims.json")));
       assertEquals(new Outcome.Done<>(receipts()), SharedWriter.recover(acting, "absent.json"));
-      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.shared(acting, receipts())).value();
       var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
       assertEquals(all ? 2 : 1, index.records(chunk).size());
       assertTrue(
@@ -2637,7 +2643,7 @@ class SharedPlanningTest {
           List.of(List.of(new Cell(Coordinates.toSync(P), PlanData.STONE, PlanData.AIR))),
           new ReceiptStore(acting).request(failed).units());
       assertEquals(deletion.claims().rows(), Planner.preflightShared(acting, id, 0).rows());
-      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.shared(acting, receipts())).value();
       var at = Coordinates.toSync(P);
       assertEquals(
           List.of(IndexRecord.live(at, 1, 1, 1)), index.records(Chunk.of(acting.dimension(), at)));
@@ -3033,7 +3039,7 @@ class SharedPlanningTest {
     var files = new TreeMap<String, String>();
     var companions = new TreeMap<String, String>();
     if (Files.exists(manifest)) {
-      var previous = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+      var previous = ((Reading.Accepted<IndexView>) IndexReader.shared(acting, receipts())).value();
       files.putAll(previous.manifest().files());
       companions.putAll(previous.manifest().claims().orElseThrow());
     }
@@ -3067,7 +3073,6 @@ class SharedPlanningTest {
             files,
             Optional.of(receipt.id()),
             Optional.of(companions));
-    Files.write(manifest, index.bytes(acting));
     var result =
         new TransactionState(
             receipt.sentRequest().key(),
@@ -3076,6 +3081,7 @@ class SharedPlanningTest {
             receipt.sentRequest().cellCount(),
             new Progress.Done(3));
     var done = store.complete(receipt, new StoredReceipt.Status.Done(result));
+    Files.write(manifest, HistoryFixtures.headed(acting, index, List.of()).bytes(acting));
     store.markIndexed(done, fingerprint(manifest).value());
   }
 
@@ -3253,18 +3259,21 @@ class SharedPlanningTest {
   }
 
   /// The inverse removes the original span and its now empty companion, preserving the tables.
-  private Path undoFirstStageIndex(String id) throws IOException {
+  private IndexManifest undoFirstStageIndex(String id) throws IOException {
     var directory = root.resolve(".ae-world/ownership");
+    var previous = ((Reading.Accepted<IndexView>) IndexReader.shared(acting, receipts())).value();
     var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
     Files.delete(directory.resolve(chunk.path()));
     Files.delete(directory.resolve(chunk.claimsPath()));
-    var manifest = directory.resolve("manifest.json");
-    var fields = fields(manifest);
-    fields.put("receipt", new JsonString(id));
-    fields.put("files", new JsonObject(Map.of()));
-    fields.put("claims", new JsonObject(Map.of()));
-    Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
-    return manifest;
+    var before = previous.manifest();
+    return new IndexManifest(
+        before.elements(),
+        before.roles(),
+        before.nextElement(),
+        before.nextRole(),
+        new TreeMap<>(),
+        Optional.of(id),
+        Optional.of(new TreeMap<>()));
   }
 
   /// Give both sides of the fixture the same receipt, request and index checks.
@@ -3274,7 +3283,7 @@ class SharedPlanningTest {
       Cell cell,
       Map<String, JsonValue> metadata,
       Map<String, JsonValue> evidence,
-      Path manifest)
+      IndexManifest manifest)
       throws IOException {
     var directory = Files.createDirectories(root.resolve(".ae-world/history/entries/" + id));
     var request =
@@ -3302,8 +3311,14 @@ class SharedPlanningTest {
     var claims = directory.resolve("claims.json");
     Files.write(claims, CanonicalJson.write(new JsonObject(evidence)));
     metadata.put("claims", fingerprint(claims));
-    metadata.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
-    Files.write(directory.resolve("receipt.json"), CanonicalJson.write(new JsonObject(metadata)));
+    var receipt = directory.resolve("receipt.json");
+    metadata.put("index", new JsonObject(Map.of("after", fingerprint(claims))));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
+    var bytes = HistoryFixtures.headed(acting, manifest, List.of()).bytes(acting);
+    Files.write(root.resolve(IndexReader.directory(acting)).resolve(IndexManifest.NAME), bytes);
+    metadata.put(
+        "index", new JsonObject(Map.of("after", new JsonString(Fingerprint.of(bytes).text()))));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(metadata)));
   }
 
   /// The receipt records only the changed row and the declaration referenced by that row.
@@ -3333,24 +3348,13 @@ class SharedPlanningTest {
   }
 
   /// Use the same state in the companion and its numerical owner record.
-  private Path installFirstStageIndex(String id, Map<String, JsonValue> evidence)
+  private IndexManifest installFirstStageIndex(String id, Map<String, JsonValue> evidence)
       throws IOException {
     var directory = root.resolve(".ae-world/ownership");
     var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
     var file = directory.resolve(chunk.path());
     Files.createDirectories(file.getParent());
     Files.write(file, ChunkFile.write(List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1))));
-    var index =
-        new IndexManifest(
-            new TreeMap<>(Map.of("amber.b", 1)),
-            new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
-            2,
-            2,
-            new TreeMap<>(Map.of(chunk.path(), fingerprint(file).value())),
-            id);
-    var manifest = directory.resolve("manifest.json");
-    Files.write(manifest, index.bytes(acting));
-    var fields = fields(manifest);
     var companion = directory.resolve(chunk.claimsPath());
     var body = new TreeMap<>(evidence);
     body.remove("roles");
@@ -3358,10 +3362,14 @@ class SharedPlanningTest {
     var row = (JsonArray) ((JsonArray) body.get("rows")).elements().getFirst();
     body.put("rows", firstApplyChunkRow(row.elements(), (JsonArray) body.remove("states")));
     Files.write(companion, CanonicalJson.write(new JsonObject(body)));
-    fields.put("features", body.get("features"));
-    fields.put("claims", new JsonObject(Map.of(chunk.claimsPath(), fingerprint(companion))));
-    Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
-    return manifest;
+    return new IndexManifest(
+        new TreeMap<>(Map.of("amber.b", 1)),
+        new TreeMap<>(Map.of("core:base", new IndexManifest.Role("body", 1, false))),
+        2,
+        2,
+        new TreeMap<>(Map.of(chunk.path(), fingerprint(file).value())),
+        Optional.of(id),
+        Optional.of(new TreeMap<>(Map.of(chunk.claimsPath(), fingerprint(companion).value()))));
   }
 
   /// These first applies each install a single claim. Chunk companions use its full unit.
@@ -3741,10 +3749,32 @@ class SharedPlanningTest {
   private void installEarlierUnit(IndexManifest.Role role, EarlierMembers members)
       throws IOException {
     var chunk = buildEarlierUnit(role, members);
+    var earlier = OpenedWorld.open(root);
+    var history =
+        ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(earlier).read()).value();
+    var index = ((Reading.Accepted<IndexView>) IndexReader.whole(earlier, history)).value();
     seedEarlierCompanion(chunk, members);
     write(
         ".ae-world/format.json",
         "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    var directory = root.resolve(IndexReader.directory(acting));
+    var manifest = index.manifest();
+    var shared =
+        new IndexManifest(
+            manifest.elements(),
+            manifest.roles(),
+            manifest.nextElement(),
+            manifest.nextRole(),
+            manifest.files(),
+            manifest.writtenBy(),
+            Optional.of(
+                new TreeMap<>(
+                    Map.of(
+                        chunk.claimsPath(),
+                        fingerprint(directory.resolve(chunk.claimsPath())).value()))));
+    Files.write(
+        directory.resolve(IndexManifest.NAME),
+        HistoryFixtures.headed(acting, shared, List.of()).bytes(acting));
   }
 
   /// Keep the ordinary manifest in place until the test supplies its own activation evidence.
@@ -3937,6 +3967,8 @@ class SharedPlanningTest {
     var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
     var manifest = directory.resolve("manifest.json");
     var before = fields(manifest);
+    var firstHead = directory.resolve("heads/" + target.id() + ".json");
+    var originalHead = Files.readAllBytes(firstHead);
     var entries = root.resolve(new ReceiptStore(acting).directory());
     var original = entries.resolve(target.id());
     var claims = Files.readAllBytes(original.resolve("claims.json"));
@@ -3977,6 +4009,17 @@ class SharedPlanningTest {
     assertArrayEquals(claims, Files.readAllBytes(original.resolve("claims.json")));
     assertFalse(Files.exists(entries.resolve(inverse.id()).resolve("request.json")));
     assertEquals(Optional.of(fingerprint(manifest).value()), inverse.indexAfter());
+    assertArrayEquals(originalHead, Files.readAllBytes(firstHead));
+    var pairs = ((JsonArray) fields(manifest).get("heads")).elements();
+    var inverseHead = directory.resolve("heads/" + inverse.id() + ".json");
+    assertEquals(
+        List.of(
+            new JsonArray(List.of(new JsonString(target.id()), fingerprint(firstHead))),
+            new JsonArray(List.of(new JsonString(inverse.id()), fingerprint(inverseHead)))),
+        pairs);
+    assertEquals(JsonBoolean.TRUE, fields(inverseHead).get("complete"));
+    assertEquals(
+        new JsonArray(List.of(new JsonString(chunk.path()))), fields(inverseHead).get("chunks"));
     assertFalse(Files.exists(directory.resolve(chunk.path())));
     assertFalse(Files.exists(directory.resolve(chunk.claimsPath())));
     for (var key : List.of("elements", "roles", "next_element", "next_role")) {
@@ -4010,6 +4053,43 @@ class SharedPlanningTest {
           if (interrupt) throw new IOException("Interrupted at " + boundary);
         };
     assertThrows(EngineIoException.class, () -> SharedRollback.offline(acting, target.id(), stop));
+  }
+
+  /// A matching manifest digest cannot substitute for a projection of the checked receipt.
+  @ParameterizedTest
+  @ValueSource(strings = {"missing", "forged"})
+  void refusesAnUnprovedInventoryBeforePlanningOrReversing(String damage) throws IOException {
+    captureStone();
+    var target = applyOffline();
+    var directory = root.resolve(IndexReader.directory(acting));
+    var manifest = directory.resolve(IndexManifest.NAME);
+    var members = fields(manifest);
+    if (damage.equals("missing")) {
+      members.remove("heads");
+    } else {
+      var path = directory.resolve("heads/" + target.id() + ".json");
+      var head = fields(path);
+      head.put(
+          "dependencies", new JsonArray(List.of(new JsonString("test/other/r.0.0/c.0.0.own"))));
+      Files.write(path, CanonicalJson.write(new JsonObject(head)));
+      var pair = new JsonArray(List.of(new JsonString(target.id()), fingerprint(path)));
+      members.put("heads", new JsonArray(List.of(pair)));
+    }
+    Files.write(manifest, CanonicalJson.write(new JsonObject(members)));
+    var receipt =
+        root.resolve(new ReceiptStore(acting).directory())
+            .resolve(target.id())
+            .resolve("receipt.json");
+    var body = fields(receipt);
+    body.put("index", new JsonObject(Map.of("after", fingerprint(manifest))));
+    Files.write(receipt, CanonicalJson.write(new JsonObject(body)));
+    assertTrue(assertThrows(ClaimDesign.Refusal.class, this::plan).getMessage().contains("AE4407"));
+    assertTrue(
+        assertThrows(ClaimDesign.Refusal.class, () -> undo(target))
+            .getMessage()
+            .contains("AE4407"));
+    assertEquals(1, receipts().size());
+    assertFalse(Files.exists(directory.resolve("pending.json")));
   }
 
   /// A visible done rename can still be volatile. A second interruption at its directory force must
@@ -4175,7 +4255,7 @@ class SharedPlanningTest {
     assertEquals("blue.b", after.result().owner().orElseThrow().element());
     assertEquals(List.of(), after.result().coOwners());
     assertEquals(Optional.of(shared.id()), after.claims().getFirst().source());
-    var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+    var index = ((Reading.Accepted<IndexView>) IndexReader.shared(acting, receipts())).value();
     var at = Coordinates.toSync(P);
     assertEquals(
         List.of(
@@ -4209,7 +4289,7 @@ class SharedPlanningTest {
     assertEquals(PlanData.AIR, state.original());
     assertTrue(state.result().coOwners().isEmpty());
     assertEquals(Optional.of(receipt.id()), state.refresh());
-    var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+    var index = ((Reading.Accepted<IndexView>) IndexReader.shared(acting, receipts())).value();
     var at = Coordinates.toSync(R);
     assertEquals(
         List.of(

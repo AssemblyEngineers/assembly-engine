@@ -7,6 +7,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.reader.Reading;
@@ -92,7 +93,10 @@ final class StoreReads implements ElementWrites.Reads {
   Reading<IndexView> sharedIndex(WorldView world, List<StoredReceipt> receipts)
       throws EngineIoException {
     if (whole != null) return new Reading.Accepted<>(whole);
-    var result = IndexReader.whole(world, receipts);
+    var result =
+        world.features().contains(WorldFormat.SHARED_CLAIMS)
+            ? IndexReader.shared(world, receipts)
+            : IndexReader.whole(world, receipts);
     if (result instanceof Reading.Accepted<IndexView>(var view)) whole = view;
     return result;
   }

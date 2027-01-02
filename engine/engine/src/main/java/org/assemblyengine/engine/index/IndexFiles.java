@@ -696,13 +696,13 @@ public final class IndexFiles {
       }
       history.add(receipt.withStatus(new StoredReceipt.Status.FailedUnanswered()));
     }
-    var index = checkedIndex(IndexReader.settlement(world, history));
+    var index = checkedIndex(IndexReader.shared(world, history));
     if (unfinished && !receipts.getLast().indexOnly()) {
       checks.verifyProposal(world, index, history);
     } else {
       checks.verifyHistory(world, index, history);
     }
-    if (index.manifest().heads().isPresent()) checks.verifyHeads(world, index, history, null);
+    checks.verifyHeads(world, index, history, null);
     discardStaging(world);
     if (!unfinished) return Optional.empty();
     var receipt = receipts.getLast();
@@ -819,7 +819,7 @@ public final class IndexFiles {
                 world, proposed, manifest, files, removed, before(world, pending)));
     var appended = appendedHead(index, files);
     history.verify(world, index, proposed, files, removed);
-    if (appended.isPresent()) history.verifyHeads(world, index, proposed, appended.orElseThrow());
+    history.verifyHeads(world, index, proposed, appended);
   }
 
   /// The receipt-free journal admits exactly one acceptance and the chunks it changes.
@@ -856,8 +856,7 @@ public final class IndexFiles {
     var appended = appendedHead(proposed, files);
     files.remove(acceptance);
     history.verifyAcceptance(world, proposed, receipts, files, removed);
-    if (appended.isPresent())
-      history.verifyHeads(world, proposed, receipts, appended.orElseThrow());
+    history.verifyHeads(world, proposed, receipts, appended);
   }
 
   /// The preceding manifest has no destination. Its staged bytes are mandatory even after the
@@ -876,12 +875,9 @@ public final class IndexFiles {
   }
 
   /// A head is evidence for the checked change, not a chunk supplied to claim replay.
-  private static Optional<byte[]> appendedHead(IndexView proposed, Map<String, byte[]> files) {
-    return proposed
-        .manifest()
-        .heads()
-        .map(history ->
-            Objects.requireNonNull(files.remove("heads/" + history.getLast().id() + ".json")));
+  private static byte[] appendedHead(IndexView proposed, Map<String, byte[]> files) {
+    var history = proposed.manifest().heads().orElseThrow();
+    return Objects.requireNonNull(files.remove("heads/" + history.getLast().id() + ".json"));
   }
 
   /// A missing staged file is safe only when its destination already has the committed bytes.

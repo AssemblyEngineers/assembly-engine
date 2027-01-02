@@ -27,6 +27,7 @@ import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimHistory;
+import org.assemblyengine.engine.plan.cells.HistoryInventory;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -51,7 +52,9 @@ final class BuiltElements {
     return switch (new ReceiptStore(layout).checked()) {
       case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
       case Outcome.Done<List<StoredReceipt>> receipts ->
-          switch (IndexReader.whole(layout, receipts.value())) {
+          switch (layout.features().contains(WorldFormat.SHARED_CLAIMS)
+              ? IndexReader.shared(layout, receipts.value())
+              : IndexReader.whole(layout, receipts.value())) {
             case Reading.Refused<IndexView> refused ->
                 new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
             case Reading.Accepted<IndexView> index ->
@@ -68,7 +71,9 @@ final class BuiltElements {
       return new Outcome.Done<>(of(index));
     var built = new BuiltElements(new TreeMap<>(CodePointOrder.INSTANCE));
     try {
-      ClaimHistory.applied((OpenedWorld) layout, index, receipts).forEach(built::include);
+      var world = (OpenedWorld) layout;
+      HistoryInventory.verifyChecked(world, index, receipts, null);
+      ClaimHistory.applied(world, index, receipts).forEach(built::include);
       return new Outcome.Done<>(built);
     } catch (ClaimDesign.Refusal invalid) {
       String path =

@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -20,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 /// Under the world lock, compare an installed inventory with the full independently checked
 /// history. The head files never supply receipt identities, selection or replay inputs.
-final class HistoryInventory {
+public final class HistoryInventory {
   private HistoryInventory() {}
 
   /// An earlier inverse can have an empty checked selection. Only a missing selection leaves its
@@ -35,12 +36,21 @@ final class HistoryInventory {
     return history;
   }
 
-  /// Settlement has already replayed the whole history. Only a pending change can supply a staged
-  /// projection, and only for the last record.
-  static void verifyChecked(
+  /// Compare the checked bodies with the inventory under the same lock as claim replay. Only a
+  /// pending change can supply a staged projection, and only for the last record.
+  public static void verifyChecked(
       OpenedWorld world, IndexView index, List<StoredReceipt> receipts, byte @Nullable [] appended)
       throws IOException {
     verify(world, index, project(world, index, receipts), appended);
+  }
+
+  /// Keep the checked prefix and bind the new file before fingerprinting the manifest.
+  static IndexManifest append(
+      IndexView index, IndexManifest manifest, HistoryHead head, Map<String, byte[]> files) {
+    var pairs = new ArrayList<>(listed(index));
+    pairs.add(head.pair());
+    files.put(head.path(), head.bytes());
+    return manifest.withHeads(pairs);
   }
 
   /// Check the ordered pairs before matching each file against its canonical projection.
@@ -48,7 +58,7 @@ final class HistoryInventory {
       OpenedWorld world, IndexView index, List<HistoryHead> history, byte @Nullable [] appended)
       throws IOException {
     String directory = IndexReader.directory(world);
-    var listed = index.manifest().heads().orElseGet(List::of);
+    var listed = listed(index);
     if (!listed.equals(history.stream().map(HistoryHead::pair).toList())) {
       throw ClaimHistory.refusal(directory + "/manifest.json", "history heads differ from replay");
     }
@@ -58,6 +68,11 @@ final class HistoryInventory {
       var bytes = i == history.size() - 1 && appended != null ? appended : HistoryReads.read(file);
       head.verify(bytes, listed.get(i).fingerprint());
     }
+  }
+
+  /// Only an unwritten index starts with an implicit empty list.
+  private static List<IndexManifest.Head> listed(IndexView index) {
+    return index.exists() ? index.manifest().heads().orElseThrow() : List.of();
   }
 
   /// Keep the reader's diagnosis and its path in the shared history refusal.
@@ -90,8 +105,8 @@ final class HistoryInventory {
   /// Activation and settlement have the same surviving evidence. An ordinary unmerge erases starts
   /// and reopens retirements, so its target and skipped units alone do not establish the affected
   /// spans. No head can supply that missing selection.
-  private static List<HistoryHead> project(
-      OpenedWorld world, IndexView index, List<StoredReceipt> receipts) throws IOException {
+  static List<HistoryHead> project(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
+      throws IOException {
     return project(world, index, receipts, Map.of());
   }
 
