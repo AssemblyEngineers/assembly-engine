@@ -15,8 +15,12 @@ permissions:
 
 jobs:
   held-folder:
-    runs-on: windows-2025
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,8 +30,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Show what a held folder prevents
-        shell: bash
+      - name: Try every kind of disk
+        shell: pwsh
         run: |
-          mkdir "$RUNNER_TEMP/held"
-          java --enable-native-access=ALL-UNNAMED engine/tools/HeldFolderProbe.java "$RUNNER_TEMP/held"
+          $probe = "engine/tools/HeldFolderProbe.java"
+          function Try-Disk($name, $root) {
+            Write-Host "#### $name"
+            $links = Join-Path $env:RUNNER_TEMP "links-to-$name"
+            New-Item -ItemType Directory $root, $links -Force | Out-Null
+            java --enable-native-access=ALL-UNNAMED $probe $root $links 2>&1 | Out-Host
+          }
+          Try-Disk "ntfs" (Join-Path $env:RUNNER_TEMP "held")
+          foreach ($kind in @(@("exfat", "V"), @("refs", "W"))) {
+            $name, $letter = $kind
+            $image = Join-Path $env:RUNNER_TEMP "$name.vhdx"
+            @(
+              "create vdisk file=`"$image`" maximum=8192 type=expandable"
+              "select vdisk file=`"$image`""
+              "attach vdisk"
+              "create partition primary"
+              "format fs=$name quick"
+              "assign letter=$letter"
+            ) | Set-Content "$name.txt"
+            diskpart /s "$name.txt" | Out-Host
+            if (Test-Path "${letter}:\") { Try-Disk $name "${letter}:\held" }
+            else { Write-Host "#### $name could not be set up" }
+          }
+          $shared = Join-Path $env:RUNNER_TEMP "shared"
+          New-Item -ItemType Directory $shared | Out-Null
+          New-SmbShare -Name probe -Path $shared -FullAccess "$env:USERDOMAIN\$env:USERNAME" | Out-Host
+          Try-Disk "share" "\\localhost\probe\held"
+          exit 0

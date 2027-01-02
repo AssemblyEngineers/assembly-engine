@@ -226,8 +226,63 @@ public final class HeldFolderProbe {
     if (process.waitFor() != 0) throw new IOException(said.strip());
   }
 
+  /// Two commands and the program one of them started, all in one folder held with read sharing.
+  private static void together(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== two holders with read access and read sharing");
+    Path folder = Files.createDirectory(parent.resolve("together"));
+    MemorySegment above = open(parent, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    MemorySegment first = open(folder, LIST | READ_ATTRIBUTES, 0x1);
+    try {
+      show(
+          "a second holder with read sharing",
+          () -> {
+            MemorySegment second = open(folder, LIST | READ_ATTRIBUTES, 0x1);
+            try {
+              show("  turn the empty folder into a junction", () -> turnIntoJunction(folder, elsewhere));
+              show("  rename it", () -> Files.move(folder, parent.resolve("gone")));
+            } finally {
+              close(second);
+            }
+          });
+      show(
+          "a second holder that shares reading and writing",
+          () -> close(open(folder, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE)));
+      show(
+          "a second holder with write access, as a flush needs",
+          () -> close(open(folder, LIST | GENERIC_WRITE, SHARE_ALL)));
+      String file = folder.resolve("a.json").toString();
+      String next = folder.resolve("b.json").toString();
+      show("another process creates a file", () -> command("cmd", "/c", "echo a>" + file));
+      show("another process creates a second", () -> command("cmd", "/c", "echo b>" + next));
+      show("another process replaces the first", () -> command("cmd", "/c", "move", "/y", next, file));
+      show("  which now holds: " + Files.readString(Path.of(file)).strip(), () -> {});
+      show("another process deletes it", () -> command("cmd", "/c", "del", file));
+      System.out.println("  it is gone: " + Files.notExists(Path.of(file)));
+      show(
+          "another process starts in the folder",
+          () -> {
+            Process process =
+                new ProcessBuilder("cmd", "/c", "echo c>c.json").directory(folder.toFile()).start();
+            if (process.waitFor() != 0) throw new IOException("status " + process.exitValue());
+            Files.delete(folder.resolve("c.json"));
+          });
+    } finally {
+      close(first);
+      close(above);
+    }
+  }
+
+  /// Takes an empty folder on the disk to try and one on another disk that links may lead to.
   public static void main(String[] arguments) throws Throwable {
-    Path root = Path.of(arguments[0]).toRealPath();
+    Path root = Path.of(arguments[0]);
+    Path elsewhere = Path.of(arguments[1]);
+    System.out.println("file system: " + Files.getFileStore(root).type() + " at " + root);
+    show("two holders", () -> together(root, elsewhere));
+    show("junctions", () -> junctions(Files.createDirectory(root.resolve("links")), elsewhere));
+    show("folders", () -> folders(root));
+  }
+
+  private static void folders(Path root) throws Throwable {
     Path world = Files.createDirectory(root.resolve("world"));
     Path store = Files.createDirectory(world.resolve("store"));
     Path jobs = Files.createDirectory(store.resolve("jobs"));
@@ -314,10 +369,6 @@ public final class HeldFolderProbe {
             close(folder);
           }
         });
-
-    junctions(
-        Files.createDirectory(root.resolve("links")),
-        Files.createDirectory(root.resolve("elsewhere")));
 
     System.out.println("== flushing a folder");
     show(
