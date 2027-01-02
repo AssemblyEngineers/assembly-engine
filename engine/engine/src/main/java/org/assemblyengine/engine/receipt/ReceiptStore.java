@@ -273,7 +273,7 @@ public final class ReceiptStore {
     var sequence = new ArrayList<ReceiptMetadata>();
     for (int i = 0; i < names.size(); i++) {
       var id = names.get(i);
-      checkDirectory(receipts, id, i + 1);
+      checkDirectory(receipts, id, i + 1, ReportAt.ENTRY);
       var present = receiptEntries(receipts.resolve(id), id);
       var record =
           ReceiptFiles.declarations(
@@ -460,18 +460,34 @@ public final class ReceiptStore {
 
   /// A receipt's path and sequence number agree before any file inside it can be trusted.
   private void checkDirectory(Path receipts, String name, int number) {
+    checkDirectory(receipts, name, number, ReportAt.STORE);
+  }
+
+  private enum ReportAt {
+    STORE,
+    ENTRY
+  }
+
+  /// Planning reports the offending path separately. The ordinary reader includes it in the
+  /// reason because it locates the finding at the receipt store as a whole.
+  private void checkDirectory(Path receipts, String name, int number, ReportAt reportAt) {
+    var path = entriesPath + "/" + name;
     if (!Files.isDirectory(receipts.resolve(name), LinkOption.NOFOLLOW_LINKS)
         || !ReceiptFiles.ID.matcher(name).matches()) {
-      throw new Abort(
-          ReceiptReading.refusal(
-              Cause.WRONG_FILES, entriesPath + "/" + name + " is not a receipt directory"));
+      throw directoryFailure(path, Cause.WRONG_FILES, "is not a receipt directory", reportAt);
     }
 
     if (Long.parseLong(name, 2, name.length(), 10) != number) {
-      throw new Abort(
-          ReceiptReading.refusal(
-              Cause.MISNAMED, entriesPath + "/" + name + " is not the id " + idOf(number)));
+      throw directoryFailure(path, Cause.MISNAMED, "is not the id " + idOf(number), reportAt);
     }
+  }
+
+  /// Keep the directory name and its diagnosis together in the caller's expected format.
+  private static Abort directoryFailure(String path, Cause cause, String reason, ReportAt reportAt) {
+    return new Abort(
+        reportAt == ReportAt.ENTRY
+            ? new Refusal(cause, reason, Optional.of(path))
+            : ReceiptReading.refusal(cause, path + " " + reason));
   }
 
   /// Establishes the receipt identities for a read-only comparison without opening any requests.
