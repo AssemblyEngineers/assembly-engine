@@ -98,6 +98,8 @@ final class ReceiptDirectory {
 
   /// Makes a directory's entries durable.
   static void syncDirectory(Path directory, String shown) throws EngineIoException {
+    // Survey only: Windows refuses to open a directory as a channel.
+    if (java.io.File.separatorChar == '\\') return;
     try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
       channel.force(true);
     } catch (IOException e) {

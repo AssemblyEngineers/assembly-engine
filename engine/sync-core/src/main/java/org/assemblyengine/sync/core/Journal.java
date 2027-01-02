@@ -386,6 +386,8 @@ final class Journal implements AutoCloseable {
 
   /// Makes the directory entry of a file's first line durable, which flushing the file does not.
   private void syncDirectory() throws IOException {
+    // Survey only: Windows refuses to open a directory as a channel.
+    if (java.io.File.separatorChar == '\\') return;
     try (FileChannel dir = FileChannel.open(directory, StandardOpenOption.READ)) {
       flush.flush(dir);
     }

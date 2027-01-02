@@ -181,6 +181,8 @@ public final class LockedInput implements AutoCloseable {
   public static String identity(Path path) throws IOException {
     var info = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
     Object key = info.fileKey();
+    // Survey only: a stand-in that survives a rename, since Java names no file identity on Windows.
+    if (key == null && java.io.File.separatorChar == '\\') key = info.creationTime();
     if (key == null || info.isSymbolicLink())
       throw new IOException("Unverifiable conversion identity.");
     return key.toString();

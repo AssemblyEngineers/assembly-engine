@@ -18,6 +18,8 @@ public interface FileDurability {
 
   /// Forces a directory or a file that was already written.
   default void force(Path path) throws IOException {
+    // Survey only: Windows refuses to open a directory as a channel.
+    if (java.io.File.separatorChar == '\\' && java.nio.file.Files.isDirectory(path)) return;
     try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
       force(path, channel);
     }

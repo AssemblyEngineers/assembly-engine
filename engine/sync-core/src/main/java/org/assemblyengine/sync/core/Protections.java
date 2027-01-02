@@ -211,6 +211,8 @@ final class Protections {
         StandardCopyOption.ATOMIC_MOVE,
         StandardCopyOption.REPLACE_EXISTING);
     held = next;
+    // Survey only: Windows refuses to open a directory as a channel.
+    if (java.io.File.separatorChar == '\\') return;
     try (FileChannel entries = FileChannel.open(directory, StandardOpenOption.READ)) {
       flush.flush(entries);
     }
