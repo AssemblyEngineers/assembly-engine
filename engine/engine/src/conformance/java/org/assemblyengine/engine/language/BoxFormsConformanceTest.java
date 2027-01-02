@@ -1,0 +1,217 @@
+package org.assemblyengine.engine.language;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assemblyengine.engine.language.TemplateBindingConformanceTest.checkFindings;
+import static org.assemblyengine.engine.language.TemplateFixtures.read;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.MemberEdit;
+import org.assemblyengine.engine.plan.cells.CellPlanner;
+import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.core.Conditions;
+import org.assemblyengine.engine.plan.core.FamilyDeclarations;
+import org.assemblyengine.engine.plan.core.Reports;
+import org.assemblyengine.engine.plan.core.Rules;
+import org.assemblyengine.engine.plan.lower.Lowering;
+import org.assemblyengine.engine.registry.Lowers;
+import org.assemblyengine.engine.registry.Registration;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.Registry;
+import org.assemblyengine.sync.protocol.RegistryFixtures;
+import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
+import org.assemblyengine.world.snapshot.StoredSnapshot;
+import org.junit.jupiter.api.Test;
+
+class BoxFormsConformanceTest {
+  private static final String PATH = "main/design.ae";
+  private static final Map<String, MemberEdit.Declaration> MEMBERS =
+      Map.of("box", new MemberEdit.Declaration("BOX", false, List.of(), List.of()));
+  private final TemplateFixtures fixtures = new TemplateFixtures();
+
+  BoxFormsConformanceTest() throws IOException {}
+
+  @Test
+  void boxErrorsSelectTheWrittenFieldOrAxis() throws IOException {
+    var lines = read("boxes/written").lines().toList();
+    var expected = read("boxes/findings").lines().toList();
+    assertEquals(lines.size(), expected.size());
+    for (int i = 0; i < lines.size(); i++) {
+      String source = "\n".repeat(i) + lines.get(i);
+      if (expected.get(i).startsWith("AE1001")) {
+        var result = SourceReader.readDesign(PATH, source.getBytes(UTF_8));
+        var finding = refused(result).findings().getFirst();
+        assertEquals("AE1001 unexpected_character", finding.code().text() + " " + finding.cause().text());
+        assertEquals(new Place.Position(PATH, i + 1, lines.get(i).indexOf('.') + 1), finding.place());
+        continue;
+      }
+      var result = fixtures.bind(source);
+      checkFindings(source, result, List.of(expected.get(i)));
+      var finding = refused(result).findings().getFirst();
+      assertTrue(finding.message().contains("positive"), finding.message());
+      if (source.contains("9223372036854775807")) {
+        assertTrue(finding.message().contains("x axis"), finding.message());
+        assertTrue(finding.message().contains("smaller size"), finding.message());
+      }
+    }
+  }
+
+  @Test
+  void suppliedSizesPointToTheCallerAndBadDefinitionsAreCheckedOnce() {
+    String definition =
+        "template glint pin(h) { box = { at = [0, 0, 0] size = [1, $h, 1] } shade = \"minecraft:stone\" }\n";
+    String calls = "glint amber = pin(h = 0)\nglint blue = pin(h = 1)";
+    var bad = refused(fixtures.bind(definition + calls));
+    assertEquals(1, bad.findings().size());
+    var finding = bad.findings().getFirst();
+    assertEquals("AE2004", finding.code().text());
+    assertEquals(new Place.Position(PATH, 2, 23), finding.place());
+    assertTrue(finding.message().contains("y axis"), finding.message());
+    String literal = definition.replace("pin(h)", "pin").replace("$h", "-1");
+    String source = literal + "glint amber = pin\nglint blue = pin";
+    checkFindings(source, fixtures.bind(source), List.of("AE2004 wrong_type | 1 -1"));
+  }
+
+  @Test
+  void inclusiveArithmeticAllowsTheLastCoordinateAndRejectsOverflow() {
+    String source =
+        "glint amber { box = { at = [9223372036854775807, 0, 0] size = [1, 1, 1] } shade = \"minecraft:stone\" }";
+    assertInstanceOf(Outcome.Done.class, fixtures.bind(source));
+    String overflow = source.replace("size = [1, 1, 1]", "size = [2, 1, 1]");
+    checkFindings(overflow, fixtures.bind(overflow), List.of("AE2004 wrong_type | 1 2"));
+  }
+
+  @Test
+  void editsKeepBothSpellingAndOrder() throws IOException {
+    for (String form : List.of("written", "ordinary")) {
+      String source = read("positions/" + form);
+      var start = new Place.Position(PATH, source.lines().toList().indexOf("glint clear {") + 1, 1);
+      var value = new JsonObject(Map.of("min", point(-1), "max", point(1)));
+      var edit = MemberPrinter.edit(PATH, source.getBytes(UTF_8), start, MEMBERS, "box", value,
+          List.of(), Map.of(), Map.of());
+      String expected = form.equals("written")
+          ? "box = { size = [3, 1, 1] at = [-1, 0, 0] }"
+          : "box = { min = [-1, 0, 0] max = [1, 0, 0] }";
+      assertTrue(assertInstanceOf(MemberEdit.Edited.class, edit).block().contains(expected));
+      var proposal = MemberPrinter.proposal(PATH, source.getBytes(UTF_8), start, MEMBERS,
+          Map.of("box", "{ min = [-1, 0, 0] max = [1, 0, 0] }"), List.of(), Map.of(), Map.of());
+      assertTrue(assertInstanceOf(MemberEdit.Edited.class, proposal).block().contains(expected));
+      if (form.equals("written")) {
+        var large = new JsonObject(Map.of("min", point(-1), "max", point(Long.MAX_VALUE)));
+        assertInstanceOf(MemberEdit.InvalidValue.class, MemberPrinter.edit(PATH, source.getBytes(UTF_8),
+            start, MEMBERS, "box", large, List.of(), Map.of(), Map.of()));
+      }
+    }
+  }
+
+  private static JsonArray point(long x) {
+    return new JsonArray(List.of(new JsonInteger(x), new JsonInteger(0), new JsonInteger(0)));
+  }
+
+  @Test
+  void bothFormsGiveTheSameSolverValuesAndPlannedCells() throws IOException {
+    var written = read("positions/written");
+    compare(written, read("positions/ordinary"), 12);
+    var inputs = inputs(written);
+    assertEquals(inputs, inputs(written.substring(written.indexOf("glint amber ="))
+        + written.substring(0, written.indexOf("glint amber ="))));
+    var changed = inputs(written.replace("height = 4", "height = 3"));
+    assertEquals(inputs.subList(1, 4), changed.subList(1, 4));
+    assertNotEquals(inputs.getFirst(), changed.getFirst());
+    for (String form : List.of("written", "reversed")) {
+      String ordinary = form.equals("written") ? "ordinary" : "reversed-ordinary";
+      var cells = compare(read("overlap/" + form), read("overlap/" + ordinary), 3);
+      var middle = cells.stream().filter(cell -> cell.at().equals(new Position(-1, 4, 6)))
+          .findFirst().orElseThrow();
+      assertEquals(form.equals("written") ? "blue" : "amber", middle.owner().orElseThrow().element());
+    }
+  }
+
+  private List<WriteCell> compare(String written, String ordinary, int count) {
+    assertEquals(inputs(ordinary), inputs(written));
+    var cells = plan(written);
+    assertEquals(plan(ordinary), cells);
+    assertEquals(count, cells.size());
+    return cells;
+  }
+
+  private List<JsonObject> inputs(String source) {
+    var inspection = fixtures.inspect(source, "", "");
+    return inspection.elements().orElseThrow().stream().map(element -> {
+      var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+      element.members().forEach((name, value) -> members.put(name, value.value()));
+      return new JsonObject(members);
+    }).toList();
+  }
+
+  private List<WriteCell> plan(String source) {
+    var site = Sites.of(assertInstanceOf(BoundSite.class,
+        assertInstanceOf(Outcome.Done.class, fixtures.bind(source)).value()));
+    var blocks = new TreeMap<String, Registry.Family>();
+    var none = new Registry.States(Map.of(), Map.of());
+    for (String name : List.of("minecraft:air", "minecraft:stone", "minecraft:glass")) {
+      blocks.put(name, RegistryFixtures.family(none));
+    }
+    var registry = new Registry("1.20.1", Map.of("minecraft", "1.20.1"), blocks);
+    var chunks = new ArrayList<SnapshotChunk>();
+    for (int z = -1; z <= 1; z++) {
+      for (int x = -1; x <= 1; x++) {
+        chunks.add(new SnapshotChunk.Ok(new ChunkPos(x, z), List.of(WriteCell.AIR),
+            List.of(new SnapshotChunk.Run(0, 16L * 48 * 16))));
+      }
+    }
+    var snapshot = new StoredSnapshot("minecraft:overworld", 0, -16, 48,
+        new Snapshot.Area(-1, -1, 3, 3), chunks);
+    var lowered = Lowering.lower(List.of(glint()),
+        new Lowering.Inputs(site, snapshot, registry, Map.of(), Map.of(), Map.of()));
+    return CellPlanner.plan(new CellPlanner.SiteInput(site, lowered),
+        new CellPlanner.Stored(snapshot, registry), FamilyDeclarations.NONE,
+        new CellPlanner.Declared(Conditions.NONE, Rules.NONE, Reports.NONE)).cells();
+  }
+
+  private static Outcome.Refused<?> refused(Outcome<?> result) {
+    return assertInstanceOf(Outcome.Refused.class, result);
+  }
+
+  private static Registration glint() {
+    var role = new Role(new RoleName("glint:body"), SpatialClass.BODY, Scope.UNSCOPED);
+    var roles = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
+    roles.put(role.name().text(), role);
+    var box = new Name("box");
+    var shade = new Name("shade");
+    var members = List.of(Member.required(box, Member.Type.BOX),
+        Member.required(shade, Member.Type.RESOURCE_ID),
+        Member.optional(new Name("points"), Member.Type.POSITIONS),
+        Member.optional(Member.number(new Name("weight"))),
+        Member.optional(Member.choice(new Name("tone"), "soft", "sharp")),
+        Member.optional(new Name("echo"), Member.Type.ELEMENT));
+    return new Registration("glint", "fixture.glint", members, List.of(), List.of(),
+        new Lowers.Forms(element -> List.of(new Form.Solid(element.box(box),
+            Part.of(role, "a", new BlockState(element.resourceId(shade), Map.of()))))), roles);
+  }
+}
