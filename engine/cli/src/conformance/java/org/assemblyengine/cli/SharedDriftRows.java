@@ -16,7 +16,8 @@ record SharedDriftRows(
   private static final ObjectMapper JSON = new ObjectMapper();
 
   void distinctCells() throws IOException {
-    applyLoft(1);
+    placeLoftStone(1);
+    apply("loft", 1);
     // The earlier snapshot still has bay's stone, but shows air where loft placed its block.
     var diff = run(0, "index diff --snapshot " + snapshot);
     assertTrue(
@@ -39,7 +40,10 @@ record SharedDriftRows(
   }
 
   void sharedCell() throws IOException {
-    applyLoft(0);
+    // Activation kept only bay's visible owner. Refresh its claims before loft overlaps it.
+    apply("bay", 0);
+    placeLoftStone(0);
+    apply("loft", 0);
     String air = site.laterSnapshot(List.of());
     var before = run(0, "index diff --snapshot " + air);
     assertTrue(before.out().contains("contributors bay.base, loft.floor"), before::printed);
@@ -51,23 +55,29 @@ record SharedDriftRows(
     report.accept("index accept-drift on shared cell", refused);
   }
 
-  private void applyLoft(int x) throws IOException {
+  private void placeLoftStone(int x) throws IOException {
     Files.writeString(
         site.root().resolve("loft/design.ae"),
         ("cells floor { box = { min = [%d,64,0] max = [%d,64,0] }"
                 + " block = \"minecraft:stone\" }\n")
             .formatted(x, x));
-    String command = "--json plan --assembly loft --snapshot " + snapshot;
+  }
+
+  private void apply(String assembly, int writes) throws IOException {
+    String command = "--json plan --assembly " + assembly + " --snapshot " + snapshot;
     var planned = run(0, command + " --registry " + site.registry());
     String id = JSON.readTree(planned.out().lines().toList().getLast()).path("plan_id").asString();
+    long receipt = site.receipts() + 1;
     try (var mod = site.mod()) {
       var stored = site.root().resolve(".ae-world/snapshots/" + snapshot + ".json");
       mod.on("GET /v1/snapshot", new ScriptedMod.Reply(200, Files.readString(stored)));
-      mod.on(
-          "POST /v1/transactions",
-          new ScriptedMod.Reply(202, BuilderSite.done(id, 2, ScriptedMod.LAST_POSTED, 1)));
+      if (writes > 0) {
+        String done = BuilderSite.done(id, receipt, ScriptedMod.LAST_POSTED, writes);
+        mod.on("POST /v1/transactions", new ScriptedMod.Reply(202, done));
+      }
       var applied = site.against("apply", id);
       assertEquals(0, applied.status(), applied::printed);
+      assertEquals(receipt, site.receipts(), applied::printed);
     }
   }
 
