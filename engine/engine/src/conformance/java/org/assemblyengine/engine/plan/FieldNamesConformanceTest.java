@@ -543,7 +543,8 @@ class FieldNamesConformanceTest {
 
   @Test
   void anUnresolvedDeclarationWithTheSameNameCannotSupplyACorrection() {
-    for (String blocks : List.of("unknown peal {}\nbell peal {}", "bell peal {}\nunknown peal {}")) {
+    for (String blocks :
+        List.of("unknown peal {}\nbell peal {}", "bell peal {}\nunknown peal {}")) {
       var design = new Design("song dawn { voices = [pealx] }\n" + blocks);
       var missing =
           design.findings().stream()
