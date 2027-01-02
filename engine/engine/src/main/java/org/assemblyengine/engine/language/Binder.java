@@ -18,6 +18,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
@@ -286,8 +287,9 @@ public final class Binder {
   }
 
   String localElement(String name) {
-    if (world == null || !name.startsWith(world.assembly() + ".")) return name;
-    return world.scope().local(name);
+    var layout = world;
+    if (layout == null || !name.startsWith(layout.assembly() + ".")) return name;
+    return layout.scope().local(name);
   }
 
   boolean validLiteral(SourceText source, Field field, Value value) {
@@ -430,7 +432,7 @@ public final class Binder {
             kind == BuiltIn.OWNS || kind == BuiltIn.DOWNGRADE
                 ? ExpansionIndex.Namespace.ANCILLARY
                 : ExpansionIndex.Namespace.ELEMENT);
-        Members members = checkMembers(source, block.body(), kind.fields(), block.type().offset());
+        Members members = checkBlockMembers(source, block, kind.fields(), new LinkedHashMap<>());
         blocks.add(new BoundFile.Classified.Kernel(block, kind, members));
       }
 
@@ -488,8 +490,8 @@ public final class Binder {
 
     String component = declaring.getFirst();
     Members members =
-        checkMembers(
-            source, block.body(), fields(groupOf(component).members()), block.type().offset());
+        checkBlockMembers(
+            source, block, fields(groupOf(component).members()), new LinkedHashMap<>());
     settingBlocks.computeIfAbsent(group, _ -> new ArrayList<>()).add(new FileBlock(source, block));
     return Optional.of(new BoundFile.Classified.Settings(block, group, component, members));
   }
@@ -537,7 +539,7 @@ public final class Binder {
     }
 
     int before = findings.size();
-    Members members = checkMembers(source, block.body(), fields, block.type().offset(), held);
+    Members members = checkBlockMembers(source, block, fields, held);
     // A refused value may be the missing definition, so only a block that bound is checked.
     if (findings.size() == before) {
       findings.addAll(LocalNameChecks.check(source, block.body(), fields));
@@ -657,7 +659,15 @@ public final class Binder {
   /// Gives each member whose value was accepted, which are all of them when no finding was raised.
   private Members checkMembers(
       SourceText source, RecordValue record, List<Field> fields, int missingAt) {
-    return checkMembers(source, record, fields, missingAt, new LinkedHashMap<>());
+    return checkMembers(source, record, fields, missingAt, null, new LinkedHashMap<>());
+  }
+
+  /// A missing field on a generated block belongs to its written instance name.
+  private Members checkBlockMembers(
+      SourceText source, Block block, List<Field> fields, Map<String, Accepted> held) {
+    var chain = sources.chain(block.name());
+    var instance = chain == null ? null : new Origin("Instance", chain.token());
+    return checkMembers(source, block.body(), fields, block.type().offset(), instance, held);
   }
 
   /// Adds values from design text to the values supplied by conventional files.
@@ -666,6 +676,7 @@ public final class Binder {
       RecordValue record,
       List<Field> fields,
       int missingAt,
+      @Nullable Origin instance,
       Map<String, Accepted> held) {
     rejectBlocks(source, record);
     var byName = new LinkedHashMap<String, List<Member>>();
@@ -691,7 +702,11 @@ public final class Binder {
 
     for (Field field : fields) {
       if (!field.optional() && !byName.containsKey(field.name())) {
-        member(source, Cause.MISSING, missingAt, field.name());
+        if (instance == null) {
+          member(source, Cause.MISSING, missingAt, field.name());
+        } else {
+          sources.named(Code.MEMBER, Cause.MISSING, field.name(), List.of(instance));
+        }
       }
     }
 

@@ -135,7 +135,8 @@ public enum Code {
   ROLLBACK_WATER(
       "AE6020",
       "Rollback failed at an air or running water write ({cause}). Check for a placed block or"
-          + " source. Running water needs sync protocol 0.4.0 and the original apply on this server."),
+          + " source. Running water needs sync protocol 0.4.0 and the original apply on this"
+          + " server."),
   ROLLBACK_FALLBACK(
       "AE6021",
       "Rollback uses exact expectations ({cause}). For no_record the server could not verify the"

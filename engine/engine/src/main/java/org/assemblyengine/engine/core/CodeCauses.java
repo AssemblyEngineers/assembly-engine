@@ -191,11 +191,17 @@ final class CodeCauses {
         Cause.EMPTY_SURFACE,
         Cause.INVALID_HEIGHT,
         Cause.INVALID_REQUEST);
-    define(definitions, Code.TEMPLATE_INPUT, Cause.DUPLICATE_INPUT, Cause.UNKNOWN_INPUT, Cause.UNUSED_INPUT);
+    define(
+        definitions,
+        Code.TEMPLATE_INPUT,
+        Cause.DUPLICATE_INPUT,
+        Cause.UNKNOWN_INPUT,
+        Cause.UNUSED_INPUT);
     define(definitions, Code.TEMPLATE_TYPE, Cause.CONFLICT, Cause.INVALID_DEFAULT);
     define(definitions, Code.TEMPLATE_CYCLE, Cause.CYCLE);
     define(definitions, Code.TEMPLATE_CALL, Cause.UNKNOWN_TEMPLATE, Cause.WRONG_TYPE);
-    define(definitions, Code.TEMPLATE_ARGUMENT, Cause.DUPLICATE, Cause.MISSING, Cause.UNKNOWN_INPUT);
+    define(
+        definitions, Code.TEMPLATE_ARGUMENT, Cause.DUPLICATE, Cause.MISSING, Cause.UNKNOWN_INPUT);
     define(definitions, Code.TEMPLATE_VALUE, Cause.WRONG_TYPE);
     define(definitions, Code.TEMPLATE_OVERRIDE, Cause.DUPLICATE);
     define(definitions, Code.TEMPLATE_ROW, Cause.DUPLICATE_NAME, Cause.DUPLICATE_ELEMENT);

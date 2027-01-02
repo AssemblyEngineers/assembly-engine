@@ -191,23 +191,28 @@ public final class Language {
         }
       }
     }
-    if (ordinary) {
-      for (Ebnf.Symbol qualifier : all(file, "Qualifier")) {
-        first = Math.min(first, qualifier.start());
-      }
-      for (Ebnf.Symbol definition : file.all("definition")) {
-        first = Math.min(first, definition.all("Name").get(1).start());
-      }
-      for (Ebnf.Symbol call : all(file, "call")) {
-        first = Math.min(first, call.start());
-      }
-      for (Ebnf.Symbol row : all(file, "row")) {
-        if (!row.all("arguments").isEmpty()) {
-          first = Math.min(first, row.first("arguments").start());
-        }
+    if (ordinary) first = Math.min(first, firstTemplateToken(file));
+    return first == Integer.MAX_VALUE ? OptionalInt.empty() : OptionalInt.of(first);
+  }
+
+  // Headers and kits admit only ordinary blocks. Keep the earliest forbidden spelling.
+  private static int firstTemplateToken(Ebnf.Symbol file) {
+    int first = Integer.MAX_VALUE;
+    for (Ebnf.Symbol qualifier : all(file, "Qualifier")) {
+      first = Math.min(first, qualifier.start());
+    }
+    for (Ebnf.Symbol definition : file.all("definition")) {
+      first = Math.min(first, definition.all("Name").get(1).start());
+    }
+    for (Ebnf.Symbol call : all(file, "call")) {
+      first = Math.min(first, call.start());
+    }
+    for (Ebnf.Symbol row : all(file, "row")) {
+      if (!row.all("arguments").isEmpty()) {
+        first = Math.min(first, row.first("arguments").start());
       }
     }
-    return first == Integer.MAX_VALUE ? OptionalInt.empty() : OptionalInt.of(first);
+    return first;
   }
 
   // The index of the first bracket or brace before `end` that opens a list or a record nested more

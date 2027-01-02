@@ -174,8 +174,16 @@ public final class Explainer {
       case OVERLAPPING_PROTECTIONS, TAKEN_FROM_SOLVED -> {}
       case LOCAL_NAME, ELEMENT_REFERENCE, OPEN_NAME -> fieldAdvice.name(this, draft, at);
       case VIEW_OUTSIDE_BOUNDS -> {}
-      case TEMPLATE_INPUT, TEMPLATE_TYPE, TEMPLATE_CYCLE, TEMPLATE_CALL, TEMPLATE_ARGUMENT,
-          TEMPLATE_VALUE, TEMPLATE_OVERRIDE, TEMPLATE_ROW, TEMPLATE_LIMIT, TEMPLATE_EACH -> {}
+      case TEMPLATE_INPUT,
+          TEMPLATE_TYPE,
+          TEMPLATE_CYCLE,
+          TEMPLATE_CALL,
+          TEMPLATE_ARGUMENT,
+          TEMPLATE_VALUE,
+          TEMPLATE_OVERRIDE,
+          TEMPLATE_ROW,
+          TEMPLATE_LIMIT,
+          TEMPLATE_EACH -> {}
       case PHYSICAL_COMPONENT, PHYSICAL_FLOATING_BUILD -> {}
       case PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
       case PHYSICAL_SEAM, PHYSICAL_SUPPORT, PHYSICAL_MISSING_SEAM -> {}
@@ -239,7 +247,8 @@ public final class Explainer {
           "Use a component that registers a solver for the element's kind, or remove the element.");
     } else if (cause == Cause.AMBIGUOUS_SOLVER) {
       draft.step(
-          "Run the commands for the earlier elements in order, accepting each result, then choose one solver for this element.");
+          "Run the commands for the earlier elements in order, accepting each result, then choose"
+              + " one solver for this element.");
     } else if (cause == Cause.CYCLE) {
       draft.step("Break the loop of elements that read each other's digests.");
     }
@@ -789,7 +798,8 @@ public final class Explainer {
       case "INTEGERS" -> "a list of integers, such as `[3, 0, 5]`";
       case "CHOICE" -> "one of the words its element kind lists, written without quotes";
       case "RECORDS" ->
-          "a list of records in brackets, each written `{ ... }` with the fields its element kind lists";
+          "a list of records in brackets, each written `{ ... }` with the fields its element kind"
+              + " lists";
       case "LANGUAGE_VERSION" -> "the language version, `1`";
       case "STRING" -> "a string in quotes";
       case "SLOT" -> "the name of a slot, written as a word such as `left`";

@@ -57,6 +57,15 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void incompleteInstancesPointToTheirNameAndOrdinaryBlocksKeepTheirType() throws IOException {
+    check(read("partial/written"), read("partial/findings").lines().toList());
+    var failures = refused(fixtures.bind(read("partial/written") + "template plain {}"));
+    assertEquals(2, failures.size());
+    assertEquals(range(8, 1, 9).start(), failures.getLast().place());
+    assertEquals(List.of(), failures.getLast().marks());
+  }
+
+  @Test
   void aDowngradeCannotReplaceElementOrigins() {
     String design = "template amber = ink downgrade amber = warning";
     String definitions =
