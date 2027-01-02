@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.assemblyengine.engine.editor.EditorQuery;
@@ -96,6 +97,7 @@ final class LocalNameQueries {
     DEFINITIONS
   }
 
+  /// Include each direct name and names defined in record lists under the same scope rules.
   private static void members(
       String path,
       EditorResult.Kind kind,
@@ -170,6 +172,7 @@ final class LocalNameQueries {
     }
   }
 
+  /// Visit each nested call with its own path so inherited names belong to the right row.
   private static void calls(
       TemplateQueries templates,
       String path,
@@ -351,7 +354,8 @@ final class LocalNameQueries {
                 new HoverSection(
                     "Defined at",
                     definitions.stream()
-                        .map(value -> place(documents.get(value.path()), value))
+                        .map(value ->
+                            place(Objects.requireNonNull(documents.get(value.path())), value))
                         .toList()));
     return new HoverDoc(
         scope + " " + word, summary, sections, Optional.empty(), List.of(), List.of());

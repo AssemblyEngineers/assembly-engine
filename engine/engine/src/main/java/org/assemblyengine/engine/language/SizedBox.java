@@ -192,8 +192,19 @@ final class SizedBox {
       if (field.equals(lowField)) low = member.value();
       else high = member.value();
     }
+    return coordinates(first == null ? box : first, low, high, lowField, highField, report);
+  }
+
+  /// Check completeness before reading either coordinate list.
+  private static @Nullable Pair coordinates(
+      @Nullable Name present,
+      @Nullable Value low,
+      @Nullable Value high,
+      String lowField,
+      String highField,
+      Consumer<Problem> report) {
     if (low == null || high == null) {
-      missing(first == null ? box : first, low == null ? lowField : highField, report);
+      missing(present, low == null ? lowField : highField, report);
       return null;
     }
     var start = axes(lowField, low, report);

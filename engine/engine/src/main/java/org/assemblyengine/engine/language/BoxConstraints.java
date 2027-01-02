@@ -127,6 +127,7 @@ final class BoxConstraints {
 
   /// Keep axes together so an inverted box has one finding even when several axes are reversed.
   private record Constraint(String member, Form form, List<Axis> axes) {
+    /// Stop after the first inversion, even if later substitutions could resolve more axes.
     boolean check(List<Axis> resolved, TemplateSources sources) {
       for (int i = 0; i < resolved.size(); i++) {
         var axis = resolved.get(i);

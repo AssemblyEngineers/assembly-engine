@@ -1,7 +1,9 @@
 package org.assemblyengine.engine.language;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -12,6 +14,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.extension.api.space.Box;
+import org.jspecify.annotations.Nullable;
 
 /// Checks retained site geometry against the effective source bytes of the binding.
 public final class CapturedConstraints {
@@ -63,8 +66,6 @@ public final class CapturedConstraints {
   /// Requires exactly the captured bounds, named protection boxes and allowed names.
   public static boolean match(
       Map<String, EditorResult.Source> sources, EditorResult.SiteConstraints constraints) {
-    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
-    var allows = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
     var designs = new ArrayList<Parsed>();
     Optional<EditorResult.Box> bounds = Optional.empty();
     ElementScope scope = null;
@@ -80,7 +81,7 @@ public final class CapturedConstraints {
           && (path.equals("world.ae") || path.equals(scope.assembly() + "/assembly.ae"))) {
         continue;
       }
-      byte[] bytes = sources.get(path).bytes();
+      byte[] bytes = Objects.requireNonNull(sources.get(path)).bytes();
       var read =
           scope == null ? SourceReader.read(path, bytes) : SourceReader.readDesign(path, bytes);
       if (!(read instanceof Outcome.Done<Parsed> done)) return false;
@@ -88,17 +89,21 @@ public final class CapturedConstraints {
         designs.add(done.value());
         continue;
       }
-      for (var block : done.value().blocks()) {
-        if (block.type().text().equals("site")) {
-          if (bounds.isPresent()) return false;
-          bounds = box(block, "bounds");
-          if (bounds.isEmpty()) return false;
-        } else if (block.type().text().equals(BuiltIn.PROTECTION.type())) {
-          return false;
-        }
-      }
+      if (bounds.isPresent()) return false;
+      bounds = siteBounds(done.value());
+      if (bounds.isEmpty()) return false;
     }
     if (bounds.filter(constraints.bounds()::equals).isEmpty()) return false;
+    return matchesProtections(designs, scope, constraints);
+  }
+
+  /// Compare the checked protections from the expanded design with the retained values.
+  private static boolean matchesProtections(
+      List<Parsed> designs,
+      @Nullable ElementScope scope,
+      EditorResult.SiteConstraints constraints) {
+    var protections = new TreeMap<String, EditorResult.Box>(CodePointOrder.INSTANCE);
+    var allows = new TreeMap<String, Set<String>>(CodePointOrder.INSTANCE);
     var captured = Binder.capturedProtections(designs, scope);
     if (captured.isEmpty()) return false;
     for (var protection : captured.orElseThrow()) {
@@ -107,6 +112,19 @@ public final class CapturedConstraints {
       if (protections.putIfAbsent(name, box(box)) != null) return false;
     }
     return sameProtections(constraints, protections, allows);
+  }
+
+  /// A legacy site file supplies one set of bounds and cannot contain design protections.
+  private static Optional<EditorResult.Box> siteBounds(Parsed site) {
+    Optional<EditorResult.Box> bounds = Optional.empty();
+    for (var block : site.blocks()) {
+      if (block.type().text().equals(BuiltIn.PROTECTION.type())) return Optional.empty();
+      if (!block.type().text().equals("site")) continue;
+      if (bounds.isPresent()) return Optional.empty();
+      bounds = box(block, "bounds");
+      if (bounds.isEmpty()) return Optional.empty();
+    }
+    return bounds;
   }
 
   /// A protection with no allows member is distinct from one with an explicit empty list.
