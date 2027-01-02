@@ -1,6 +1,6 @@
 # Terminal findings for ASS-829
 
-This contract covers `ae plan`, `ae solve` (including `--stale`), `ae fmt` (including `--check`) and `ae fix`. It applies to every finding those commands emit, including warnings, pending solves and findings on successful runs. It covers the next public release.
+This contract covers `ae plan`, `ae solve` (including `--stale`), `ae fmt` (including `--check`), `ae fix` and `ae validate`. It applies to every finding those commands emit, including warnings, pending solves and findings on successful runs. It covers the next public release.
 
 ## One explanation
 

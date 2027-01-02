@@ -12,7 +12,9 @@ Both commands only read. They work offline, contact no server, start no solver a
 | `ae guide <kind>...` | Every member of each named kind, in the order given |
 | `ae guide --all` | The page of `ae guide`, then every kind in full |
 
-The first line names the version of `ae` and, in a world, the id and version of every extension the guide describes. An extension whose jar states no version is named with the words `version unknown`.
+`--all` together with a kind is a usage error, because the two ask for different things.
+
+The first line names the version of `ae` and, in a world, the id and version of every extension in the world's `uses` list. An extension whose jar states no version is named with the words `version unknown`, and one that is not installed with the words `not installed`.
 
 The command runs in a folder without a world too. It then describes the language and the kinds that every world has, and says how to create a world. In a world it describes the kinds of the extensions named in the world's `uses` list. An extension that is locked and not in use cannot be written in a design, so the guide leaves it out.
 
@@ -54,16 +56,17 @@ Without `--snapshot` and `--registry` it needs no stored world and no server. It
 
 ```text
 No problems found in assembly `bay`.
-Checked: the locked extensions, the design files, and the names that refer to other elements.
-Not checked: block names and properties (needs --registry), the blocks in the world (needs --snapshot and --registry).
-Not checked: whether elements in different files want the same cell. `ae plan` checks that.
+Checked: the locked extensions, the design files, the names that refer to other elements.
+Not checked:
+- the block packs against the server's blocks (needs --registry)
+- block names, cells that two files both want and the blocks in the world (needs --snapshot and --registry)
 ```
 
-With both stored files it makes every check of the editor, and the lines follow. A selector that matches nothing, or matches more than one file, is refused as for `ae plan`. A file that is there and cannot be used is a finding.
+With both stored files it makes every check of the editor, and the lines follow. A selector that matches nothing, matches more than one file or names a file that cannot be used is a finding, and the checks that need the file are listed as not made.
 
-A check that could not run because an earlier one found a problem is listed as not checked with that reason. The command never says that it found no problem without saying what it left out.
+A check that could not run because an earlier one found a problem is listed as not checked, with the words `after the problems above are fixed`. The command never says that it found no problem without saying what it left out.
 
-The exit code is 1 when at least one finding blocks a plan, and 0 otherwise. Warnings alone do not fail the command.
+The exit code is 1 when at least one finding is an error, and 0 otherwise. Warnings alone do not fail the command. Neither does an element that only waits for a solve: it is written correctly, although it holds back the plan.
 
 ## Where the commands are named
 
@@ -71,7 +74,9 @@ The exit code is 1 when at least one finding blocks a plan, and 0 otherwise. War
 
 ## With `--json`
 
-[schemas/guide-events.schema.json](schemas/guide-events.schema.json) fixes the events of both commands. The guide's finished event holds the same facts as the text, with the page as one string. The finished event of `ae validate` holds every finding, whether it blocks a plan, and the state of each check, in the order of the text.
+[schemas/guide-events.schema.json](schemas/guide-events.schema.json) fixes the events of both commands. The guide's finished event holds the same facts as the text, with the page as one string. `page` is left out when kinds are named. `ae guide` gives each kind by its name, extension and summary, and a request for named kinds or `--all` adds the members, notes and example.
+
+The finished event of `ae validate` holds every finding in the order of the text, each with its `standing` (`error`, `warning` or `pending`), and the state of each check with the stored files it lacks. `valid` is false when a finding is an error. A design with errors ends with `finished` as well, because the check itself was made. Only the exit code and `valid` say that it found problems.
 
 Plain text may change in any release, as [command-line.md](command-line.md) says.
 

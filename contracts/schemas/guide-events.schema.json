@@ -1,0 +1,425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Events of ae guide and ae validate",
+  "description": "One line of the standard output of `ae --json guide` or `ae --json validate`. A failure opening the world emits a single `failed` event. Otherwise a stream is a `started` event and then one `finished`, `refused` or `failed` event.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/GuideStarted"
+    },
+    {
+      "$ref": "#/$defs/GuideFinished"
+    },
+    {
+      "$ref": "#/$defs/ValidateStarted"
+    },
+    {
+      "$ref": "#/$defs/ValidateFinished"
+    },
+    {
+      "$ref": "#/$defs/Refused"
+    },
+    {
+      "$ref": "#/$defs/Failed"
+    }
+  ],
+  "$defs": {
+    "Text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "GuideStarted": {
+      "type": "object",
+      "required": ["command", "event", "kinds"],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "guide"
+        },
+        "event": {
+          "const": "started"
+        },
+        "kinds": {
+          "description": "The kinds the command line names, in its order. Empty for the whole guide.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "GuideFinished": {
+      "type": "object",
+      "required": ["event", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "finished"
+        },
+        "result": {
+          "$ref": "#/$defs/Guide"
+        }
+      }
+    },
+    "Guide": {
+      "type": "object",
+      "required": ["ae", "components", "kinds"],
+      "additionalProperties": false,
+      "properties": {
+        "ae": {
+          "description": "The version of `ae` that printed the guide.",
+          "$ref": "#/$defs/Text"
+        },
+        "components": {
+          "description": "The extensions in the world's `uses` list. Empty outside a world.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          }
+        },
+        "page": {
+          "description": "The page on the language and the order of work. Absent when kinds are named.",
+          "$ref": "#/$defs/Text"
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Kind"
+          }
+        }
+      }
+    },
+    "Component": {
+      "type": "object",
+      "required": ["id", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Text"
+        },
+        "release": {
+          "description": "The version the extension states. Absent when it states none or is not installed.",
+          "$ref": "#/$defs/Text"
+        },
+        "state": {
+          "enum": ["installed", "missing"]
+        }
+      }
+    },
+    "Kind": {
+      "description": "A kind a design can use. The members, notes and example come together, for a named kind or with `--all`.",
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "members": ["notes", "example", "example_origin"],
+        "notes": ["members"],
+        "example": ["members"],
+        "example_origin": ["members"]
+      },
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/Text"
+        },
+        "group": {
+          "description": "The group of a `settings` block.",
+          "$ref": "#/$defs/Text"
+        },
+        "component": {
+          "description": "The extension that declares the kind. Absent for a kind that every world has.",
+          "$ref": "#/$defs/Text"
+        },
+        "summary": {
+          "$ref": "#/$defs/Text"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Member"
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "example": {
+          "$ref": "#/$defs/Text"
+        },
+        "example_origin": {
+          "description": "`declared` for an example its author wrote, `pattern` for the required members with placeholders.",
+          "enum": ["declared", "pattern"]
+        }
+      }
+    },
+    "Member": {
+      "description": "A member of a kind, or a field of a record.",
+      "type": "object",
+      "required": ["name", "presence", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "type": {
+          "$ref": "#/$defs/Text"
+        },
+        "presence": {
+          "enum": ["required", "optional", "solved"]
+        },
+        "description": {
+          "$ref": "#/$defs/Text"
+        },
+        "write": {
+          "description": "How the value is written.",
+          "$ref": "#/$defs/Text"
+        },
+        "unwritten": {
+          "description": "What holds when the member is left out.",
+          "$ref": "#/$defs/Text"
+        },
+        "choices": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["word"],
+            "additionalProperties": false,
+            "properties": {
+              "word": {
+                "$ref": "#/$defs/Text"
+              },
+              "description": {
+                "$ref": "#/$defs/Text"
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Member"
+          }
+        }
+      }
+    },
+    "ValidateStarted": {
+      "type": "object",
+      "required": ["assembly", "command", "event"],
+      "additionalProperties": false,
+      "properties": {
+        "assembly": {
+          "$ref": "#/$defs/Text"
+        },
+        "command": {
+          "const": "validate"
+        },
+        "event": {
+          "const": "started"
+        }
+      }
+    },
+    "ValidateFinished": {
+      "type": "object",
+      "required": ["event", "result"],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "finished"
+        },
+        "result": {
+          "$ref": "#/$defs/Validation"
+        }
+      }
+    },
+    "Validation": {
+      "type": "object",
+      "required": ["assembly", "checks", "findings", "valid"],
+      "additionalProperties": false,
+      "properties": {
+        "assembly": {
+          "$ref": "#/$defs/Text"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Check"
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StandingFinding"
+          }
+        },
+        "valid": {
+          "description": "False when a finding is an error.",
+          "type": "boolean"
+        }
+      }
+    },
+    "Check": {
+      "type": "object",
+      "required": ["name", "needs", "state"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "enum": ["components", "source", "references", "registry", "world"]
+        },
+        "needs": {
+          "description": "The stored files the check lacks.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["snapshot", "registry"]
+          }
+        },
+        "state": {
+          "description": "`unavailable` lacks a stored file, and `blocked` waits for an earlier check to pass.",
+          "enum": ["passed", "problems", "unavailable", "blocked"]
+        }
+      }
+    },
+    "StandingFinding": {
+      "description": "A finding with what it means for the design.",
+      "type": "object",
+      "required": ["cause", "code", "message", "standing"],
+      "additionalProperties": false,
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Text"
+        },
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "message": {
+          "$ref": "#/$defs/Text"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "path": {
+          "$ref": "#/$defs/Text"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "standing": {
+          "enum": ["error", "warning", "pending"]
+        }
+      }
+    },
+    "Code": {
+      "type": "string",
+      "pattern": "^AE[1-8][0-9]{3}$"
+    },
+    "Finding": {
+      "description": "A finding as every command prints it in an event.",
+      "type": "object",
+      "required": ["cause", "code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "cause": {
+          "$ref": "#/$defs/Text"
+        },
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "message": {
+          "$ref": "#/$defs/Text"
+        },
+        "name": {
+          "$ref": "#/$defs/Text"
+        },
+        "path": {
+          "$ref": "#/$defs/Text"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "Refused": {
+      "type": "object",
+      "required": ["event", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "refused"
+        },
+        "findings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "type": "object",
+      "required": ["event", "fault"],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "failed"
+        },
+        "fault": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["invariant", "kind", "message"],
+              "additionalProperties": false,
+              "properties": {
+                "invariant": {
+                  "$ref": "#/$defs/Text"
+                },
+                "kind": {
+                  "const": "engine"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["kind", "message", "path"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "io"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "path": {
+                  "$ref": "#/$defs/Text"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

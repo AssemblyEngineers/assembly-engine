@@ -102,7 +102,7 @@ A world that is there and cannot be opened, such as a site from before worlds or
 | --- | --- |
 | Start a world | `world`, `component` |
 | Read the server | `info`, `fetch`, `query` |
-| Design | `fmt`, `fix`, `kit`, `solve`, `explain` |
+| Design | `guide`, `fmt`, `fix`, `validate`, `kit`, `solve`, `explain` |
 | Plan and look | `plan`, `assets`, `render` |
 | Change the world | `receipt`, `apply`, `check`, `rollback`, `index` |
 | Keep it small | `prune` |
