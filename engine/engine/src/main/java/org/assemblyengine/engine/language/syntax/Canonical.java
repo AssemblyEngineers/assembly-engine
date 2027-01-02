@@ -240,8 +240,8 @@ public final class Canonical {
         + parameter.value().map(value -> " = " + oneLineText(value)).orElse("");
   }
 
-  /// Write one parameter on its own line, counting the assignment and any comma in the value's
-  /// line budget.
+  /// Write one parameter on its own line, counting the assignment and any comma in the value's line
+  /// budget.
   private void writeParameter(Parameter parameter, Place place, StringBuilder out) {
     out.append(parameter.name().text());
     parameter
