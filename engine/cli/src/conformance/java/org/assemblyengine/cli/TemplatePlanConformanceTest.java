@@ -14,6 +14,7 @@ import org.assemblyengine.lsp.StandaloneCapture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// Compare stored answers and plans across equivalent box forms and template calls.
 class TemplatePlanConformanceTest {
   private static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"));
   private static final Path PANE = FIXTURES.resolve("plan/planned-solved-over-file");
