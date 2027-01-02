@@ -84,10 +84,10 @@ class AuthoringSocketsConformanceTest {
     assertNotSame(original, reloaded);
     Files.delete(site.resolve("world.lock"));
     assertInstanceOf(
-        WorkerSolve.Selection.Ready.class, WorkerSolve.select(restored, OWNER, SOLVER, "note"));
+        WorkerSolve.Selection.Ready.class, WorkerSolve.select(restored, OWNER, SOLVER, "bay.note"));
     var legacy = withSockets(restored, null);
     assertInstanceOf(
-        WorkerSolve.Selection.Ready.class, WorkerSolve.select(legacy, OWNER, SOLVER, "note"));
+        WorkerSolve.Selection.Ready.class, WorkerSolve.select(legacy, OWNER, SOLVER, "bay.note"));
     assertTrue(worker.catalog(delivery(legacy)).isPresent());
     var empty = withSockets(restored, new JsonArray(List.of()));
     assertTrue(WorkerSolve.validate(empty).isEmpty());
@@ -107,7 +107,7 @@ class AuthoringSocketsConformanceTest {
 
   @Test
   void eachEntryPointNamesTheMissingOfferOnceAtItsProvider() throws Exception {
-    install(PROVIDER, "Music", "Silent");
+    install(PROVIDER, "Music", "Voices$Silent");
     assertRefused(solve(), MISSING);
     assertRefused(run("--stale"), MISSING);
     try (var session = PendingSolveSession.start(site, stored(), site.resolve("serve.stderr"))) {
@@ -218,16 +218,16 @@ class AuthoringSocketsConformanceTest {
     try (var sandbox = new ScriptedMod();
         var live = new ScriptedMod()) {
       serve(sandbox, live, before.planId() + ":" + receipt, 1201);
-      assertInstanceOf(
-          ApplyOutcome.Applied.class,
-          engine.apply(plan, "servers.json", "sandbox", ApplyMode.APPLY, _ -> {}));
+      var applied = engine.apply(plan, "servers.json", "sandbox", ApplyMode.APPLY, _ -> {});
+      assertInstanceOf(ApplyOutcome.Applied.class, applied, applied::toString);
     }
-    assertInstanceOf(Verification.Landed.class, engine.check(receipt, landed()));
+    var checked = engine.check(receipt, landed());
+    assertInstanceOf(Verification.Landed.class, checked, checked::toString);
     try (var sandbox = new ScriptedMod();
         var live = new ScriptedMod()) {
       serve(sandbox, live, before.planId() + ":r-000000000002", 1203);
-      assertInstanceOf(
-          RollbackOutcome.RolledBack.class, engine.rollBack(receipt, "servers.json", "sandbox"));
+      var rolled = engine.rollBack(receipt, "servers.json", "sandbox");
+      assertInstanceOf(RollbackOutcome.RolledBack.class, rolled, rolled::toString);
     }
   }
 
@@ -252,10 +252,14 @@ class AuthoringSocketsConformanceTest {
     Files.writeString(
         site.resolve("servers.json"),
         """
-        {"live":{"key":"live-key","port":%d,"sandbox":false,"sites":["{site}"]},
-        "sandbox":{"key":"sandbox-key","port":%d,"sandbox":true,"sites":["{site}"]}}
+        {"live":{"key":"live-key","port":%d,"sandbox":false,"sites":[%s]},
+        "sandbox":{"key":"sandbox-key","port":%d,"sandbox":true,"sites":[%s]}}
         """
-            .formatted(live.port(), sandbox.port()));
+            .formatted(
+                live.port(),
+                JSON.writeValueAsString(site.toString()),
+                sandbox.port(),
+                JSON.writeValueAsString(site.toString())));
     var info =
         new ScriptedMod.Reply(
             200,

@@ -63,7 +63,9 @@ public final class Music implements Component {
     public List<Form> lower(Element element) throws LoweringRefusal {
       if (!element.has(ANSWER)) throw new LoweringRefusal("missing_solution");
       var word = new Name(element.dataFile(ANSWER).get() == 1 ? "soft" : "clear");
-      var at = new Position(tones.find(word).orElseThrow().position(), 64, 0);
+      var tone = tones.find(word).orElse(null);
+      if (tone == null) throw new LoweringRefusal("missing_tone");
+      var at = new Position(tone.position(), 64, 0);
       var stone = new BlockState("minecraft:stone", Map.of());
       return List.of(new Form.Solid(new Box(at, at), Part.of(role, "stone", stone)));
     }
