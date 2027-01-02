@@ -1,0 +1,1 @@
+AE6002 other_dimension: The server returned a snapshot of minecraft:the_nether for --dimension minecraft:overworld, the assembly's dimension.

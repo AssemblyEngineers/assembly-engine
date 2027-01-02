@@ -1,0 +1,1 @@
+The server returns a snapshot of the Nether for a box in the Overworld. The engine refuses it and stores nothing.
