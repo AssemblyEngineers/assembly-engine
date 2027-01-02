@@ -22,6 +22,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Yield;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Composition.Outcome;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 
@@ -80,7 +81,10 @@ final class ClaimComposition {
 
     /// Compare the visible content with the checked snapshot, including restoration on release.
     boolean writes() {
-      return !blocked() && !built().equals(snapshot);
+      if (blocked()) return false;
+      var result = built();
+      return !result.equals(snapshot)
+          && ContentEquality.gameChange(snapshot, result) == ContentEquality.GameChange.NONE;
     }
   }
 

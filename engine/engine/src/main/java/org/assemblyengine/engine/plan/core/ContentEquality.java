@@ -19,9 +19,55 @@ public final class ContentEquality {
 
   private ContentEquality() {}
 
-  /// Whether the two contents are equal under the masks of `equality`, a payload that is not NBT
-  /// counting as none.
+  /// A change the game can make between a snapshot and a later read.
+  public enum GameChange {
+    NONE,
+    LEAVES,
+    SOIL
+  }
+
+  /// Compare the original states before masks hide properties. Identical content has no change.
+  public static GameChange gameChange(Content found, Content wanted) {
+    if (found.equals(wanted)) return GameChange.NONE;
+    if (admitsTurnedSoil(found, wanted)) return GameChange.SOIL;
+    if (!found.block().equals(wanted.block())
+        || !hasLeafDistance(found)
+        || !hasLeafDistance(wanted)) {
+      return GameChange.NONE;
+    }
+    var properties = found.properties();
+    var expected = wanted.properties();
+    if (properties.size() != expected.size()) return GameChange.NONE;
+    for (var property : properties.entrySet()) {
+      if (!property.getKey().equals("distance")
+          && !property.getValue().equals(expected.get(property.getKey()))) {
+        return GameChange.NONE;
+      }
+    }
+    return GameChange.LEAVES;
+  }
+
+  /// Only these states need a fresh read to detect a change the game can make.
+  public static boolean canChange(Content content) {
+    return isTurningSoil(content) || hasLeafDistance(content);
+  }
+
+  /// The built-in rule covers plain vanilla leaves with a distance property.
+  private static boolean hasLeafDistance(Content content) {
+    return content.optionalPayload().isEmpty()
+        && content.block().startsWith("minecraft:")
+        && content.block().endsWith("_leaves")
+        && content.properties().containsKey("distance");
+  }
+
+  /// Compare under the masks and the game's changes, counting a payload that is not NBT as none.
   public static boolean equal(Equality equality, Content a, Content b) {
+    return gameChange(a, b) != GameChange.NONE || matchesMasks(equality, a, b);
+  }
+
+  /// The mod compares only under the request masks. A rollback needs a fresh expectation when the
+  /// engine accepts a change that this comparison would reject.
+  public static boolean matchesMasks(Equality equality, Content a, Content b) {
     return equality.matches(formed(a), formed(b));
   }
 
@@ -47,8 +93,7 @@ public final class ContentEquality {
     return level != null && !level.equals("0");
   }
 
-  /// The one other substitution a rollback may make: the game turns these blocks into one another
-  /// by its own ticks, so where the apply wrote one of them, the cell may since hold another.
+  /// The game turns these blocks into one another by its own ticks.
   public static boolean admitsTurnedSoil(Content found, Content wanted) {
     return isTurningSoil(found) && isTurningSoil(wanted);
   }

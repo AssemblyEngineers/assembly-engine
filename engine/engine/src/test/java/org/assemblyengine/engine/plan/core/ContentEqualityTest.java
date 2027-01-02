@@ -1,11 +1,13 @@
 package org.assemblyengine.engine.plan.core;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
+import org.assemblyengine.engine.plan.core.ContentEquality.GameChange;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Mask;
@@ -26,6 +28,69 @@ class ContentEqualityTest {
 
   private static Content bare() {
     return new Content.Plain("minecraft:chest", Map.of("facing", "north"));
+  }
+
+  @Test
+  void allThreeSoilsAgreeIncludingSnowyChanges() {
+    List<Content> soils =
+        List.of(
+            new Content.Plain("minecraft:dirt", Map.of()),
+            new Content.Plain("minecraft:grass_block", Map.of("snowy", "false")),
+            new Content.Plain("minecraft:grass_block", Map.of("snowy", "true")),
+            new Content.Plain("minecraft:mycelium", Map.of("snowy", "false")));
+    for (var found : soils) {
+      for (var wanted : soils) {
+        assertEquals(
+            found.equals(wanted) ? GameChange.NONE : GameChange.SOIL,
+            ContentEquality.gameChange(found, wanted));
+        assertTrue(ContentEquality.equal(NO_MASKS, found, wanted));
+        assertTrue(ContentEquality.holds(NO_MASKS, found, wanted, Air.EXACT));
+      }
+    }
+    var dirt = soils.getFirst();
+    for (var other :
+        List.of(
+            new Content.Plain("minecraft:stone", Map.of()),
+            new Content.Plain("minecraft:podzol", Map.of("snowy", "false")),
+            new Content.Plain("minecraft:dirt", Map.of("level", "1")),
+            new Content.WithPayload("minecraft:dirt", Map.of(), EMPTY_ITEMS))) {
+      assertEquals(GameChange.NONE, ContentEquality.gameChange(other, dirt));
+      assertFalse(ContentEquality.holds(NO_MASKS, other, dirt, Air.EXACT));
+    }
+  }
+
+  @Test
+  void onlyLeafDistanceMayChange() {
+    var wanted = leaves("1", "true", "false");
+    var found = leaves("7", "true", "false");
+    assertEquals(GameChange.NONE, ContentEquality.gameChange(wanted, wanted));
+    assertEquals(GameChange.LEAVES, ContentEquality.gameChange(found, wanted));
+    assertEquals(GameChange.LEAVES, ContentEquality.gameChange(wanted, found));
+    assertTrue(ContentEquality.equal(NO_MASKS, found, wanted));
+    assertTrue(ContentEquality.holds(NO_MASKS, found, wanted, Air.EXACT));
+    assertFalse(ContentEquality.matchesMasks(NO_MASKS, found, wanted));
+
+    for (var other :
+        List.of(
+            leaves("7", "false", "false"),
+            leaves("7", "true", "true"),
+            new Content.Plain("minecraft:birch_leaves", found.properties()),
+            new Content.Plain("minecraft:oak_leaves", Map.of("distance", "7")),
+            new Content.WithPayload("minecraft:oak_leaves", found.properties(), EMPTY_ITEMS))) {
+      assertEquals(GameChange.NONE, ContentEquality.gameChange(other, wanted));
+      assertFalse(ContentEquality.holds(NO_MASKS, other, wanted, Air.RUNNING_WATER));
+    }
+    for (var block : List.of("minecraft:scaffolding", "example:oak_leaves")) {
+      var first = new Content.Plain(block, wanted.properties());
+      var second = new Content.Plain(block, found.properties());
+      assertFalse(ContentEquality.equal(NO_MASKS, first, second));
+    }
+  }
+
+  private static Content leaves(String distance, String persistent, String waterlogged) {
+    return new Content.Plain(
+        "minecraft:oak_leaves",
+        Map.of("distance", distance, "persistent", persistent, "waterlogged", waterlogged));
   }
 
   @Test

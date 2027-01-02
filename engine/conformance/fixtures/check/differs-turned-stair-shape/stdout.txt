@@ -1,1 +1,2 @@
 differs: r-000000000001, plan p-be2a2f53bb680d47, cells differing: 1
+1 x minecraft:oak_stairs[facing=south,half=bottom,shape=outer_right,waterlogged=false] expected, minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false] found, first at 6, 0, 2

@@ -161,7 +161,9 @@ Use the case files to verify a saved store.
   `R-RCPT-23` to `R-RCPT-25`, `R-RCPT-47`);
 - an apply receipt's request is computed from the plan: its id, dimension, units, `expect` and
   `write` (`R-RCPT-16`, `R-RCPT-17`, `R-RCPT-19` to `R-RCPT-21`), and so is its `confirm_chunks`
-  (`R-RCPT-81`, `R-RCPT-82`), and its masks from a read of the block pack data of the plan case's
+  (`R-RCPT-81`, `R-RCPT-82`). The exact observed `expect` may replace the planned one only for
+  [turned soil or leaf distance](../apply/README.md#changes-since-the-snapshot). The masks come
+  from a read of the block pack data of the plan case's
   site (`R-RCPT-83`), in the form of the server the request goes to: for one of protocol 0.2.0
   without the corner property of a block that a cell of the request writes over the same block
   (`R-NEAR-17`), and for one of 0.3.0 with each corner and post property under `predicted`
@@ -194,8 +196,9 @@ Use the case files to verify a saved store.
 - the rollback exchanges the two contents of each cell exactly, except that the apply's
   `running_water` ordinals allow an expectation of running water for a marked air write,
   and that a cell where the apply wrote grass, mycelium or dirt may expect any of the
-  three ([turned soil](../turned-soil/README.md#reading-a-rollback-receipt)). Neither
-  exception goes with `running_water_of`. The rollback's own ordinals serve only for later
+  three ([turned soil](../turned-soil/README.md#reading-a-rollback-receipt)). A vanilla leaf
+  may differ only in `distance`. None of these exceptions goes with `running_water_of`.
+  The rollback's own ordinals serve only for later
   comparisons of restored air;
 - a case's store keeps every receipt of the case it follows, with the same request and members,
   and with a valid state transition (`R-RCPT-41` to `R-RCPT-44`);

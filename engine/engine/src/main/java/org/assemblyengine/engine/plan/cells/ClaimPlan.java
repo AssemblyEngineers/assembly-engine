@@ -22,6 +22,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.plan.directory.Staging;
 import org.assemblyengine.extension.api.space.Position;
@@ -159,7 +160,10 @@ public final class ClaimPlan {
       var row = comparison.row();
       if (row.before().equals(row.after()) || row.before().isEmpty()) continue;
       var before = row.before().orElseThrow();
-      if (!before.result().content().equals(comparison.snapshot())) continue;
+      var visible = before.result().content();
+      if (!visible.equals(comparison.snapshot())
+          && ContentEquality.gameChange(comparison.snapshot(), visible)
+              == ContentEquality.GameChange.NONE) continue;
       boolean original = row.after().isEmpty() || row.after().orElseThrow().claims().isEmpty();
       boolean placement = row.after().filter(ClaimPlan::newPlacement).isPresent();
       for (var name : before.visibleSetters()) {

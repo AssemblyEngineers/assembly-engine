@@ -1,7 +1,7 @@
 package org.assemblyengine.engine.apply;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,6 +13,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.ApplyPreparation;
 import org.assemblyengine.engine.plan.core.ContentEquality;
@@ -97,7 +98,7 @@ final class RequestSupports {
     }
 
     var equality = new Equality(masks);
-    var causes = EnumSet.noneOf(Cause.class);
+    var causes = new EnumMap<Cause, String>(Cause.class);
     List<Finding> unusable =
         RegionReads.read(
             server,
@@ -110,20 +111,36 @@ final class RequestSupports {
     }
 
     var place = new Place.WholeFile(directory);
-    return causes.stream()
-        .<Finding>map(cause -> new Finding.Named(Code.PLAN_APPLY, cause, place, request.planId()))
+    return causes.entrySet().stream()
+        .<Finding>map(entry ->
+            new Finding.Named(
+                Code.PLAN_APPLY,
+                entry.getKey(),
+                place,
+                request.planId(),
+                FindingCells.NONE,
+                entry.getValue()))
         .toList();
   }
 
   /// An unreadable position supplies no evidence that the support still holds what was written.
   private static void compare(
-      List<ExpectedSupport> supports, SnapshotView view, Equality equality, EnumSet<Cause> causes) {
+      List<ExpectedSupport> supports,
+      SnapshotView view,
+      Equality equality,
+      Map<Cause, String> causes) {
     for (ExpectedSupport support : supports) {
       var held = view.read(Coordinates.fromSync(support.at()));
       if (held.isEmpty()) {
-        causes.add(Cause.STAGE_SUPPORT_UNKNOWN);
+        causes.put(Cause.STAGE_SUPPORT_UNKNOWN, "");
       } else if (!ContentEquality.equal(equality, held.get(), support.content())) {
-        causes.add(Cause.STAGE_SUPPORT_CHANGED);
+        if (ContentEquality.canChange(support.content())) {
+          var reason = WriteRead.observation(support.at(), held.orElseThrow());
+          causes.merge(
+              Cause.STAGE_SUPPORT_CHANGED, reason, (first, next) -> first.isEmpty() ? next : first);
+        } else {
+          causes.putIfAbsent(Cause.STAGE_SUPPORT_CHANGED, "");
+        }
       }
     }
   }

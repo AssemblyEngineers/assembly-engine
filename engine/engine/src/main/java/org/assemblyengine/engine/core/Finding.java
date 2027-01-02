@@ -154,7 +154,7 @@ public sealed interface Finding {
       }
     }
 
-    /// Only these findings may replace the catalog message with a specific expectation.
+    /// Only these findings may replace the catalog message with a specific observation.
     private static boolean allowsExpectation(Code code, Cause cause) {
       return code.templateFinding()
           || (code == Code.SYNTAX
@@ -162,7 +162,8 @@ public sealed interface Finding {
                   || cause == Cause.UNEXPECTED_CHARACTER
                   || cause == Cause.UNEXPECTED_END))
           || (code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION)
-          || (code == Code.SYNC_ANSWER && cause == Cause.OTHER_DIMENSION);
+          || (code == Code.SYNC_ANSWER && cause == Cause.OTHER_DIMENSION)
+          || (code == Code.APPLY_FAILED && cause == Cause.EXPECTATION_FAILED);
     }
 
     /// Recovery evidence accompanies the finding through terminal and editor projections. It does
@@ -303,6 +304,8 @@ public sealed interface Finding {
     /// Whether a finding of the code with the cause can show a reason beside its message.
     private static boolean takesReason(Code code, Cause cause) {
       return (code == Code.VALUE && cause == Cause.WRONG_TYPE)
+          || (code == Code.CONFIRM && cause == Cause.DIFFERS)
+          || (code == Code.PLAN_APPLY && cause == Cause.STAGE_SUPPORT_CHANGED)
           || referenceReason(code, cause)
           || updateRefusal(code, cause)
           || jarRefusal(code, cause)

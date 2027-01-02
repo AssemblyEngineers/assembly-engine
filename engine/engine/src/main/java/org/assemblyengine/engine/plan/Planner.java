@@ -708,8 +708,15 @@ public final class Planner {
     var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
     var history = checkedHistory(acting, reads);
     var index = checkedIndex(acting, reads, history);
-    var evidence = SharedCells.writeEvidence(acting, checked, index, history, stage);
-    var request = checked.plan().request(stage).orElseThrow();
+    var request =
+        checked
+            .plan()
+            .request(stage)
+            .orElseThrow(
+                () -> new ClaimDesign.Refusal("AE4407 " + id + " Expected a checked write stage."));
+    var evidence =
+        SharedCells.writeEvidence(
+            acting, checked, index, history, stage, preparation.units(request));
     var releases = ReceiptPlan.releaseChunks(index.in(acting.dimension()), request.releases());
     var inputs = preparation.inputs(request, releases, preparation.supports(request));
     return new ReceiptStore(acting)

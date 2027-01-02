@@ -127,6 +127,24 @@ staged plan, and a dry run that passes prints
 A refusal prints one finding line for each finding. A finding about a receipt is placed at the receipt's directory, whatever state the receipt is left
 in.
 
+## Changes since the snapshot
+
+The engine reads write positions with a planned expectation of plain dirt,
+grass block or mycelium with no property but `snowy`, or plain vanilla
+leaves with `distance`. Only changes between those soils or in leaf distance
+alone replace the planned expectation with the full observed block. Modded
+leaves use the packs' masks. The plan and its ID stay fixed. The receipt
+keeps the submitted expectation, and a first shared claim keeps it as its
+original. A confirmation accepts the same changes without a write.
+
+The mod checks the request under its masks before the first write and
+again in the tick of each batch (R-SYNC-60 and R-SYNC-61). With
+`expectation_failed`, settle the failed receipt and read the first named
+cell again. AE6007 reports its current block or that the read failed. If
+the mod restored every cell, the message advises running the same apply
+again. An empty `skipped` list and zero `written` can also follow restoration
+of a partial first batch. Never submit again in the same run.
+
 ## Cells that could not be put back
 
 A transaction that ends `failed` lists in `skipped` the cells the mod could not put back

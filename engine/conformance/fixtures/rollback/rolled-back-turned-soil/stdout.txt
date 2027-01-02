@@ -1,1 +1,2 @@
 rolled back: receipts/r-000000000002
+Soil beside the build may keep turning between dirt, grass and mycelium for a while.

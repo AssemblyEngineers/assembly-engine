@@ -238,7 +238,8 @@ sealed interface Event {
       String rollsBack,
       String path,
       long cells,
-      List<RollbackOutcome.LeftCell> left)
+      List<RollbackOutcome.LeftCell> left,
+      RollbackOutcome.Soil soil)
       implements Event {
     /// Copies the cells left.
     public RolledBack {
@@ -255,8 +256,20 @@ sealed interface Event {
       String rollsBack,
       String path,
       long cells,
-      List<RollbackOutcome.LeftCell> left)
+      List<RollbackOutcome.LeftCell> left,
+      RollbackOutcome.Soil soil)
       implements Event {
+    /// Preserve the original event shape for callers without a soil observation.
+    StageRolledBack(
+        int stage,
+        String receiptId,
+        String rollsBack,
+        String path,
+        long cells,
+        List<RollbackOutcome.LeftCell> left) {
+      this(stage, receiptId, rollsBack, path, cells, left, RollbackOutcome.Soil.ABSENT);
+    }
+
     /// Copies the cells left.
     public StageRolledBack {
       left = List.copyOf(left);

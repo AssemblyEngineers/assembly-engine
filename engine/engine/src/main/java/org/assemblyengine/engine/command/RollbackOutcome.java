@@ -65,6 +65,12 @@ public sealed interface RollbackOutcome
   /// @param cause why it stayed
   record LeftCell(long x, long y, long z, LeftCause cause) {}
 
+  /// Whether the applied receipt names turning soil on either side of any write.
+  enum Soil {
+    PRESENT,
+    ABSENT
+  }
+
   /// The rollback ended `done`, the rollback receipt is `done` and the apply receipt is
   /// `rolled_back`.
   ///
@@ -73,12 +79,19 @@ public sealed interface RollbackOutcome
   /// @param path the rollback receipt's directory relative to the site, with `/` between names
   /// @param cells the count of cells in the rollback receipt's request
   /// @param left the cells a live rollback did not write back, in the order of the receipt's `left`
+  /// @param soil whether the applied receipt includes turning soil
   record RolledBack(
-      String receiptId, String rolledBack, String path, long cells, List<LeftCell> left)
+      String receiptId, String rolledBack, String path, long cells, List<LeftCell> left, Soil soil)
       implements RollbackOutcome {
     /// Copies the cells left.
     public RolledBack {
       left = List.copyOf(left);
+    }
+
+    /// A rollback with no turning soil.
+    public RolledBack(
+        String receiptId, String rolledBack, String path, long cells, List<LeftCell> left) {
+      this(receiptId, rolledBack, path, cells, left, Soil.ABSENT);
     }
 
     /// A rollback that wrote back every cell.
@@ -118,16 +131,29 @@ public sealed interface RollbackOutcome
   /// @param path the rollback receipt's directory relative to the site, with `/` between names
   /// @param cells the count of cells in the rollback receipt's request
   /// @param left the cells a live rollback did not write back, in the order of the receipt's `left`
+  /// @param soil whether the stage receipt includes turning soil
   record StageRolledBack(
       int stage,
       String receiptId,
       String rolledBack,
       String path,
       long cells,
-      List<LeftCell> left) {
+      List<LeftCell> left,
+      Soil soil) {
     /// Copies the cells left.
     public StageRolledBack {
       left = List.copyOf(left);
+    }
+
+    /// A stage with no turning soil.
+    public StageRolledBack(
+        int stage,
+        String receiptId,
+        String rolledBack,
+        String path,
+        long cells,
+        List<LeftCell> left) {
+      this(stage, receiptId, rolledBack, path, cells, left, Soil.ABSENT);
     }
 
     /// A stage whose rollback wrote back every cell.

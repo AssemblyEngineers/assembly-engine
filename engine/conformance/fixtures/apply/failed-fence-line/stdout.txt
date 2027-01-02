@@ -1,1 +1,1 @@
-AE6007 expectation_failed at receipts/r-000000000001: The transaction failed: expectation_failed.
+AE6007 expectation_failed at receipts/r-000000000001: The transaction failed at [8, -1, 8]. The current block could not be read. The answer of the server is not accepted: unexpected_status. Run the same apply again to read the world anew.

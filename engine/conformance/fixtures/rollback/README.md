@@ -85,7 +85,11 @@ The shapes of `fmt`, `fetch` and `apply` hold, with these rollback events:
 `finished` without `--stage` and `stage_finished` also hold `left`, that member of the rollback
 receipt, when it has one. Without `--json`, a rollback that succeeds prints `rolled back: <path>`,
 one for each rollback receipt that ends `done` with `--stage`, each followed by one line
-`left: <x> <y> <z> <cause>` for each member of that receipt's `left`.
+`left: <x> <y> <z> <cause>` for each member of that receipt's `left`. After those lines,
+each completed rollback gives the following reminder if the applied receipt names dirt, grass
+block or mycelium on either side of a write.
+`Soil beside the build may keep turning between dirt, grass and mycelium for a while.`
+The reminder requires no additional world read.
 
 ## Cells that could not be put back
 

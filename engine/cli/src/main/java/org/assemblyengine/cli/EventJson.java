@@ -39,8 +39,11 @@ import org.assemblyengine.engine.core.Place;
 final class EventJson {
   private EventJson() {}
 
-  /// The event as a JSON value in this form. Only a finished plan differs between the forms.
+  /// The event as a JSON value in this form. Finished plans and checks have additional details.
   static JsonValue of(Event event, EventForm form) {
+    if (form == EventForm.SECOND && event instanceof Event.Checked checked) {
+      return checkedSecond(checked);
+    }
     var first = of(event);
     if (form == EventForm.FIRST) return first;
     int unchanged;
@@ -649,11 +652,7 @@ final class EventJson {
   private static JsonValue queried(Queried answer) {
     var palette = new ArrayList<JsonValue>();
     for (Queried.Content content : answer.palette()) {
-      var members = new LinkedHashMap<String, JsonValue>();
-      members.put("block", text(content.block()));
-      var properties = new LinkedHashMap<String, JsonValue>();
-      content.properties().forEach((name, value) -> properties.put(name, text(value)));
-      members.put("properties", object(properties));
+      var members = state(content.block(), content.properties());
       content.payload().ifPresent(payload -> members.put("payload", text(payload)));
       palette.add(object(members));
     }
@@ -710,7 +709,7 @@ final class EventJson {
   }
 
   /// The finished event of `ae check`, whose members are those of its verdict.
-  private static JsonValue checked(Event.Checked checked) {
+  private static JsonObject checked(Event.Checked checked) {
     var verdict = checkVerdict(checked);
     if (checked.result().shared().isEmpty()) return verdict;
     var shared = checked.result().shared().orElseThrow();
@@ -731,7 +730,69 @@ final class EventJson {
                           strings(cell.assemblies())));
                 })
                 .toList()));
-    return object(members);
+    return new JsonObject(members);
+  }
+
+  /// The second event form always carries the complete report shape, even for an unchecked build.
+  static JsonObject checkedSecond(Event.Checked checked) {
+    var members = new LinkedHashMap<>(checked(checked).members());
+    var groups = new ArrayList<JsonValue>();
+    var cells = new ArrayList<JsonValue>();
+    long groupsOmitted = 0;
+    long cellsOmitted = 0;
+    var changes = Verification.GameChanges.NONE;
+    switch (checked.verdict()) {
+      case Verification.Differs differs -> {
+        for (var group : differs.groups()) {
+          var fields = difference(group.difference());
+          var first = group.first();
+          fields.put("first", cell(first.x(), first.y(), first.z()));
+          fields.put("count", number(group.count()));
+          groups.add(object(fields));
+        }
+        for (var sample : differs.cells()) {
+          var fields = difference(sample.difference());
+          var at = sample.at();
+          fields.put("at", cell(at.x(), at.y(), at.z()));
+          cells.add(object(fields));
+        }
+        groupsOmitted = differs.groupsOmitted();
+        cellsOmitted = differs.cellsOmitted();
+        changes = differs.gameChanges();
+      }
+      case Verification.Landed landed -> changes = landed.gameChanges();
+      case Verification.Floating floating -> changes = floating.gameChanges();
+      case Verification.NotChecked _ -> {}
+    }
+    members.put("groups", new JsonArray(groups));
+    members.put("cells", new JsonArray(cells));
+    members.put("groups_omitted", number(groupsOmitted));
+    members.put("cells_omitted", number(cellsOmitted));
+    members.put(
+        "game_changes",
+        object(Map.of("leaves", number(changes.leaves()), "soil", number(changes.soil()))));
+    return new JsonObject(members);
+  }
+
+  /// The members shared by each reported group and cell.
+  private static Map<String, JsonValue> difference(Verification.Difference difference) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    var expected = difference.expected();
+    var found = difference.found();
+    members.put("expected", object(state(expected.block(), expected.properties())));
+    members.put("found", object(state(found.block(), found.properties())));
+    if (difference.dataDiffers()) members.put("data_differs", JsonBoolean.TRUE);
+    return members;
+  }
+
+  /// The block and its properties, without block entity data.
+  private static Map<String, JsonValue> state(String block, Map<String, String> values) {
+    var properties = new LinkedHashMap<String, JsonValue>();
+    values.forEach((name, value) -> properties.put(name, text(value)));
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("block", text(block));
+    members.put("properties", object(properties));
+    return members;
   }
 
   /// Keep the verdict fields common to ordinary and shared checks.

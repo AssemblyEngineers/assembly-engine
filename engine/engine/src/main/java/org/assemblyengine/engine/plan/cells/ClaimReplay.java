@@ -27,6 +27,7 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.receipt.WaterWrites;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.world.Coordinates;
 import org.jspecify.annotations.Nullable;
 
@@ -336,15 +337,39 @@ final class ClaimReplay {
     var before = row.before().map(state -> state.result().content()).orElse(original);
     var after = row.after().map(state -> state.result().content()).orElse(original);
     if (write == null
-        ? !before.equals(after)
-        : before.equals(after)
-            || !(before.equals(write.expect())
-                || (direction == Direction.INVERSE
-                    && (ContentEquality.admitsWater(write.expect(), before)
-                        || ContentEquality.admitsTurnedSoil(write.expect(), before))))
-            || !after.equals(write.write())) {
+        ? !sameBlock(before, after)
+        : !matches(row, write, direction, before, after)) {
       throw refusal(path, "request disagrees with the recorded blocks at " + row.at());
     }
+  }
+
+  /// A change of ownership alone can retain a cell that the game has already updated.
+  private static boolean sameBlock(Content first, Content second) {
+    return first.equals(second)
+        || ContentEquality.gameChange(first, second) != ContentEquality.GameChange.NONE;
+  }
+
+  /// First claims bind the original exactly. An existing claim keeps its saved original even when
+  /// its visible content has changed. The inverse is also checked against its named apply.
+  private static boolean matches(
+      Transition row, Cell write, Direction direction, Content before, Content after) {
+    // An older plan may still carry a write whose freshly observed preimage already equals
+    // its target. Only the exact pair can accompany the change in ownership.
+    if (direction == Direction.APPLY && before.equals(after)) {
+      return ContentEquality.canChange(before)
+          && !row.before().equals(row.after())
+          && before.equals(write.expect())
+          && after.equals(write.write());
+    }
+    if (direction == Direction.APPLY) {
+      return (row.before().isEmpty()
+              ? before.equals(write.expect())
+              : sameBlock(before, write.expect()))
+          && after.equals(write.write());
+    }
+    return (sameBlock(before, write.expect())
+            || ContentEquality.admitsWater(write.expect(), before))
+        && (row.after().isEmpty() ? after.equals(write.write()) : sameBlock(after, write.write()));
   }
 
   /// Compare both directions so deleting the only hidden claim or the last refresh marker fails.

@@ -180,7 +180,7 @@ final class CellIndex {
   /// that [RollbackRequest#follow] takes (they need block pack data a reader lacks), its units and
   /// the positions of its cells, and then its first cell whose `expect` or `write` is not the
   /// other's swapped, allowing as the expectation what a rollback may read in place of the apply's
-  /// write: running water for a marked air write, and one of the turning soils for a soil. The
+  /// write: running water for a marked air write, turned soil or recalculated leaf distance. The
   /// units are those of the request in the order given, which is the order a rollback sends them,
   /// each with its cells in reverse order. The cells of the rollback are checked as they come, each
   /// against the next cell of the request of this index in that order that `left` does not hold,
@@ -364,7 +364,8 @@ final class CellIndex {
     /// Whether a rollback may have read the content in place of what the apply wrote in the cell.
     private boolean admitsRead(Content expect, int cell) {
       return (runningWater.contains(cell) && ContentEquality.admitsWater(expect, WriteCell.AIR))
-          || ContentEquality.admitsTurnedSoil(expect, contents.get(writes[cell]));
+          || ContentEquality.gameChange(expect, contents.get(writes[cell]))
+              != ContentEquality.GameChange.NONE;
     }
 
     /// Whether the content is the one with this number in the palette, and so equals the content

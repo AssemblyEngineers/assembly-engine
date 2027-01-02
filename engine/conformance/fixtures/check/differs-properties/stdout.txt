@@ -1,1 +1,2 @@
 differs: r-000000000001, plan p-fa33de085ac59a25, cells differing: 256
+256 x minecraft:stone expected, minecraft:stone[waterlogged=false] found, first at 0, 0, 0

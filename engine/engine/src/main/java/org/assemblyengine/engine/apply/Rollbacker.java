@@ -39,6 +39,7 @@ import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.RollbackProtections;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.SharedRollback;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.RequestMasks;
@@ -67,8 +68,8 @@ import org.assemblyengine.sync.protocol.TransactionRequest;
 /// before selecting the rollback server, applying its gate and reading block packs for a rollback
 /// that sends a request. Each of these checks can stop the run before submission.
 ///
-/// A sent sandbox rollback uses the full inverse request and reads only marked air writes and soil
-/// writes for fresh expectations. [LiveRollback] reads all cells and omits whole units with
+/// A sent sandbox rollback uses the full inverse request and reads only marked air writes, soil and
+/// leaves for fresh expectations. [LiveRollback] reads all cells and omits whole units with
 /// observed changes. Server checks still apply to the submitted units. A support failure can lead
 /// to a new attempt that also leaves the units beside the places the mod named.
 ///
@@ -209,13 +210,28 @@ public final class Rollbacker {
   /// @param released the paths of the chunk files of the receipt's `release_chunks`
   /// @param eligible positions that can expect running water with a verified inverse
   /// @param hasWater whether the apply marked running water or wrote water itself
+  /// @param soil whether the apply replaced or placed soil
   record Cells(
       String dimension,
       Set<Position> positions,
       List<Chunk> chunks,
       Set<String> released,
       Set<Position> eligible,
-      boolean hasWater) {}
+      boolean hasWater,
+      RollbackOutcome.Soil soil) {
+    /// A caller with no soil evidence cannot report a soil change.
+    ///
+    /// @param hasWater whether the recorded request can admit running water
+    Cells(
+        String dimension,
+        Set<Position> positions,
+        List<Chunk> chunks,
+        Set<String> released,
+        Set<Position> eligible,
+        boolean hasWater) {
+      this(dimension, positions, chunks, released, eligible, hasWater, RollbackOutcome.Soil.ABSENT);
+    }
+  }
 
   /// Route a single shared inverse under one lock. The recorded apply supplies the identity even
   /// when a sibling opens the world. An index-only inverse needs no server configuration.
@@ -627,6 +643,7 @@ public final class Rollbacker {
     var eligible = new LinkedHashSet<Position>();
     var hasWater =
         new boolean[] {!applied.indexOnly() && !applied.sentRequest().runningWater().isEmpty()};
+    var soil = new RollbackOutcome.Soil[] {RollbackOutcome.Soil.ABSENT};
     ReceiptStore.Walked outline =
         store.walk(
             applied,
@@ -634,6 +651,10 @@ public final class Rollbacker {
               positions.add(cell.at());
               if (Cell.airOrRunningWater(cell.write())) eligible.add(cell.at());
               if (cell.write().block().equals("minecraft:water")) hasWater[0] = true;
+              if (ContentEquality.isTurningSoil(cell.expect())
+                  || ContentEquality.isTurningSoil(cell.write())) {
+                soil[0] = RollbackOutcome.Soil.PRESENT;
+              }
             });
 
     var chunks = new TreeMap<String, Chunk>(CodePointOrder.INSTANCE);
@@ -661,7 +682,8 @@ public final class Rollbacker {
         List.copyOf(chunks.values()),
         released,
         eligible,
-        hasWater[0]);
+        hasWater[0],
+        soil[0]);
   }
 
   /// Checks the selected server and its gate before preparing a receipt. Index-only rollback
@@ -1139,7 +1161,8 @@ public final class Rollbacker {
                   completed.request().cellCount(),
                   completed.kind() instanceof StoredReceipt.Kind.Rollback kind
                       ? kind.left()
-                      : List.of()),
+                      : List.of(),
+                  undo.cells().soil()),
               made.value());
     };
   }
@@ -1231,6 +1254,7 @@ public final class Rollbacker {
         done.rolledBack(),
         done.path(),
         done.cells(),
-        done.left());
+        done.left(),
+        done.soil());
   }
 }

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.registry.Family;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -89,7 +90,7 @@ class CellInPlaceMaskTest {
   }
 
   @Test
-  void aCellThatDiffersInAPropertyNoMaskNamesIsWrittenAndItsElementHasNoFinding() {
+  void aSnowyChangeAloneIsInPlaceEvenWithoutAMask() {
     var snapshot = holding(Map.of(AT, grass("true")));
     var lawn = element("lawn", GRASS, AT, AT);
 
@@ -97,8 +98,8 @@ class CellInPlaceMaskTest {
         List.of(Map.<String, Family>of(), Map.of(GRASS, plain(GRASS, NONE)))) {
       CellPlanner.Planned planned = plan(families, snapshot, lawn);
 
-      assertEquals(List.of(), described(planned));
-      assertEquals(List.of(write(AT, grass("true"), grass("false"), "lawn")), planned.cells());
+      assertEquals(List.of("AE5007 nothing_written lawn"), described(planned));
+      assertEquals(List.of(), planned.cells());
     }
   }
 
@@ -148,13 +149,13 @@ class CellInPlaceMaskTest {
 
   @Test
   void aBlockOnlyOneMaskListsUnderTransitionIsWritten() {
-    var toDirt = new Mask(List.of("snowy"), List.of(), List.of("minecraft:dirt"));
+    var toStone = new Mask(List.of("snowy"), List.of(), List.of("minecraft:stone"));
     var lawn = element("lawn", GRASS, AT, AT);
 
     CellPlanner.Planned planned =
-        plan(Map.of(GRASS, plain(GRASS, toDirt)), holding(Map.of(AT, DIRT)), lawn);
+        plan(Map.of(GRASS, plain(GRASS, toStone)), holding(Map.of(AT, PlanData.STONE)), lawn);
 
     assertEquals(List.of(), described(planned));
-    assertEquals(List.of(write(AT, DIRT, grass("false"), "lawn")), planned.cells());
+    assertEquals(List.of(write(AT, PlanData.STONE, grass("false"), "lawn")), planned.cells());
   }
 }

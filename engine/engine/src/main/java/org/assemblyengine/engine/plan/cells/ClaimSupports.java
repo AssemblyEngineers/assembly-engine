@@ -15,6 +15,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.SupportCondition;
 import org.assemblyengine.engine.plan.core.Connection;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Registry;
@@ -80,9 +81,10 @@ final class ClaimSupports {
     return issues;
   }
 
-  /// A released position restores the saved original, while an empty read uses the snapshot.
+  /// A position without a write keeps its observed block, including any game change.
   private Content built(Position at) {
-    return Objects.requireNonNull(comparisons.get(at)).built();
+    var comparison = Objects.requireNonNull(comparisons.get(at));
+    return comparison.writes() ? comparison.built() : comparison.snapshot();
   }
 
   /// An unmodified support still needs a snapshot that agrees with its recorded content.
@@ -90,19 +92,26 @@ final class ClaimSupports {
     return neighbor
         .row()
         .before()
-        .filter(state -> !state.result().content().equals(neighbor.snapshot()))
+        .filter(state -> !agrees(state.result().content(), neighbor.snapshot()))
         .isPresent();
   }
 
   /// A handover can invalidate a same-owner exception even without a block write.
   private static boolean unchanged(Comparison neighbor) {
     return !drifted(neighbor)
-        && neighbor.snapshot().equals(neighbor.built())
+        && agrees(neighbor.snapshot(), neighbor.built())
         && neighbor
             .row()
             .before()
             .flatMap(ClaimSupports::owner)
             .equals(neighbor.row().after().flatMap(ClaimSupports::owner));
+  }
+
+  /// Ignore a game change only when checking drift. The dependent's actual block alternatives,
+  /// sturdy faces and ownership requirements still apply to the support it will use.
+  private static boolean agrees(Content expected, Content found) {
+    return expected.equals(found)
+        || ContentEquality.gameChange(found, expected) != ContentEquality.GameChange.NONE;
   }
 
   /// A hidden contribution has never proved that this support suffices for its placement.

@@ -24,6 +24,24 @@ class RunningWaterConfirmTest {
       "{\"block\":\"minecraft:water\",\"properties\":{\"level\":\"%s\"}}";
 
   @Test
+  void confirmationAcceptsTurnedSoilAndReportsAnUnrelatedBlock() throws IOException {
+    var role = new PlanCell.Role("channel:dry", "body", false);
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    try (var mod = new ScriptedMod()) {
+      mod.on(
+          "GET /v1/snapshot",
+          RollbackLiveReplies.snapshot("{\"block\":\"minecraft:dirt\",\"properties\":{}}"),
+          RollbackLiveReplies.snapshot("{\"block\":\"minecraft:stone\",\"properties\":{}}"));
+      var target = new Servers.Server(mod.port(), "sandbox-key", true, List.of());
+      var plan = plan(role, grass);
+      assertTrue(ConfirmRead.check(plan, target, Map.of()).isEmpty());
+      var refusal = ConfirmRead.check(plan, target, Map.of()).getFirst();
+      assertEquals(Cause.DIFFERS, refusal.cause());
+      assertTrue(refusal.message().contains("At [0, 0, 0] the block is minecraft:stone."));
+    }
+  }
+
+  @Test
   void rereadsRunningWaterAndRefusesASourceOrAnOrdinaryRole() throws IOException {
     var flow = new PlanCell.Role("channel:flow", "body", false, true);
     var dry = new PlanCell.Role("channel:dry", "body", false);
@@ -46,7 +64,10 @@ class RunningWaterConfirmTest {
 
   /// One adopted cell whose snapshot held running water at level 2.
   private static PlanReading.Request plan(PlanCell.Role role) {
-    var observed = new Content.Plain("minecraft:water", Map.of("level", "2"));
+    return plan(role, new Content.Plain("minecraft:water", Map.of("level", "2")));
+  }
+
+  private static PlanReading.Request plan(PlanCell.Role role, Content observed) {
     var cells =
         new PlanReading.Cells(
             List.of(),
