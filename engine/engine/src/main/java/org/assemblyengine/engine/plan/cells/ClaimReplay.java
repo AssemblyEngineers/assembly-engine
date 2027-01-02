@@ -63,8 +63,10 @@ final class ClaimReplay {
     ownership.seed(store, earlier, current);
     earlierLimit = earlier.size();
     for (var receipt : shared) {
-      if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback)
+      if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
         targets.add(rollback.rollsBack());
+        if (receipt.indexAfter().isPresent()) ownership.expectInverse(rollback);
+      }
     }
   }
 
@@ -179,7 +181,7 @@ final class ClaimReplay {
     checkWrites(path, claims.rows(), writes, inverse ? Direction.INVERSE : Direction.APPLY);
     if (receipt.indexAfter().isEmpty()) return;
     for (var row : claims.rows()) {
-      ownership.advance(dimension, receipt, row, targets);
+      ownership.advance(dimension, receipt, row);
       if (row.after().isPresent()) cells.put(row.at(), row.after().orElseThrow());
       else cells.remove(row.at());
     }

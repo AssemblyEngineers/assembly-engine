@@ -4,6 +4,8 @@ import static org.assemblyengine.engine.plan.cells.ClaimHistory.refusal;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,14 +43,11 @@ final class ClaimOwnership {
   private final Map<Integer, Role> roles = new TreeMap<>();
   private final Map<String, Map<Position, Long>> spans = new TreeMap<>();
   private final Map<String, Reversal> reversed = new TreeMap<>();
-  private final Map<Long, Map<Position, Retirement>> retired = new TreeMap<>();
+  private final Map<String, BitSet> matched = new TreeMap<>();
   private long earlierLimit;
 
-  /// Preserve the complete predecessor independently of the numerical record that retired it.
-  private record Retirement(String dimension, long since, Result result) {}
-
-  /// Only an indexed inverse removes a retirement, and only for positions it actually restored.
-  private record Reversal(long number, Map<Position, Long> starts) {}
+  /// An indexed inverse restores the prior start except at skipped cells.
+  private record Reversal(Set<Position> skipped, Map<Position, Long> starts) {}
 
   /// Resolve numeric IDs once, preserving the original full names for the comparison.
   ClaimOwnership(
@@ -205,40 +204,67 @@ final class ClaimOwnership {
     }
   }
 
+  /// Replay independently checks the inverse rows against the target and its skipped cells.
+  void expectInverse(StoredReceipt.Kind.Rollback rollback) throws Refusal {
+    var reversal = new Reversal(SharedRollback.skipped(rollback), new TreeMap<>());
+    if (reversed.putIfAbsent(rollback.rollsBack(), reversal) != null)
+      throw refusal(rollback.rollsBack(), "repeated indexed inverse");
+  }
+
   /// A hidden change does not advance the visible span. A rollback restores the exact old span,
   /// including a predecessor whose original apply has since been superseded.
-  void advance(
-      String dimension, StoredReceipt receipt, ClaimEvidence.HistoryRow row, Set<String> targets)
+  void advance(String dimension, StoredReceipt receipt, ClaimEvidence.HistoryRow row)
       throws Refusal {
     var current = spans.computeIfAbsent(dimension, _ -> new TreeMap<>());
     var at = row.at();
     if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
       var reversal = reversed.get(rollback.rollsBack());
-      var old = reversal == null ? null : reversal.starts().get(at);
-      if (reversal != null && retired.containsKey(reversal.number()))
-        retired.get(reversal.number()).remove(at);
+      if (reversal == null) throw refusal(receipt.id(), "missing indexed inverse target");
+      var old = reversal.starts().remove(at);
       if (old == null) current.remove(at);
       else current.put(at, old);
       return;
     }
     var since = current.get(at);
-    if (targets.contains(receipt.id()) && since != null) {
-      reversed
-          .computeIfAbsent(receipt.id(), _ -> new Reversal(receipt.number(), new TreeMap<>()))
-          .starts()
-          .put(at, since);
-    }
-    if (row.changesOwnership()
+    var reversal = reversed.get(receipt.id());
+    if (reversal != null && !reversal.skipped().contains(at) && since != null) {
+      reversal.starts().put(at, since);
+    } else if (row.changesOwnership()
         && row.before().flatMap(state -> state.result().owner()).isPresent()) {
       if (since == null) throw refusal(receipt.id(), "Missing prior span at " + at);
-      var result = row.before().orElseThrow().result();
-      retired
-          .computeIfAbsent(receipt.number(), _ -> new TreeMap<>())
-          .put(at, new Retirement(dimension, since, result));
+      matchRetirement(dimension, at, since, receipt.number(), row.before().orElseThrow().result());
     }
     var after = row.after().map(State::result);
     if (after.flatMap(Result::owner).isEmpty()) current.remove(at);
     else if (row.changesOwnership()) current.put(at, receipt.number());
+  }
+
+  /// Chunk order uniquely identifies a span by position, role and start. Check the remaining fields
+  /// against the predecessor while it is available, retaining only the matched ordinal.
+  private void matchRetirement(String dimension, Position at, long since, long until, Result prior)
+      throws Refusal {
+    var position = Coordinates.toSync(at);
+    var chunk = Chunk.of(dimension, position);
+    var path = chunk.path();
+    var records = index.records(chunk);
+    var role = index.manifest().roles().get(prior.owner().orElseThrow().role().name());
+    if (role == null) throw refusal(directory + path, "missing retired role at " + at);
+    var key = IndexRecord.live(position, role.id(), 0, since);
+    int ordinal = Collections.binarySearch(records, key, IndexRecord.ORDER);
+    if (ordinal < 0) throw refusal(directory + path, "missing retirement at " + at);
+    var record = records.get(ordinal);
+    var seen = matched.computeIfAbsent(path, _ -> new BitSet(records.size()));
+    if (seen.get(ordinal)
+        || record.until() != until
+        || !result(record, prior.content()).equals(prior)) {
+      throw refusal(directory + path, "retired ownership disagrees at " + at);
+    }
+    seen.set(ordinal);
+  }
+
+  /// Count the bits allocated for checked retirements across chunks.
+  int retirementBits() {
+    return matched.values().stream().mapToInt(BitSet::size).sum();
   }
 
   /// Co-owners are ordered by numeric ID in a chunk and by full name in a companion.
@@ -270,9 +296,15 @@ final class ClaimOwnership {
       var chunk = Chunk.parse(entry.getKey()).orElseThrow();
       var visible = owners.computeIfAbsent(chunk.dimension(), _ -> new TreeMap<>());
       var cells = states.getOrDefault(chunk.dimension(), Map.of());
-      for (var record : entry.getValue()) {
+      var seen = matched.get(entry.getKey());
+      var records = entry.getValue();
+      for (int ordinal = 0; ordinal < records.size(); ordinal++) {
+        var record = records.get(ordinal);
         if (!record.isLive()) {
-          if (record.until() > earlierLimit) checkRetirement(chunk, record);
+          if (record.until() > earlierLimit && (seen == null || !seen.get(ordinal))) {
+            throw refusal(
+                directory + entry.getKey(), "unexpected retirement at " + record.position());
+          }
           continue;
         }
         var at = Coordinates.fromSync(record.position());
@@ -286,12 +318,6 @@ final class ClaimOwnership {
         }
       }
     }
-    for (var positions : retired.values()) {
-      if (!positions.isEmpty())
-        throw refusal(
-            directory + "manifest.json",
-            "missing retirement at " + positions.keySet().iterator().next());
-    }
     for (var dimension : states.entrySet()) {
       var visible = owners.getOrDefault(dimension.getKey(), Map.of());
       for (var cell : dimension.getValue().entrySet()) {
@@ -300,19 +326,6 @@ final class ClaimOwnership {
           throw refusal(directory + chunk.path(), "missing live ownership at " + cell.getKey());
         }
       }
-    }
-  }
-
-  /// A matching end receipt and position alone cannot establish the retired owner or start.
-  private void checkRetirement(Chunk chunk, IndexRecord record) throws Refusal {
-    var at = Coordinates.fromSync(record.position());
-    var positions = retired.get(record.until());
-    var expected = positions == null ? null : positions.remove(at);
-    if (expected == null
-        || !expected.dimension().equals(chunk.dimension())
-        || expected.since() != record.since()
-        || !result(record, expected.result().content()).equals(expected.result())) {
-      throw refusal(directory + chunk.path(), "retired ownership disagrees at " + at);
     }
   }
 }

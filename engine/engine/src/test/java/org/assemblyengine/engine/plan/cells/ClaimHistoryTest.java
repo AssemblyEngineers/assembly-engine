@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -1246,7 +1247,59 @@ class ClaimHistoryTest {
     var current = IndexRecord.live(Coordinates.toSync(P), 1, 2, 2);
     install(SECOND, handover, List.of(prior.withUntil(2), current));
     assertEquals(Map.of(P, handover), read());
+    // Rehash the chunk, manifest and latest receipt. Both owners exist, but only the first
+    // owned this span. The current companion and all receipt transitions still agree.
+    install(
+        SECOND,
+        handover,
+        List.of(IndexRecord.live(Coordinates.toSync(P), 1, 2, 1).withUntil(2), current));
+    var error = assertThrows(ClaimDesign.Refusal.class, this::read);
+    assertTrue(error.getMessage().contains("retired ownership disagrees"));
+    install(SECOND, handover, List.of(current));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
+    install(SECOND, handover, List.of(prior.withUntil(2), current));
     inverse(handover);
+    install(THIRD, visible, List.of(prior.withUntil(2), current));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
+  }
+
+  /// A long sequence of equal handovers needs one bit per numerical record, even though each
+  /// receipt has its own contribution and predecessor. Check the allocation before the final scan.
+  @Test
+  void matchesRetirementsDuringReplayWithOneBitPerRecord() throws IOException {
+    elements = Map.of("gone.b", 1, "gone.c", 2);
+    var rows = new ArrayList<HistoryRow>();
+    var records = new ArrayList<IndexRecord>();
+    var before = Optional.<State>empty();
+    for (int number = 1; number <= 128; number++) {
+      var id = String.format(Locale.ROOT, "r-%012d", number);
+      var owner = new Owner(number % 2 == 1 ? "gone.b" : "gone.c", BODY);
+      var setter =
+          new Setter(owner.element(), PlanData.STONE, Optional.of(owner), Standing.STRUCTURE);
+      var claim =
+          new Contribution(setter, List.of(P), List.of(), Optional.of(id), Optional.empty());
+      var result = new Result(PlanData.STONE, Optional.of(owner), List.of());
+      var state =
+          new State(PlanData.STONE, List.of(claim), result, Optional.empty(), Optional.empty());
+      var row = new HistoryRow(P, before, Optional.of(state));
+      receipt(id, "gone", "done", row);
+      rows.add(row);
+      var span = IndexRecord.live(Coordinates.toSync(P), 1, elements.get(owner.element()), number);
+      records.add(number == 128 ? span : span.withUntil(number + 1));
+      before = row.after();
+    }
+    var last = before.orElseThrow();
+    install(last.claims().getFirst().source().orElseThrow(), last, records);
+    assertEquals(Map.of(P, last), read());
+    try (var _ = IndexFiles.planningLock(world)) {
+      var receipts =
+          ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(world).read()).value();
+      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(world, receipts)).value();
+      var replay = new ClaimOwnership(index, ROLES, "ownership/", "gone");
+      for (int i = 0; i < rows.size(); i++) replay.advance(DIMENSION, receipts.get(i), rows.get(i));
+      assertEquals(records.size(), replay.retirementBits());
+      replay.check(Map.of(DIMENSION, Map.of(P, last)));
+    }
   }
 
   /// A successful inverse restores the earlier numerical record and the exact contribution set.
@@ -1376,6 +1429,9 @@ class ClaimHistoryTest {
     var retired = IndexRecord.live(Coordinates.toSync(P), 1, 1, 1).withUntil(2);
     install(SECOND, empty, List.of(retired));
     assertEquals(Map.of(P, empty), read());
+    install(SECOND, empty, List.of(retired.withUntil(0)));
+    assertThrows(ClaimDesign.Refusal.class, this::read);
+    install(SECOND, empty, List.of(retired));
     var blocked = (SharedRollback.Blocked) rollback(FIRST);
     assertEquals(
         List.of(
