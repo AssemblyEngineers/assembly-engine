@@ -3,13 +3,22 @@
 The guides on the website show [how to write an extension](https://assemblyengine.org/docs/latest/extensions/overview/).
 This page covers the newest calls and what each one requires.
 
-Use `org.assemblyengine:extension-api:0.5.33` to register kinds and lower elements,
-and `org.assemblyengine:authoring-api:0.2.20` for tools and solvers. Published versions
+Use `org.assemblyengine:extension-api:0.5.34` to register kinds and lower elements,
+and `org.assemblyengine:authoring-api:0.2.21` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.33 accepts components declaring 0.5.33 and earlier 0.5
-patches. The version of `ae` is counted on its own. `ae` 0.6.0 carries extension API 0.5.30.
+that carries extension API 0.5.34 accepts components declaring 0.5.34 and earlier 0.5
+patches. The version of `ae` is counted on its own. `ae` 0.7.0 carries extension API 0.5.34.
+
+For [field aspects](../contracts/field-aspects.md), declare `"api": "0.5.34"`
+in `component.json`. Use `Member.needing(Aspect.Id... alternatives)` on an
+element reference or list to require each supplied target's kind to claim at
+least one of the given aspects. Each ID must belong to this component or a
+direct requirement. `requiredAspects()` gives the alternatives in declaration
+order. A matching member shape alone cannot satisfy the requirement. The reader
+still checks the values. An Engine carrying extension API 0.5.33 refuses the
+component with `AE8006 unsupported_api` before loading its entry class.
 
 For [field names](../contracts/field-names.md), declare `"api": "0.5.33"` in
 `component.json`. Use `requiringElement()` on an element reference or list to
@@ -18,6 +27,11 @@ require one of the given kinds as well. An open name can request a warning
 with `warningOnUnmatchedName()` when its scope has no matching definition
 in the assembly or its effective kits. Each method returns a copy. Omitted
 optional fields stay optional.
+
+For [whole-element ownership](../contracts/whole-ownership.md), declare
+`"api": "0.2.21"` inside `authoring` in `component.json`.
+A solver can ask `Problem.ownBlocks()` for all its target's writes in the snapshot dimension.
+The result is either a complete list or a reason the engine could not answer in full.
 
 For [aspect picks](../contracts/aspect-picks.md), declare `"api": "0.5.32"` and
 `"api": "0.2.20"` inside `authoring` in `component.json`. The five-argument
@@ -50,7 +64,7 @@ If your extension must still load in `ae` 0.6.0, leave both `minimumVersions`
 and `compatibleSince` out of `component.json`. That release refuses either
 member with `AE8006 invalid_members`, even if it supports the declared API level.
 Update `ae` before installing a component that uses either field. These fields
-first ship in Assembly Engine `{releaseVersion}`. They do not require a higher
+first ship in Assembly Engine 0.7.0. They do not require a higher
 extension API level.
 
 Write the component's release in the main `Implementation-Version` attribute

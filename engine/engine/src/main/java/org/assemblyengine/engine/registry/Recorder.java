@@ -869,6 +869,19 @@ final class Recorder implements Registry {
         || member.fields().stream().anyMatch(Recorder::usesFieldNames);
   }
 
+  /// A requirement can appear only on a record field, even when the containing kind has none.
+  boolean usesFieldAspects() {
+    return accepted.values().stream()
+            .flatMap(kind -> kind.members().stream())
+            .anyMatch(Recorder::usesFieldAspects)
+        || (group != null && group.members().stream().anyMatch(Recorder::usesFieldAspects));
+  }
+
+  private static boolean usesFieldAspects(Member member) {
+    return !member.requiredAspects().isEmpty()
+        || member.fields().stream().anyMatch(Recorder::usesFieldAspects);
+  }
+
   /// The element kinds this component registered and the registry accepted, each once, by name.
   SortedMap<String, Kind> accepted() {
     return Collections.unmodifiableSortedMap(accepted);

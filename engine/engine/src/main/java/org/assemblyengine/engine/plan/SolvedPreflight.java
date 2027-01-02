@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonString;
@@ -67,7 +68,7 @@ final class SolvedPreflight {
   @FunctionalInterface
   interface Store {
     /// What the store says of the cells, which are all named before the first question.
-    CapturedWorld.BuiltCells over(Set<Position> cells);
+    CapturedWorld.BuiltCells over(Predicate<Position> cells);
   }
 
   /// The caller owns the captured arrays, which remain stable during validation.
@@ -244,6 +245,8 @@ final class SolvedPreflight {
   /// the cells it asked about and of their first blocks. A solve with no answer that depends on the
   /// store does not read it.
   private boolean confirmed(String element, Envelope envelope) {
+    if (envelope.wholeOwnership().filter(saved -> !saved.matchesDimension(world)).isPresent())
+      return false;
     if (store == null) return true;
     return envelope
             .builders()
@@ -255,7 +258,11 @@ final class SolvedPreflight {
                 saved.storeMatches(
                     cells -> built().firstBlocks(cells), told -> built().stillFirst(told)))
             .orElse(true)
-        && envelope.originalBlocks().map(saved -> saved.matches(originals())).orElse(true);
+        && envelope.originalBlocks().map(saved -> saved.matches(originals())).orElse(true)
+        && envelope
+            .wholeOwnership()
+            .map(saved -> built().matchesWhole(element, saved))
+            .orElse(true);
   }
 
   /// A full history scan serves the entire compile, including several saved solves.
@@ -280,18 +287,19 @@ final class SolvedPreflight {
   }
 
   /// The cells whose answers depend on the store, over every solved file of the site.
-  private Set<Position> dependedOn() {
+  private Predicate<Position> dependedOn() {
     var cells = new TreeSet<Position>();
     for (Site.Extension element : site.extensions()) {
       for (String member : declared(element)) {
         if (element.members().get(member) instanceof Site.MemberValue.DataFileValue file) {
           var envelope = decoded(file.path());
+          if (envelope.flatMap(Envelope::wholeOwnership).isPresent()) return _ -> true;
           envelope.flatMap(Envelope::builders).ifPresent(saved -> cells.addAll(saved.asked()));
           envelope.flatMap(Envelope::firstBlocks).ifPresent(saved -> cells.addAll(saved.asked()));
         }
       }
     }
-    return cells;
+    return cells::contains;
   }
 
   private CheckedFile checkFile(String path) {

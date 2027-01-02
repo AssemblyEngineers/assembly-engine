@@ -26,6 +26,8 @@ import org.assemblyengine.engine.reference.BoundCalculations;
 import org.assemblyengine.engine.schema.Forms;
 import org.assemblyengine.engine.schema.PeerPlaceShape;
 import org.assemblyengine.engine.schema.ReferencePlaceShape;
+import org.assemblyengine.extension.api.Aspect;
+import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.NestedBlock;
 import org.assemblyengine.extension.api.PeerPlace;
 import org.assemblyengine.extension.api.ReferencePlace;
@@ -345,6 +347,18 @@ public record EditorResult(
     public Aspects {
       definitions = Map.copyOf(copyLists(definitions));
       requires = Map.copyOf(copyLists(requires));
+    }
+
+    /// A definition, a claim and a field requirement use the same full identity.
+    public static String label(Aspect.Id id) {
+      return id.component() + ":" + id.name().text();
+    }
+
+    /// Restore the full identity from its captured spelling.
+    public static Aspect.Id id(String label) {
+      int colon = label.indexOf(':');
+      if (colon < 0) throw new IllegalArgumentException("an aspect needs its owner");
+      return new Aspect.Id(label.substring(0, colon), new Name(label.substring(colon + 1)));
     }
   }
 
@@ -1096,12 +1110,29 @@ public record EditorResult(
     }
   }
 
-  /// An absent kind list leaves existence optional. An empty list requires any existing element.
-  public record NameRule(Optional<List<String>> kinds, boolean warn) {
+  /// A present empty kind list requires any existing element. A nonempty aspect list requires a
+  /// claim of at least one alternative. With neither, a reference stays unrestricted.
+  public record NameRule(Optional<List<String>> kinds, boolean warn, List<Aspect.Id> aspects) {
     public static final NameRule NONE = new NameRule(Optional.empty(), false);
 
+    /// Keep the original constructor for rules without aspect alternatives.
+    public NameRule(Optional<List<String>> kinds, boolean warn) {
+      this(kinds, warn, List.of());
+    }
+
+    /// Preserve declaration order and reject conflicting or duplicated requirements.
     public NameRule {
       kinds = kinds.map(List::copyOf);
+      aspects = List.copyOf(aspects);
+      if (!aspects.isEmpty()
+          && (kinds.isPresent() || warn || Set.copyOf(aspects).size() != aspects.size())) {
+        throw new IllegalArgumentException("invalid aspect requirement");
+      }
+    }
+
+    /// Either form of target restriction also requires a supplied element to exist.
+    public boolean requiresTarget() {
+      return kinds.isPresent() || !aspects.isEmpty();
     }
   }
 

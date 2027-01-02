@@ -43,6 +43,13 @@ public final class Entry implements Component {
     registry.elementKind(lamps("paint", paint));
     registry.elementKind(
         new ElementKind(
+            new Name("stamp"),
+            List.of(new Member(BOX, Member.Type.BOX), Member.solvedDataFile(ANSWER)),
+            List.of(),
+            List.of(),
+            new Rail(body)));
+    registry.elementKind(
+        new ElementKind(
             new Name("bridge"),
             List.of(new Member(BOX, Member.Type.BOX), Member.solvedDataFile(ANSWER)),
             List.of(),

@@ -291,6 +291,12 @@ public final class CapturedPhysics {
       @Nullable SnapshotTiles planningSnapshot)
       implements CapturedWorld {
     @Override
+    public Optional<String> snapshotDimension() {
+      if (planningSnapshot != null) return Optional.of(planningSnapshot.dimension());
+      return snapshot.map(SnapshotView::dimension);
+    }
+
+    @Override
     public OriginalBlocks.History originalHistory(Path site, String dimension) {
       return snapshot
           .filter(view -> dimension.equals(view.dimension()))

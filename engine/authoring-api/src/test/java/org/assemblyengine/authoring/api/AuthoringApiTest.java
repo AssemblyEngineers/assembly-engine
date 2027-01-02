@@ -85,6 +85,10 @@ class AuthoringApiTest {
     String reads = problem.members() + ", " + additions.get("Problem").members();
     base.put("Problem", new Row(problem.kind(), reads));
     base.put("Builder", additions.get("Builder"));
+    base.put("OwnBlocks", additions.get("OwnBlocks"));
+    base.put("OwnBlocksComplete", additions.get("OwnBlocksComplete"));
+    base.put("OwnBlocksUnavailable", additions.get("OwnBlocksUnavailable"));
+    base.put("OwnBlocksReason", additions.get("OwnBlocksReason"));
   }
 
   private static void addPeerAreas(Map<String, Row> base, String contract) {
@@ -315,6 +319,7 @@ class AuthoringApiTest {
     assertThrows(NullPointerException.class, () -> legacy.builders(null));
     assertThrows(NullPointerException.class, () -> legacy.builders(Arrays.asList((Position) null)));
     assertThrows(UnsupportedOperationException.class, () -> legacy.ownBlocks(List.of()));
+    assertThrows(UnsupportedOperationException.class, legacy::ownBlocks);
     assertThrows(NullPointerException.class, () -> legacy.ownBlocks(null));
     assertThrows(
         NullPointerException.class, () -> legacy.ownBlocks(Arrays.asList((Position) null)));

@@ -1210,8 +1210,16 @@ public final class Planner {
     var settings = new GroupSettings(components.settings(), compiled.settings());
     var solveWorld = CapturedPhysics.planningWorld(stored, components);
     var reads = layout == null ? new StoreReads(site) : new StoreReads(layout);
-    var ownership = ownership(reads, stored.snapshot(), solveWorld, compiled, binding);
     var proof = SolutionBindings.check(layout, compiled, binding, capturedData, proposed.keySet());
+    var source =
+        new PlanFiles.Source(
+            layout,
+            compiled,
+            dataFiles,
+            "sha256:" + stored.snapshotDigest(),
+            stored.registryFile().bytes(),
+            proof.model());
+    var ownership = ownership(reads, stored.snapshot(), solveWorld, source, binding);
     var checked =
         (compiling.mode() == CompileMode.EDITOR
                 ? SolvedPreflight.forEditor(
@@ -1224,15 +1232,6 @@ public final class Planner {
             components.conditions(),
             new Rules(components.rules(), checked.data(), settings),
             new Reports(components.reports(), checked.data(), settings));
-    var source =
-        new PlanFiles.Source(
-            layout,
-            compiled,
-            dataFiles,
-            "sha256:" + stored.snapshotDigest(),
-            stored.registryFile().bytes(),
-            proof.model());
-
     Placement placement = place(compiling, compiled, declared, checked, reads);
     var solved = checked.factsAfterLowering(placement.lowered().orElseGet(List::of));
     Outcome<CompiledPlan> outcome = planOutcome(compiling, source, placement);
@@ -1245,10 +1244,10 @@ public final class Planner {
       StoreReads reads,
       SnapshotTiles snapshot,
       CapturedWorld world,
-      Site compiled,
+      PlanFiles.Source source,
       SolvedBinding binding) {
     String dimension = snapshot.dimension();
-    if (!dimension.equals(compiled.dimension())) return null;
+    if (!dimension.equals(source.site().dimension())) return null;
     if (layout != null) {
       return cells ->
           new StoreCells(
@@ -1258,10 +1257,11 @@ public final class Planner {
                   dimension,
                   CapturedPhysics.contents(world),
                   BuilderQueries.extensionElements(binding),
-                  cells::contains),
+                  cells),
               () ->
                   OriginalHistory.open(
-                      layout, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)));
+                      layout, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)),
+              source::model);
     }
     return cells ->
         new StoreCells(
@@ -1271,10 +1271,11 @@ public final class Planner {
                 dimension,
                 CapturedPhysics.contents(world),
                 BuilderQueries.extensionElements(binding),
-                cells::contains),
+                cells),
             () ->
                 OriginalHistory.open(
-                    site, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)));
+                    site, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)),
+            source::model);
   }
 
   /// Each kit as the components of this compile read it, turned with the dump it is compiled with.

@@ -68,6 +68,7 @@ import org.assemblyengine.sync.protocol.Registry;
 public final class ComponentRegistry {
   // The first patch with explicit element requirements and open-name warnings.
   private static final long FIELD_NAMES_PATCH = 33;
+  private static final long FIELD_ASPECTS_PATCH = 34;
 
   private static final Comparator<Finding> ORDER =
       Comparator.comparing((Finding finding) -> finding.code().text(), CodePointOrder.INSTANCE)
@@ -838,7 +839,8 @@ public final class ComponentRegistry {
       return refused(findings);
     }
 
-    var aspects = AspectChecks.check(held, gathered.aspects, gathered.registrations);
+    var aspects =
+        AspectChecks.check(held, gathered.aspects, gathered.registrations, gathered.settings);
     if (!aspects.isEmpty()) {
       return new Outcome.Refused<>(aspects);
     }
@@ -936,7 +938,9 @@ public final class ComponentRegistry {
 
     // The archive level is checked before class loading. Only the completed registration can
     // tell whether an otherwise valid declaration used a newer API than its jar claims.
-    if (input.jar().descriptor().patch() < FIELD_NAMES_PATCH && recorder.usesFieldNames()) {
+    long patch = input.jar().descriptor().patch();
+    if ((patch < FIELD_NAMES_PATCH && recorder.usesFieldNames())
+        || (patch < FIELD_ASPECTS_PATCH && recorder.usesFieldAspects())) {
       findings.add(refusal(Cause.UNSUPPORTED_API, input.jar().path(), input.id()));
       return;
     }
@@ -1122,11 +1126,11 @@ public final class ComponentRegistry {
       aspects
           .values()
           .forEach(declared ->
-              declared.forEach(
-                  aspect -> definitions.put(AspectChecks.label(aspect.id()), new ArrayList<>())));
+              declared.forEach(aspect ->
+                  definitions.put(EditorResult.Aspects.label(aspect.id()), new ArrayList<>())));
       for (var kind : registrations) {
         for (var id : kind.aspects()) {
-          known(definitions, AspectChecks.label(id))
+          known(definitions, EditorResult.Aspects.label(id))
               .add(new EditorResult.Claim(kind.component(), kind.name()));
         }
       }

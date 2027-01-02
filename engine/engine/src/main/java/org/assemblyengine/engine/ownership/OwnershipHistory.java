@@ -199,7 +199,7 @@ public final class OwnershipHistory {
   }
 
   /// Follow only proven releases. Each predecessor starts earlier, so the walk cannot cycle.
-  private Outcome<Expected> resolve(IndexRecord record) throws EngineIoException {
+  Outcome<Expected> resolve(IndexRecord record) throws EngineIoException {
     IndexRecord current = record;
     while (true) {
       switch (merge(current)) {
@@ -230,16 +230,37 @@ public final class OwnershipHistory {
       return new Outcome.Done<>(written);
     }
 
-    Outcome<AppliedPlan> read = plans.get(since.number());
-    if (read == null) {
-      read = readPlan(since);
-      plans.put(since.number(), read);
-    }
+    Outcome<AppliedPlan> read = plan(since);
     return switch (read) {
       case Outcome.Refused<AppliedPlan> refused -> refused.refusedAs();
       case Outcome.Done<AppliedPlan>(var plan) ->
           plannedMerge(since, current, prior, written, plan);
     };
+  }
+
+  /// A direct write proves content without a plan. Excusing a gain also requires the exact compiled
+  /// model and primary owner of the matched stage.
+  boolean writtenBy(IndexRecord record, StoredReceipt source, String model)
+      throws EngineIoException {
+    if (!(source.status() instanceof StoredReceipt.Status.Done)
+        || !(plan(source) instanceof Outcome.Done<AppliedPlan>(var applied))
+        || !applied.model().equals(model)) return false;
+    var cell = applied.cells().get(record.position());
+    if (cell == null || cell.confirmed().isPresent() || cell.owner().isEmpty()) return false;
+    var owner = cell.owner().orElseThrow();
+    return ownsRole(owner, record, index.manifest())
+        && Integer.valueOf(record.element())
+            .equals(index.manifest().elements().get(owner.element()));
+  }
+
+  /// Share the archived stage between content and later-apply judgments.
+  private Outcome<AppliedPlan> plan(StoredReceipt since) throws EngineIoException {
+    var read = plans.get(since.number());
+    if (read == null) {
+      read = readPlan(since);
+      plans.put(since.number(), read);
+    }
+    return read;
   }
 
   /// A release cannot carry a share that the same stage replaced, even if both spans meet and their
@@ -292,20 +313,29 @@ public final class OwnershipHistory {
   private Writes readWrites(StoredReceipt since) throws EngineIoException {
     Set<Position> positions = Objects.requireNonNull(wanted.get(since.number()));
     var cells = new LinkedHashMap<Position, Cell>();
+    var palette = new LinkedHashMap<Content, Content>();
     ReceiptStore.Walked request =
         store.walk(
             since,
             cell -> {
               if (positions.contains(cell.at())) {
-                cells.putIfAbsent(cell.at(), cell);
+                cells.putIfAbsent(cell.at(), shared(cell, palette));
               }
             });
     return new Writes(request.dimension(), cells, new Equality(request.masks()));
   }
 
+  /// Share repeated contents, including payloads, within a receipt. The palette can go away after
+  /// the walk.
+  private static Cell shared(Cell cell, Map<Content, Content> palette) {
+    var expect = palette.computeIfAbsent(cell.expect(), content -> content);
+    var write = palette.computeIfAbsent(cell.write(), content -> content);
+    return new Cell(cell.at(), expect, write, cell.runningWaterOf());
+  }
+
   /// The releases and cells of the request that contributed to this receipt's merge.
   private record AppliedPlan(
-      Set<Integer> released, long through, Map<Position, PlannedCell> cells) {}
+      String model, Set<Integer> released, long through, Map<Position, PlannedCell> cells) {}
 
   /// Preserve the plan reader's finding when a receipt needs plan evidence. Only then rescan the
   /// fingerprinted request, since direct writes can supply content without a plan directory.
@@ -407,7 +437,10 @@ public final class OwnershipHistory {
     }
     return new Outcome.Done<>(
         new AppliedPlan(
-            index.elementIds(request.releases().names()), request.releases().through(), cells));
+            whole.origin().model(),
+            index.elementIds(request.releases().names()),
+            request.releases().through(),
+            cells));
   }
 
   /// Project ownership onto touched cells, including writes without an owner.

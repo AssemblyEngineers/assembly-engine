@@ -27,6 +27,10 @@ import org.assemblyengine.authoring.api.Edit;
 import org.assemblyengine.authoring.api.ElementArea;
 import org.assemblyengine.authoring.api.ElementAreaPath;
 import org.assemblyengine.authoring.api.Lowering;
+import org.assemblyengine.authoring.api.OwnBlocks;
+import org.assemblyengine.authoring.api.OwnBlocksComplete;
+import org.assemblyengine.authoring.api.OwnBlocksReason;
+import org.assemblyengine.authoring.api.OwnBlocksUnavailable;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.ProposedView;
 import org.assemblyengine.authoring.api.SnapshotWorld;
@@ -61,6 +65,7 @@ import org.assemblyengine.engine.solve.PeerQueries;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.StrandedQueries;
 import org.assemblyengine.engine.solve.SurfaceReads;
+import org.assemblyengine.engine.solve.WholeOwnership;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
@@ -93,6 +98,7 @@ final class WorkerProblem implements Problem {
   private @Nullable Writes writes;
   private @Nullable FirstBlockQueries firstQueries;
   private @Nullable OriginalBlocks originals;
+  private @Nullable WholeOwnership whole;
   private CapturedWorld.@Nullable BuiltCells builtCells;
   private EditorResult.SolvedBinding binding;
   private final String target;
@@ -486,13 +492,15 @@ final class WorkerProblem implements Problem {
 
   /// The same rows go to the saved context and the private review, including null answers.
   private Optional<JsonObject> ownership() {
-    if (writes == null && firstQueries == null && originals == null) return Optional.empty();
+    if (writes == null && firstQueries == null && originals == null && whole == null)
+      return Optional.empty();
     var writers = writes == null ? new JsonObject(Map.of()) : writes.queries().review();
     var answers = firstQueries == null ? writers : firstQueries.review(writers);
     var queries = originals;
-    if (queries == null) return Optional.of(answers);
+    if (queries == null && whole == null) return Optional.of(answers);
     var review = new LinkedHashMap<>(answers.members());
-    review.put("originalBlocks", queries.observation());
+    if (queries != null) review.put("originalBlocks", queries.observation());
+    if (whole != null) review.put(WholeOwnership.KEY, whole.saved().json());
     return Optional.of(new JsonObject(review));
   }
 
@@ -864,6 +872,25 @@ final class WorkerProblem implements Problem {
         .forEach((at, answer) ->
             found.put(at, new Builder(new Name(answer.element()), answer.followsTarget())));
     return Collections.unmodifiableMap(found);
+  }
+
+  @Override
+  public synchronized OwnBlocks ownBlocks() {
+    var cached = whole;
+    final WholeOwnership answer;
+    if (cached == null) {
+      var worldLayout = layout;
+      String identity = worldLayout == null ? target : worldLayout.scope().qualify(target);
+      answer = openCells().whole(target, identity);
+      whole = answer;
+    } else {
+      answer = cached;
+    }
+    if (answer.saved() instanceof WholeOwnership.Unavailable unavailable) {
+      return new OwnBlocksUnavailable(
+          OwnBlocksReason.valueOf(unavailable.reason().name()), unavailable.cell());
+    }
+    return new OwnBlocksComplete(answer.positions());
   }
 
   @Override

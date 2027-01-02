@@ -486,7 +486,7 @@ record BuilderSite(Path root, String registry) {
   private static void installComponent(Path store, Path lock) throws IOException {
     String descriptor =
         "{\"id\":\"fixture.builders\",\"api\":\"0.5.15\",\"requires\":[],\"exports\":[],"
-            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.14\","
+            + "\"entry\":\"fixture.builders.engine.Entry\",\"authoring\":{\"api\":\"0.2.21\","
             + "\"entry\":\"fixture.builders.authoring.Entry\",\"exports\":[]}}";
     byte[] authoring = FixtureZip.write(classes("fixture/builders/authoring/Entry"));
     var entries = new ArrayList<FixtureZip.Entry>();

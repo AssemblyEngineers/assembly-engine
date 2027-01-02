@@ -670,7 +670,8 @@ public final class EditorQueries {
   FieldNames names() {
     var cached = names;
     if (cached != null) return cached;
-    var found = new FieldNames();
+    var aspects = result.metadata().flatMap(EditorResult.Metadata::aspects);
+    var found = new FieldNames(aspects.orElse(EditorResult.Aspects.UNAVAILABLE));
     for (var declaration : designHeaders()) {
       Block block = declaration.block();
       var local = designName(block);
@@ -679,12 +680,13 @@ public final class EditorQueries {
         found.uncertain(local);
         continue;
       }
-      if (element(declaration.path(), block).isEmpty()) {
+      var owner = element(declaration.path(), block);
+      if (owner.isEmpty()) {
         // As in binding, an unresolved type can hide a second declaration of this name.
         if (!kernelKinds(declaration.path()).contains(kind)) found.uncertain(local);
         continue;
       }
-      found.element(local, kind);
+      found.element(local, owner.orElseThrow(), kind);
       for (var word : localNames(declaration.path(), block)) {
         if (word.names().use() == EditorResult.NameUse.DEFINES) {
           found.define(word.names().scope(), word.text());

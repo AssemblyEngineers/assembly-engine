@@ -370,6 +370,21 @@ public interface Problem extends ProblemWorld {
     throw new UnsupportedOperationException("Own-block queries are not supported");
   }
 
+  /// Asks about every live primary claim of the target in its own assembly and the snapshot
+  /// dimension, using the same judgment as [#ownBlocks(List)]. A complete answer includes every
+  /// qualifying position, even ones the solver has forgotten after a move and rollback.
+  ///
+  /// The engine records the result, including an empty list or a refusal. Planning checks the
+  /// positions and their observed states again. It can excuse additions proved to come from a later
+  /// apply of this solution. An unavailable answer supplies no list to rely on.
+  ///
+  /// @return the complete positions or a reason the question could not be answered
+  /// @throws UnsupportedOperationException if this implementation does not support the query
+  /// @since 0.2.21
+  default OwnBlocks ownBlocks() {
+    throw new UnsupportedOperationException("Whole-element ownership is not supported");
+  }
+
   /// Tells what each cell at the given positions held before the design built there, so a solver
   /// can work with the ground as it was, or give it back. A position has an entry when all of these
   /// hold:

@@ -171,8 +171,14 @@ final class RestartMetadata {
     return new JsonObject(result);
   }
 
+  /// Preserve the kind list or ordered aspect alternatives alongside the warning policy.
   private static void writeRule(Map<String, JsonValue> target, EditorResult.NameRule rule) {
     rule.kinds().ifPresent(kinds -> target.put("elementKinds", strings(kinds)));
+    if (!rule.aspects().isEmpty()) {
+      target.put(
+          "requiredAspects",
+          strings(rule.aspects().stream().map(EditorResult.Aspects::label).toList()));
+    }
     if (rule.warn()) target.put("warnOnUnmatchedName", JsonBoolean.TRUE);
   }
 
@@ -390,17 +396,40 @@ final class RestartMetadata {
       object(ids).members().forEach((id, path) -> libraryIds.put(id, string(path)));
     }
     try {
-      return new EditorResult.Metadata(
-          array(member(metadata, "kinds")).stream().map(RestartMetadata::readKind).toList(),
-          libraries,
-          texts(member(metadata, "blocks")),
-          array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList(),
-          EditorResult.BlockStates.NONE,
-          libraryIds,
-          readAspects(metadata),
-          readKitNames(metadata));
+      var restored =
+          new EditorResult.Metadata(
+              array(member(metadata, "kinds")).stream().map(RestartMetadata::readKind).toList(),
+              libraries,
+              texts(member(metadata, "blocks")),
+              array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList(),
+              EditorResult.BlockStates.NONE,
+              libraryIds,
+              readAspects(metadata),
+              readKitNames(metadata));
+      checkAspectRequirements(restored);
+      return restored;
     } catch (IllegalArgumentException invalid) {
       throw refused();
+    }
+  }
+
+  /// An old checkpoint may omit the whole section. A declared requirement cannot be answered from
+  /// an incomplete registration, even when a known definition has no claimants.
+  private static void checkAspectRequirements(EditorResult.Metadata restored) {
+    var defined = restored.registeredAspects().definitions();
+    for (var kind : restored.kinds()) {
+      for (var rule : kind.rules().values()) checkAspects(rule, defined);
+      for (var fields : kind.fields().values()) {
+        for (var field : fields) checkAspects(field.rule(), defined);
+      }
+    }
+  }
+
+  /// A restored field can only require aspects present in the same capture.
+  private static void checkAspects(
+      EditorResult.NameRule rule, Map<String, List<EditorResult.Claim>> defined) {
+    for (var id : rule.aspects()) {
+      if (!defined.containsKey(EditorResult.Aspects.label(id))) throw refused();
     }
   }
 
@@ -502,7 +531,12 @@ final class RestartMetadata {
             || readNames(item, type)
                 .filter(local -> local.use() == EditorResult.NameUse.OPEN)
                 .isEmpty())) throw refused();
-    return new EditorResult.NameRule(kinds, warn);
+    var required = item.members().get("requiredAspects");
+    if (required == null) return new EditorResult.NameRule(kinds, warn);
+    if (type != MemberType.ELEMENT && type != MemberType.ELEMENTS) throw refused();
+    var ids = texts(required).stream().map(EditorResult.Aspects::id).toList();
+    if (ids.isEmpty()) throw refused();
+    return new EditorResult.NameRule(kinds, warn, ids);
   }
 
   /// Reads the local names of a member or a field, which exactly a `NAME` holds. A checkpoint

@@ -338,7 +338,8 @@ final class WorkerBinding {
         kind.choices(),
         kind.fields(),
         dataFileKinds(kind),
-        kind.names());
+        kind.names(),
+        kind.rules());
   }
 
   /// An authoring call must have every value its element may expose, even after a restart.
@@ -409,22 +410,28 @@ final class WorkerBinding {
       Map<String, List<String>> choices,
       Map<String, List<EditorResult.Field>> fields,
       Map<String, Member.DataFileKind> dataFiles,
-      Map<String, EditorResult.LocalNames> names) {
+      Map<String, EditorResult.LocalNames> names,
+      Map<String, EditorResult.NameRule> rules) {
     return types.entrySet().stream()
-        .map(entry ->
-            new Member(
-                new Name(entry.getKey()),
-                Member.Type.valueOf(entry.getValue()),
-                optional.contains(entry.getKey())
-                    ? Member.Presence.OPTIONAL
-                    : Member.Presence.REQUIRED,
-                choices.getOrDefault(entry.getKey(), List.of()),
-                fields.getOrDefault(entry.getKey(), List.of()).stream()
-                    .map(WorkerBinding::field)
-                    .toList(),
-                dataFiles.getOrDefault(entry.getKey(), Member.DataFileKind.RAW),
-                false,
-                Optional.ofNullable(names.get(entry.getKey())).map(WorkerBinding::localNames)))
+        .map(entry -> {
+          var rule = rules.getOrDefault(entry.getKey(), EditorResult.NameRule.NONE);
+          return new Member(
+              new Name(entry.getKey()),
+              Member.Type.valueOf(entry.getValue()),
+              optional.contains(entry.getKey())
+                  ? Member.Presence.OPTIONAL
+                  : Member.Presence.REQUIRED,
+              choices.getOrDefault(entry.getKey(), List.of()),
+              fields.getOrDefault(entry.getKey(), List.of()).stream()
+                  .map(WorkerBinding::field)
+                  .toList(),
+              dataFiles.getOrDefault(entry.getKey(), Member.DataFileKind.RAW),
+              false,
+              Optional.ofNullable(names.get(entry.getKey())).map(WorkerBinding::localNames),
+              rule.kinds().map(words -> words.stream().map(Name::new).toList()),
+              rule.warn(),
+              rule.aspects());
+        })
         .toList();
   }
 
@@ -438,7 +445,10 @@ final class WorkerBinding {
         List.of(),
         Member.DataFileKind.RAW,
         false,
-        field.names().map(WorkerBinding::localNames));
+        field.names().map(WorkerBinding::localNames),
+        field.rule().kinds().map(words -> words.stream().map(Name::new).toList()),
+        field.rule().warn(),
+        field.rule().aspects());
   }
 
   /// The captured scope and use as the API declares them.
@@ -487,7 +497,13 @@ final class WorkerBinding {
   private static SettingsDeclaration settingsDeclaration(EditorResult.Group group) {
     var declared =
         members(
-            group.members(), group.optional(), group.choices(), group.fields(), Map.of(), Map.of());
+            group.members(),
+            group.optional(),
+            group.choices(),
+            group.fields(),
+            Map.of(),
+            Map.of(),
+            Map.of());
     var defaults =
         declared.stream()
             .flatMap(member -> {

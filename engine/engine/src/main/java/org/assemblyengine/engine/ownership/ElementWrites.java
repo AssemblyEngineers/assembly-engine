@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexReader;
@@ -23,6 +24,10 @@ import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.WholeOwnership;
+import org.assemblyengine.engine.solve.WholeOwnership.Complete;
+import org.assemblyengine.engine.solve.WholeOwnership.Reason;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Content;
@@ -168,6 +173,100 @@ public final class ElementWrites {
     return judged(opened -> judge(opened, positions));
   }
 
+  /// The position-free question shares the checked records of the point queries.
+  public WholeOwnership whole(String target) {
+    return judged(opened -> whole(opened, target, null, null))
+        .orElseGet(() -> unavailable(target, Reason.STORE, null));
+  }
+
+  /// An unchanged answer needs no plan. Only a gain can require proof of a subsequent apply.
+  public boolean matchesWhole(String target, WholeOwnership.Saved saved, Supplier<String> model) {
+    var current = whole(target).saved();
+    if (!(saved instanceof Complete before)) return saved.equals(current);
+    if (!(current instanceof Complete now) || now.through() < before.through()) return false;
+    if (before.sameAnswer(now)) return true;
+    if (now.count() <= before.count()
+        || !now.target().equals(before.target())
+        || !now.dimension().equals(before.dimension())) return false;
+    return judged(
+            opened -> {
+              if (crossedBoundary(opened, before.through())) return false;
+              var reduced = whole(opened, target, before, model.get()).saved();
+              return reduced instanceof Complete answer && before.sameAnswer(answer);
+            })
+        .orElse(false);
+  }
+
+  /// A rollback removes the reversed apply's records and reopens earlier spans. If it crossed the
+  /// saved boundary, the surviving index alone cannot prove that a share was absent then.
+  private static boolean crossedBoundary(Store opened, long through) {
+    for (var receipt : opened.receipts().tailMap(through, false).values()) {
+      if (receipt.status() instanceof StoredReceipt.Status.Done
+          && receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
+          && Long.parseLong(rollback.rollsBack().substring(2)) <= through) return true;
+    }
+    return false;
+  }
+
+  private String identity(String target) {
+    return layout == null ? target : layout.scope().qualify(target);
+  }
+
+  /// A failure never exposes the candidates already judged.
+  private WholeOwnership unavailable(String target, Reason reason, @Nullable Position cell) {
+    return new WholeOwnership(
+        new WholeOwnership.Unavailable(
+            identity(target), Optional.of(dimension), reason, Optional.ofNullable(cell)),
+        List.of());
+  }
+
+  /// The records map has one unretained live primary record per cell. Sort globally, since the
+  /// index orders the records of each chunk separately.
+  private WholeOwnership whole(
+      Store opened, String target, @Nullable Complete before, @Nullable String model) {
+    var candidates = new ArrayList<IndexRecord>();
+    for (var record : opened.records().values()) {
+      if (target.equals(opened.names().get(record.element()))) candidates.add(record);
+    }
+    candidates.sort(IndexRecord.ORDER);
+    var result = new ArrayList<Position>(candidates.size());
+    var digest = new WholeOwnership.Digest();
+    for (var record : candidates) {
+      var at = Coordinates.fromSync(record.position());
+      var block = blocks.apply(at);
+      if (block.isEmpty()) return unavailable(target, Reason.OUTSIDE_CAPTURE, at);
+      var found = block.orElseThrow();
+      try {
+        var resolved = opened.history().resolve(record);
+        if (!(resolved instanceof Outcome.Done<OwnershipHistory.Expected>(var evidence)))
+          return unavailable(target, Reason.EVIDENCE, at);
+        if (!(evidence instanceof Written written)
+            || RecordedContent.drifted(written, found, record.position(), Map.of())) continue;
+        if (before != null && addedBy(opened, record, written, before.through(), model)) continue;
+        digest.add(at, new CapturedWorld.State(found.block(), found.properties()));
+        result.add(at);
+      } catch (EngineIoException unreadable) {
+        return unavailable(target, Reason.EVIDENCE, at);
+      }
+    }
+    long through = opened.receipts().isEmpty() ? 0 : opened.receipts().lastKey();
+    return new WholeOwnership(digest.finish(identity(target), dimension, through), result);
+  }
+
+  /// A later replacement of a share already held at the boundary must still be compared.
+  private static boolean addedBy(
+      Store opened, IndexRecord record, Written written, long through, @Nullable String model)
+      throws EngineIoException {
+    if (model == null || written.source().number() <= through) return false;
+    var target = Set.of(record.element());
+    for (var earlier : opened.cells().getOrDefault(record.position(), List.of())) {
+      if (earlier.heldBy(target)
+          && earlier.since() <= through
+          && (earlier.isLive() || earlier.until() > through)) return false;
+    }
+    return opened.history().writtenBy(record, written.source(), model);
+  }
+
   /// What each position held before the design built there, whichever elements own it since, with
   /// no entry for a position of which the store says nothing, or empty when it cannot be judged.
   public Optional<Map<Position, BlockState>> firstBlocks(Collection<Position> positions) {
@@ -224,12 +323,10 @@ public final class ElementWrites {
     }
 
     var names = new LinkedHashMap<Integer, String>();
-    view.manifest()
-        .elements()
-        .forEach((name, id) -> {
-          String local = layout == null ? name : layout.scope().local(name);
-          if (elements.contains(local)) names.put(id, local);
-        });
+    for (String local : elements) {
+      Integer id = view.manifest().elements().get(identity(local));
+      if (id != null) names.put(id, local);
+    }
     var records = new LinkedHashMap<org.assemblyengine.sync.protocol.Position, IndexRecord>();
     var byCell = new LinkedHashMap<org.assemblyengine.sync.protocol.Position, List<IndexRecord>>();
     for (List<IndexRecord> chunk : view.chunks().values()) {

@@ -239,8 +239,8 @@ public final class BuilderQueries {
     return new JsonObject(answers);
   }
 
-  /// Replay all three questions immediately before the edit. As during the solve, the two writer
-  /// questions share one judgment, and the first-block question uses the same store.
+  /// Replay the ownership questions immediately before the edit. As during the solve, the two
+  /// writer questions share one judgment, and the first-block question uses the same store.
   ///
   /// @param site the current site's receipts and ownership index
   /// @param binding the pre-edit design, including all earlier proposals
@@ -258,7 +258,13 @@ public final class BuilderQueries {
         world
             .builtCells(site, extensionElements(binding))
             .orElseGet(CapturedWorld.BuiltCells::none);
-    verify(cells, binding, target, evidence, () -> world.originalHistory(site, dimension.get()));
+    verify(
+        cells,
+        binding,
+        target,
+        target,
+        evidence,
+        () -> world.originalHistory(site, dimension.get()));
   }
 
   /// Replay against the original history and index selected by this world.
@@ -273,7 +279,13 @@ public final class BuilderQueries {
         world
             .builtCells(layout, extensionElements(binding))
             .orElseGet(CapturedWorld.BuiltCells::none);
-    verify(cells, binding, target, evidence, () -> world.originalHistory(layout, dimension.get()));
+    verify(
+        cells,
+        binding,
+        target,
+        layout.scope().qualify(target),
+        evidence,
+        () -> world.originalHistory(layout, dimension.get()));
   }
 
   /// The original history is read only when the captured solver asked about it.
@@ -281,6 +293,7 @@ public final class BuilderQueries {
       CapturedWorld.BuiltCells cells,
       EditorResult.SolvedBinding binding,
       String target,
+      String identity,
       JsonObject evidence,
       Supplier<OriginalBlocks.History> history) {
     var current = new BuilderQueries(binding, target);
@@ -289,6 +302,11 @@ public final class BuilderQueries {
     var first = new FirstBlockQueries();
     first.observe(positions(evidence, "firstBlocks"), cells::firstBlocks);
     var replay = first.review(current.review());
+    if (evidence.members().containsKey(WholeOwnership.KEY)) {
+      var answers = new LinkedHashMap<>(replay.members());
+      answers.put(WholeOwnership.KEY, cells.whole(target, identity).saved().json());
+      replay = new JsonObject(answers);
+    }
     if (evidence.members().get("originalBlocks") instanceof JsonObject original) {
       var answers = new LinkedHashMap<>(replay.members());
       answers.put("originalBlocks", OriginalBlocks.review(original, history.get()));
@@ -296,7 +314,7 @@ public final class BuilderQueries {
     }
     if (!replay.equals(evidence)) {
       throw new IllegalArgumentException(
-          "a builder, own-block, first-block or original-block answer changed");
+          "a builder, own-block, first-block, original-block or whole-ownership answer changed");
     }
   }
 

@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -13,9 +14,11 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult.Aspects;
 import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.SettingsDeclaration;
 
 /// Resolve claims against the owner's declarations only after all entries have registered.
 final class AspectChecks {
@@ -38,7 +41,7 @@ final class AspectChecks {
           Code.REGISTRATION,
           cause,
           new Place.WholeFile(jar.path()),
-          kind.isEmpty() ? label(id) : kind,
+          kind.isEmpty() ? Aspects.label(id) : kind,
           FindingCells.NONE,
           detail);
     }
@@ -57,13 +60,17 @@ final class AspectChecks {
   static List<Finding> check(
       Map<String, Jar.Held> jars,
       Map<String, List<Aspect>> declarations,
-      List<Registration> kinds) {
+      List<Registration> kinds,
+      Map<String, SettingsDeclaration> groups) {
     var checks = new AspectChecks(jars);
     declarations.forEach(checks::collect);
     checks.definitions.forEach(checks::definition);
     for (var kind : kinds) {
       if (!kind.aspects().isEmpty()) checks.claims(kind);
+      checks.fields(kind.component(), kind.name(), "", kind.members());
     }
+    groups.forEach(
+        (component, group) -> checks.fields(component, group.group().text(), "", group.members()));
     return checks.problems.stream()
         .map(problem -> problem.finding(ComponentRegistry.known(jars, problem.component())))
         .toList();
@@ -151,39 +158,55 @@ final class AspectChecks {
                 id,
                 "",
                 Cause.DUPLICATE_ASPECT_CLAIM,
-                "The kind claims " + label(id) + " more than once."));
+                "The kind claims " + Aspects.label(id) + " more than once."));
       } else {
         claim(kind, id, members);
       }
     }
   }
 
+  /// Every alternative needs a definition, including those on fields of a records member.
+  private void fields(String component, String kind, String prefix, List<Member> members) {
+    for (var member : members) {
+      String path = prefix + member.name().text();
+      for (var id : member.requiredAspects()) {
+        defined(component, kind, path, id);
+      }
+      if (!member.fields().isEmpty()) fields(component, kind, path + ".", member.fields());
+    }
+  }
+
   /// A transitive export is visible to the class loader but is not a direct requirement.
-  private void claim(Registration kind, Aspect.Id id, Map<Name, Member.Type> members) {
-    var requires = ComponentRegistry.known(jars, kind.component()).descriptor().requires();
-    if (!kind.component().equals(id.component()) && !requires.contains(id.component())) {
+  private boolean defined(String component, String kind, String field, Aspect.Id id) {
+    var requires = ComponentRegistry.known(jars, component).descriptor().requires();
+    String subject =
+        field.isEmpty() ? "" : "The field " + field + " needs " + Aspects.label(id) + ". ";
+    if (!component.equals(id.component()) && !requires.contains(id.component())) {
+      String action =
+          field.isEmpty() ? "To claim " + Aspects.label(id) + ", add " : subject + "Add ";
       problems.add(
           new Problem(
-              kind.component(),
-              kind.name(),
+              component,
+              kind,
               id,
-              "",
+              field,
               Cause.MISSING_ASPECT_REQUIREMENT,
-              "To claim "
-                  + label(id)
-                  + ", add "
-                  + id.component()
-                  + " to requires in component.json."));
-      return;
+              action + id.component() + " to requires in component.json."));
+      return false;
     }
-    var declared = definitions.get(id);
-    if (declared == null) {
+    if (!definitions.containsKey(id)) {
       problems.add(
-          new Problem(kind.component(), kind.name(), id, "", Cause.UNKNOWN_ASPECT, unknown(id)));
-      return;
+          new Problem(component, kind, id, field, Cause.UNKNOWN_ASPECT, subject + unknown(id)));
+      return false;
     }
-    if (invalid.contains(id)) return;
-    for (var need : declared.getFirst().needs()) {
+    return !invalid.contains(id);
+  }
+
+  /// Compare the kind's declarations with each requirement of the checked definition.
+  private void claim(Registration kind, Aspect.Id id, Map<Name, Member.Type> members) {
+    if (!defined(kind.component(), kind.name(), "", id)) return;
+    var definition = Objects.requireNonNull(definitions.get(id)).getFirst();
+    for (var need : definition.needs()) {
       var actual = members.get(need.member());
       String name = need.member().text();
       if (actual == null) {
@@ -194,7 +217,12 @@ final class AspectChecks {
                 id,
                 name,
                 Cause.MISSING_ASPECT_MEMBER,
-                label(id) + " needs a member named " + name + " of type " + need.type() + "."));
+                Aspects.label(id)
+                    + " needs a member named "
+                    + name
+                    + " of type "
+                    + need.type()
+                    + "."));
       } else if (actual != need.type()) {
         problems.add(
             new Problem(
@@ -203,7 +231,7 @@ final class AspectChecks {
                 id,
                 name,
                 Cause.ASPECT_MEMBER_TYPE,
-                label(id)
+                Aspects.label(id)
                     + " needs "
                     + name
                     + " of type "
@@ -228,19 +256,15 @@ final class AspectChecks {
     var names =
         definitions.keySet().stream()
             .filter(other -> other.component().equals(id.component()))
-            .map(AspectChecks::label)
+            .map(Aspects::label)
             .toList();
     return id.component()
         + " "
         + release
         + " does not define "
-        + label(id)
+        + Aspects.label(id)
         + ". It defines "
         + (names.isEmpty() ? "no aspects" : String.join(", ", names))
         + ".";
-  }
-
-  static String label(Aspect.Id id) {
-    return id.component() + ":" + id.name().text();
   }
 }

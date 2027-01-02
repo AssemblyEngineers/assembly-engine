@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,6 +41,38 @@ class WorkerSessionConformanceTest {
     return Files.readAllLines(CASES).stream()
         .map(line -> line.split("\\|", -1))
         .map(row -> dynamicTest(row[0], () -> check(row)));
+  }
+
+  /// A worker that exhausts its heap leaves the accepted solution and its binding intact.
+  @Test
+  void outOfMemoryLeavesTheAcceptedSolutionInPlace() throws IOException {
+    var site = WorkerReuseConformanceTest.install(temp.resolve("saved"), "one");
+    var children = new Children();
+    try (var workers = new StandaloneWorkers(children, StandaloneWorkers.Retention.COMMAND)) {
+      var success = execute(site, "one", workers, children);
+      assertEquals(0, success.status(), success::printed);
+      var offer = JSON.readTree(success.out().lines().toList().getLast()).path("result");
+      WorldSolverFixture.accept(site, offer);
+      var saved = site.resolve("bay/data/solved/a.answer");
+      var table = site.resolve(StaleBindings.TABLE);
+      byte[] solution = Files.readAllBytes(saved);
+      byte[] binding = Files.readAllBytes(table);
+      Files.writeString(site.resolve("bay/items.ae"), "item a { mode = 4 }\n");
+      var failed = execute(site, "heap", workers, children);
+      assertEquals(1, failed.status(), failed::printed);
+      var terminal = JSON.readTree(failed.out().lines().toList().getLast());
+      assertEquals("solver_failed", terminal.path("findings").path(0).path("cause").asString());
+      assertTrue(
+          terminal
+              .path("result")
+              .path("report")
+              .path("summary")
+              .asString()
+              .contains("OutOfMemoryError"),
+          failed::printed);
+      assertArrayEquals(solution, Files.readAllBytes(saved));
+      assertArrayEquals(binding, Files.readAllBytes(table));
+    }
   }
 
   /// The same paths let us compare the exact URIs and the bytes everywhere in the site.
