@@ -171,6 +171,7 @@ final class RestartMetadata {
     return new JsonObject(result);
   }
 
+  /// Preserve the kind list or ordered aspect alternatives alongside the warning policy.
   private static void writeRule(Map<String, JsonValue> target, EditorResult.NameRule rule) {
     rule.kinds().ifPresent(kinds -> target.put("elementKinds", strings(kinds)));
     if (!rule.aspects().isEmpty()) {
@@ -424,6 +425,7 @@ final class RestartMetadata {
     }
   }
 
+  /// A restored field can only require aspects present in the same capture.
   private static void checkAspects(
       EditorResult.NameRule rule, Map<String, List<EditorResult.Claim>> defined) {
     for (var id : rule.aspects()) {
