@@ -23,6 +23,7 @@ final class Defaults {
   private final Predicate<String> dataFile;
   private final List<Finding> findings;
   private final FieldNames names;
+  private final Predicate<String> failedTarget;
 
   /// Takes what binding knows of the site once every file is bound.
   ///
@@ -30,17 +31,20 @@ final class Defaults {
   /// @param dataFile says whether a path relative to the site is a regular file of the site
   /// @param findings takes a finding for each default the site does not have
   /// @param names the resolved element kinds, including ambiguous names
+  /// @param failedTarget says whether an instance failed to produce the named element
   Defaults(
       Set<String> elements,
       Kinds kinds,
       Predicate<String> dataFile,
       List<Finding> findings,
-      FieldNames names) {
+      FieldNames names,
+      Predicate<String> failedTarget) {
     this.elements = elements;
     this.kinds = kinds;
     this.dataFile = dataFile;
     this.findings = findings;
     this.names = names;
+    this.failedTarget = failedTarget;
   }
 
   /// The defaults of the extension elements, by element name and then by member.
@@ -74,6 +78,7 @@ final class Defaults {
         .forEach((member, declared) -> {
           if (written.contains(member) || declared.byDefault().isEmpty()) return;
           String named = declared.byDefault().orElseThrow();
+          if (declared.type() == Kinds.Type.ELEMENT && failedTarget.test(named)) return;
           switch (find(declared.type(), named, place)) {
             case Outcome.Done<Site.MemberValue>(var value) -> {
               found.put(member, new Site.Default(named, value));

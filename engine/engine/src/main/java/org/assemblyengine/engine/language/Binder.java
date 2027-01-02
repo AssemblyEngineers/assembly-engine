@@ -338,7 +338,8 @@ public final class Binder {
     owns();
     downgrades();
     allowances();
-    var defaults = new Defaults(elements, kinds, dataFile, findings, names).of(bound);
+    var defaults =
+        new Defaults(elements, kinds, dataFile, findings, names, this::failedTarget).of(bound);
     for (String path : unclaimed.keySet()) {
       findings.add(
           new Finding.Named(
@@ -621,6 +622,7 @@ public final class Binder {
   /// A valid reference is independent of refusals elsewhere in the same element or assembly.
   private void checkReferences() {
     for (Reference target : references) {
+      if (failedTarget(target.word())) continue;
       names
           .refusal(target.rule(), target.word())
           .ifPresent(cause ->
@@ -1018,6 +1020,11 @@ public final class Binder {
   /// Avoid a second unknown-name finding when a declared element failed to expand.
   private boolean failedElement(String name) {
     return expansion != null && expansion.failedElement(name);
+  }
+
+  /// The graph reserves all instance names. Only an absent instance skips reference checks.
+  private boolean failedTarget(String name) {
+    return !elements.contains(name) && failedElement(name);
   }
 
   /// Checks every `allows` value of a protection that is a list, once every element of the design
