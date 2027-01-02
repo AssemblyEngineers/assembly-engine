@@ -221,10 +221,10 @@ public sealed interface Finding {
             Cause.UNKNOWN_ASPECT);
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
-    /// that only a refused element, an unknown read, an unmet requirement, a class scan, a refused
-    /// replacement or removal, an edited library, a span, a shared stretch or a pair with cells
-    /// taken from a solved element or a default of the wrong kind has a reason, and that only a
-    /// lowering dependency was propagated.
+    /// that only a refused element, an unknown read, an unmet requirement, a class scan, a jar
+    /// entry that cannot be read, a refused replacement or removal, an edited library, a span, a
+    /// shared stretch, a pair with cells taken from a solved element or a default of the wrong kind
+    /// has a reason, and that only a lowering dependency was propagated.
     public Named {
       marks = List.copyOf(marks);
       if (!code.named() || !code.causes().contains(cause)) {
@@ -256,6 +256,7 @@ public sealed interface Finding {
       return (code == Code.VALUE && cause == Cause.WRONG_TYPE)
           || referenceReason(code, cause)
           || updateRefusal(code, cause)
+          || jarRefusal(code, cause)
           || code == Code.COMPONENT_REMOVAL
           || (code == Code.LOCK_COMPONENT && componentCause(cause))
           || (code == Code.REGISTRATION && ASPECT_CAUSES.contains(cause))
@@ -276,6 +277,11 @@ public sealed interface Finding {
     private static boolean referenceReason(Code code, Cause cause) {
       return (code == Code.ELEMENT_REFERENCE && cause == Cause.WRONG_KIND)
           || (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ));
+    }
+
+    /// Whether the reason says what stands in the way inside the jar of a refused component.
+    private static boolean jarRefusal(Code code, Cause cause) {
+      return code == Code.DISTRIBUTION_COMPONENT && cause == Cause.NOT_A_COMPONENT;
     }
 
     /// A locked component can give the details of a class, descriptor or release failure.

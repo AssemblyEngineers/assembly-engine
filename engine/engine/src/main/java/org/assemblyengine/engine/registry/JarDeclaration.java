@@ -97,6 +97,11 @@ public record JarDeclaration(
             object.members().containsKey("compatibleSince")));
   }
 
+  /// The name of the entry that keeps a jar from being read as a zip file, when one entry does.
+  public static Optional<String> unreadableEntry(byte[] jar) {
+    return Zip.unreadable(jar);
+  }
+
   private static Reading<JarDeclaration> notAComponent() {
     return new Reading.Refused<>(new Refusal(Cause.NOT_A_COMPONENT));
   }
