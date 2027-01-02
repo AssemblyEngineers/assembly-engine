@@ -312,6 +312,13 @@ class BoxFormsConformanceTest {
         "chime bell { marks = [{ count = 1 area = { at = [0, 0, 0] size = [2, 1, 1] } }] }";
     String ordinary =
         rows.replace("at = [0, 0, 0] size = [2, 1, 1]", "min = [0, 0, 0] max = [1, 0, 0]");
+    String instance =
+        "template chime marked(at) { marks = [{ count = 1 area = { at = $at size = [2, 1, 1] } }] }\n"
+            + "chime bell = marked(at = [0, 0, 0])";
+    assertSolverInputs(ordinary, rows);
+    assertSolverInputs(ordinary, instance);
+    assertEquals(inputs(ordinary), inputs(rows));
+    assertEquals(inputs(ordinary), inputs(instance));
     var parsed = fixtures.files(rows, "", "").getLast();
     var written = assertInstanceOf(Block.class, parsed.tree().items().getFirst());
     var expected = fixtures.files(ordinary, "", "").getLast();

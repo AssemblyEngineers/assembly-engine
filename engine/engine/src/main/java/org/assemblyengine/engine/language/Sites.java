@@ -229,6 +229,7 @@ final class Sites {
     return value;
   }
 
+  /// Normalize each field separately and keep the row's written order.
   private static RecordValue digestRow(RecordValue row) {
     return new RecordValue(
         row.offset(),

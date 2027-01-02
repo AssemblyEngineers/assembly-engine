@@ -24,3 +24,4 @@ field taps key NAME required open tap
 field taps count INTEGER required
 member marks RECORDS optional
 field marks count INTEGER required
+field marks area BOX optional
