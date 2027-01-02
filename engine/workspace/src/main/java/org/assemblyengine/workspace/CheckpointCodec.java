@@ -835,6 +835,7 @@ public final class CheckpointCodec {
     return Map.copyOf(result);
   }
 
+  /// A member without expanded values has no relative source paths.
   private static Map<String, SourceChain> readPaths(JsonObject item) {
     if (!item.members().containsKey("origins")) return Map.of();
     var paths = new LinkedHashMap<String, SourceChain>();
@@ -844,6 +845,7 @@ public final class CheckpointCodec {
     return paths;
   }
 
+  /// Restore the original token separately from its ordered list of origins.
   private static SourceChain readChain(JsonValue value) {
     var chain = object(value);
     return new SourceChain(
