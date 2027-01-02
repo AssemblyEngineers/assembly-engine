@@ -281,6 +281,55 @@ public final class HeldFolderProbe {
     }
   }
 
+  /// Replaces a file while the folder is shared for reading only, then hands over to a kept file.
+  private static void handedOver(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== from reading only to a kept file without a gap");
+    Path folder = Files.createDirectory(parent.resolve("handed"));
+    Path old = folder.resolve("a.json");
+    Path next = folder.resolve("b.json");
+    MemorySegment strict = open(folder, LIST | READ_ATTRIBUTES, 0x1);
+    System.out.println("  it is a link: " + isLink(strict));
+    Files.writeString(old, "a");
+    Files.writeString(next, "b");
+    show(
+        "this process replaces a file under reading only",
+        () ->
+            Files.move(
+                next, old, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
+    Files.deleteIfExists(next);
+    Files.deleteIfExists(old);
+    Path keeper = Files.writeString(folder.resolve("serve-1"), "");
+    MemorySegment file = open(keeper, READ_ATTRIBUTES | LIST, SHARE_READ_WRITE);
+    MemorySegment shared = open(folder, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    close(strict);
+    try {
+      show("turn the folder into a junction", () -> turnIntoJunction(folder, elsewhere));
+      Files.writeString(old, "a");
+      Files.writeString(next, "b");
+      show(
+          "another process replaces a file",
+          () -> command("cmd", "/c", "move", "/y", next.toString(), old.toString()));
+      System.out.println("  which now holds: " + Files.readString(old));
+      show("another process deletes the kept file", () -> command("cmd", "/c", "del", keeper.toString()));
+      System.out.println("  it is still there: " + Files.exists(keeper));
+      show(
+          "a second command takes the same steps",
+          () -> {
+            MemorySegment second = open(folder, LIST | READ_ATTRIBUTES, 0x1);
+            Path own = Files.writeString(folder.resolve("serve-2"), "");
+            MemorySegment ownFile = open(own, READ_ATTRIBUTES | LIST, SHARE_READ_WRITE);
+            MemorySegment wide = open(folder, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+            close(second);
+            close(ownFile);
+            close(wide);
+            Files.delete(own);
+          });
+    } finally {
+      close(file);
+      close(shared);
+    }
+  }
+
   /// Keeps the folder from becoming empty instead of sharing it for reading only.
   private static void kept(Path parent, Path elsewhere) throws Throwable {
     System.out.println("== a folder shared for reading and writing, with a kept file in it");
@@ -326,6 +375,7 @@ public final class HeldFolderProbe {
     System.out.println("file system: " + Files.getFileStore(root).type() + " at " + root);
     show("two holders", () -> together(root, elsewhere));
     show("a kept file", () -> kept(root, elsewhere));
+    show("handing over", () -> handedOver(root, elsewhere));
     show("junctions", () -> junctions(Files.createDirectory(root.resolve("links")), elsewhere));
     show("folders", () -> folders(root));
   }
