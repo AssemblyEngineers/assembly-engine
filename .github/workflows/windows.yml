@@ -25,9 +25,11 @@ jobs:
             # Java on Windows replaces a pattern such as A* with the files it matches, so each one
             # starts with the package.
             tasks: ":cli:test --tests 'org.assemblyengine.cli.A*' --tests 'org.assemblyengine.cli.B*' --tests 'org.assemblyengine.cli.C*' --tests 'org.assemblyengine.cli.E*' --tests 'org.assemblyengine.cli.H*' --tests 'org.assemblyengine.cli.I*' --tests 'org.assemblyengine.cli.J*' --tests 'org.assemblyengine.cli.K*' --tests 'org.assemblyengine.cli.L*'"
+          - part: commands
+            tasks: ":cli:test --tests 'org.assemblyengine.cli.D*' --tests 'org.assemblyengine.cli.F*' --tests 'org.assemblyengine.cli.G*' --tests 'org.assemblyengine.cli.M*' --tests 'org.assemblyengine.cli.P*' --tests 'org.assemblyengine.cli.Q*' --tests 'org.assemblyengine.cli.R*' --tests 'org.assemblyengine.cli.S*' --tests 'org.assemblyengine.cli.T*' --tests 'org.assemblyengine.cli.U*' --tests 'org.assemblyengine.cli.W*'"
     name: ${{ matrix.part }}
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 70
     steps:
       # Fixtures are compared byte for byte, some are links, and some paths are longer than 260
       # characters once they are below a build folder.
