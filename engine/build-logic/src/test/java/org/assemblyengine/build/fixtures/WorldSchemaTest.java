@@ -119,9 +119,10 @@ class WorldSchemaTest {
     assertTrue(pending.validate(change).isEmpty());
     files.remove(chunk + ".own");
     files.remove(chunk + ".claims.json");
+    assertTrue(pending.validate(change).isEmpty());
+    files.remove("heads/r-000000000001.json");
     assertFalse(pending.validate(change).isEmpty());
     change.put("rolls_back", "r-000000000001").put("receipt", "r-000000000002");
-    files.remove("heads/r-000000000001.json");
     files.put("heads/r-000000000002.json", HASH);
     assertTrue(pending.validate(change).isEmpty());
     files.putNull(chunk + ".own").putNull(chunk + ".claims.json");

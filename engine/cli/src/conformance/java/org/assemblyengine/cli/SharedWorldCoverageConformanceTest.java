@@ -260,11 +260,10 @@ class SharedWorldCoverageConformanceTest {
 
   private void checkBuild(String words) throws IOException {
     var result = execute(words, new byte[0], false);
-    if (result.status() == 0) {
-      var verdict = JSON.readTree(result.out().lines().toList().getLast());
-      assertEquals("landed", verdict.path("verdict").asString(), result::printed);
-      assertEquals("bay", verdict.path("assembly").asString(), result::printed);
-    }
+    assertEquals(0, result.status(), result::printed);
+    var verdict = JSON.readTree(result.out().lines().toList().getLast());
+    assertEquals("landed", verdict.path("verdict").asString(), result::printed);
+    assertEquals("bay", verdict.path("assembly").asString(), result::printed);
     record("check", result);
   }
 
