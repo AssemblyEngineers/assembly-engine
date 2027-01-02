@@ -565,7 +565,8 @@ public final class Explainer {
     // A block without a closer ends where the next starts. The offset they share is the earlier's.
     Optional<Block> block =
         EditorSyntax.firstPassing(document.blocks(), b -> offset <= b.end())
-            .filter(b -> b.kind().start() <= offset);
+            .filter(b -> b.kind().start() <= offset)
+            .map(b -> b.at(offset));
     var row =
         block
             .filter(b -> !b.children().isEmpty())
@@ -631,7 +632,7 @@ public final class Explainer {
 
       Optional<Block> block = locate(finding).block();
       if (block.isEmpty()) continue;
-      String name = queries.identity(block.orElseThrow().name().spelling());
+      String name = queries.identity(block.orElseThrow().instanceName());
       if (!lowered.contains(name)) found.putIfAbsent(name, finding);
     }
     settingRefusals = found;
@@ -688,7 +689,7 @@ public final class Explainer {
 
   /// A block as a reader names it, such as `` `cells floor` ``.
   static String label(Block block) {
-    return "`" + block.kind().spelling() + " " + block.name().spelling() + "`";
+    return "`" + block.kind().spelling() + " " + block.instanceName() + "`";
   }
 
   /// The block's source text with one range replaced, for an example written with its own names.
@@ -707,7 +708,7 @@ public final class Explainer {
 
     var byName = new LinkedHashMap<String, List<EditorQueries.Declaration>>();
     for (EditorQueries.Declaration declaration : queries.elementHeaders()) {
-      String name = queries.identity(declaration.block().name().spelling());
+      String name = queries.identity(declaration.block().instanceName());
       byName.computeIfAbsent(name, _ -> new ArrayList<>()).add(declaration);
     }
     declarations = byName;
@@ -748,7 +749,7 @@ public final class Explainer {
     Token token = declaration.block().name();
     draft.related(
         range(declaration.path(), token.start(), token.end()),
-        "`" + token.spelling() + "` is declared here.");
+        "`" + declaration.block().instanceName() + "` is declared here.");
   }
 
   /// The declared element names, to compare with a written one.

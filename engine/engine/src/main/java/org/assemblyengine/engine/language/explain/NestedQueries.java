@@ -19,6 +19,9 @@ import org.jspecify.annotations.Nullable;
 final class NestedQueries {
   private NestedQueries() {}
 
+  // A damaged file may multiply a shared body before the binding limit can be checked.
+  private static final int INSTANCE_LIMIT = 10_000;
+
   /// The record declaration that supplies the fields of a standalone row template.
   record Schema(EditorResult.Kind kind, Block block, NestedBlock word) {
     List<EditorResult.Field> fields() {
@@ -54,7 +57,7 @@ final class NestedQueries {
     /// Index the declared headers by their offsets and remember which lists they supply.
     Index(List<Row> rows) {
       for (Row row : rows) {
-        byStart.put(row.block().kind().start(), row);
+        byStart.put(row.block().start(), row);
         targets.add(row.word().member().text());
       }
     }
@@ -72,9 +75,9 @@ final class NestedQueries {
             EditorSyntax.firstPassing(
                     enclosing.children(),
                     block -> offset < block.end() || (!block.complete() && offset == block.end()))
-                .filter(block -> block.kind().start() <= offset);
+                .filter(block -> block.start() <= offset);
         if (child.isEmpty()) return found;
-        var next = byStart.get(child.orElseThrow().kind().start());
+        var next = byStart.get(child.orElseThrow().at(offset).start());
         if (next == null) return found;
         found = Optional.of(next);
         enclosing = next.block();
@@ -84,12 +87,13 @@ final class NestedQueries {
 
   /// Find the enclosing declared row, including the end of an unfinished body.
   static Optional<Row> at(EditorResult.Kind kind, Block root, int offset) {
-    return enclosing(rows(kind, root), offset, block -> block.kind().start() <= offset);
+    return enclosing(rows(kind, root.at(offset)), offset, block -> block.start() <= offset);
   }
 
   /// Complete a child word in its parent. The child owns the rest of its header and body.
   static Optional<Row> completionScope(List<Row> rows, int offset) {
-    return enclosing(rows, offset, block -> block.kind().end() < offset);
+    return enclosing(
+        rows, offset, block -> block.row().map(Block::kind).orElse(block.kind()).end() < offset);
   }
 
   /// Parents precede their children, so the last containing row is the innermost one.
@@ -105,11 +109,18 @@ final class NestedQueries {
 
   /// The row names follow local element identity even when the header has a qualifier.
   static String prefix(Block root) {
-    String name = root.name().spelling();
+    String name = root.instanceName();
     return root.header().definition() ? "" : name.substring(name.indexOf('.') + 1);
   }
 
   static List<Row> rows(EditorResult.Kind kind, Block root) {
+    if (root.hasRows()) {
+      var rows = new ArrayList<Row>();
+      for (var instance : root.instances()) {
+        collect(kind, instance, null, prefix(instance), rows, true);
+      }
+      return rows;
+    }
     return rows(kind, root, null, prefix(root));
   }
 
@@ -118,7 +129,7 @@ final class NestedQueries {
       EditorResult.Kind kind, Block root, @Nullable NestedBlock parent, String prefix) {
     if (root.children().isEmpty()) return List.of();
     var rows = new ArrayList<Row>();
-    collect(kind, root, parent, prefix, rows);
+    collect(kind, root, parent, prefix, rows, root.row().isPresent());
     return rows;
   }
 
@@ -128,19 +139,25 @@ final class NestedQueries {
       Block block,
       @Nullable NestedBlock parent,
       String prefix,
-      List<Row> rows) {
+      List<Row> rows,
+      boolean projected) {
     for (var child : block.children()) {
+      if (projected && rows.size() >= INSTANCE_LIMIT) return;
       for (var word : kind.nestedBlocks()) {
         if (!word.word().text().equals(child.kind().spelling())) continue;
         if (parent == null ? !word.root() : !word.parents().containsKey(parent.word())) continue;
-        String path =
-            prefix.isEmpty() ? child.name().spelling() : prefix + "_" + child.name().spelling();
         var field =
             parent == null
                 ? Optional.<Name>empty()
                 : Optional.ofNullable(word.parents().get(parent.word()));
-        rows.add(new Row(child, word, field, path));
-        collect(kind, child, word, path, rows);
+        for (var instance : child.instances()) {
+          boolean expanded = projected || instance.row().isPresent();
+          if (expanded && rows.size() >= INSTANCE_LIMIT) return;
+          String name = instance.instanceName();
+          String path = prefix.isEmpty() ? name : prefix + "_" + name;
+          rows.add(new Row(instance, word, field, path));
+          collect(kind, instance, word, path, rows, expanded);
+        }
       }
     }
   }

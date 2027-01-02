@@ -1,10 +1,12 @@
 package org.assemblyengine.engine.language.explain;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorHeaders.Header;
 import org.assemblyengine.engine.language.syntax.Parser;
@@ -25,17 +27,87 @@ final class EditorSyntax {
       int end,
       boolean complete,
       List<Member> members,
-      List<Block> children) {
+      List<Block> children,
+      Optional<Block> row) {
+    Block(
+        Header header,
+        int open,
+        int end,
+        boolean complete,
+        List<Member> members,
+        List<Block> children) {
+      this(header, open, end, complete, members, children, Optional.empty());
+    }
+
     Token kind() {
       return header.kind();
     }
 
     Token name() {
-      return header.name();
+      return row.map(Block::name).orElse(header.name());
+    }
+
+    /// The identity can be longer than the token at which it is declared.
+    String instanceName() {
+      return row.map(r -> header.name().spelling() + "_" + r.name().spelling())
+          .orElse(header.name().spelling());
     }
 
     int start() {
-      return header.keyword().orElse(kind()).start();
+      return row.map(Block::start).orElse(header.keyword().orElse(kind()).start());
+    }
+
+    /// Project one row without copying the common body for every name in the file.
+    private Block instance(Block child) {
+      return new Block(
+          header,
+          child.open(),
+          child.end(),
+          child.complete(),
+          members,
+          children,
+          Optional.of(child));
+    }
+
+    boolean hasRows() {
+      return row.isEmpty()
+          && !header.definition()
+          && header.call().isPresent()
+          && children.stream().anyMatch(child -> child.header().row());
+    }
+
+    List<Block> instances() {
+      if (!hasRows()) return List.of(this);
+      return children.stream().filter(child -> child.header().row()).map(this::instance).toList();
+    }
+
+    Block at(int offset) {
+      if (!hasRows()) return this;
+      return children.stream()
+          .filter(child -> child.header().row() && child.start() <= offset)
+          .filter(child -> offset < child.end() || (!child.complete() && offset == child.end()))
+          .findFirst()
+          .map(this::instance)
+          .orElse(this);
+    }
+
+    /// Keep source order for cursor queries even if a common member follows a row.
+    @Override
+    public List<Member> members() {
+      if (row.isEmpty()) return members;
+      return Stream.concat(members.stream(), row.orElseThrow().members().stream())
+          .sorted(Comparator.comparingInt(member -> member.name().start()))
+          .toList();
+    }
+
+    @Override
+    public List<Block> children() {
+      if (row.isEmpty()) return children;
+      return Stream.concat(
+              children.stream().filter(child -> !child.header().row()),
+              row.orElseThrow().children().stream())
+          .sorted(Comparator.comparingInt(Block::start))
+          .toList();
     }
   }
 

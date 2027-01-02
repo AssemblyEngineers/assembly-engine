@@ -97,7 +97,12 @@ final class TemplateQueries {
       Map<String, EditorQuery.Completion> items) {
     var header = block.header();
     var call = header.call();
-    if (call.isPresent() && cursor.offset() >= call.orElseThrow().equals().end()) {
+    if (block.row().isPresent()) {
+      var parameters = block.row().orElseThrow().header().parameters();
+      if (parameters.isPresent()) {
+        arguments(path, root, block, parameters.orElseThrow(), cursor, items);
+      }
+    } else if (call.isPresent() && cursor.offset() >= call.orElseThrow().equals().end()) {
       var current = call.orElseThrow();
       if (current.arguments().isEmpty()
           || cursor.offset() < current.arguments().orElseThrow().slots().getFirst().start()) {
@@ -111,10 +116,7 @@ final class TemplateQueries {
                 items, prefix, name, EditorQuery.CompletionKind.BLOCK, block.kind().spelling());
         });
       } else {
-        target(path, block)
-            .ifPresent(definition ->
-                arguments(
-                    path, root, definition, current.arguments().orElseThrow(), cursor, items));
+        arguments(path, root, block, current.arguments().orElseThrow(), cursor, items);
       }
     } else if (header.definition()) {
       header
@@ -132,10 +134,13 @@ final class TemplateQueries {
   private void arguments(
       String path,
       Block root,
-      Declaration definition,
+      Block block,
       Parameters arguments,
       Cursor cursor,
       Map<String, EditorQuery.Completion> items) {
+    var target = target(path, block);
+    if (target.isEmpty()) return;
+    var definition = target.orElseThrow();
     var current = arguments.at(cursor.offset());
     if (current.isEmpty()) return;
     var slot = current.orElseThrow();
@@ -148,6 +153,13 @@ final class TemplateQueries {
     }
     if (!cursor.acceptsName() && !cursor.before(")") && !cursor.before(",")) return;
     var assigned = new LinkedHashSet<String>();
+    if (block.row().isPresent()) {
+      block
+          .header()
+          .call()
+          .flatMap(EditorHeaders.Call::arguments)
+          .ifPresent(common -> common.names().forEach(name -> assigned.add(name.spelling())));
+    }
     for (var other : arguments.slots()) {
       if (!other.equals(slot)) other.name().ifPresent(name -> assigned.add(name.spelling()));
     }
@@ -168,13 +180,32 @@ final class TemplateQueries {
     return block.header().parameters().map(Parameters::names).orElse(List.of());
   }
 
-  /// Keep a reserved row's unfinished arguments out of the enclosing block's member vocabulary.
-  boolean inReservedRow(Block root, int offset) {
+  /// Read each argument at its written site, without repeating a common argument for each row.
+  static List<EditorHeaders.Slot> arguments(Block block) {
+    var slots = new ArrayList<EditorHeaders.Slot>();
+    block
+        .header()
+        .call()
+        .flatMap(EditorHeaders.Call::arguments)
+        .ifPresent(parameters -> slots.addAll(parameters.slots()));
+    var rows = block.row().map(List::of).orElseGet(block::children);
+    for (var child : rows) {
+      if (child.header().row()) {
+        child.header().parameters().ifPresent(parameters -> slots.addAll(parameters.slots()));
+      }
+    }
+    return slots;
+  }
+
+  /// A row in an ordinary block cannot borrow the enclosing block's member vocabulary.
+  static boolean inInvalidRow(Block root, int offset) {
     if (root.children().isEmpty()) return false;
     return blocks(root).stream()
-        .filter(child -> !child.equals(root) && child.header().row())
+        .filter(block -> block.header().definition() || block.header().call().isEmpty())
+        .flatMap(block -> block.children().stream())
         .anyMatch(row ->
-            row.kind().end() < offset
+            row.header().row()
+                && row.kind().end() < offset
                 && (offset < row.end() || (!row.complete() && offset == row.end())));
   }
 
@@ -202,14 +233,10 @@ final class TemplateQueries {
               block.kind().spelling() + " " + block.name().spelling() + " = " + token.spelling(),
               "Uses a template of kind `" + block.kind().spelling() + "`.");
         }
-        if (!block.equals(root)
-            && header.row()
-            && (block.kind().equals(token) || block.name().equals(token))) {
-          return hover(
-              path,
-              token,
-              "each " + block.name().spelling(),
-              "Named rows are reserved for a future release.");
+        for (var child : block.children()) {
+          if (child.header().row() && (child.kind().equals(token) || child.name().equals(token))) {
+            return rowHover(path, root, block, child, token);
+          }
         }
       }
     }
@@ -221,6 +248,37 @@ final class TemplateQueries {
                 token,
                 token.spelling(),
                 "Input of template `" + selection.definition().block().name().spelling() + "`."));
+  }
+
+  /// Explain the written name and the identity that will appear in the compiled design.
+  private Optional<EditorQuery.Hover> rowHover(
+      String path, Block root, Block owner, Block row, Token token) {
+    String title = "each " + row.name().spelling();
+    var call = owner.header().call().flatMap(EditorHeaders.Call::name);
+    if (call.isEmpty() || owner.header().definition()) {
+      return hover(path, token, title, "Use a named row only in a block made from a template.");
+    }
+    String name = owner.at(token.start()).instanceName();
+    if (!owner.equals(root)) {
+      name =
+          queries
+              .registered(path, root)
+              .flatMap(kind -> NestedQueries.at(kind, root, token.start()))
+              .map(NestedQueries.Row::path)
+              .orElse(name);
+    }
+    String written = owner.kind().spelling() + " " + owner.name().spelling();
+    return hover(
+        path,
+        token,
+        title,
+        "`"
+            + name
+            + "` is made from `"
+            + written
+            + "` using template `"
+            + call.orElseThrow().spelling()
+            + "`.");
   }
 
   /// Attach the template contract to the token the reader selected.
@@ -278,7 +336,8 @@ final class TemplateQueries {
           return target(path, block)
               .map(definition -> new Selection(definition, definition.block().name(), false));
         }
-        if (call.arguments().map(Parameters::names).orElse(List.of()).contains(token)) {
+        if (arguments(block).stream()
+            .anyMatch(slot -> slot.name().filter(token::equals).isPresent())) {
           return target(path, block).flatMap(definition -> input(definition, token.spelling()));
         }
       }
@@ -322,7 +381,8 @@ final class TemplateQueries {
                     if (target(file, block).filter(definition::equals).isEmpty()) continue;
                     var call = block.header().call().orElseThrow();
                     if (selection.input()) {
-                      call.arguments().map(Parameters::names).orElse(List.of()).stream()
+                      arguments(block).stream()
+                          .flatMap(slot -> slot.name().stream())
                           .filter(token -> token.spelling().equals(selection.name().spelling()))
                           .forEach(token -> places.add(range(file, token)));
                     } else {

@@ -276,7 +276,7 @@ final class ReadExplanations {
   /// A verified publisher, with whether the written name uniquely suggests this publisher.
   private record Candidate(EditorQueries.Declaration declaration, boolean correctsSpelling) {
     String name() {
-      return declaration.block().name().spelling();
+      return declaration.block().instanceName();
     }
   }
 
@@ -386,7 +386,7 @@ final class ReadExplanations {
     return String.join(
         ", ",
         candidates.stream()
-            .map(c -> c.declaration().block().name().spelling())
+            .map(c -> c.declaration().block().instanceName())
             .filter(name -> !name.equals(shown))
             .limit(5)
             .map(name -> "`" + name + "`")

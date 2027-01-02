@@ -49,7 +49,8 @@ final class HoverDocs {
     Token token = found.orElseThrow();
     var template = queries.templates().hover(path, token);
     if (template.isPresent()) return template;
-    for (Block block : document.blocks()) {
+    for (Block written : document.blocks()) {
+      Block block = written.at(offset);
       if (block.kind().equals(token)) return kind(path, token);
       if (block.name().equals(token)) return element(path, block, token);
       if (!block.children().isEmpty()) {
@@ -295,7 +296,8 @@ final class HoverDocs {
             .forEach(read -> notes.add("`" + kind.name() + "` " + readText(read))));
     if (type.equals("RESOURCE_ID") && registryMissing()) {
       notes.add(
-          "No registry is selected, so the block named here is not checked and block ids are not offered.");
+          "No registry is selected, so the block named here is not checked and block ids are not"
+              + " offered.");
     }
     var doc =
         new HoverDoc(
@@ -469,8 +471,7 @@ final class HoverDocs {
   private HoverDoc referenced(String name, String written) {
     List<EditorQueries.Declaration> declared =
         queries.elementHeaders().stream()
-            .filter(
-                d -> queries.identity(d.block().name().spelling()).equals(queries.identity(name)))
+            .filter(d -> queries.identity(d.block().instanceName()).equals(queries.identity(name)))
             .toList();
     if (declared.isEmpty()) {
       return new HoverDoc(
@@ -503,7 +504,8 @@ final class HoverDocs {
             + "`"
             + (extension
                 ? "."
-                : ", a kernel element, which publishes no facets or features, so no kind can read it."),
+                : ", a kernel element, which publishes no facets or features, so no kind can read"
+                    + " it."),
         List.of(),
         Optional.empty(),
         List.of(),
@@ -592,7 +594,8 @@ final class HoverDocs {
       cells = "";
       if (worldUnavailable()) {
         notes.add(
-            "Its cells are not known: lowering needs a stored snapshot and registry, and one or both are not selected or usable.");
+            "Its cells are not known: lowering needs a stored snapshot and registry, and one or"
+                + " both are not selected or usable.");
       }
     }
     cells += takenSentences(bound.flatMap(EditorResult.Element::cells).orElse(List.of()), path);
