@@ -157,6 +157,24 @@ class RecoveryBindingConformanceTest {
   }
 
   @Test
+  void anUnreadCallWithinARowLeavesTheJoinedNameUnavailable() throws IOException {
+    var findings =
+        check(
+            """
+            template bell band {}
+            template pulse note { pitch : 1 }
+            bell dawn = band { each west { pulse high = note } }
+            song one { source = dawn_west }
+            song two { source = dawn }
+            """,
+            "");
+    assertEquals(
+        List.of(Code.SYNTAX, Code.ELEMENT_REFERENCE),
+        findings.stream().map(Finding::code).toList());
+    assertEquals("dawn", assertInstanceOf(Finding.Named.class, findings.getLast()).name());
+  }
+
+  @Test
   void anUnmatchedCloserCannotPreventChecksOfTheNextBlock() throws IOException {
     var findings = check("}\nbell next { extra = 1 }", "");
     assertEquals(List.of(Code.SYNTAX, Code.MEMBER), findings.stream().map(Finding::code).toList());

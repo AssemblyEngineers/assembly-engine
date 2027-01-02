@@ -232,8 +232,8 @@ final class TemplateGraph {
   private void reserveRows(Binder binder) {
     for (var root : roots) {
       if (root.definition() || rows(root.block()).rows().isEmpty()) continue;
-      // A matching unread template prevents expansion, but the instance still establishes its rows.
-      if (invalid.contains(root) && unreadCall(root.block()) == null) continue;
+      // An unread call in a row can invalidate its root even when the root's own call resolved.
+      if (invalid.contains(root) && !knownInstance(root)) continue;
       String parent = binder.localElement(root.name());
       var reserved = new LinkedHashSet<String>();
       for (var row : rows(root.block()).rows()) {
@@ -248,6 +248,13 @@ final class TemplateGraph {
         }
       }
     }
+  }
+
+  /// Reserve only an established instance during recovery, never a rejected use of each.
+  private boolean knownInstance(Written root) {
+    return !unavailable.isEmpty()
+        && !rejectedRows.contains(root)
+        && (call(root.block()) != null || unreadCall(root.block()) != null);
   }
 
   /// Check even unused definitions against the component that registers each written element.
