@@ -3,8 +3,6 @@ Applies the fixes the finding catalog marks mechanical, then writes every
 design file of the world in canonical form. ae fmt formats kits.
       --help   Print this help, and run nothing. Not with --json.
 Use ae --short before the command word for one line per finding.
-Use ae --json --fix-confidence before the command for tested syntax fixes.
-The sure field means certain or likely. Preferred ranks the suggested fixes.
 
 Example:
   ae fix

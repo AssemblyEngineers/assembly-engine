@@ -39,7 +39,16 @@ import org.assemblyengine.engine.core.Place;
 final class EventJson {
   private EventJson() {}
 
-  /// The event as a JSON value.
+  /// The event as a JSON value in this form. Only a finished plan differs between the forms.
+  static JsonValue of(Event event, EventForm form) {
+    var first = of(event);
+    if (form == EventForm.FIRST || !(event instanceof Event.Planned planned)) return first;
+    var members = new LinkedHashMap<>(((JsonObject) first).members());
+    members.put("unchanged", number(planned.unchanged().size()));
+    return new JsonObject(members);
+  }
+
+  /// The event as a JSON value in the first form.
   static JsonValue of(Event event) {
     return switch (event) {
       case Event.Started started ->

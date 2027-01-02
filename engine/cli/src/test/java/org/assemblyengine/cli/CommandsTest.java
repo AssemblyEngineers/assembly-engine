@@ -159,8 +159,7 @@ class CommandsTest {
     assertEquals(
         """
         Usage: ae check <receipt> --snapshot <hash> [--help]
-        Answers whether the build an apply receipt applied landed, against a snapshot
-        fetched after the apply.
+        Checks the blocks a build changed against a newer snapshot.
               <receipt>           The apply receipt: r- and 12 digits, or the path ae
                                     apply prints.
               --snapshot <hash>   The stored snapshot read after the apply: its digest

@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
@@ -27,6 +28,7 @@ import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -49,6 +51,53 @@ class StillBuiltConformanceTest {
     assertFalse(cases.isEmpty(), "the still-built fixtures hold no case");
     return cases.stream()
         .map(directory -> dynamicTest(directory.getFileName().toString(), () -> run(directory)));
+  }
+
+  /// An agent or a program reads the whole output, so a large assembly must not make it longer.
+  @Test
+  void theOutputStaysAsLongHoweverManyElementsAreFinished() throws Exception {
+    assertEquals(oneMoreThan(3), oneMoreThan(300));
+  }
+
+  /// Builds that many elements, adds one, and gives the lengths of the text and of the second form
+  /// without the digits of the count.
+  private static List<Integer> oneMoreThan(int built) throws Exception {
+    Path work = Files.createTempDirectory("still-built-many");
+    try {
+      var site = new Case(work);
+      site.site.design(blocks(built));
+      site.step("apply");
+      site.site.design(blocks(built + 1));
+      var command = site.site.stored(site.snapshot(1800000, Long.MAX_VALUE, Set.of()), "plan");
+      var second = site.secondForm(command);
+      assertEquals(built, Case.finished(second));
+      var text = site.checkedPlan(command);
+      assertEquals(
+          built, text.out().lines().filter(line -> line.startsWith("AE5007 nothing")).count());
+      String count = "unchanged: " + built + " elements\n";
+      assertTrue(text.out().contains(count), text::printed);
+      var printed = CaseFiles.run(command, site.site.root());
+      int digits = Integer.toString(built).length();
+      return List.of(printed.out().length() - digits, second.out().length() - digits);
+    } finally {
+      CaseFiles.delete(work);
+    }
+  }
+
+  /// One block for each element, in layers above the ground of the chunk at the origin.
+  private static String[] blocks(int count) {
+    return IntStream.range(0, count)
+        .mapToObj(i -> {
+          String at = "[" + i % 16 + ", " + (65 + i / 256) + ", " + i / 16 % 16 + "]";
+          return "cells block"
+              + i
+              + " { box = { min = "
+              + at
+              + " max = "
+              + at
+              + " } block = \"minecraft:stone\" }";
+        })
+        .toArray(String[]::new);
   }
 
   private static void run(Path directory) throws Exception {
@@ -282,22 +331,54 @@ class StillBuiltConformanceTest {
       }
     }
 
-    /// Keep the case's original finding comparisons and verify the new text independently.
+    /// The case lists every finding, which the first form of the events has, and then the count of
+    /// the finished elements. The text has to hold the findings of the second form and that count.
     private CaseFiles.Run checkedPlan(List<String> command) throws IOException {
       var originals = CaseFiles.read(site.root());
       var machine = CaseFiles.machineCopy(command, site.root());
+      var second = secondForm(command);
       var run = CaseFiles.run(command, site.root());
       assertEquals(machine.status(), run.status(), run::printed);
+      assertEquals(machine.status(), second.status(), second::printed);
       assertEquals("", machine.err());
+      assertEquals("", second.err());
       assertEquals("", run.err());
       String findings = TerminalAssertions.originalFindings(machine.out());
+      String shown = TerminalAssertions.originalFindings(second.out());
+      int finished = finished(second);
+      checkLeftOut(findings, shown, finished);
+      String count =
+          finished == 0
+              ? ""
+              : "unchanged: " + finished + (finished == 1 ? " element\n" : " elements\n");
       var event = JSON.readTree(machine.out().lines().toList().getLast());
-      String suffix = planOutcome(command, event);
+      String suffix = count + planOutcome(command, event);
       assertEquals(
-          TerminalAssertions.expanded(findings, machine.out(), originals) + suffix,
+          TerminalAssertions.expanded(shown, second.out(), originals) + suffix,
           run.out(),
           run::printed);
       return new CaseFiles.Run(run.status(), findings + suffix, run.err());
+    }
+
+    private CaseFiles.Run secondForm(List<String> command) throws IOException {
+      var arguments = new ArrayList<>(List.of("--events", "2"));
+      arguments.addAll(command);
+      return CaseFiles.machineCopy(arguments, site.root());
+    }
+
+    private static int finished(CaseFiles.Run second) {
+      return JSON.readTree(second.out().lines().toList().getLast()).path("unchanged").asInt(0);
+    }
+
+    /// The second form leaves out as many findings as it counts, and only the ones that say an
+    /// element wrote nothing.
+    private static void checkLeftOut(String findings, String shown, int finished) {
+      var left = new ArrayList<>(findings.lines().toList());
+      shown.lines().forEach(line -> assertTrue(left.remove(line), line));
+      assertEquals(finished, left.size(), findings);
+      for (String line : left) {
+        assertTrue(line.startsWith("AE5007 nothing_written"), line);
+      }
     }
 
     /// An existing plan keeps the original snapshot, even when the command selected a new one.

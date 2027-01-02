@@ -2,7 +2,7 @@
 
 This contract covers what `ae` says when it cannot run a command line, what its help shows, and how it starts somebody off. It covers the text a person reads. With `--json` before the command word, a refused line keeps its exact bytes. Every exit status stays as it is, except that `ae help` and `-h` without `--json` now print help with status 0 instead of being refused with status 2.
 
-Plain text is for people and may change in any release, also when it goes to a file or a pipe. A program that reads `ae` uses `--json`.
+Plain text is for people and may change in any release, also when it goes to a file or a pipe. A program that reads `ae` uses `--json`, and `--events` before the command word chooses the form of its events, as `json-events.md` describes.
 
 ## What stays
 
@@ -32,6 +32,8 @@ The heading names the command and the word, option or value it is about. The hel
 | An option the command does not take | `` `ae plan` has no option `--asembly`. `` | The suggestion, or `` Run `ae plan --help` for its options. `` |
 | `--json` or `--short` after the command word | `` `--json` goes before the command. `` | `` Write `ae --json plan`. `` A group with nothing after it ends with `<command>` |
 | `--short` and `--json` together, before a command with a short form | `` `--short` does not go with `--json`. `` | `Give one of them.` |
+| `--events` after the command word | `` `--events` goes before the command. `` | The line with both options moved, such as `` Write `ae --json --events 2 plan`. `` |
+| `--events` without `--json` | `` `--events` needs `--json`. `` | `Give both before the command.` |
 | `--stage` anywhere but right after `ae rollback` | `` `--stage` goes right after `ae rollback`. `` | The line in that order, with everything missing added |
 | An option written as `--name=value` | `` `--assembly=house` has to be two words. `` | `` Write `--assembly house`. `` |
 | Something required is left out | `` `ae check` needs `<receipt>` and `--snapshot <hash>`. `` | The line as typed with everything missing added as placeholders |

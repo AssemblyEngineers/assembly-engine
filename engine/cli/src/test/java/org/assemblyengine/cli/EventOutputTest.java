@@ -1,12 +1,15 @@
 package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -293,12 +296,71 @@ class EventOutputTest {
   /// The separately captured command streams, including their line endings.
   private record Output(String stdout, String stderr) {}
 
+  @Test
+  void aPlanCountsItsFinishedElementsForAPersonAndInTheSecondForm() {
+    Finding mistaken = nothingWritten("porch");
+    var events = List.<Event>of(planned(List.of(mistaken), 3));
+
+    String text = emit(Rendering.TEXT, events).stdout();
+    assertTrue(text.contains("porch"), text);
+    assertFalse(text.contains("house"), text);
+    assertTrue(text.endsWith("unchanged: 3 elements\nplanned: .ae-world/plans/p-1\n"), text);
+
+    String second = emit(Rendering.JSON, EventForm.SECOND, events).stdout();
+    assertTrue(second.contains("\"name\":\"porch\""), second);
+    assertFalse(second.contains("house"), second);
+    assertTrue(second.contains("\"unchanged\":3"), second);
+  }
+
+  @Test
+  void theFirstFormKeepsAWarningForEveryFinishedElement() {
+    String first = emit(Rendering.JSON, EventForm.FIRST, List.of(planned(List.of(), 2))).stdout();
+
+    assertTrue(first.contains("\"name\":\"house0\""), first);
+    assertTrue(first.contains("\"name\":\"house1\""), first);
+    assertFalse(first.contains("\"unchanged\""), first);
+  }
+
+  @Test
+  void aPlanWithoutFinishedElementsSaysSoOnlyToAProgram() {
+    var events = List.<Event>of(planned(List.of(), 0));
+
+    assertEquals("planned: .ae-world/plans/p-1\n", emit(Rendering.TEXT, events).stdout());
+    assertTrue(emit(Rendering.JSON, EventForm.SECOND, events).stdout().contains("\"unchanged\":0"));
+  }
+
+  @Test
+  void oneFinishedElementIsCountedInTheSingular() {
+    var events = List.<Event>of(planned(List.of(), 1));
+
+    assertEquals(
+        "unchanged: 1 element\nplanned: .ae-world/plans/p-1\n",
+        emit(Rendering.TEXT, events).stdout());
+  }
+
+  private static Finding nothingWritten(String name) {
+    return new Finding.Named(Code.PLAN_UNCHANGED, Cause.NOTHING_WRITTEN, Place.NONE, name);
+  }
+
+  /// A finished plan with the findings and a number of finished elements, named `house0` and up.
+  private static Event.Planned planned(List<Finding> others, int finished) {
+    var unchanged = new LinkedHashSet<Finding>();
+    for (int i = 0; i < finished; i++) unchanged.add(nothingWritten("house" + i));
+    var findings = new ArrayList<Finding>(unchanged);
+    findings.addAll(others);
+    return new Event.Planned("p-1", ".ae-world/plans/p-1", findings, Optional.empty(), unchanged);
+  }
+
   private static Output emit(Rendering rendering, List<Event> events) {
+    return emit(rendering, EventForm.FIRST, events);
+  }
+
+  private static Output emit(Rendering rendering, EventForm form, List<Event> events) {
     var stdout = new ByteArrayOutputStream();
     var stderr = new ByteArrayOutputStream();
     try (var out = new PrintStream(stdout, true, StandardCharsets.UTF_8);
         var err = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
-      var sink = new EventSink(rendering, InputStream.nullInputStream(), out, err);
+      var sink = new EventSink(rendering, form, InputStream.nullInputStream(), out, err, out);
       events.forEach(sink::emit);
     }
     return new Output(

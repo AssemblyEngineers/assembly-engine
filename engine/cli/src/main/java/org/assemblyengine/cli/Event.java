@@ -1,8 +1,11 @@
 package org.assemblyengine.cli;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -164,12 +167,26 @@ sealed interface Event {
   /// it or found it already there. The findings are the plan's, downgraded ones and warnings
   /// included, and are empty when it has none. The text renderer reports the retained snapshot when
   /// it differs from the request. JSON clients read it from the manifest at the given path.
+  ///
+  /// @param unchanged the findings that say a finished element wrote nothing, one for each
   record Planned(
-      String planId, String path, List<Finding> findings, Optional<Fingerprint> retainedSnapshot)
+      String planId,
+      String path,
+      List<Finding> findings,
+      Optional<Fingerprint> retainedSnapshot,
+      Set<Finding> unchanged)
       implements Event {
     /// Copies the findings.
     public Planned {
       findings = List.copyOf(findings);
+      unchanged = Collections.unmodifiableSet(new LinkedHashSet<>(unchanged));
+    }
+
+    /// The event for a reader that is given the number of finished elements, so the output does not
+    /// grow with an assembly that has long been built.
+    Planned counted() {
+      var others = findings.stream().filter(finding -> !unchanged.contains(finding)).toList();
+      return new Planned(planId, path, others, retainedSnapshot, unchanged);
     }
   }
 

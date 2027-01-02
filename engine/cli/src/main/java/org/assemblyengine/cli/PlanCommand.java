@@ -198,7 +198,8 @@ final class PlanCommand implements SiteCommand {
             .filter(
                 published -> !published.requestedSnapshot().equals(published.effectiveSnapshot()))
             .map(Planned.Publication::effectiveSnapshot);
-    return new Event.Planned(plan.planId(), plan.path(), plan.findings(), retained);
+    return new Event.Planned(
+        plan.planId(), plan.path(), plan.findings(), retained, plan.unchanged());
   }
 
   /// The started event, which a run under a limit holds back. It goes out at the first call of

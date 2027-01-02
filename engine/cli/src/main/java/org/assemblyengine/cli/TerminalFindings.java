@@ -20,17 +20,17 @@ import org.jspecify.annotations.Nullable;
 /// An operation's evidence stays with the command, including when a job replaces a capture.
 final class TerminalFindings {
   private final TerminalText text = new TerminalText();
-  private final FixConfidence fixConfidence;
+  private final EventForm form;
   private EditorResult result = FindingContext.sources(Map.of());
   private @Nullable FindingContext context;
   private StopPlaces.@Nullable Captured stops;
 
   TerminalFindings() {
-    this(FixConfidence.OMIT);
+    this(EventForm.FIRST);
   }
 
-  TerminalFindings(FixConfidence fixConfidence) {
-    this.fixConfidence = fixConfidence;
+  TerminalFindings(EventForm form) {
+    this.form = form;
   }
 
   void capture(EditorResult result) {
@@ -93,8 +93,7 @@ final class TerminalFindings {
     var updated = new ArrayList<JsonValue>();
     for (int index = 0; index < findings.size(); index++) {
       var fields = new LinkedHashMap<>(((JsonObject) originals.get(index)).members());
-      fields.put(
-          "explanation", TerminalJson.of(explain(findings.get(index), index), fixConfidence));
+      fields.put("explanation", TerminalJson.of(explain(findings.get(index), index), form));
       updated.add(new JsonObject(fields));
     }
     members.put("findings", new JsonArray(updated));

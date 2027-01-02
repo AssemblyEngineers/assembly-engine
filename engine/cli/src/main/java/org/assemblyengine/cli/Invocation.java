@@ -16,14 +16,15 @@ import picocli.CommandLine.TypeConversionException;
 
 /// What a command line asks for: a command to run in a rendering, a command's help, the version of
 /// the tool, where to start when it is empty, or a usage error. The commands, their options and
-/// their help are the picocli commands under [Ae]. Global options precede the command word.
+/// their help are the picocli commands under [Ae]; `--json` is global and so written before the
+/// command word.
 sealed interface Invocation {
   /// A command line that parses: the command to run, with its arguments bound, and the rendering
   /// its events are written in.
   ///
+  /// @param events the form of the events when they are JSON
   /// @param name the words that name the command, such as `ae world create`
-  /// @param fixConfidence whether this invocation requested confidence in JSON fixes
-  record Run(Rendering rendering, SiteCommand command, String name, FixConfidence fixConfidence)
+  record Run(Rendering rendering, EventForm events, SiteCommand command, String name)
       implements Invocation {}
 
   /// A command line no command accepts, with why, the rendering that is said in, and whether the
@@ -112,7 +113,7 @@ sealed interface Invocation {
                   false,
                   reached.qualifiedName()))
           .orElseGet(
-              () -> new Run(ae.rendering(), command, reached.qualifiedName(), ae.fixConfidence()));
+              () -> new Run(ae.rendering(), ae.eventForm(), command, reached.qualifiedName()));
     } catch (UsageError e) {
       CommandSpec refused = e.getCommandLine().getCommandSpec();
       return new Usage(
@@ -136,10 +137,21 @@ sealed interface Invocation {
     }
   }
 
-  /// The words typed after the word of `command`. Before the first command word come only options
-  /// of `ae`, none of which takes a value.
+  /// The options of `ae` at the start of a line, before the first command word, with the value of
+  /// the one that takes a value. The words are not checked, since a refused line is read too.
+  static List<String> global(List<String> arguments) {
+    int next = 0;
+    while (next < arguments.size()) {
+      boolean value = next > 0 && arguments.get(next - 1).equals(Ae.EVENTS);
+      if (!value && !arguments.get(next).startsWith("-")) break;
+      next += 1;
+    }
+    return arguments.subList(0, next);
+  }
+
+  /// The words typed after the word of `command`.
   private static UsageText.Typed typed(CommandSpec command, List<String> arguments) {
-    int options = (int) arguments.stream().takeWhile(word -> word.startsWith("-")).count();
+    int options = global(arguments).size();
     int depth = 0;
     for (CommandSpec above = command.parent(); above != null; above = above.parent()) {
       depth += 1;
@@ -151,7 +163,7 @@ sealed interface Invocation {
   /// refused before picocli has bound any option. The `--json` of a command that has one of its own
   /// counts.
   private static Rendering refusedIn(CommandSpec command, List<String> arguments) {
-    List<String> global = arguments.stream().takeWhile(word -> word.startsWith("-")).toList();
+    List<String> global = global(arguments);
     boolean own = command.parent() != null && command.findOption(Ae.JSON) != null;
     if (global.contains(Ae.JSON) || (own && arguments.contains(Ae.JSON))) {
       return Rendering.JSON;

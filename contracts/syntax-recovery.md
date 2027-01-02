@@ -179,9 +179,8 @@ and the edit coordinates of [Terminal findings](terminal-findings.md). Convert
 both endpoints against the original text in the negotiated editor encoding.
 Keep related places ordered and clear obsolete diagnostics on the next check.
 Studio 0.7.0 rejects a terminal refusal containing an unexpected key in a fix.
-Keep default JSON unchanged. Include `sure` in `explanation.fixes` only when the
-caller supplies `--json --fix-confidence` before the command. The option requires
-JSON and is global. Advertise `experimental.ae.fixConfidence: true` in the LSP
+Keep form 1 of the JSON events unchanged. Include `sure` in `explanation.fixes`
+in form 2, as [The forms of the JSON events](json-events.md) describes. Advertise `experimental.ae.fixConfidence: true` in the LSP
 server capabilities. Include `sure` in diagnostic fixes and the corresponding
 code action data only when the client's initialization capabilities request
 the same flag. Keep edit objects unchanged. Test both

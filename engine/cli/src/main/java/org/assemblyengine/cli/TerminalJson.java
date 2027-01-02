@@ -20,11 +20,11 @@ final class TerminalJson {
   private TerminalJson() {}
 
   static JsonObject of(TerminalFindings.Explained finding) {
-    return of(finding, FixConfidence.OMIT);
+    return of(finding, EventForm.FIRST);
   }
 
   /// Keep each optional member present, including a null source or root.
-  static JsonObject of(TerminalFindings.Explained finding, FixConfidence fixConfidence) {
+  static JsonObject of(TerminalFindings.Explained finding, EventForm form) {
     var explanation = finding.explanation();
     var context = finding.context();
     var members = new LinkedHashMap<String, JsonValue>();
@@ -72,9 +72,7 @@ final class TerminalJson {
     members.put(
         "fixes",
         new JsonArray(
-            explanation.fixes().stream()
-                .<JsonValue>map(fix -> fix(context, fix, fixConfidence))
-                .toList()));
+            explanation.fixes().stream().<JsonValue>map(fix -> fix(context, fix, form)).toList()));
     members.put("root", explanation.root().map(EventJson::finding).orElse(JsonNull.NULL));
     members.put("references", strings(explanation.references()));
     return new JsonObject(members);
@@ -85,8 +83,7 @@ final class TerminalJson {
   }
 
   /// Every edit in one fix addresses the same original files.
-  private static JsonObject fix(
-      FindingContext context, Explanation.Fix fix, FixConfidence fixConfidence) {
+  private static JsonObject fix(FindingContext context, Explanation.Fix fix, EventForm form) {
     var edits =
         fix.edits().stream()
             .<JsonValue>map(edit -> range(context, edit.range(), "text", edit.text()))
@@ -96,7 +93,7 @@ final class TerminalJson {
     fields.put("effect", new JsonString(fix.effect()));
     fields.put("preferred", fix.preferred() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
     fields.put("edits", new JsonArray(edits));
-    if (fixConfidence == FixConfidence.INCLUDE) {
+    if (form == EventForm.SECOND) {
       fix.sure().ifPresent(sure -> fields.put("sure", new JsonString(sure)));
     }
     return new JsonObject(fields);
