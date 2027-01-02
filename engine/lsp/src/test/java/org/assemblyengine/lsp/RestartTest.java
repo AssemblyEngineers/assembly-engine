@@ -730,6 +730,7 @@ class RestartTest {
     var facts = Optional.of(new EditorResult.Aspects(Map.of(), Map.of()));
     assertEquals(facts, retained.metadata().orElseThrow().aspects());
     assertEquals(facts, restored.metadata().orElseThrow().aspects());
+    assertEquals(Optional.of(List.of()), retained.metadata().orElseThrow().sockets().openings());
     // The block states live in memory only, so a restored checkpoint has none.
     assertEquals(
         retained
@@ -742,7 +743,9 @@ class RestartTest {
                     m.groups(),
                     EditorResult.BlockStates.NONE,
                     m.libraryIds(),
-                    m.aspects())),
+                    m.aspects(),
+                    m.kitNames(),
+                    m.sockets())),
         restored.metadata());
     assertEquals(retained.inputs(), restored.inputs());
     assertEquals(retained.elements().getFirst().runs(), restored.elements().getFirst().runs());

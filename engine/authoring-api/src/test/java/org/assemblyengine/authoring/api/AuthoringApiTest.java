@@ -1,17 +1,20 @@
 package org.assemblyengine.authoring.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Proxy;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -32,6 +35,7 @@ import java.util.stream.Stream;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Socket;
 import org.assemblyengine.extension.api.lowering.Form;
 import org.assemblyengine.extension.api.rule.WorldView;
 import org.assemblyengine.extension.api.space.BlockState;
@@ -536,6 +540,31 @@ class AuthoringApiTest {
   }
 
   @Test
+  void registriesWithoutSocketSupportRefuseBothOperations() throws NoSuchMethodException {
+    var legacy =
+        (AuthoringRegistry)
+            Proxy.newProxyInstance(
+                AuthoringRegistry.class.getClassLoader(),
+                new Class<?>[] {AuthoringRegistry.class},
+                InvocationHandler::invokeDefault);
+    var socket = new Socket<>("sample.music", new Name("tone"), Runnable.class);
+    var word = new Name("soft");
+    Runnable implementation = () -> {};
+    assertThrows(UnsupportedOperationException.class, () -> legacy.socket(socket));
+    assertThrows(
+        UnsupportedOperationException.class, () -> legacy.offer(socket, word, implementation));
+    assertThrows(NullPointerException.class, () -> legacy.socket(null));
+    assertThrows(NullPointerException.class, () -> legacy.offer(null, word, implementation));
+    assertThrows(NullPointerException.class, () -> legacy.offer(socket, null, implementation));
+    // Exercise a caller that bypasses the generic non-null contract.
+    var offer = AuthoringRegistry.class.getMethod("offer", Socket.class, Name.class, Object.class);
+    var failure =
+        assertThrows(
+            InvocationTargetException.class, () -> offer.invoke(legacy, socket, word, null));
+    assertInstanceOf(NullPointerException.class, failure.getCause());
+  }
+
+  @Test
   void aSurveyTakesSettingsThatARequestCanWrite() {
     var name = new Name("width");
     var scope = new Name("part");
@@ -856,6 +885,7 @@ class AuthoringApiTest {
 
   private static String simple(Type type) {
     if (type == DesignEdit.Members.class) return "DesignEdit.Members";
+    if (type instanceof TypeVariable<?> variable) return variable.getName();
     if (type instanceof ParameterizedType parameterized) {
       return simple(parameterized.getRawType())
           + Arrays.stream(parameterized.getActualTypeArguments())

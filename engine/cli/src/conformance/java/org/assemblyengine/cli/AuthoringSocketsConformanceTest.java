@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -13,16 +14,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.apply.ScriptedMod;
+import org.assemblyengine.engine.command.ApplyMode;
+import org.assemblyengine.engine.command.ApplyOutcome;
+import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
+import org.assemblyengine.engine.command.RollbackOutcome;
+import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.ToolBinding;
-import org.assemblyengine.workspace.CheckpointCodec;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -56,7 +66,14 @@ class AuthoringSocketsConformanceTest {
   void anOfferBeforeItsOpenerSurvivesCheckpointRestorationAndAChangedLock() throws Exception {
     install("sample.alpha", "Music", "Voices");
     var saved = checkpoint();
-    var restored = CheckpointCodec.write(CheckpointCodec.read(saved));
+    var decoded = (ReadResult.Accepted) CanonicalJson.read(CanonicalJson.write(saved));
+    var restored = (JsonObject) decoded.value();
+    var facts = delivery(restored).sockets().openings().orElseThrow();
+    assertEquals(
+        List.of("empty", "engine", "tone"),
+        facts.stream().map(fact -> fact.name().text()).toList());
+    assertTrue(facts.getFirst().providers().isEmpty());
+    assertEquals(Map.of(new Name("soft"), "sample.alpha"), facts.getLast().providers());
     var worker = new WorkerLists(new Engine(WorldLayout.open(site)));
     assertEquals(1, worker.entries(delivery(restored), "jobs").elements().size());
     var original = worker.catalog(delivery(restored)).orElseThrow();
@@ -64,10 +81,28 @@ class AuthoringSocketsConformanceTest {
     var changed = checkpoint();
     assertTrue(worker.catalog(delivery(changed)).isEmpty());
     var reloaded = worker.catalog(delivery(restored)).orElseThrow();
-    assertTrue(original != reloaded);
+    assertNotSame(original, reloaded);
     Files.delete(site.resolve("world.lock"));
     assertInstanceOf(
         WorkerSolve.Selection.Ready.class, WorkerSolve.select(restored, OWNER, SOLVER, "note"));
+    var legacy = withSockets(restored, null);
+    assertInstanceOf(
+        WorkerSolve.Selection.Ready.class, WorkerSolve.select(legacy, OWNER, SOLVER, "note"));
+    assertTrue(worker.catalog(delivery(legacy)).isPresent());
+    var empty = withSockets(restored, new JsonArray(List.of()));
+    assertTrue(WorkerSolve.validate(empty).isEmpty());
+    assertTrue(worker.catalog(delivery(empty)).isPresent());
+    assertNotSame(reloaded, worker.catalog(delivery(restored)).orElseThrow());
+  }
+
+  /// Write a legacy capture or replace its retained openings without touching the archives.
+  private static JsonObject withSockets(JsonObject saved, @Nullable JsonArray sockets) {
+    var fields = new TreeMap<>(saved.members());
+    var metadata = new TreeMap<>(((JsonObject) fields.get("metadata")).members());
+    metadata.remove("sockets");
+    if (sockets != null) metadata.put("sockets", sockets);
+    fields.put("metadata", new JsonObject(metadata));
+    return new JsonObject(fields);
   }
 
   @Test
@@ -110,6 +145,21 @@ class AuthoringSocketsConformanceTest {
   }
 
   @Test
+  void addingTheJarsChecksTheirLevelsWithoutReadingTheOffers() throws IOException {
+    install(PROVIDER, "Music$Early", "Voices");
+    var store = site.resolve(".ae-world/components");
+    Files.move(store.resolve(locked.get(OWNER).substring(7) + ".jar"), site.resolve("music.jar"));
+    Files.move(
+        store.resolve(locked.get(PROVIDER).substring(7) + ".jar"), site.resolve("voices.jar"));
+    Files.writeString(site.resolve("world.lock"), "{\"components\":{},\"libraries\":{}}");
+    var run =
+        CaseFiles.run(
+            List.of("component", "add", "--file", "music.jar", "--file", "voices.jar"), site);
+    assertEquals(0, run.status(), run::printed);
+    assertTrue(solve().printed().contains("socket_early"));
+  }
+
+  @Test
   void aProviderMustClaimTheLevelItUses() throws Exception {
     install(PROVIDER, "Music", "Voices");
     provider(PROVIDER, "Voices", "0.2.22", OWNER);
@@ -117,6 +167,14 @@ class AuthoringSocketsConformanceTest {
     assertEquals(1, run.status(), run::printed);
     assertTrue(run.printed().contains("0.2.23"), run::printed);
     assertTrue(run.printed().contains(PROVIDER), run::printed);
+  }
+
+  @Test
+  void theEngineProviderMayHaveNoAuthoringPart() throws IOException {
+    install(PROVIDER, "Music", "Voices");
+    component(
+        PROVIDER, "fixture.tones.voices.engine.Voices", List.of(), List.of(), OWNER, "", "", "");
+    assertRefused(solve(), MISSING);
   }
 
   @Test
@@ -142,19 +200,91 @@ class AuthoringSocketsConformanceTest {
   }
 
   @Test
-  void anAuthoringMismatchLeavesTheSolvedDesignPlannable() throws Exception {
+  void anAuthoringMismatchLeavesTheSolvedDesignPlannableAndThePlanExecutable() throws Exception {
     install(PROVIDER, "Music", "Voices");
     accept();
     var before = plan();
     provider(PROVIDER, "Voices$Silent", LEVEL, OWNER);
     assertRefused(solve(), MISSING);
     assertEquals(before.planId(), plan().planId());
+    // With the jars gone, none of the three commands can even construct a part.
+    Files.writeString(site.resolve("world.lock"), "{\"components\":{},\"libraries\":{}}");
+    try (var jars = Files.list(site.resolve(".ae-world/components"))) {
+      for (var jar : jars.toList()) Files.delete(jar);
+    }
+    var engine = new Engine(WorldLayout.open(site));
+    var plan = new DigestPrefix(before.planId().substring(2));
+    String receipt = "r-000000000001";
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      serve(sandbox, live, before.planId() + ":" + receipt, 1201);
+      assertInstanceOf(
+          ApplyOutcome.Applied.class,
+          engine.apply(plan, "servers.json", "sandbox", ApplyMode.APPLY, _ -> {}));
+    }
+    assertInstanceOf(Verification.Landed.class, engine.check(receipt, landed()));
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      serve(sandbox, live, before.planId() + ":r-000000000002", 1203);
+      assertInstanceOf(
+          RollbackOutcome.RolledBack.class, engine.rollBack(receipt, "servers.json", "sandbox"));
+    }
+  }
+
+  /// The second snapshot holds the original stone at X 3 and the offered stone at X 5.
+  private DigestPrefix landed() throws IOException {
+    var snapshots = site.resolve(".ae-world/snapshots");
+    var initial =
+        snapshots.resolve(StaleRun.inputs(site).snapshot().orElseThrow().digits() + ".json");
+    var bytes =
+        Files.readString(initial)
+            .replace("0,3,1,1,0,4092", "0,3,1,1,0,1,1,1,0,4090")
+            .replace("\"tick\":1200", "\"tick\":1202")
+            .getBytes(StandardCharsets.UTF_8);
+    var digest = Fingerprint.of(bytes).digits();
+    Files.write(snapshots.resolve(digest + ".json"), bytes);
+    return new DigestPrefix(digest);
+  }
+
+  /// Two loopback mods agree on their settings. Only the sandbox accepts a transaction.
+  private void serve(ScriptedMod sandbox, ScriptedMod live, String key, int tick)
+      throws IOException {
+    Files.writeString(
+        site.resolve("servers.json"),
+        """
+        {"live":{"key":"live-key","port":%d,"sandbox":false,"sites":["{site}"]},
+        "sandbox":{"key":"sandbox-key","port":%d,"sandbox":true,"sites":["{site}"]}}
+        """
+            .formatted(live.port(), sandbox.port()));
+    var info =
+        new ScriptedMod.Reply(
+            200,
+            """
+            {"dimensions":[{"height":384,"id":"minecraft:overworld","min_y":-64}],"game":"1.20.1",\
+            "mod":"0.1.0","protection_version":2,"protocol":"0.2.0","scratch_box":null,\
+            "settings":{"backup_schedule":"daily at 04:00","forceloaded":{},"random_tick_speed":3,\
+            "saving":true,"tile_drops":true,"transaction_item_drops":false},"tick":1200}
+            """
+                .strip());
+    live.on("GET /v1/info", info);
+    sandbox.on("GET /v1/info", info);
+    var dump = site.resolve(".ae-world/registry/" + PendingSolveSite.REGISTRY + ".json");
+    sandbox.on("GET /v1/registry", new ScriptedMod.Reply(200, Files.readString(dump)));
+    String id = "tx-" + Fingerprint.of(key.getBytes(StandardCharsets.UTF_8)).digits();
+    String state =
+        """
+        {"cells":1,"finished_tick":%d,"id":"%s","key":"%s","request":"%s","state":"done","written":1}
+        """
+            .formatted(tick, id, key, ScriptedMod.LAST_POSTED)
+            .strip();
+    sandbox.on("POST /v1/transactions", new ScriptedMod.Reply(202, state));
   }
 
   private JsonObject checkpoint() throws Exception {
     return StaleRun.compile(site, StaleRun.inputs(site)).checkpoint().orElseThrow();
   }
 
+  /// Use the same fingerprints, uses and kinds as the worker's delivery.
   private static Delivery.Load delivery(JsonObject checkpoint) {
     var binding = ToolBinding.read(checkpoint);
     var load = binding.facts().load().orElseThrow();
@@ -162,6 +292,7 @@ class AuthoringSocketsConformanceTest {
     return new Delivery.Load(load.fingerprints(), load.uses(), kinds, Optional.of(checkpoint));
   }
 
+  /// Plan the current design against the saved snapshot and registry.
   private Planned plan() throws IOException {
     var inputs = StaleRun.inputs(site);
     var outcome =
@@ -171,6 +302,7 @@ class AuthoringSocketsConformanceTest {
     throw new AssertionError(outcome);
   }
 
+  /// Commit the solver's proposal through the normal saved-world review.
   private void accept() throws IOException {
     var run = solve();
     assertEquals(0, run.status(), run::printed);
@@ -184,6 +316,7 @@ class AuthoringSocketsConformanceTest {
     return run("note", "--component", OWNER, "--solver", "tune");
   }
 
+  /// Select the same stored inputs for a targeted and a stale solve.
   private CaseFiles.Run run(String... target) throws IOException {
     var arguments = new ArrayList<>(List.of("--json", "solve", "--assembly", "bay"));
     arguments.addAll(List.of(target));
@@ -191,12 +324,17 @@ class AuthoringSocketsConformanceTest {
     return CaseFiles.run(arguments, site);
   }
 
+  /// Select the original stone snapshot by its exact fingerprint.
   private List<String> stored() throws IOException {
     var inputs = StaleRun.inputs(site);
     return List.of(
-        "--snapshot", inputs.snapshot().orElseThrow().digits(), "--registry", PendingSolveSite.REGISTRY);
+        "--snapshot",
+        inputs.snapshot().orElseThrow().digits(),
+        "--registry",
+        PendingSolveSite.REGISTRY);
   }
 
+  /// A refused solve emits its findings with the terminal event.
   private void assertRefused(CaseFiles.Run run, String reason) {
     assertEquals(1, run.status(), run::printed);
     var findings = JSON.createArrayNode();
@@ -204,6 +342,7 @@ class AuthoringSocketsConformanceTest {
     assertFinding(findings, reason);
   }
 
+  /// A mismatch is a single actionable finding at the provider's stored jar.
   private void assertFinding(JsonNode findings, String reason) {
     assertEquals(1, findings.size(), findings::toString);
     var finding = findings.get(0);
@@ -215,13 +354,14 @@ class AuthoringSocketsConformanceTest {
     assertTrue(message.contains("remove"), message);
   }
 
+  /// Install an opener and a provider whose id determines the registration order.
   private void install(String id, String music, String voices) throws IOException {
     PendingSolveSite.installWorld(site, "\"sample.music\"");
     Files.writeString(site.resolve("bay/notes.ae"), "note note {}\n");
     component(
         OWNER,
         "fixture.tones.engine.Music",
-        List.of("fixture.tones.engine.Music$Tone"),
+        List.of("fixture.tones.engine.Music$Tone", "fixture.tones.engine.Music$Lower"),
         List.of("fixture.tones.authoring.Music", "fixture.tones.authoring.Music$Voice"),
         "",
         "authoring." + music,
@@ -230,7 +370,9 @@ class AuthoringSocketsConformanceTest {
     provider(id, voices, LEVEL, OWNER);
   }
 
-  private void provider(String id, String voices, String level, String requires) throws IOException {
+  /// Change just the provider's authoring declaration, keeping its Engine code fixed.
+  private void provider(String id, String voices, String level, String requires)
+      throws IOException {
     component(
         id,
         "fixture.tones.voices.engine.Voices",
@@ -242,6 +384,7 @@ class AuthoringSocketsConformanceTest {
         "");
   }
 
+  /// Package one complete component and update its lock entry by the exact archive bytes.
   private void component(
       String id,
       String entry,
@@ -261,8 +404,9 @@ class AuthoringSocketsConformanceTest {
       String tool = "fixture.tones." + authoring;
       classes.add(compiled(tool));
       for (var helper : extra) if (!helper.equals(tool)) classes.add(compiled(helper));
-      entries.add(new FixtureZip.Entry(
-          "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(FixtureZip.write(classes))));
+      entries.add(
+          new FixtureZip.Entry(
+              "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(FixtureZip.write(classes))));
       part =
           """
           ,"authoring":{"api":"%s","entry":"%s","exports":[%s]}
@@ -274,16 +418,22 @@ class AuthoringSocketsConformanceTest {
         {"id":"%s","api":"0.5.38","entry":"%s","requires":[%s],"exports":[%s]%s}
         """
             .formatted(
-                id, entry, quoted(requires), quoted(exports.isEmpty() ? "" : exports + ".engine"), part);
-    entries.add(new FixtureZip.Entry(
-        "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
+                id,
+                entry,
+                quoted(requires),
+                quoted(exports.isEmpty() ? "" : exports + ".engine"),
+                part);
+    entries.add(
+        new FixtureZip.Entry(
+            "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
     byte[] jar = FixtureZip.write(entries);
     var print = Fingerprint.of(jar);
     var directory = Files.createDirectories(site.resolve(".ae-world/components"));
     Files.write(directory.resolve(print.digits() + ".jar"), jar);
     locked.put(id, print.text());
     Files.writeString(
-        site.resolve("world.lock"), JSON.writeValueAsString(Map.of("components", locked, "libraries", Map.of())));
+        site.resolve("world.lock"),
+        JSON.writeValueAsString(Map.of("components", locked, "libraries", Map.of())));
   }
 
   private static String quoted(String value) {

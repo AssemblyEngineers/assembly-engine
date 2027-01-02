@@ -9,7 +9,9 @@ import org.assemblyengine.authoring.api.SolverDeclaration;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Socket;
 
+/// The solver returns the byte offered through the authoring socket.
 public final class Music implements Authoring {
+  /// The authoring side shares a name with the Engine's tone socket.
   public interface Voice {
     Socket<Voice> SOCKET = new Socket<>("sample.music", new Name("tone"), Voice.class);
 
