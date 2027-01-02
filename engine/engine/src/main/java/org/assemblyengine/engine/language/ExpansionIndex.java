@@ -71,7 +71,12 @@ public final class ExpansionIndex {
     /// Only elements own a unique name. Every block has a written range.
     void add(String element, Map<String, SourceChain> paths, Namespace namespace) {
       var immutable = Collections.unmodifiableMap(new LinkedHashMap<>(paths));
-      blocks.put(Objects.requireNonNull(paths.get("")).token(), immutable);
+      var root = Objects.requireNonNull(paths.get(""));
+      var key = root.token();
+      if (!root.origins().isEmpty() && root.origins().getFirst().label().equals("Row")) {
+        key = root.origins().getFirst().range();
+      }
+      blocks.put(key, immutable);
       if (namespace == Namespace.ELEMENT) elements.put(element, immutable);
     }
 
@@ -84,7 +89,7 @@ public final class ExpansionIndex {
     }
 
     /// Keep the first origin for each path. Ordinary paths can repeat across different elements.
-    void row(
+    boolean row(
         String path,
         String parent,
         String row,
@@ -93,9 +98,10 @@ public final class ExpansionIndex {
         TemplateSources sources) {
       var current = new Reservation(marks, parent, row, kind);
       var prior = reservations.putIfAbsent(path, current);
-      if (prior == null) return;
+      if (prior == null) return true;
       if (current.kind() == PathKind.GENERATED) collision(path, current, prior, sources);
       else if (prior.kind() == PathKind.GENERATED) collision(path, prior, current, sources);
+      return false;
     }
 
     /// Point to the row that generated the conflicting name, regardless of declaration order.

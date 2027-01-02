@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.language.TemplateGraph.Written;
+import org.assemblyengine.engine.language.TemplateRows.Instance;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.DecimalValue;
@@ -25,7 +26,6 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
-import org.jspecify.annotations.Nullable;
 
 /// Materialize only after the whole compile fits. Bindings point into the written tree.
 final class TemplateExpansion {
@@ -33,13 +33,18 @@ final class TemplateExpansion {
   /// stays fixed inside its descendants, even as their own paths grow.
   private record Frame(
       Written owner,
-      Block block,
+      Instance instance,
       Map<String, Binding> bindings,
       List<Origin> chain,
       String prefix) {
     Frame {
       bindings = Map.copyOf(bindings);
       chain = List.copyOf(chain);
+    }
+
+    /// Look up the call by its written syntax node.
+    Block block() {
+      return instance.block();
     }
   }
 
@@ -90,17 +95,32 @@ final class TemplateExpansion {
     return !refused && !graph.invalid.contains(written.get(new TemplateSources.Node(block)));
   }
 
-  /// Materialize one valid instance at its written position. Ordinary blocks need no copies.
-  @Nullable Block materialize(Block block) {
+  /// All copies at a written position remain live until the binder has indexed the last one.
+  List<Block> materialize(Block block) {
     sources.nextBlock();
     var root = Objects.requireNonNull(written.get(new TemplateSources.Node(block)));
-    if (root.definition() || graph.invalid.contains(root)) return null;
-    if (!needed(block)) return block;
-    if (refused || !graph.usesTemplates(root)) return null;
-    String name = block.name().text();
-    return block(
-        new Frame(root, block, Map.of(), List.of(root.mark(sources)), ""),
-        name.substring(name.indexOf('.') + 1));
+    if (root.definition() || graph.invalid.contains(root)) return List.of();
+    if (!needed(block)) return List.of(block);
+    if (refused || !graph.usesTemplates(root)) return List.of();
+    var result = new ArrayList<Block>();
+    for (var instance : graph.rows(block).instances(block, "")) {
+      var chain = new ArrayList<Origin>();
+      chain.add(root.mark(sources));
+      addRow(root, instance, chain);
+      String name = instance.name();
+      result.add(
+          block(
+              new Frame(root, instance, Map.of(), chain, ""),
+              name.substring(name.indexOf('.') + 1)));
+    }
+    return result;
+  }
+
+  /// The row is more specific than the block that contains it.
+  private void addRow(Written owner, Instance instance, List<Origin> chain) {
+    if (instance.row() != null) {
+      chain.addFirst(sources.mark(owner.source(), instance.row().name(), "Row"));
+    }
   }
 
   /// Collect the call chain iteratively and apply contributions from the innermost body first.
@@ -113,29 +133,46 @@ final class TemplateExpansion {
     }
     var entries = new ArrayList<Entry>();
     for (var part : frames.reversed()) {
-      for (var entry : part.block().body().entries()) {
-        if (entry instanceof Member member) {
-          entries.add(member(part, member, part.chain()));
-        } else if (entry instanceof Block child) {
-          var chain = new ArrayList<>(part.chain());
-          chain.addFirst(sources.mark(part.owner().source(), child.name(), "Row"));
-          entries.add(
-              block(
-                  new Frame(part.owner(), child, part.bindings(), chain, part.prefix()),
-                  path + "_" + child.name().text()));
-        } else {
-          entries.add(entry);
-        }
+      append(part, path, graph.rows(part.block()).common(), entries);
+      if (part.instance().row() != null) {
+        append(part, path, part.instance().row().body().entries(), entries);
       }
     }
-    Frame instance = frames.getFirst();
-    var written = instance.block();
-    var source = instance.owner().source();
-    var type = name(source, written.type(), instance.chain());
-    var name = name(source, written.name(), instance.chain());
+    Frame first = frames.getFirst();
+    var written = first.block();
+    var source = first.owner().source();
+    var type = name(source, written.type(), first.chain());
+    var row = first.instance().row();
+    var token = row == null ? written.name() : row.name();
+    var name =
+        sources.keep(
+            new Name(token.offset(), first.instance().name()),
+            sources.range(source, token.offset()),
+            first.chain());
     var body = new RecordValue(written.body().offset(), entries);
     var result = new Block(type, name, body, written.end());
     return sources.keep(result, TemplateSources.block(source, written), frame.chain());
+  }
+
+  /// Apply shared entries and row additions in the same environment.
+  private void append(Frame part, String path, List<Entry> body, List<Entry> entries) {
+    for (var entry : body) {
+      if (entry instanceof Member member) {
+        entries.add(member(part, member, part.chain()));
+      } else if (entry instanceof Block child) {
+        for (var instance : graph.rows(child).instances(child, path + "_")) {
+          var chain = new ArrayList<>(part.chain());
+          chain.addFirst(sources.mark(part.owner().source(), child.name(), "Row"));
+          addRow(part.owner(), instance, chain);
+          entries.add(
+              block(
+                  new Frame(part.owner(), instance, part.bindings(), chain, part.prefix()),
+                  instance.path()));
+        }
+      } else {
+        entries.add(entry);
+      }
+    }
   }
 
   /// Arguments keep the caller's environment. Literal defaults belong to the definition.
@@ -145,18 +182,23 @@ final class TemplateExpansion {
     chain.add(edge.target().mark(sources));
     chain.add(edge.mark(sources));
     var bindings = new LinkedHashMap<String, Binding>();
-    for (var argument :
-        caller.block().call().orElseThrow().parameters().map(Parameters::items).orElse(List.of())) {
+    for (var argument : caller.instance().arguments()) {
       bindings.put(argument.name().text(), new Binding(caller, argument.value().orElseThrow()));
     }
-    var target = new Frame(edge.target(), edge.target().block(), Map.of(), chain, path + "_");
+    var target =
+        new Frame(
+            edge.target(),
+            new Instance(edge.target().block(), null, path),
+            Map.of(),
+            chain,
+            path + "_");
     var declaration = target.block().declaration().orElseThrow();
     for (var input : declaration.parameters().map(Parameters::items).orElse(List.of())) {
       if (input.value().isPresent()) {
         bindings.putIfAbsent(input.name().text(), new Binding(target, input.value().orElseThrow()));
       }
     }
-    return new Frame(target.owner(), target.block(), bindings, target.chain(), target.prefix());
+    return new Frame(target.owner(), target.instance(), bindings, target.chain(), target.prefix());
   }
 
   private Name name(SourceText source, Name name, List<Origin> chain) {

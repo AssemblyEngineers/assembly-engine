@@ -624,7 +624,8 @@ class TemplateBindingConformanceTest {
     var first = bound(fixtures.bind(read("named-rows/written")));
     var second = bound(fixtures.bind(read("named-rows/reversed")));
     assertEquals(inputs(first).reversed(), inputs(second));
-    assertEquals(inputs(bound(fixtures.bind(read("named-rows/reversed-ordinary")))), inputs(second));
+    assertEquals(
+        inputs(bound(fixtures.bind(read("named-rows/reversed-ordinary")))), inputs(second));
     var west = first.expansion().origins("band_west");
     var east = first.expansion().origins("band_east");
     assertEquals(west.get("weight").token(), east.get("weight").token());

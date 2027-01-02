@@ -15,6 +15,7 @@ import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
 import org.assemblyengine.engine.language.SizedBox.Extent;
 import org.assemblyengine.engine.language.TemplateGraph.Written;
+import org.assemblyengine.engine.language.TemplateRows.Instance;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
@@ -29,6 +30,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.jspecify.annotations.Nullable;
 
 /// Each definition retains the requirements of its written uses and of the calls it forwards to.
 final class TemplateInputs {
@@ -280,7 +282,7 @@ final class TemplateInputs {
             .declaration
             .value()
             .ifPresent(v -> {
-              check(input, v, owner.name(), owner.name(), Supply.DEFAULT);
+              check(input, v, null, owner.name(), Supply.DEFAULT);
               defaults.put(name, v);
             });
       }
@@ -316,18 +318,33 @@ final class TemplateInputs {
   }
 
   /// Match arguments by name before checking omitted required inputs.
-  Set<Origin> call(Block block, TemplateInputs target) {
+  Set<Origin> call(Instance instance, TemplateInputs target) {
+    var block = instance.block();
     var call = block.call().orElseThrow();
+    var common = call.parameters().map(Parameters::items).orElse(List.of());
+    var givenArguments = instance.arguments();
     var overridden = new LinkedHashSet<Origin>();
     var given = new LinkedHashMap<String, Name>();
     var values = new LinkedHashMap<String, Value>();
-    for (var parameter : call.parameters().map(Parameters::items).orElse(List.of())) {
+    for (int i = 0; i < givenArguments.size(); i++) {
+      var parameter = givenArguments.get(i);
       String name = parameter.name().text();
       var previous = given.putIfAbsent(name, parameter.name());
       var mark = sources.mark(owner.source(), parameter.name(), "Argument");
       var input = target.inputs.get(name);
       if (previous != null || input == null) used(parameter.value().orElseThrow());
-      if (previous != null) {
+      if (previous != null
+          && i >= common.size()
+          && common.stream().anyMatch(p -> p.name().equals(previous))) {
+        sources.finding(
+            Code.TEMPLATE_OVERRIDE,
+            Cause.DUPLICATE,
+            "The block already gives `" + name + "` to every row. " + instance.description() + ".",
+            "Remove the row argument or give `" + name + "` separately in each row.",
+            mark,
+            sources.mark(owner.source(), previous, "First argument"),
+            sources.mark(owner.source(), block.name(), "Instance"));
+      } else if (previous != null) {
         sources.finding(
             Code.TEMPLATE_ARGUMENT,
             Cause.DUPLICATE,
@@ -344,28 +361,11 @@ final class TemplateInputs {
         if (owner.definition() && target.defaults.get(name) instanceof WordValue word) {
           overridden.add(value(target.owner.source(), word, "Local name"));
         }
-        argument(block, target, input, parameter.value().orElseThrow());
+        argument(instance, target, input, parameter.value().orElseThrow());
         values.put(name, parameter.value().orElseThrow());
       }
     }
-    for (var input : target.inputs.values()) {
-      String name = input.declaration.name().text();
-      if (!given.containsKey(name) && input.declaration.value().isEmpty()) {
-        sources.finding(
-            Code.TEMPLATE_ARGUMENT,
-            Cause.MISSING,
-            "The instance `"
-                + block.name().text()
-                + "` is made from `"
-                + target.owner.name()
-                + "` and needs `"
-                + name
-                + "`.",
-            "Give `" + name + "` " + input.requirement() + " in this call.",
-            sources.mark(owner.source(), call.name(), "Call"),
-            target.declaration(input.declaration));
-      }
-    }
+    missing(instance, target, given);
     if (!target.boxes.isEmpty()) {
       var arguments =
           new BoxConstraints.Arguments(
@@ -380,8 +380,33 @@ final class TemplateInputs {
     return overridden;
   }
 
+  /// Missing inputs belong to the individual row when a call has named rows.
+  private void missing(Instance instance, TemplateInputs target, Map<String, Name> given) {
+    var call = instance.block().call().orElseThrow();
+    for (var input : target.inputs.values()) {
+      String name = input.declaration.name().text();
+      if (!given.containsKey(name) && input.declaration.value().isEmpty()) {
+        sources.finding(
+            Code.TEMPLATE_ARGUMENT,
+            Cause.MISSING,
+            (instance.row() == null ? "The instance " : "")
+                + instance.description()
+                + (instance.row() == null ? " is made from `" : " and uses `")
+                + target.owner.name()
+                + "` and needs `"
+                + name
+                + "`.",
+            "Give `" + name + "` " + input.requirement() + " in this call.",
+            instance.row() == null
+                ? sources.mark(owner.source(), call.name(), "Call")
+                : sources.mark(owner.source(), instance.row().name(), "Row"),
+            target.declaration(input.declaration));
+      }
+    }
+  }
+
   /// Forward each constraint, or infer integer uses for individual coordinates.
-  private void argument(Block block, TemplateInputs target, Input input, Value value) {
+  private void argument(Instance instance, TemplateInputs target, Input input, Value value) {
     if (value instanceof Placeholder placeholder) {
       for (var use : input.uses) require(placeholder, use);
     } else if (value instanceof ListValue list
@@ -396,19 +421,13 @@ final class TemplateInputs {
           var extent = size ? SizedBox.AXES.get(i) : Extent.NONE;
           require(placeholder, new Field("coordinate", Kind.INTEGER), Type.INTEGER, extent);
         } else if (!(item instanceof IntegerValue)) {
-          bad(
-              input,
-              value,
-              block.name().text(),
-              target.owner.name(),
-              Supply.ARGUMENT,
-              input.uses.getFirst());
+          bad(input, value, instance, target.owner.name(), Supply.ARGUMENT, input.uses.getFirst());
           return;
         }
       }
       if (size) SizedBox.positive(list, Extent.ALL, owner.source(), sources);
     } else {
-      check(input, value, block.name().text(), target.owner.name(), Supply.ARGUMENT);
+      check(input, value, instance, target.owner.name(), Supply.ARGUMENT);
     }
   }
 
@@ -419,7 +438,8 @@ final class TemplateInputs {
   }
 
   /// Validate every field constraint, even after resolving an element reference.
-  private void check(Input input, Value value, String instance, String template, Supply supply) {
+  private void check(
+      Input input, Value value, @Nullable Instance instance, String template, Supply supply) {
     for (var use : input.uses) {
       if (!valid(use, value)) {
         bad(input, value, instance, template, supply, use);
@@ -465,7 +485,12 @@ final class TemplateInputs {
 
   /// Link the supplying value to the use that required a different shape.
   private void bad(
-      Input input, Value value, String instance, String template, Supply supply, Use use) {
+      Input input,
+      Value value,
+      @Nullable Instance instance,
+      String template,
+      Supply supply,
+      Use use) {
     String name = input.declaration.name().text();
     String expected = input.requirement();
     String literal = input.type == Type.POSITION ? "three integers in brackets" : expected;
@@ -478,12 +503,13 @@ final class TemplateInputs {
           value(owner.source(), value, "Default"),
           use.origin());
     } else {
+      var supplied = java.util.Objects.requireNonNull(instance);
       sources.finding(
           Code.TEMPLATE_VALUE,
           Cause.WRONG_TYPE,
-          "The instance `"
-              + instance
-              + "` gives `"
+          (supplied.row() == null ? "The instance " : "")
+              + supplied.description()
+              + " gives `"
               + name
               + "` "
               + Type.describe(value)
