@@ -22,9 +22,14 @@ import jdk.jfr.consumer.RecordingFile;
 /// recorder's method timing, so that the product needs no hook of its own. Only this JVM is
 /// counted, which leaves out the solver process; everything counted here happens in the engine.
 ///
-/// A count is of method calls, so it does not depend on the machine. It does depend on the names
-/// below. The recorder reports every method it finds, with zero calls too, so a work whose method
-/// it did not report has no count, and a test fails instead of reading the silence as no work.
+/// A count is of method calls, so it does not depend on the speed of the machine. It does depend on
+/// the names below. The recorder reports every method of a loaded class, with zero calls too, so a
+/// work whose method it did not report has no count, and a test fails instead of reading the
+/// silence as no work. That also holds for a method whose class the action never loads.
+///
+/// The counts of `TreeMap` cover every thread of this JVM, and `successor` is internal to the JDK.
+/// A JDK that renames it fails the tests, but one that keeps it and walks its maps another way
+/// would weaken them silently.
 final class ScalingWork {
   /// The work counted and the methods whose calls measure it.
   enum Work {
@@ -46,7 +51,9 @@ final class ScalingWork {
     SORTED_MERGES("java.util.TreeMap::merge"),
     /// Steps from one entry of a sorted map to the next. The cells of an element are held in sorted
     /// maps, so each walk or copy of them takes a step for each cell, and a copy built in order
-    /// calls nothing of the product that could be counted instead.
+    /// calls nothing of the product that could be counted instead. The count varies a little, with
+    /// the first use of a class in this JVM and with snapshots decoded again after a collection, so
+    /// its bounds need room.
     SORTED_STEPS("java.util.TreeMap::successor"),
     /// Comparisons of two cells of a physical check for equality. A hash map whose hash codes are
     /// well spread makes one only for a key it finds.
@@ -79,7 +86,8 @@ final class ScalingWork {
       for (Work work : Work.values()) methods.add(work.methods);
       recording.enable("jdk.MethodTiming").with("filter", String.join(";", methods));
       // A decoded snapshot is kept by a weak reference, so whether one from an earlier action is
-      // still there depends on the collector. Collecting first starts every action without it.
+      // still there depends on the collector. Collecting first starts every action without it, but
+      // does not govern what happens between two commands of one action.
       System.gc();
       recording.start();
       action.run();
