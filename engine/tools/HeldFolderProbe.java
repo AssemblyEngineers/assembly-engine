@@ -51,6 +51,10 @@ public final class HeldFolderProbe {
       bind("FlushFileBuffers", FunctionDescriptor.of(INT, ValueLayout.ADDRESS));
   private static final MethodHandle CLOSE =
       bind("CloseHandle", FunctionDescriptor.of(INT, ValueLayout.ADDRESS));
+  private static final MethodHandle BASIC =
+      bind(
+          "GetFileInformationByHandle",
+          FunctionDescriptor.of(INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
   private static final MethodHandle INFO =
       bind(
           "GetFileInformationByHandleEx",
@@ -169,6 +173,11 @@ public final class HeldFolderProbe {
   }
 
   private static boolean isLink(MemorySegment handle) throws Throwable {
+    MemorySegment answer = ARENA.allocate(52, 8);
+    int read = (int) BASIC.invokeExact(LAST, handle, answer);
+    if (read == 0) throw new IOException("attributes failed with " + lastError());
+    System.out.println("  attributes by the older call: " + answer.get(INT, 0));
+    if ((answer.get(INT, 0) & 0x400) == 0) return false;
     return (info(handle, ATTRIBUTE_TAG_INFO, 8).get(INT, 0) & 0x400) != 0;
   }
 
@@ -272,12 +281,51 @@ public final class HeldFolderProbe {
     }
   }
 
+  /// Keeps the folder from becoming empty instead of sharing it for reading only.
+  private static void kept(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== a folder shared for reading and writing, with a kept file in it");
+    Path folder = Files.createDirectory(parent.resolve("kept"));
+    Path keeper = Files.writeString(folder.resolve("serve-1"), "");
+    MemorySegment above = open(folder, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    MemorySegment file = open(keeper, READ_ATTRIBUTES | LIST, SHARE_READ_WRITE);
+    try {
+      show("delete the kept file", () -> Files.delete(keeper));
+      show("rename the kept file", () -> Files.move(keeper, folder.resolve("other")));
+      show("rename the kept file away", () -> Files.move(keeper, parent.resolve("other")));
+      show("turn the folder into a junction", () -> turnIntoJunction(folder, elsewhere));
+      show("rename the folder", () -> Files.move(folder, parent.resolve("gone")));
+      show("write to the kept file", () -> Files.writeString(keeper, "x"));
+      Path old = Files.writeString(folder.resolve("a.json"), "a");
+      Path next = Files.writeString(folder.resolve("b.json"), "b");
+      show(
+          "replace a file with an atomic rename",
+          () ->
+              Files.move(
+                  next, old, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
+      show("delete that file", () -> Files.delete(old));
+      show(
+          "a flush through a second handle",
+          () -> {
+            MemorySegment writer = open(folder, GENERIC_WRITE, SHARE_ALL);
+            try {
+              flush(writer);
+            } finally {
+              close(writer);
+            }
+          });
+    } finally {
+      close(file);
+      close(above);
+    }
+  }
+
   /// Takes an empty folder on the disk to try and one on another disk that links may lead to.
   public static void main(String[] arguments) throws Throwable {
     Path root = Path.of(arguments[0]);
     Path elsewhere = Path.of(arguments[1]);
     System.out.println("file system: " + Files.getFileStore(root).type() + " at " + root);
     show("two holders", () -> together(root, elsewhere));
+    show("a kept file", () -> kept(root, elsewhere));
     show("junctions", () -> junctions(Files.createDirectory(root.resolve("links")), elsewhere));
     show("folders", () -> folders(root));
   }
@@ -289,12 +337,17 @@ public final class HeldFolderProbe {
     Path job = Files.createDirectory(jobs.resolve("one"));
     Files.writeString(job.resolve("a.json"), "a");
 
-    String before = identity(job);
-    Path moved = Files.move(job, jobs.resolve("moved"));
-    System.out.println("identity stays after a rename: " + before.equals(identity(moved)));
-    Files.move(moved, job);
-    Files.createDirectory(jobs.resolve("other"));
-    System.out.println("another folder differs: " + !before.equals(identity(jobs.resolve("other"))));
+    show(
+        "tell folders apart",
+        () -> {
+          String before = identity(job);
+          Path moved = Files.move(job, jobs.resolve("moved"));
+          String after = identity(moved);
+          Files.move(moved, job);
+          Files.createDirectory(jobs.resolve("other"));
+          System.out.println("  identity stays after a rename: " + before.equals(after));
+          System.out.println("  another differs: " + !before.equals(identity(jobs.resolve("other"))));
+        });
 
     System.out.println("== one folder is held");
     MemorySegment held = open(job, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
