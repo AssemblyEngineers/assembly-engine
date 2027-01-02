@@ -49,13 +49,12 @@ final class StopPlaces {
       var element = Objects.requireNonNull(elements.get(subject.element().text()));
       var member = element.members().get(subject.member().text());
       if (member != null) {
-        marked.put(
-            i,
+        var place =
             new EditorQuery.ValuePlace(
-                member, subject.row(), subject.field().map(name -> name.text())));
+                member, subject.row(), subject.field().map(name -> name.text()));
+        marked.put(i, place);
         files.computeIfAbsent(
-            member.start().path(),
-            path -> Objects.requireNonNull(binding.sources().get(path)).bytes());
+            place.path(), path -> Objects.requireNonNull(binding.sources().get(path)).bytes());
       }
     }
     if (files.isEmpty()) return;

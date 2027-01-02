@@ -13,6 +13,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax;
@@ -47,7 +48,8 @@ public final class SiteCheck {
       Place.Position end,
       Place.Position nameStart,
       Place.Position nameEnd,
-      Map<String, EditorResult.Value> members) {
+      Map<String, EditorResult.Value> members,
+      Optional<SourceChain> origin) {
     public BoundElement {
       members = Map.copyOf(members);
     }
@@ -61,7 +63,7 @@ public final class SiteCheck {
         Place.Position end,
         Place.Position nameStart,
         Place.Position nameEnd) {
-      this(name, kind, component, start, end, nameStart, nameEnd, Map.of());
+      this(name, kind, component, start, end, nameStart, nameEnd, Map.of(), Optional.empty());
     }
   }
 
@@ -257,12 +259,13 @@ public final class SiteCheck {
 
     BoundSite bound = ((Outcome.Done<BoundSite>) binding).value();
     var ends = BindingProjection.ends(bound.files());
-    List<BoundElement> elements = elements(bound, ends, layout);
+    Site site = Sites.of(bound);
+    List<BoundElement> elements = elements(bound.files(), site.expansion(), ends, layout);
     List<EditorResult.Setting> settings = BindingProjection.settings(bound.files(), ends);
     List<Finding> form = FormCheck.check(bound);
     return new Inspection(
         ordered(form),
-        Optional.of(Sites.of(bound)),
+        Optional.of(site),
         Optional.of(elements),
         settings,
         Optional.of(bound.uses()),
@@ -271,9 +274,12 @@ public final class SiteCheck {
 
   /// The element blocks in source order, retaining the ranges of the exact parsed bytes.
   private static List<BoundElement> elements(
-      BoundSite bound, Map<String, Map<Integer, Integer>> ends, @Nullable WorldView layout) {
+      List<BoundFile> files,
+      ExpansionIndex expansion,
+      Map<String, Map<Integer, Integer>> ends,
+      @Nullable WorldView layout) {
     var elements = new ArrayList<BoundElement>();
-    for (BoundFile file : bound.files()) {
+    for (BoundFile file : files) {
       SourceText source = file.parsed().source();
       for (BoundFile.Classified classified : file.blocks()) {
         String component;
@@ -300,6 +306,7 @@ public final class SiteCheck {
         int nameEnd = Objects.requireNonNull(tokens.get(block.name().offset()));
         String name =
             layout == null ? block.name().text() : layout.scope().qualify(block.name().text());
+        var origins = expansion.origins(block.name().text());
         elements.add(
             new BoundElement(
                 name,
@@ -309,8 +316,8 @@ public final class SiteCheck {
                 position(source, block.end()),
                 position(source, block.name().offset()),
                 position(source, nameEnd),
-                BindingProjection.members(
-                    source, classified, tokens, bound.expansion().origins(block.name().text()))));
+                BindingProjection.members(source, classified, tokens, origins),
+                Optional.ofNullable(origins.get(""))));
       }
     }
     return List.copyOf(elements);

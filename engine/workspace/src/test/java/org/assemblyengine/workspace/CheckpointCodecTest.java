@@ -24,6 +24,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
@@ -31,7 +32,10 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.SourceChain;
+import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
@@ -64,10 +68,10 @@ class CheckpointCodecTest {
   }
 
   @Test
-  void legacyCanonicalBytesRemainExact() {
+  void checkpointVersionIsIndependentOfTheCompileAndBufferVersions() {
     var snapshot = new BoundSnapshot("snap", Map.of(), Map.of(), List.of());
     String expected =
-        "{\"compile\":null,\"elements\":[],\"id\":\"snap\",\"inputs\":null,\"metadata\":null,\"settings\":[],\"sources\":{},\"versions\":{}}";
+        "{\"compile\":null,\"elements\":[],\"format\":1,\"id\":\"snap\",\"inputs\":null,\"metadata\":null,\"settings\":[],\"sources\":{},\"versions\":{}}";
 
     assertArrayEquals(
         expected.getBytes(StandardCharsets.UTF_8),
@@ -108,6 +112,22 @@ class CheckpointCodecTest {
     assertEquals(
         Optional.of(none),
         CheckpointCodec.read(CheckpointCodec.write(snapshot.reporting(none))).blocking());
+  }
+
+  @Test
+  void markedFindingsRetainTheOrderOfWrittenSites() {
+    var start = new Place.Position("main.ae", 1, 1);
+    var end = new Place.Position("main.ae", 1, 4);
+    var marks =
+        List.of(
+            new Origin("Instance", new SourceRange(start, end)),
+            new Origin("Definition", new SourceRange(start, end)));
+    var finding =
+        new Finding.Plain(Code.SYNTAX, Cause.UNEXPECTED_END, start, "expected", "", marks);
+    var blocking = new EditorResult.Blocking(false, List.of(finding));
+    var snapshot = new BoundSnapshot("snap", Map.of(), Map.of(), List.of()).reporting(blocking);
+    assertEquals(
+        blocking, CheckpointCodec.read(CheckpointCodec.write(snapshot)).blocking().orElseThrow());
   }
 
   @Test
@@ -1179,6 +1199,51 @@ class CheckpointCodecTest {
         JsonNull.NULL,
         ((JsonObject) encoded.members().get("registeredLoad")).members().get("lock"));
     assertTrue(CheckpointCodec.read(encoded).registeredLoad().isPresent());
+  }
+
+  @Test
+  void unsupportedFormatsAreRejectedBeforeReadingBoundData() {
+    for (var invalid :
+        List.<Map<String, JsonValue>>of(Map.of(), Map.of("format", new JsonInteger(0)))) {
+      assertThrows(
+          IllegalArgumentException.class, () -> CheckpointCodec.read(new JsonObject(invalid)));
+    }
+  }
+
+  @Test
+  void sharedTokensKeepDistinctOrderedCallsAcrossCheckpointRoundTrips() {
+    var token =
+        new SourceRange(new Place.Position("defs.ae", 3, 1), new Place.Position("defs.ae", 3, 4));
+    var entries = new java.util.ArrayList<BoundSnapshot.Entry>();
+    for (int line : List.of(1, 2)) {
+      var start = new Place.Position("main.ae", line, 1);
+      var end = new Place.Position("main.ae", line, 9);
+      var block = new SourceRange(start, end);
+      var instance = new Origin("Instance", block);
+      var chain = new SourceChain(token, List.of(instance, new Origin("Field", token)));
+      var rows = new JsonArray(List.of(new JsonObject(Map.of("pitch", new JsonString("0.5")))));
+      var value = new EditorResult.Value(rows, start, end, List.of(), Map.of("[0].pitch", chain));
+      var element =
+          new EditorResult.Element(
+              "band" + line,
+              "chime",
+              "fixture",
+              start,
+              end,
+              start,
+              end,
+              Optional.empty(),
+              Optional.empty(),
+              Map.of("beats", value),
+              Map.of(),
+              Optional.of(new SourceChain(block, List.of(instance))));
+      entries.add(new BoundSnapshot.Entry(element, Optional.empty()));
+    }
+    var encoded = CheckpointCodec.write(new BoundSnapshot("snap", Map.of(), Map.of(), entries));
+    var restored = CheckpointCodec.read(encoded);
+    assertEquals(entries, restored.elements());
+    assertArrayEquals(
+        CanonicalJson.write(encoded), CanonicalJson.write(CheckpointCodec.write(restored)));
   }
 
   @Test

@@ -45,6 +45,7 @@ import org.assemblyengine.world.Coordinates;
 /// @param allows the elements each protection's `allows` names, by the protection's name, for each
 ///   protection that has the member; a site that has any names every protection in
 ///   `namedProtections`
+/// @param expansion the written origins of the local declarations and their values
 public record Site(
     String name,
     String dimension,
@@ -58,7 +59,8 @@ public record Site(
     List<View> views,
     Map<String, Settings> settings,
     Map<String, Box> namedProtections,
-    Map<String, Set<String>> allows) {
+    Map<String, Set<String>> allows,
+    ExpansionIndex expansion) {
   private static final String UNNAMED = "site";
 
   /// A site constructed without named protection information.
@@ -87,7 +89,8 @@ public record Site(
         views,
         settings,
         Map.of(),
-        Map.of());
+        Map.of(),
+        ExpansionIndex.EMPTY);
   }
 
   /// A site with no `settings` block.

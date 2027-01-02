@@ -1039,14 +1039,33 @@ class RouterRestartTest {
 
   // What the front keeps for the next process.
 
-  /// A legacy checkpoint still has its complete required content.
+  /// A checkpoint without a compile number still has its complete required content.
   static JsonObject checkpoint(String id) {
     return new JsonObject(
         Map.of(
             "id", new JsonString(id),
+            "format", new JsonInteger(1),
             "versions", new JsonObject(Map.of()),
             "sources", new JsonObject(Map.of()),
             "elements", new JsonArray(List.of())));
+  }
+
+  @Test
+  void unsupportedCheckpointsCannotReplaceRetainedDataOrSupplyToolBindings() {
+    var publication = new RetainedPublication();
+    var valid = checkpoint("A");
+    publication.retain(1, "A", valid, RetainedPublication.CheckpointKind.BOUND);
+    for (boolean old : List.of(true, false)) {
+      var fields = new java.util.LinkedHashMap<>(checkpoint("B").members());
+      if (old) fields.put("format", new JsonInteger(0));
+      else fields.remove("format");
+      var invalid = new JsonObject(fields);
+      assertThrows(IllegalArgumentException.class, () -> ToolBinding.read(invalid));
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> publication.retain(2, "B", invalid, RetainedPublication.CheckpointKind.BOUND));
+      assertEquals(1, publication.compile());
+    }
   }
 
   @Test

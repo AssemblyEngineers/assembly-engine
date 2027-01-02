@@ -37,20 +37,26 @@ public final class CapturedValues {
 
   /// Expanded records use their own origins, including a field supplied by a block header.
   public Optional<EditorQuery.Range> range(EditorQuery.ValuePlace place) {
+    if (!source.path().equals(place.path())) return Optional.empty();
+    var chain = place.origin();
+    if (chain.isPresent()) {
+      var token = chain.orElseThrow().token();
+      return span(offset(token.start()), offset(token.end()));
+    }
     var member = place.member();
     var row = place.row();
     var field = place.field();
-    int start = offset(member.start());
-    if (row.isEmpty()) return span(start, offset(member.end()));
+    if (row.isEmpty()) return span(offset(member.start()), offset(member.end()));
     int index = row.getAsInt();
+    if (index < 0) return Optional.empty();
     if (!member.rowSources().isEmpty()) {
       if (index >= member.rowSources().size()) return Optional.empty();
       var origin = member.rowSources().get(index);
       if (field.isEmpty()) return span(offset(origin.block()), offset(origin.end()));
-      var value = origin.fields().get(field.orElseThrow());
-      return value == null ? Optional.empty() : token(offset(value));
+      return origin.start(field).flatMap(value -> token(offset(value)));
     }
-    var list = lists.get(start);
+    if (!member.origins().isEmpty()) return Optional.empty();
+    var list = lists.get(offset(member.start()));
     if (list == null || index >= list.size()) return Optional.empty();
     var item = list.get(index);
     if (field.isEmpty()) return token(item.offset());

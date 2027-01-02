@@ -44,8 +44,13 @@ record Restart(Workspace.Seed seed, Set<String> published) {
     }
 
     int compile = integer(value, "compile");
-    var retained = nullable(value, "retained").map(CheckpointCodec::read);
-    var blocked = nullable(value, "blocked").map(Restart::string);
+    var capture = nullable(value, "retained");
+    var retained = capture.filter(CheckpointCodec::supported).map(CheckpointCodec::read);
+    // The old identity must not suppress the rebuild from the open buffers and current inputs.
+    var blocked =
+        capture.isPresent() && retained.isEmpty()
+            ? Optional.<String>empty()
+            : nullable(value, "blocked").map(Restart::string);
     Set<String> awaiting = texts(value, "awaiting");
     var context = nullable(value, "context").map(Restart::readContext);
     Set<String> published = texts(value, "published");

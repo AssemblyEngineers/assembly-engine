@@ -119,7 +119,8 @@ final class Sites {
         views,
         settings,
         namedProtections,
-        allows);
+        allows,
+        bound.expansion());
   }
 
   /// The box of a `protection` block, keeping what its `allows` member holds when it has one. A
