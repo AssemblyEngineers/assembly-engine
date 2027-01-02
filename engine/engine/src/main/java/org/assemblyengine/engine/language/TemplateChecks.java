@@ -54,6 +54,7 @@ final class TemplateChecks {
 
   /// A nested path must be unique across the element, but defines a name only in its own scope.
   private record RowName(Origin site, Optional<LocalNames> names) {
+    /// A nested name satisfies a reference only in the scope its declaration defines.
     boolean defines(Local local) {
       return names
           .filter(name -> name.use() == LocalNames.Use.DEFINES)

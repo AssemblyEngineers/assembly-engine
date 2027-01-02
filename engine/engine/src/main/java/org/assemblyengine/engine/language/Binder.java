@@ -315,8 +315,9 @@ public final class Binder {
   }
 
   String localElement(String name) {
-    if (scope == null || !name.startsWith(scope.assembly() + ".")) return name;
-    return scope.local(name);
+    var assembly = scope;
+    if (assembly == null || !name.startsWith(assembly.assembly() + ".")) return name;
+    return assembly.local(name);
   }
 
   boolean validLiteral(SourceText source, Field field, Value value) {
