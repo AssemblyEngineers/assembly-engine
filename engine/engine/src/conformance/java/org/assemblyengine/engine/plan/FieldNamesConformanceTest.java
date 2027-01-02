@@ -210,6 +210,7 @@ class FieldNamesConformanceTest {
     return Files.readString(FIXTURES.resolve(name + ".ae"));
   }
 
+  /// The main design text and any additional sources shared by binding and editor queries.
   private record Design(String text, Map<String, byte[]> files) {
     Design(String text) {
       this(text, Map.of());

@@ -12,6 +12,7 @@ import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.junit.jupiter.api.Test;
 
+/// Exercise the declaration rules for element requirements and open-name warnings.
 class FieldRequirementsTest {
   private static final Name SOURCE = new Name("source");
   private static final Name BELL = new Name("bell");

@@ -28,6 +28,7 @@ import org.assemblyengine.engine.language.explain.Explainer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// Exercise the effect of opt-in field checks on real solve and plan commands.
 class FieldNamesAdmissionConformanceTest {
   private static final String DESIGN = "bay/sound.ae";
   private static final String API = "0.5.34";
@@ -81,12 +82,12 @@ class FieldNamesAdmissionConformanceTest {
     Files.writeString(root.resolve(DESIGN), source);
     var inputs = StaleRun.inputs(root);
     var editor = planner(root).editor(inputs, Map.of());
-    assertTrue(editor.blocking().isEmpty(), editor::toString);
+    assertTrue(editor.blocking().findings().isEmpty(), editor::toString);
     assertEquals(List.of("ring", "peal"), completion(editor, "bay.peal"));
 
     Files.writeString(root.resolve(DESIGN), source.replace("bay.peal", "other.peal"));
     var foreign = planner(root).editor(inputs, Map.of());
-    assertFalse(foreign.blocking().isEmpty());
+    assertFalse(foreign.blocking().findings().isEmpty());
     assertTrue(
         foreign.diagnostics().stream()
             .noneMatch(item -> item.finding().code().text().equals("AE2530")));
