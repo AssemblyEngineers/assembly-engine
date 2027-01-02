@@ -269,6 +269,21 @@ class FieldAspectsConformanceTest {
   }
 
   @Test
+  void anUnknownKindWithTheSameNameExcludesTheClaimantInEitherOrder() {
+    for (var declarations :
+        List.of("unknown peal {}\nbell peal {}", "bell peal {}\nunknown peal {}")) {
+      var design = new Design("song dawn { source = pealx }\n" + declarations);
+      var error =
+          design.findings().stream()
+              .filter(finding -> finding.code().text().equals("AE2530"))
+              .findFirst()
+              .orElseThrow();
+      var advice = design.advice(error, design.text.indexOf("pealx"), "pealx", List.of());
+      assertFalse(advice.contains("`peal`"), advice);
+    }
+  }
+
+  @Test
   void anUnresolvedOrAmbiguousTargetKeepsItsOwnFinding() {
     for (var declarations : List.of("unknown peal {}", "bell peal {}\nmuted peal {}")) {
       var design = new Design("song dawn { source = peal }\n" + declarations);
