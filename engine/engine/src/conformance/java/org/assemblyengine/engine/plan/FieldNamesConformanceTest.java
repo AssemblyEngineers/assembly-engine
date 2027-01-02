@@ -504,6 +504,44 @@ class FieldNamesConformanceTest {
   }
 
   @Test
+  void aQuotedItemDoesNotHideOtherBadReferencesInTheList() {
+    var design = new Design("song dawn { voices = [\"oops\", pealx, dawn] }\nbell peal {}");
+    var findings = design.findings();
+    assertEquals(
+        List.of("quoted_word", "unknown_element", "wrong_kind"),
+        findings.stream().map(f -> f.cause().text()).toList());
+    assertEquals(
+        List.of("AE2004", "AE2530", "AE2530"),
+        findings.stream().map(f -> f.code().text()).toList());
+    var advice = design.advice(findings.get(1), design.text.indexOf("pealx"), "pealx");
+    assertTrue(advice.contains("Write `peal`"), advice);
+    design.advice(findings.getLast(), design.text.lastIndexOf("dawn"), "dawn");
+    assertEquals(List.of("peal"), design.labels(design.text.indexOf("pealx")));
+  }
+
+  @Test
+  void viewsAndProtectionsCanMakeAnElementNameAmbiguous() {
+    for (String kind : List.of("protection", "view")) {
+      String look = kind.equals("view") ? "look = top " : "";
+      var design =
+          new Design(
+              "bell peal {}\n"
+                  + kind
+                  + " peal { "
+                  + look
+                  + "box = { min = [0,0,0] max = [1,1,1] } }\n"
+                  + "song dawn { voices = [pealx] }");
+      var findings = design.findings();
+      assertTrue(findings.stream().anyMatch(f -> f.cause().text().equals("duplicate_name")));
+      var missing =
+          findings.stream().filter(f -> f.code().text().equals("AE2530")).findFirst().orElseThrow();
+      var advice = design.advice(missing, design.text.indexOf("pealx"), "pealx");
+      assertFalse(advice.contains("`peal`"), advice);
+      assertEquals(List.of(), design.at("voices = ["));
+    }
+  }
+
+  @Test
   void syntaxAndAmbiguityTakePrecedenceOverAGuessedTarget() {
     for (var design :
         List.of(

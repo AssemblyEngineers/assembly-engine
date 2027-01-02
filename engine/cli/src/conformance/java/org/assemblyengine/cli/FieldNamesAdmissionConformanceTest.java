@@ -78,6 +78,19 @@ class FieldNamesAdmissionConformanceTest {
   }
 
   @Test
+  void theAssemblySiteFileSuppliesElementsLikeAnyOtherDesignFile() throws Exception {
+    var root = temporary.toRealPath();
+    install(root, component("Checked", API), "missing");
+    Files.writeString(root.resolve("bay/site.ae"), "bell peal {}");
+    Files.writeString(root.resolve(DESIGN), "chime ring { source = peal }");
+    var editor = planner(root).editor(StaleRun.inputs(root), Map.of());
+    assertTrue(
+        editor.diagnostics().stream().noneMatch(item -> item.standing() == Finding.Standing.ERROR),
+        editor::toString);
+    assertEquals(List.of("ring", "peal"), completion(editor, "peal"));
+  }
+
+  @Test
   void onlyTheSelectedAssemblyCanQualifyATarget() throws Exception {
     var root = temporary.toRealPath();
     install(root, component("Checked", API), "missing");

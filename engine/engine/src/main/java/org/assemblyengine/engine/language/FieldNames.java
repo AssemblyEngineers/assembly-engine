@@ -27,7 +27,7 @@ public final class FieldNames {
   }
 
   /// A duplicate or unresolved declaration cannot establish a missing name or a wrong kind.
-  void uncertain(String name) {
+  public void uncertain(String name) {
     ambiguous.add(name);
   }
 

@@ -673,11 +673,16 @@ public final class EditorQueries {
     var cached = names;
     if (cached != null) return cached;
     var found = new FieldNames();
-    for (var declaration : elementHeaders()) {
+    for (var declaration : designHeaders()) {
       Block block = declaration.block();
       var local = designName(block);
-      if (local.contains(".")) continue;
-      found.element(local, block.kind().spelling());
+      String kind = block.kind().spelling();
+      if (kind.equals("view") || kind.equals("protection")) {
+        found.uncertain(local);
+        continue;
+      }
+      if (element(declaration.path(), block).isEmpty()) continue;
+      found.element(local, kind);
       for (var word : localNames(declaration.path(), block)) {
         if (word.names().use() == EditorResult.NameUse.DEFINES) {
           found.define(word.names().scope(), word.text());
@@ -1051,6 +1056,13 @@ public final class EditorQueries {
 
   /// Lists recovered element headers, including a block still being written.
   List<Declaration> elementHeaders() {
+    return designHeaders().stream()
+        .filter(header -> element(header.path(), header.block()).isPresent())
+        .toList();
+  }
+
+  /// Views and protections share the declaration namespace without supplying element targets.
+  private List<Declaration> designHeaders() {
     var libraries =
         result.metadata().map(metadata -> metadata.libraries().keySet()).orElse(Set.of());
     return documents.entrySet().stream()
@@ -1058,7 +1070,6 @@ public final class EditorQueries {
         .flatMap(entry ->
             entry.getValue().blocks().stream()
                 .filter(block -> !designName(block).contains("."))
-                .filter(block -> element(entry.getKey(), block).isPresent())
                 .map(block -> new Declaration(entry.getKey(), block)))
         .toList();
   }
