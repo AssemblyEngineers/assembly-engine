@@ -6,7 +6,8 @@ import java.nio.file.Path;
 /// file address without a drive, so a fixed `file:///site` names a folder only elsewhere.
 final class SiteFolder {
   static final Path PATH = Path.of("/site").toAbsolutePath();
-  static final String URI = PATH.toUri().toString();
+  // The address of a path ends with a slash if a folder is there, and a machine may have this one.
+  static final String URI = PATH.getRoot().toUri() + "site";
 
   private SiteFolder() {}
 }

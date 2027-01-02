@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,7 +23,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -201,40 +199,20 @@ class SolveCommandTest {
 
   @Test
   void packagedCommandRunsRegisteredSolverAndReleasesOwnership() throws Exception {
-    SourceLauncher.assumeRunnable();
     install();
     Files.writeString(site.resolve("solve-done"), "");
     Path engine = Path.of("..").toAbsolutePath().normalize();
-    String modules =
+    var arguments =
         List.of(
-                "cli",
-                "authoring",
-                "authoring-api",
-                "lsp",
-                "serve",
-                "workspace",
-                "engine",
-                "canonical-json",
-                "extension-api",
-                "logging",
-                "sync-protocol",
-                "world")
-            .stream()
-            .map(name -> engine.resolve(name + "/build/libs/" + name + ".jar").toString())
-            .collect(Collectors.joining(File.pathSeparator));
-    modules += File.pathSeparator + engine.resolve("cli/build/library-jars");
+            "--json",
+            "solve",
+            "bay.track",
+            "--component",
+            "fixture.transport",
+            "--solver",
+            "route");
     var process =
-        new ProcessBuilder(
-                engine.resolveSibling("bin").resolve("ae-java").toString(),
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                modules,
-                "--json",
-                "solve",
-                "bay.track",
-                "--component",
-                "fixture.transport",
-                "--solver",
-                "route")
+        new ProcessBuilder(SourceLauncher.command(engine, arguments))
             .directory(site.toFile())
             .start();
     assertTrue(process.waitFor(30, TimeUnit.SECONDS));
