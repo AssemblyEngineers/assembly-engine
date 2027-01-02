@@ -200,7 +200,11 @@ class SyntaxMessagesConformanceTest {
         "cells grade { rows = [{ sides = [ x = 1 }, { x = 2 }] }, { area = 3 }] }",
         "cells grade {\n  box = [\n    min = [0, 0]\n    max = [1, 1]\n  }\n  area = 1\n}",
         "cells grade {\n  points = [[0, 1], [2, 3 # last\n  area = 1\n}",
-        "cells grade {\n  min = [0, 0, -\n  max = 4\n}"
+        "cells grade {\n  min = [0, 0, -\n  max = 4\n}",
+        "cells grade {\n  names = [north, south\n  pulse { area = 1 }\n}",
+        "cells grade {\n  names = [north\n  pulse { area = 1 }\n}",
+        "cells grade {\n  min = [0, 0, 0\n  pulse high\n  area = 1\n}",
+        "cells grade {\n  min = [0, 0, 0\n  pulse 4 { area = 1 }\n}"
       })
   void anotherMistakeInsideAListIsNotAMissingBracket(String source) {
     byte[] bytes = source.getBytes(StandardCharsets.UTF_8);

@@ -268,7 +268,14 @@ final class SourceExplanations {
             UnclosedList.at(
                 significantBefore(document, document.source().length()),
                 significantBefore(document, at.offset()).size()))
+        .filter(list -> startsOnLineOfFailure(explainer, at, list))
         .filter(list -> readsOnWhenClosed(explainer, at, list));
+  }
+
+  /// A name on an earlier line can be the last item of the list, in front of a block that lacks its
+  /// own name. A `]` before it would take the item out of the list.
+  private static boolean startsOnLineOfFailure(Explainer explainer, Located at, UnclosedList list) {
+    return explainer.line(at.path(), list.next().start()) == explainer.line(at.path(), at.offset());
   }
 
   /// Something else can be wrong inside the list, such as a comment where none may stand. The
