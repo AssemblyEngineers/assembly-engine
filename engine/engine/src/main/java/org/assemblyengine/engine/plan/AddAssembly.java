@@ -148,8 +148,12 @@ public final class AddAssembly {
     }
     if (record.shares().containsKey(added.name())) {
       return refused(
-          "Assembly " + added.name() + " still has published protections. Run ae world drop-protections"
-              + " --assembly " + added.name() + " --preview.");
+          "Assembly "
+              + added.name()
+              + " still has published protections. Run ae world drop-protections"
+              + " --assembly "
+              + added.name()
+              + " --preview.");
     }
     var history = SharedHistory.read(views.getFirst());
     history.verify();
@@ -196,7 +200,9 @@ public final class AddAssembly {
         new JsonObject(changes),
         List.of(
             preview.deletionNotice(),
-            "Apply " + decision.existing() + " again before sharing its earlier cells. "
+            "Apply "
+                + decision.existing()
+                + " again before sharing its earlier cells. "
                 + AssemblyCommands.planAndApply(decision.existing()),
             "Later work will depend on shared cells. Undoing a conversion will be refused once sharing is enabled.",
             "Earlier boxes stay protected until "
@@ -306,7 +312,9 @@ public final class AddAssembly {
     lines.add(new String(header, StandardCharsets.UTF_8).stripTrailing());
     lines.add("File changes");
     var files = (JsonObject) member(changes, "files");
-    files.members().forEach((file, change) -> lines.add(ScalarText.printable(file) + " " + json(change)));
+    files
+        .members()
+        .forEach((file, change) -> lines.add(ScalarText.printable(file) + " " + json(change)));
     if (changes.members().containsKey("protections")) {
       lines.add("Features " + json(member(changes, "features")));
       var boxes = (JsonObject) member(changes, "protections");
@@ -315,7 +323,8 @@ public final class AddAssembly {
       lines.add("Earlier boxes still protected " + json(member(boxes, "retained")));
     }
     var warnings = (JsonArray) member(preview, "warnings");
-    for (var warning : warnings.elements()) lines.add(ScalarText.printable(((JsonString) warning).value()));
+    for (var warning : warnings.elements())
+      lines.add(ScalarText.printable(((JsonString) warning).value()));
     if (!confirmed) {
       var next = command() + " --confirm " + fingerprint.text();
       fields.put("next", new JsonString(next));
