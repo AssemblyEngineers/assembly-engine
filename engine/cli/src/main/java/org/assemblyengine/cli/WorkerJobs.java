@@ -699,12 +699,28 @@ final class WorkerJobs implements Worker.Jobs {
       Name element,
       ToolBinding binding,
       List<Name> dataFiles) {
-    return run(site, solve, solver, problem, element, binding, dataFiles, Map.of());
+    return solved(site, solve, solver, problem, element, binding, dataFiles, Map.of());
   }
 
-  /// Captures the store with the files earlier jobs of a run staged standing in place of those on
-  /// disk, then invokes the solver.
+  /// The run of a helper process, with the files earlier jobs of a run staged standing in place of
+  /// those on disk. A full heap there ends with words for the saved report.
   static JobEnd run(
+      Path site,
+      SolveJob solve,
+      OfferedSolver solver,
+      WorkerProblem problem,
+      Name element,
+      ToolBinding binding,
+      List<Name> dataFiles,
+      Map<String, byte[]> staged) {
+    JobEnd end = solved(site, solve, solver, problem, element, binding, dataFiles, staged);
+    return solve.thrown().filter(FullHeap::is).isPresent()
+        ? new JobEnd.Failed(FullHeap.SOLVER)
+        : end;
+  }
+
+  /// Captures the store and makes the solver's one call, as both kinds of run do.
+  private static JobEnd solved(
       Path site,
       SolveJob solve,
       OfferedSolver solver,
