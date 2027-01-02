@@ -58,7 +58,7 @@ final class Jar {
   // A block pack's data, read from no other entry.
   private static final String FAMILIES_FILE = "families.json";
   private static final String CLASS = ".class";
-  private static final ComponentVersion TEMPLATE_LEVEL = new ComponentVersion(0, 5, 34);
+  private static final ComponentVersion TEMPLATE_LEVEL = new ComponentVersion(0, 5, 36);
   private static final List<String> MEMBERS = List.of("id", "api", "requires", "exports", "entry");
   private static final List<String> OPTIONAL_MEMBERS =
       List.of("authoring", "studio", "minimumVersions", "compatibleSince");

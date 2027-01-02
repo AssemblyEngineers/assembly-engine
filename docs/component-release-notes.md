@@ -1,5 +1,13 @@
 # Component compatibility release notes
 
+## After Assembly Engine 0.7.0
+
+Libraries that use templates require the first release of `ae` carrying extension API
+0.5.36. Set `"api": "0.5.36"` in `component.json` before publishing. Older engines
+refuse the component with `AE8006`. The new engine also refuses a template library
+that declares a lower level. Update `ae` and Studio together before opening a design
+with templates.
+
 ## Assembly Engine 0.7.0
 
 Update `ae` first. This is the first Engine release that reads
