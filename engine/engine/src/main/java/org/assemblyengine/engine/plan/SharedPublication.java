@@ -62,11 +62,13 @@ public final class SharedPublication {
       }
       if (!present(publication.marker)) return new Outcome.Done<>(false);
       try (var _ = StoreLocks.recoverSharedPublication(world)) {
+        // A committed publication can outlive the history it was checked against.
+        SharedHistory.read(world).verify();
         publication.recover();
       }
       return new Outcome.Done<>(true);
     } catch (Refusal invalid) {
-      return refused(invalid.path().orElseThrow(), invalid.reason());
+      return refused(invalid.path().orElse(IndexReader.directory(opened)), invalid.reason());
     } catch (PendingOperation.InvalidReceipt invalid) {
       return refused(invalid.path(), invalid.reason());
     } catch (WorldView.Invalid invalid) {

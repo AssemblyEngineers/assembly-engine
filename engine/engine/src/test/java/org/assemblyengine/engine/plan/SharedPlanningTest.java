@@ -1594,6 +1594,42 @@ class SharedPlanningTest {
     assertTrue(ProtectionsFile.read(acting) instanceof Reading.Refused<?>);
   }
 
+  /// A durable publication still needs the history that justified its protections.
+  @Test
+  void refusesPublicationRecoveryWithADamagedHistoryHead() throws IOException {
+    installUnchangedDesign();
+    publish();
+    protect("amber", 4, "");
+    interruptPublication();
+    var head = root.resolve(IndexReader.directory(acting)).resolve("heads/r-000000000001.json");
+    var original = Files.readAllBytes(head);
+    Files.writeString(head, "{}");
+    assertSettlementRefusesWithoutChanges(head);
+    Files.write(head, original);
+    settle(root);
+    assertFalse(Files.exists(root.resolve(SharedPublication.PENDING)));
+  }
+
+  /// Compare every file, including the marker and sources that recovery would consume.
+  private void assertSettlementRefusesWithoutChanges(Path damaged) throws IOException {
+    var before = storeFingerprints();
+    var refusal = (Outcome.Refused<?>) Engine.settle(acting, "absent.json");
+    var finding = refusal.findings().getFirst();
+    assertEquals("AE4407", finding.code().text());
+    assertEquals(new Place.WholeFile(SiteDirectory.relative(root, damaged)), finding.place());
+    assertEquals(before, storeFingerprints());
+  }
+
+  private Map<Path, JsonString> storeFingerprints() throws IOException {
+    var result = new TreeMap<Path, JsonString>();
+    try (var files = Files.walk(acting.store())) {
+      for (var file : files.filter(Files::isRegularFile).toList()) {
+        result.put(file, fingerprint(file));
+      }
+    }
+    return result;
+  }
+
   /// No damaged source can be substituted by a matching short plan ID or a new comparison.
   @Test
   void refusesDamagedRecoverySourcesBeforeInstallingAnything() throws IOException {
@@ -4814,6 +4850,22 @@ class SharedPlanningTest {
               .id());
       assertTrue(checked(plan()).rows().stream().allMatch(row -> row.before().equals(row.after())));
     }
+  }
+
+  /// The new head is still staged, so the finding must identify the digest file.
+  @Test
+  void reportsTheDamagedStagedHeadDuringRefreshRecovery() throws IOException {
+    interruptRefresh("prepared");
+    var marker = root.resolve(IndexReader.pending(acting));
+    var files = ((JsonObject) fields(marker).get("files")).members();
+    var print = (JsonString) files.get("heads/r-000000000003.json");
+    var staged = marker.resolveSibling("staged").resolve(print.value().substring(7));
+    var original = Files.readAllBytes(staged);
+    Files.writeString(staged, "{}");
+    assertSettlementRefusesWithoutChanges(staged);
+    Files.write(staged, original);
+    settle(root);
+    assertFalse(Files.exists(marker));
   }
 
   /// Damage to the decision or the evidence leaves the marker and prior ownership in place.

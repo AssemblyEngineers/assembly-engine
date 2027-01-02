@@ -241,6 +241,7 @@ public final class IndexFiles {
     private final String path;
     private final String reason;
 
+    /// Keep the evidence path and diagnosis separate for structured settlement findings.
     private Refusal(String path, String reason) {
       super(
           "AE4407 " + path + " " + reason + " After correcting the problem, run ae world settle.");
@@ -940,7 +941,7 @@ public final class IndexFiles {
     }
     var bytes = Files.readAllBytes(file);
     if (!Fingerprint.of(bytes).text().equals(put.fingerprint())) {
-      throw new Refusal(index + "/" + path, "Pending fingerprint differs.");
+      throw new Refusal(SiteDirectory.relative(site, file), "Pending fingerprint differs.");
     }
     return bytes;
   }
