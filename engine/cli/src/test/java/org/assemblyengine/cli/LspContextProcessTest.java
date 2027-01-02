@@ -9,10 +9,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -266,20 +268,45 @@ class LspContextProcessTest {
       boolean alive = process.isAlive();
       String threads = "";
       if (alive) {
-        var dump =
-            new ProcessBuilder(
-                    Path.of(System.getProperty("java.home"), "bin", "jcmd").toString(),
-                    Long.toString(process.pid()),
-                    "Thread.print")
-                .redirectErrorStream(true)
-                .start();
-        threads = new String(dump.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        long self = ProcessHandle.current().pid();
+        Path own = site.resolveSibling(site.getFileName() + "-threads.txt");
+        threads =
+            "SCHEDULER " + jcmd(self, "Thread.vthread_scheduler")
+                + jcmd(self, "Thread.dump_to_file", own.toString())
+                + "\nOWN THREADS " + Files.readString(own)
+                + "\nSERVER THREADS " + jcmd(process.pid(), "Thread.print")
+                + "\nWAITING BYTES " + waitingBytes();
+        Files.delete(own);
         process.destroyForcibly();
       }
       process.waitFor(5, TimeUnit.SECONDS);
       String errors = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
       return "; alive " + alive + "; errors " + errors + "; reader " + reader.getState() + "; "
           + threads;
+    }
+
+    /// How much the server has sent that nobody read. A reader inside its read keeps the lock.
+    private String waitingBytes() {
+      return CompletableFuture.supplyAsync(
+              () -> {
+                try {
+                  return Integer.toString(process.getInputStream().available());
+                } catch (IOException failure) {
+                  return failure.toString();
+                }
+              },
+              work -> Thread.ofPlatform().daemon().start(work))
+          .completeOnTimeout("unknown, the reader holds the stream", 5, TimeUnit.SECONDS)
+          .join();
+    }
+
+    private static String jcmd(long pid, String... words) throws IOException {
+      var command = new ArrayList<String>();
+      command.add(Path.of(System.getProperty("java.home"), "bin", "jcmd").toString());
+      command.add(Long.toString(pid));
+      command.addAll(List.of(words));
+      var answer = new ProcessBuilder(command).redirectErrorStream(true).start();
+      return new String(answer.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     }
 
     private void read() {
