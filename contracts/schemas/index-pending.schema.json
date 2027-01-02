@@ -13,15 +13,15 @@
     },
     {
       "if": {
-        "properties": {"files": {"propertyNames": {"not": {"pattern": "^(heads/|.+\\.claims\\.json$)"}}}}
+        "properties": {"files": {"propertyNames": {"not": {"pattern": "^(heads/[ra]-[0-9]{12}\\.json|.+\\.claims\\.json)$"}}}}
       },
       "then": {"properties": {"before": false}},
       "else": {
         "required": ["before"],
         "properties": {
           "files": {
-            "not": {"propertyNames": {"not": {"pattern": "^heads/"}}},
-            "patternProperties": {"^heads/": {"$ref": "#/$defs/Fingerprint"}}
+            "not": {"propertyNames": {"not": {"pattern": "^heads/[ra]-[0-9]{12}\\.json$"}}},
+            "patternProperties": {"^heads/[ra]-[0-9]{12}\\.json$": {"$ref": "#/$defs/Fingerprint"}}
           }
         }
       }
@@ -42,7 +42,7 @@
   },
   "else": {
     "if": {
-      "properties": {"files": {"propertyNames": {"not": {"pattern": "^(heads/|.+\\.claims\\.json$)"}}}}
+      "properties": {"files": {"propertyNames": {"not": {"pattern": "^(heads/[ra]-[0-9]{12}\\.json|.+\\.claims\\.json)$"}}}}
     },
     "else": {
       "not": {"required": ["receipt"]},
@@ -51,8 +51,8 @@
         "files": {
           "minProperties": 5,
           "propertyNames": {"pattern": "^(manifest\\.json|heads/a-[0-9]{12}\\.json|accepted/a-[0-9]{12}\\.json|.+\\.(own|claims\\.json))$"},
-          "patternProperties": {"^accepted/": {"$ref": "#/$defs/Fingerprint"}},
-          "not": {"propertyNames": {"not": {"pattern": "^accepted/"}}}
+          "patternProperties": {"^accepted/a-[0-9]{12}\\.json$": {"$ref": "#/$defs/Fingerprint"}},
+          "not": {"propertyNames": {"not": {"pattern": "^accepted/a-[0-9]{12}\\.json$"}}}
         }
       }
     }

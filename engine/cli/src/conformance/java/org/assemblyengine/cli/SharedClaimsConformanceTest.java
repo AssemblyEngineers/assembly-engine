@@ -16,8 +16,9 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
-/// Check the public command boundary and the internal shared record schema.
+/// Check the public command boundary, claim files, history heads and pending decision schemas.
 class SharedClaimsConformanceTest {
   @Test
   void refusesAddingAnAssemblyWithoutChangingTheWorld(@TempDir Path root) throws IOException {
@@ -46,6 +47,36 @@ class SharedClaimsConformanceTest {
       assertFalse(Files.exists(root.resolve("loft")));
       assertFalse(Files.exists(store.resolve(".activation-next")));
     }
+  }
+
+  @Test
+  void distinguishesHeadFilesFromDimensionNamespacesInPendingChanges() throws IOException {
+    var schema = SolveConformanceTest.schema("index-pending.schema.json", List.of());
+    var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
+    var rows = Files.readAllLines(path);
+    var json = new ObjectMapper();
+    var apply = rows.get(4).replace("minecraft/overworld/", "heads/overworld/");
+    var removal = rows.get(8).replace("minecraft/overworld/", "heads/overworld/");
+    var ordinary = (ObjectNode) json.readTree(apply);
+    ordinary.remove("before");
+    ordinary.remove("prepared");
+    var files = (ObjectNode) ordinary.get("files");
+    files.remove("heads/r-000000000001.json");
+    files.remove("heads/overworld/r.0.0/c.0.0.claims.json");
+    assertTrue(schema.validate(ordinary).isEmpty());
+    assertTrue(schema.validate(json.readTree(apply)).isEmpty());
+    assertTrue(schema.validate(json.readTree(removal)).isEmpty());
+    assertTrue(
+        schema
+            .validate(
+                json.readTree(rows.get(8).replace("minecraft/overworld/", "accepted/overworld/")))
+            .isEmpty());
+    var missing = json.readTree(removal);
+    ((ObjectNode) missing.get("files")).remove("heads/a-000000000001.json");
+    assertFalse(schema.validate(missing).isEmpty());
+    var removed = json.readTree(removal);
+    ((ObjectNode) removed.get("files")).putNull("heads/a-000000000001.json");
+    assertFalse(schema.validate(removed).isEmpty());
   }
 
   @Test

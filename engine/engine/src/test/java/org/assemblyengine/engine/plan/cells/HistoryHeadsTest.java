@@ -194,6 +194,60 @@ class HistoryHeadsTest {
   }
 
   @Test
+  void offlineDecisionHasTheSameHeadBeforeAndAfterReceiptPublication() throws IOException {
+    first();
+    var directory = entries.resolve(FIRST);
+    Files.delete(directory.resolve("request.json"));
+    var file = directory.resolve("receipt.json");
+    var prepared =
+        fixture
+            .get(1)
+            .replace("\"features\":", "\"dimension\":\"minecraft:overworld\",\"features\":")
+            .replaceFirst("\"index\":\\{[^}]+\\},", "")
+            .replaceFirst("\"request\":.*\"rollback_order\":\\[0\\],", "")
+            .replace("\"stage\":0,", "")
+            .replace("\"state\":\"done\"", "\"state\":\"prepared\"");
+    Files.writeString(file, prepared);
+    var receipt = checked().getFirst();
+    assertTrue(heads.receipt(receipt, HistoryHeads.Transition.APPLY).isEmpty());
+    var decided =
+        receipt.withStatus(new StoredReceipt.Status.Done(Optional.empty())).withIndexAfter(PRINT);
+    var projected = heads.receipt(decided, HistoryHeads.Transition.APPLY).orElseThrow();
+    assertTrue(projected.request().isEmpty());
+    Files.writeString(
+        file,
+        prepared
+            .replace("\"kind\":", "\"index\":{\"after\":\"" + PRINT + "\"},\"kind\":")
+            .replace("\"state\":\"prepared\"", "\"state\":\"done\""));
+    assertArrayEquals(projected.bytes(), apply().bytes());
+  }
+
+  @Test
+  void importedAcceptanceHashesOriginalLocalNamesInTheCheckedWorld() throws IOException {
+    Files.writeString(
+        root.resolve(".ae-world/format.json"),
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"legacy\":{\"acceptances\":1,"
+            + "\"archive\":\""
+            + PRINT
+            + "\",\"assembly\":\"amber\",\"manifest\":\""
+            + PRINT
+            + "\",\"plans\":{},\"receipts\":1},\"world\":\"hall\"}");
+    var imported = new HistoryHeads(OpenedWorld.readAssembly(root, "amber"), ROLES);
+    var shared = acceptance();
+    var ordinary =
+        new IndexAcceptance(
+            PRINT, DIMENSION, FIRST, shared.records(), shared.snapshot(), shared.tick());
+    var head = imported.acceptance(1, ordinary);
+    assertEquals("hall", head.world());
+    assertTrue(head.complete());
+    var original =
+        new String(ordinary.bytes(), UTF_8)
+            .replace("\"after\":\"" + PRINT + "\",", "")
+            .replace("\"amber.a\"", "\"a\"");
+    assertEquals(Fingerprint.of(original.getBytes(UTF_8)), head.body());
+  }
+
+  @Test
   void earlierInverseUsesItsCheckedSelectionAndLeavesTheApplyStable() throws IOException {
     first();
     var first = entries.resolve(FIRST);
@@ -233,6 +287,12 @@ class HistoryHeadsTest {
     assertFalse(unknown.complete());
     assertEquals(List.of("minecraft/overworld/r.0.0/c.0.0.own"), unknown.dependencies());
     assertEquals(unknown.dependencies(), unknown.chunks());
+    var empty =
+        heads
+            .receipt(rollback, new HistoryHeads.Transition(target, Optional.of(Set.of())))
+            .orElseThrow();
+    assertTrue(empty.complete());
+    assertEquals(unknown.chunks(), empty.chunks());
     var selected =
         heads
             .receipt(
