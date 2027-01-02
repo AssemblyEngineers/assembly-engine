@@ -71,28 +71,36 @@ class NamedRowDiagnosticsConformanceTest {
 
   @Test
   void anUnsuffixedHeaderCannotStandForAnElement() {
-    String source = """
+    String source =
+        """
         template chime band {}
         chime dawn = band { each west {} }
         owns dawn { roles = ["core:base"] }
         """;
     var refused = (Outcome.Refused<?>) fixtures.bind(source);
-    assertEquals(List.of("AE2320 unknown_element"), refused.findings().stream()
-        .map(finding -> finding.code().text() + " " + finding.cause().text()).toList());
+    assertEquals(
+        List.of("AE2320 unknown_element"),
+        refused.findings().stream()
+            .map(finding -> finding.code().text() + " " + finding.cause().text())
+            .toList());
   }
 
   @Test
   void uniqueKernelNamesAreReservedButAncillaryBlocksCannotHaveRows() {
-    check("""
+    check(
+        """
         template protection rule { box = { at = [0, 0, 0] size = [1, 1, 1] } }
         protection edge = rule { each west {} }
         template chime edge_west {}
-        """, "AE2707 duplicate_element | 2 west | 3 edge_west");
-    check("""
+        """,
+        "AE2707 duplicate_element | 2 west | 3 edge_west");
+    check(
+        """
         template downgrade warning { code = "AE4090" reason = "example" }
         chime dawn {}
         downgrade dawn = warning { each west {} }
-        """, "AE2709 not_accepted | 3 each");
+        """,
+        "AE2709 not_accepted | 3 each");
   }
 
   @Test

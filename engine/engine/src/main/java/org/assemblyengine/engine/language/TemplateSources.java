@@ -132,6 +132,7 @@ final class TemplateSources {
     return node;
   }
 
+  /// Retain both the source chain and the row identity when replacing a node.
   <T> T copy(Object original, T node) {
     var chain = chain(original);
     if (chain != null) chains.put(new Node(node), chain);

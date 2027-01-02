@@ -243,7 +243,8 @@ class TemplateEditorConformanceTest {
     int use = text.indexOf("dawn_low");
     int low = text.indexOf("pulse low") + "pulse ".length();
     assertEquals(List.of("dawn_high_west", "dawn_low"), labels(query, DESIGN, use));
-    assertEquals(List.of(new EditorQuery.Range(DESIGN, low, low + 3)), query.definition(DESIGN, use));
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, low, low + 3)), query.definition(DESIGN, use));
     assertEquals(
         List.of(new EditorQuery.Range(DESIGN, use, use + 8)),
         query.references(DESIGN, low, EditorQuery.Declaration.OMIT));

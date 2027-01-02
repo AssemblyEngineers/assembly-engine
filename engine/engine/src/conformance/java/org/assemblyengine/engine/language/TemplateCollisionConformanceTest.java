@@ -62,8 +62,7 @@ class TemplateCollisionConformanceTest {
     String declaration = "chime dawn_west_high {}";
     for (String body :
         List.of(
-            "each west { pulse high { count = 1 } }",
-            "pulse high { count = 1 } each west {}")) {
+            "each west { pulse high { count = 1 } }", "pulse high { count = 1 } each west {}")) {
       String written = "template chime band {}\nchime dawn = band { " + body + " }\n";
       checkFindings(
           written + declaration,
