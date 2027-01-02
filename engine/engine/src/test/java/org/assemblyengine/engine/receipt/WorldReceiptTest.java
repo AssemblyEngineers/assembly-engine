@@ -3,20 +3,29 @@ package org.assemblyengine.engine.receipt;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.conversion.ConversionFixture;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
+import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
+import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -132,15 +141,7 @@ class WorldReceiptTest {
     var applied = old.markIndexed(old.complete(prepare(old), done), HASH);
     byte[] original =
         Files.readAllBytes(root.resolve("receipts/" + applied.id() + "/receipt.json"));
-    Files.createDirectories(root.resolve(".ae-world/history"));
-    Files.move(root.resolve("receipts"), root.resolve(".ae-world/history/entries"));
-    Files.writeString(
-        root.resolve(".ae-world/format.json"),
-        "{\"features\":[],\"format\":2,\"legacy\":{\"acceptances\":0,\"archive\":\""
-            + HASH
-            + "\",\"assembly\":\"part\",\"manifest\":null,\"plans\":{},\"receipts\":1},\"world\":\"sample\"}");
-    var layout = WorldLayout.open(root);
-    ConversionFixture.recordWithoutArchive(layout);
+    var layout = importReceipts(1);
     var store = new ReceiptStore(layout);
     try (var _ = IndexFiles.lock(layout)) {
       assertEquals(List.of(applied), checked(store));
@@ -161,5 +162,131 @@ class WorldReceiptTest {
 
   private static JsonValue oldPrefix(byte[] bytes) {
     return ((ReadResult.Accepted) CanonicalJson.read(bytes)).value();
+  }
+
+  private WorldLayout importReceipts(int count) throws IOException {
+    Files.createDirectories(root.resolve(".ae-world/history"));
+    Files.move(root.resolve("receipts"), root.resolve(".ae-world/history/entries"));
+    Files.writeString(
+        root.resolve(".ae-world/format.json"),
+        "{\"features\":[],\"format\":2,\"legacy\":{\"acceptances\":0,\"archive\":\""
+            + HASH
+            + "\",\"assembly\":\"part\",\"manifest\":null,\"plans\":{},\"receipts\":"
+            + count
+            + "},\"world\":\"sample\"}");
+    var layout = WorldLayout.open(root);
+    ConversionFixture.recordWithoutArchive(layout);
+    return layout;
+  }
+
+  private static StoredReceipt apply(ReceiptStore store) throws IOException {
+    var prepared =
+        store.prepare(
+            ReceiptStoreTestSupport.PLAN,
+            ReceiptStoreTestSupport.SERVER,
+            List.of(),
+            ReceiptStoreTestSupport::request);
+    var done = new StoredReceipt.Status.Done(ReceiptStoreTestSupport.done(prepared));
+    return store.markIndexed(store.complete(prepared, done), HASH);
+  }
+
+  private OpenedWorld enableClaims() throws IOException {
+    var format = root.resolve(".ae-world/format.json");
+    Files.write(
+        format, WorldFormat.withFeatures(Files.readAllBytes(format), List.of("shared_claims")));
+    return OpenedWorld.readAssembly(root, "part");
+  }
+
+  private Path file(StoredReceipt receipt, String name) {
+    return root.resolve(".ae-world/history/entries").resolve(receipt.id()).resolve(name);
+  }
+
+  @Test
+  void readsSelectedAndFailedRequestsOnceAndKeepsTheirOriginalNumbers() throws IOException {
+    var store = new ReceiptStore(WorldLayout.open(root));
+    var skipped = apply(store);
+    var target = apply(store);
+    var selected = apply(store);
+    var inverse = store.prepareRollback(target, "sandbox", 1729000, Map.of());
+    var failed = store.complete(inverse, new StoredReceipt.Status.FailedUnanswered());
+    var world = enableClaims();
+    var reader = new ReceiptStore(world);
+    var reads = new ArrayList<Path>();
+    var distant = file(skipped, "request.json");
+    Files.writeString(distant, "{}");
+    var bodies =
+        PhysicalHistoryReads.observe(
+            reads,
+            () ->
+                HistoryReads.planning(
+                    world,
+                    () -> reader.selected(reader.planningMetadata(), Set.of(selected.id()))));
+    assertEquals(List.of(target, selected, failed), bodies);
+    assertEquals(
+        List.of(
+            file(skipped, "receipt.json"),
+            file(target, "receipt.json"),
+            file(selected, "receipt.json"),
+            file(failed, "receipt.json"),
+            file(target, "request.json"),
+            file(selected, "request.json"),
+            file(failed, "request.json")),
+        reads);
+    var metadata = reader.planningMetadata();
+    assertThrows(Abort.class, () -> reader.selected(metadata, Set.of(skipped.id())));
+    assertThrows(Abort.class, () -> reader.selected(metadata.subList(1, 4), Set.of()));
+    assertThrows(Abort.class, () -> reader.selected(metadata, Set.of(ReceiptStore.idOf(5))));
+    Files.delete(distant);
+    assertThrows(Abort.class, () -> reader.selected(metadata, Set.of()));
+  }
+
+  @Test
+  void checksFailedInverseAgainstTheOriginalEvenWhenNeitherWasRequested() throws IOException {
+    var store = new ReceiptStore(WorldLayout.open(root));
+    var target = apply(store);
+    var inverse = store.prepareRollback(target, "sandbox", 1729000, Map.of());
+    var failed = store.complete(inverse, new StoredReceipt.Status.FailedUnanswered());
+    var path = file(failed, "request.json");
+    var changed = Files.readString(path).replace("[0,0,0]", "[1,0,0]");
+    Files.writeString(path, changed);
+    var record = file(failed, "receipt.json");
+    var fingerprint = Fingerprint.of(Files.readAllBytes(path)).text();
+    Files.writeString(
+        record, Files.readString(record).replace(failed.requestFingerprint(), fingerprint));
+    var reader = new ReceiptStore(enableClaims());
+    var metadata = reader.planningMetadata();
+    assertThrows(Abort.class, () -> reader.selected(metadata, Set.of()));
+  }
+
+  @Test
+  void projectsAnImportedReversalAcrossAnUnreadRequest() throws IOException {
+    var old = new ReceiptStore(root);
+    var skipped = apply(old);
+    var target = apply(old);
+    var layout = importReceipts(2);
+    var store = new ReceiptStore(layout);
+    var inverse = store.prepareRollback(target, "sandbox", 1729000, Map.of());
+    var done =
+        store.complete(inverse, new StoredReceipt.Status.Done(ReceiptStoreTestSupport.done(inverse)));
+    store.markIndexed(done, HASH);
+    var world = enableClaims();
+    var reader = new ReceiptStore(world);
+    var expected = checked(reader).subList(1, 3);
+    assertTrue(expected.getFirst().status() instanceof StoredReceipt.Status.RolledBack);
+    var reads = new ArrayList<Path>();
+    var distant = file(skipped, "request.json");
+    Files.writeString(distant, "{}");
+    var selected =
+        PhysicalHistoryReads.observe(
+            reads,
+            () ->
+                HistoryReads.planning(
+                    world, () -> reader.selected(reader.planningMetadata(), Set.of(target.id()))));
+    assertEquals(expected, selected);
+    assertFalse(reads.contains(distant));
+    assertEquals(1, reads.stream().filter(file(target, "request.json")::equals).count());
+    assertTrue(reader.read() instanceof Reading.Refused<?>);
+    var metadata = reader.planningMetadata();
+    assertThrows(Abort.class, () -> reader.selected(metadata, Set.of(skipped.id())));
   }
 }
