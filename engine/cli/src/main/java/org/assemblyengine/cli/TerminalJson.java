@@ -19,8 +19,12 @@ import org.assemblyengine.engine.editor.Explanation;
 final class TerminalJson {
   private TerminalJson() {}
 
-  /// Keep each optional member present, including a null source or root.
   static JsonObject of(TerminalFindings.Explained finding) {
+    return of(finding, false);
+  }
+
+  /// Keep each optional member present, including a null source or root.
+  static JsonObject of(TerminalFindings.Explained finding, boolean fixConfidence) {
     var explanation = finding.explanation();
     var context = finding.context();
     var members = new LinkedHashMap<String, JsonValue>();
@@ -68,7 +72,9 @@ final class TerminalJson {
     members.put(
         "fixes",
         new JsonArray(
-            explanation.fixes().stream().<JsonValue>map(fix -> fix(context, fix)).toList()));
+            explanation.fixes().stream()
+                .<JsonValue>map(fix -> fix(context, fix, fixConfidence))
+                .toList()));
     members.put("root", explanation.root().map(EventJson::finding).orElse(JsonNull.NULL));
     members.put("references", strings(explanation.references()));
     return new JsonObject(members);
@@ -79,17 +85,19 @@ final class TerminalJson {
   }
 
   /// Every edit in one fix addresses the same original files.
-  private static JsonObject fix(FindingContext context, Explanation.Fix fix) {
+  private static JsonObject fix(
+      FindingContext context, Explanation.Fix fix, boolean fixConfidence) {
     var edits =
         fix.edits().stream()
             .<JsonValue>map(edit -> range(context, edit.range(), "text", edit.text()))
             .toList();
-    return new JsonObject(
-        Map.of(
-            "title", new JsonString(fix.title()),
-            "effect", new JsonString(fix.effect()),
-            "preferred", fix.preferred() ? JsonBoolean.TRUE : JsonBoolean.FALSE,
-            "edits", new JsonArray(edits)));
+    var fields = new LinkedHashMap<String, JsonValue>();
+    fields.put("title", new JsonString(fix.title()));
+    fields.put("effect", new JsonString(fix.effect()));
+    fields.put("preferred", fix.preferred() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+    fields.put("edits", new JsonArray(edits));
+    if (fixConfidence) fix.sure().ifPresent(sure -> fields.put("sure", new JsonString(sure)));
+    return new JsonObject(fields);
   }
 
   /// Related places and edits both use an inclusive start and exclusive end.

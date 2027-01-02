@@ -21,10 +21,12 @@ sealed interface BatchLine {
 
   /// One command and the site on which to run it.
   record Request(String id, Path site, List<String> arguments) implements BatchLine {
-    /// The only global flag before a command word is --json.
+    /// Skip the JSON options to find the command before the invocation checks its arguments.
     String command() {
-      int word = arguments.indexOf(Ae.JSON) == 0 ? 1 : 0;
-      return arguments.size() > word ? arguments.get(word) : "";
+      return arguments.stream()
+          .dropWhile(word -> word.equals(Ae.JSON) || word.equals(Ae.FIX_CONFIDENCE))
+          .findFirst()
+          .orElse("");
     }
   }
 

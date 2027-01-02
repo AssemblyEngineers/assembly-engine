@@ -135,11 +135,7 @@ final class ArgumentOrder {
       // The root reads `--json` before any command under it is read, so only the root itself
       // finds it among its own flags.
       boolean json = flags.contains(Ae.JSON) || chosenJson(command);
-      if (flags.contains(Ae.SHORT)
-          && (json || words.isEmpty() || !UsageText.SHORT_COMMANDS.contains(words.getFirst()))) {
-        throw new UsageError(
-            command, Refusal.of(UsageCause.UNKNOWN_OPTION, refusedShort(command, flags, words)));
-      }
+      checkModes(command, flags, words, json);
       if (!json && !words.isEmpty()) {
         if (isHelp(words.getFirst(), words)) {
           info.put(USAGE_HELP_REQUESTED, true);
@@ -160,6 +156,19 @@ final class ArgumentOrder {
             throw new UsageError(command, refusal);
           });
       return false;
+    }
+
+    private static void checkModes(
+        CommandSpec command, Set<String> flags, List<String> words, boolean json) {
+      if (flags.contains(Ae.FIX_CONFIDENCE) && !json) {
+        throw new UsageError(
+            command, Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.confidenceNeedsJson()));
+      }
+      if (flags.contains(Ae.SHORT)
+          && (json || words.isEmpty() || !UsageText.SHORT_COMMANDS.contains(words.getFirst()))) {
+        throw new UsageError(
+            command, Refusal.of(UsageCause.UNKNOWN_OPTION, refusedShort(command, flags, words)));
+      }
     }
 
     /// Why `--short` does not stand where it does.

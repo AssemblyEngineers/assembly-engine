@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /// The same syntax refusal through each command, including the original file and the offered edit.
 class TerminalFindingsConformanceTest {
@@ -200,6 +201,7 @@ class TerminalFindingsConformanceTest {
     assertEquals("beams.txt", explanation.at("/facts/1/value").asString());
     assertTrue(explanation.at("/fixes/0/preferred").asBoolean());
     assertEquals("\"beams.txt\"", explanation.at("/fixes/0/edits/0/text").asString());
+    assertEquals(item, finding(run(command, "--json", "--fix-confidence")));
     for (var mode : List.of("", "--short")) {
       var output = run(command, mode).out();
       assertTrue(output.contains("Did you mean `beams.txt`"), output);
@@ -461,9 +463,11 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
-  void sameFindingInAllForms() throws IOException {
+  void sameFindingInAllFormsForCommandsThatReportTheColon() throws IOException {
     var editor = editor("AE1001");
     for (var command : COMMANDS) {
+      // A lone colon is repairable by fix. Its mixed refusal is checked below.
+      if (command.getFirst().equals("fix")) continue;
       assertEquals(expected("full.txt"), run(command, "").out(), command.toString());
       assertEquals(expected("short.txt"), run(command, "--short").out(), command.toString());
       var finding = finding(run(command, "--json"));
@@ -471,8 +475,49 @@ class TerminalFindingsConformanceTest {
       assertEquals(editor, finding.get("explanation"), command.toString());
       assertEquals(
           Files.readString(CASES.resolve("pulse.ae")), Files.readString(root.resolve(FILE)));
-      assertEquals("  rate = 4", editedLine(finding));
+      assertEquals("  rate= 4", editedLine(finding));
     }
+  }
+
+  @Test
+  void confidenceIsOptionalAndBelongsToEachTestedEdit() throws IOException {
+    Files.writeString(root.resolve("bay/other.ae"), "pulse other { rates = [1 2, 3] }\n");
+    for (var command : COMMANDS) {
+      var plain = run(command, "--json").out().lines().toList();
+      var optedIn = run(command, "--json", "--fix-confidence").out().lines().toList();
+      assertEquals(plain.size(), optedIn.size());
+      assertEquals(plain.subList(0, plain.size() - 1), optedIn.subList(0, optedIn.size() - 1));
+      var expected = JSON.readTree(plain.getLast());
+      var findings = expected.path("findings");
+      assertEquals(2, findings.size(), command.toString());
+      for (var item : findings) {
+        var fix = assertInstanceOf(ObjectNode.class, item.at("/explanation/fixes/0"));
+        assertFalse(fix.has("sure"));
+        boolean colon = item.path("path").asString().equals(FILE);
+        assertEquals(colon, fix.path("preferred").asBoolean());
+        fix.put("sure", colon ? "certain" : "likely");
+      }
+      assertEquals(expected, JSON.readTree(optedIn.getLast()), command.toString());
+      String full = run(command, "").out();
+      assertTrue(full.contains("= help: Certain fix."), full);
+      assertTrue(full.contains("= help: Likely fix. Check before applying."), full);
+      assertEquals(2, run(command, "--short").out().lines().count());
+      assertEquals(
+          Files.readString(CASES.resolve("pulse.ae")), Files.readString(root.resolve(FILE)));
+    }
+  }
+
+  @Test
+  void confidenceDoesNotCarryOverToTheNextFinding() throws IOException {
+    Files.writeString(root.resolve("bay/second.ae"), "pulse second { rate = }\n");
+    var command = COMMANDS.get(2);
+    var plain = JSON.readTree(run(command, "--json").out().lines().toList().getLast());
+    var optedIn =
+        JSON.readTree(run(command, "--json", "--fix-confidence").out().lines().toList().getLast());
+    assertEquals(2, plain.path("findings").size());
+    assertEquals("certain", optedIn.at("/findings/0/explanation/fixes/0/sure").asString());
+    assertTrue(plain.at("/findings/1/explanation/fixes").isEmpty());
+    assertEquals(plain.at("/findings/1"), optedIn.at("/findings/1"));
   }
 
   @Test
@@ -491,7 +536,7 @@ class TerminalFindingsConformanceTest {
     var finding = finding(run(command, "--json"));
     assertEquals(column, finding.path("column").asInt());
     assertEquals(line, finding.at("/explanation/source").asString());
-    assertEquals(line.replace("rate:", "rate ="), editedLine(finding));
+    assertEquals(line.replace("rate:", "rate="), editedLine(finding));
     String repaired = original.replace(line, editedLine(finding));
     assertInstanceOf(
         Outcome.Done.class,
@@ -543,17 +588,25 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
-  void shortIsGlobalAndExclusive() {
+  void findingOptionsAreGlobalAndRequireCompatibleModes() {
     for (var command : COMMANDS) {
       String word = command.getFirst();
-      assertTrue(CaseFiles.run(List.of(word, "--help"), root).out().contains("--short"));
+      String help = CaseFiles.run(List.of(word, "--help"), root).out();
+      assertTrue(help.contains("--short"));
+      assertTrue(help.contains("--json --fix-confidence"));
+      assertTrue(help.contains("certain or likely"));
       for (var invalid :
           List.of(
               List.of("--short", "--short", word),
               List.of("--json", "--short", word),
               List.of("--short", "--json", word),
               List.of("--short=true", word),
-              List.of(word, "--short"))) {
+              List.of(word, "--short"),
+              List.of("--fix-confidence", word),
+              List.of("--short", "--fix-confidence", word),
+              List.of("--json", "--fix-confidence", "--fix-confidence", word),
+              List.of("--json", "--fix-confidence=true", word),
+              List.of("--json", word, "--fix-confidence"))) {
         var run = CaseFiles.run(invalid, root);
         assertEquals(ExitCode.USAGE.status(), run.status(), invalid.toString());
         assertTrue(run.out().isEmpty());
@@ -566,16 +619,18 @@ class TerminalFindingsConformanceTest {
     return Files.readString(CASES.resolve(file)).replace("pulse.ae", FILE);
   }
 
-  private CaseFiles.Run run(List<String> command, String mode) {
-    var run = invoke(command, mode);
+  private CaseFiles.Run run(List<String> command, String... modes) {
+    var run = invoke(command, modes);
     assertEquals(ExitCode.REFUSED.status(), run.status(), command + " " + run.out() + run.err());
     assertEquals("", run.err());
     return run;
   }
 
-  private CaseFiles.Run invoke(List<String> command, String mode) {
+  private CaseFiles.Run invoke(List<String> command, String... modes) {
     var args = new ArrayList<String>();
-    if (!mode.isEmpty()) args.add(mode);
+    for (String mode : modes) {
+      if (!mode.isEmpty()) args.add(mode);
+    }
     args.addAll(command);
     return CaseFiles.run(args, root);
   }

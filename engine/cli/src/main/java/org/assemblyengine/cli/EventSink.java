@@ -46,6 +46,7 @@ final class EventSink {
           + " one with `ae world create`.\n";
 
   private final Rendering rendering;
+  private final boolean fixConfidence;
   private final PrintStream out;
   private final PrintStream err;
   private final InputStream in;
@@ -61,7 +62,7 @@ final class EventSink {
 
   /// Has the findings of this command explained, all with one context for its operation.
   void explainFindings() {
-    explanations = new TerminalFindings();
+    explanations = new TerminalFindings(fixConfidence);
   }
 
   void capture(EditorResult result) {
@@ -86,7 +87,18 @@ final class EventSink {
       PrintStream out,
       PrintStream err,
       OutputStream protocol) {
+    this(rendering, in, out, err, protocol, false);
+  }
+
+  EventSink(
+      Rendering rendering,
+      InputStream in,
+      PrintStream out,
+      PrintStream err,
+      OutputStream protocol,
+      boolean fixConfidence) {
     this.rendering = rendering;
+    this.fixConfidence = fixConfidence;
     this.in = in;
     this.out = out;
     this.err = err;
