@@ -927,7 +927,11 @@ public final class IndexReader {
 
     byte[] bytes = staged == null ? read(site.resolve(shown), shown) : staged;
 
-    if (!Fingerprint.of(bytes).text().equals(listed)) {
+    var digest =
+        staged == null
+            ? HistoryReads.fingerprintAndRelease(site.resolve(shown), bytes)
+            : Fingerprint.of(bytes);
+    if (!digest.text().equals(listed)) {
       throw breaks(
           Cause.FINGERPRINT_MISMATCH,
           shown,

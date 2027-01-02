@@ -311,7 +311,8 @@ public final class ClaimHistory {
       if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
         throw refusal(path, "missing regular file");
       byte[] bytes = HistoryReads.read(file);
-      if (!Fingerprint.of(bytes).text().equals(expected)) throw refusal(path, "wrong fingerprint");
+      if (!HistoryReads.fingerprintAndRelease(file, bytes).text().equals(expected))
+        throw refusal(path, "wrong fingerprint");
       return bytes;
     } catch (Refusal e) {
       throw e;

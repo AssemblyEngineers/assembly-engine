@@ -17,33 +17,55 @@ public final class HistoryReads {
   static final ScopedValue<Consumer<Path>> READ = ScopedValue.newInstance();
   private static final ScopedValue<HistoryReads> LOCKED = ScopedValue.newInstance();
   private final Path store;
+  private final Mode mode;
   private final Map<Path, byte[]> files = new LinkedHashMap<>();
+  private final Map<Path, Fingerprint> released = new LinkedHashMap<>();
   private @Nullable Archive archive;
+
+  /// Planning can release a payload once all of its consumers have used it.
+  private enum Mode {
+    SHARING,
+    PLANNING
+  }
 
   /// The verified inventory of the archive named by the original declaration.
   private record Archive(Path file, Fingerprint expected, UndoArchive.Checked checked) {}
 
-  private HistoryReads(WorldView world) {
+  private HistoryReads(WorldView world, Mode mode) {
     store = world.store();
+    this.mode = mode;
   }
 
   /// Bind only for the duration of a comparison, after acquiring both locks.
   public static <T> T sharing(WorldView world, ScopedValue.CallableOp<T, IOException> operation)
       throws IOException {
-    return ScopedValue.where(LOCKED, new HistoryReads(world)).call(operation);
+    return ScopedValue.where(LOCKED, new HistoryReads(world, Mode.SHARING)).call(operation);
+  }
+
+  /// Only the shared planner knows when a file has served its last reader. Other locked operations
+  /// can still need the original bytes, for instance to finish a pending publication.
+  public static <T> T planning(WorldView world, ScopedValue.CallableOp<T, IOException> operation)
+      throws IOException {
+    return ScopedValue.where(LOCKED, new HistoryReads(world, Mode.PLANNING)).call(operation);
   }
 
   /// Bind the exact files the readers used, without reopening them or reserializing old records.
   /// The caller finishes every check in the same locked scope before taking this snapshot.
   public static Map<String, Fingerprint> inputs(WorldView world) {
-    var history = LOCKED.get();
-    if (!world.store().equals(history.store)) throw new IllegalArgumentException("Wrong world.");
+    return LOCKED.get().snapshot(world);
+  }
+
+  /// A simultaneous reader must see each path either as bytes or as its digest.
+  private synchronized Map<String, Fingerprint> snapshot(WorldView world) {
+    if (!world.store().equals(store)) throw new IllegalArgumentException("Wrong world.");
     var inputs = new LinkedHashMap<String, Fingerprint>();
-    history.files.forEach((file, bytes) ->
+    released.forEach(
+        (file, digest) -> inputs.put(SiteDirectory.relative(world.root(), file), digest));
+    files.forEach((file, bytes) ->
         inputs.put(SiteDirectory.relative(world.root(), file), Fingerprint.of(bytes)));
-    var archive = history.archive;
-    if (archive != null) {
-      inputs.put(SiteDirectory.relative(world.root(), archive.file()), archive.expected());
+    var held = archive;
+    if (held != null) {
+      inputs.put(SiteDirectory.relative(world.root(), held.file()), held.expected());
     }
     return Map.copyOf(inputs);
   }
@@ -61,9 +83,40 @@ public final class HistoryReads {
     var bytes = files.get(file);
     if (bytes == null) {
       bytes = disk(file);
-      files.put(file, bytes);
+      var digest = released.get(file);
+      if (digest == null) {
+        files.put(file, bytes);
+      } else if (!digest.equals(Fingerprint.of(bytes))) {
+        throw new IOException("History changed during planning at " + file);
+      }
     }
     return bytes;
+  }
+
+  /// The final reader of a companion or chunk also checks its fingerprint. Keep that digest instead
+  /// of hashing a second time. A later read must match the first reader's bytes.
+  public static Fingerprint fingerprintAndRelease(Path file, byte[] bytes) {
+    var digest = Fingerprint.of(bytes);
+    if (LOCKED.isBound() && LOCKED.get().mode == Mode.PLANNING)
+      LOCKED.get().releaseFile(file, bytes, digest);
+    return digest;
+  }
+
+  private synchronized void releaseFile(Path file, byte[] bytes, Fingerprint digest) {
+    if (files.remove(file, bytes)) released.put(file, digest);
+  }
+
+  /// Candidate solves can still need the complete receipt and request sequence. After the last
+  /// candidate, placement and plan writing use only the checked projection.
+  public static void finishPlanning() {
+    var history = LOCKED.get();
+    if (history.mode != Mode.PLANNING) throw new IllegalStateException("Expected shared planning.");
+    history.releaseRemaining();
+  }
+
+  private synchronized void releaseRemaining() {
+    files.forEach((file, bytes) -> released.put(file, Fingerprint.of(bytes)));
+    files.clear();
   }
 
   /// Keep only the verified inventory of a streamed archive. The payload may be much larger than

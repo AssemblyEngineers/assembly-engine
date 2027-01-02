@@ -496,7 +496,7 @@ public final class Planner {
               new Planner(
                   acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
           var comparison =
-              HistoryReads.sharing(
+              HistoryReads.planning(
                   acting, () -> planner.compileShared(views, acting, snapshot, registry, stage));
           return work.finish(comparison);
         });
@@ -765,6 +765,7 @@ public final class Planner {
                     ProtectionShare.from(view.assembly(), candidate.input().site()));
                 return candidate;
               });
+      HistoryReads.finishPlanning();
       var claims = ClaimPlan.compare(projection, design, index);
       var writes =
           claims.cells().stream()

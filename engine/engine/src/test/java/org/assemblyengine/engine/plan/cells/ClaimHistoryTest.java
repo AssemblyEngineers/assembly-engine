@@ -708,6 +708,60 @@ class ClaimHistoryTest {
         reads.stream().sorted().toList());
   }
 
+  /// Claim replay consumes both kinds of companion. A later solver may still need the receipt.
+  @Test
+  void releasesCheckedPayloadsDuringPlanningAndRefusesChangedBytes() throws IOException {
+    var receipt = entries.resolve(FIRST).resolve("receipt.json");
+    var companions =
+        List.of(
+            entries.resolve(FIRST).resolve("claims.json"),
+            ownership.resolve(CHUNK.path()),
+            ownership.resolve(CHUNK.claimsPath()));
+    try (var _ = IndexFiles.planningLock(world);
+        var _ = StoreLocks.sharedPlan(world)) {
+      HistoryReads.planning(
+          world,
+          () -> {
+            assertTrue(PendingOperation.read(world).isEmpty());
+            assertEquals(Map.of(P, hidden), readLocked());
+            var inputs = HistoryReads.inputs(world);
+            for (var file : companions) {
+              var bytes = Files.readAllBytes(file);
+              assertEquals(Fingerprint.of(bytes), inputs.get(root.relativize(file).toString()));
+              assertArrayEquals(bytes, HistoryReads.read(file));
+              Files.writeString(file, "changed");
+              assertThrows(IOException.class, () -> HistoryReads.read(file));
+            }
+            var original = Files.readAllBytes(receipt);
+            Files.writeString(receipt, "changed");
+            assertArrayEquals(original, HistoryReads.read(receipt));
+            HistoryReads.finishPlanning();
+            assertThrows(IOException.class, () -> HistoryReads.read(receipt));
+            assertEquals(inputs, HistoryReads.inputs(world));
+            return null;
+          });
+      assertArrayEquals(Files.readAllBytes(receipt), HistoryReads.read(receipt));
+    }
+  }
+
+  /// Preflight and recovery can need the bytes again even after a complete replay.
+  @Test
+  void keepsTheOriginalBytesOutsidePlanning() throws IOException {
+    var file = entries.resolve(FIRST).resolve("claims.json");
+    var bytes = Files.readAllBytes(file);
+    try (var _ = IndexFiles.planningLock(world);
+        var _ = StoreLocks.sharedPlan(world)) {
+      HistoryReads.sharing(
+          world,
+          () -> {
+            assertEquals(Map.of(P, hidden), readLocked());
+            Files.writeString(file, "changed");
+            assertArrayEquals(bytes, HistoryReads.read(file));
+            return null;
+          });
+    }
+  }
+
   @Test
   void preservesHiddenClaimsAndIgnoresFailedProposals() throws IOException {
     assertEquals(Map.of(P, hidden), read());
