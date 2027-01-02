@@ -22,7 +22,9 @@ jobs:
       matrix:
         include:
           - part: editor
-            tasks: ":cli:test --tests 'A*' --tests 'B*' --tests 'C*' --tests 'E*' --tests 'H*' --tests 'I*' --tests 'J*' --tests 'K*' --tests 'L*'"
+            # Java on Windows replaces a pattern such as A* with the files it matches, so each one
+            # starts with the package.
+            tasks: ":cli:test --tests 'org.assemblyengine.cli.A*' --tests 'org.assemblyengine.cli.B*' --tests 'org.assemblyengine.cli.C*' --tests 'org.assemblyengine.cli.E*' --tests 'org.assemblyengine.cli.H*' --tests 'org.assemblyengine.cli.I*' --tests 'org.assemblyengine.cli.J*' --tests 'org.assemblyengine.cli.K*' --tests 'org.assemblyengine.cli.L*'"
     name: ${{ matrix.part }}
     runs-on: windows-2025
     timeout-minutes: 40
