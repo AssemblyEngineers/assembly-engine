@@ -71,6 +71,16 @@ final class Shapes {
         .map(corners -> new Box(corners.min(), corners.max()));
   }
 
+  /// Write the coordinates in the language's x, y, z order.
+  static ListValue position(Position point) {
+    return new ListValue(
+        0,
+        List.of(
+            new IntegerValue(0, Long.toString(point.x())),
+            new IntegerValue(0, Long.toString(point.y())),
+            new IntegerValue(0, Long.toString(point.z()))));
+  }
+
   /// Whether a record with exactly one `min` and one `max`, each a position, has its `min` above
   /// its `max` on an axis. Only the binding stage asks, to refuse such a box.
   static boolean inverted(RecordValue record) {
