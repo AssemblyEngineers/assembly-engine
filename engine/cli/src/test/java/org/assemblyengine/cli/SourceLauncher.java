@@ -8,8 +8,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.condition.OS;
 
-/// Starts `ae` as a program of its own from the jars of this checkout, with the options of the
-/// packaged one.
+/// Starts `ae` as a program of its own from the jars of this checkout.
 final class SourceLauncher {
   private static final List<String> MODULES =
       List.of(
@@ -40,7 +39,7 @@ final class SourceLauncher {
             .collect(Collectors.joining(File.pathSeparator));
     var command = new ArrayList<String>();
     if (OS.WINDOWS.isCurrentOs()) {
-      // Windows cannot start the launcher, a shell script, so Java gets the same options from here.
+      // Windows cannot start the launcher, a shell script, so Java is started without it.
       command.add(java);
       if (arguments.contains("solve")) {
         command.add("--enable-native-access=org.assemblyengine.cli");
