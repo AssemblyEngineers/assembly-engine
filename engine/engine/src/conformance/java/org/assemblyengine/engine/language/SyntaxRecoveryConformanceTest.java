@@ -166,6 +166,11 @@ class SyntaxRecoveryConformanceTest {
         points(findings));
     var context = new FindingContext(FindingContext.sources(files));
     var missing = context.explain(findings.get(1));
+    assertEquals(
+        "The file cannot be read as the .ae language: unexpected_character.",
+        findings.get(1).message());
+    assertEquals(
+        "The file cannot be read as the .ae language: unexpected_end.", findings.get(2).message());
     var member = missing.primary().orElseThrow();
     int start = range(text, "pitch = }").start();
     assertEquals(new Range(A, start, start + 5), member.range());

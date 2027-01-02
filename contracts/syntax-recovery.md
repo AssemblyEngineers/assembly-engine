@@ -200,3 +200,22 @@ limit at and just beyond its boundary, including multibyte input and several
 broken blocks sharing the file budget. Record median and maximum trial time
 outside the compiler. The earlier script's 66 correct edits and 14 withheld
 out of 80 trials are a comparison, not a quota.
+
+## Measurements
+
+Across the four formatted examples, dropping punctuation produced 12 correct
+edits, no wrong edits and 120 withheld cases. Keep the proposed limits. These
+measurements cover the offered edits only. Brackets and commas remain manual.
+
+On the test machine, replace the first member separator with a colon. After
+100 warmups, take 501 samples per case. Times are median and maximum in
+microseconds. The clean read charged zero trial bytes in both cases.
+
+| Example | Input bytes | Trial bytes | Clean read | Slipped read and explanation | Trial alone |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Largest formatted example, templates/positions | 512 | 150 | 19.4 / 561.0 | 81.4 / 5604.3 | 10.7 / 1291.7 |
+| Long data path, hall.ae | 10075 | 10074 | 40.1 / 97.8 | 180.6 / 805.5 | 68.8 / 201.9 |
+
+Trial time starts after recovery with a fresh budget. The slipped read includes
+the strict read, recovery and explanation. These are observations, not time
+limits. The byte and candidate limits govern whether an edit can be offered.

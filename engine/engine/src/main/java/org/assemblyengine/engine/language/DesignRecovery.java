@@ -117,8 +117,9 @@ final class DesignRecovery {
         marks.add(mark(source, next, brace.nextEnd(), "Next block"));
       }
     }
+    String expectation = marks.isEmpty() ? failure.expectation() : "";
     return new Finding.Plain(
-        Code.SYNTAX, cause, Positions.at(source, offset), failure.expectation(), "", marks);
+        Code.SYNTAX, cause, Positions.at(source, offset), expectation, "", marks);
   }
 
   private static Origin mark(SourceText source, int start, int end, String label) {
