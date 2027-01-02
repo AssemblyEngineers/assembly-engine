@@ -136,7 +136,7 @@ class SharedClaimsConformanceTest {
   }
 
   @Test
-  void settlementCannotPublishAnInterruptedActivation(@TempDir Path root) throws IOException {
+  void settlementRefusesADamagedActivation(@TempDir Path root) throws IOException {
     Path store = PendingSolveSite.installWorld(root, "");
     Files.writeString(store.resolve(".activation-pending"), "pending");
     var before = CaseFiles.read(root);

@@ -131,11 +131,22 @@ public final class SharedWriter {
   /// A durable result or pending decision needs no server. Only a prepared key needs lookup.
   public static Outcome<List<StoredReceipt>> recover(OpenedWorld opened, String serversFile)
       throws IOException {
+    return recoverWithStatus(opened, serversFile).map(Recovery::receipts);
+  }
+
+  /// The status describes this attempt, independently of earlier receipts in the same world.
+  public record Recovery(boolean changed, List<StoredReceipt> receipts) {}
+
+  /// Keep the same lock across verification, any lookup and the final receipt inventory.
+  public static Outcome<Recovery> recoverWithStatus(OpenedWorld opened, String serversFile)
+      throws IOException {
     try (var lock = IndexFiles.sharedLock(opened, FileDurability.SYSTEM)) {
       var store = new ReceiptStore(opened);
-      var unfinished = lock.recover(new SharedRefresh());
-      if (unfinished.isEmpty()) return store.checked();
-      var receipt = unfinished.orElseThrow();
+      var recovery = lock.recoverWithStatus(new SharedRefresh());
+      if (recovery.unfinished().isEmpty()) {
+        return store.checked().map(rows -> new Recovery(recovery.hadWork(), rows));
+      }
+      var receipt = recovery.unfinished().orElseThrow();
       if (receipt.status() instanceof StoredReceipt.Status.Prepared) {
         var lookup = Reconciler.lookupShared(opened.root(), serversFile, store, receipt);
         if (lookup instanceof Outcome.Refused<StoredReceipt.Status> refused)
@@ -147,7 +158,7 @@ public final class SharedWriter {
       if (receipt.status() instanceof StoredReceipt.Status.Done) {
         Planner.publishSharedWrite(lock, receipt);
       }
-      return store.checked();
+      return store.checked().map(rows -> new Recovery(true, rows));
     }
   }
 }

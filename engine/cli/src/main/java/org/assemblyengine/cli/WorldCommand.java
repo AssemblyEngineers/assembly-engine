@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.WorldSettlement;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.world.WorldSubmission;
@@ -81,6 +82,19 @@ final class WorldCommand {
         directory,
         events,
         WorldLayout::discoverForSettlement,
+        layout -> {
+          events.inWorld(layout.root());
+          return operation.run(layout);
+        });
+  }
+
+  /// Settlement can address a closed root before attempting ordinary discovery.
+  static ExitCode runWorldSettlement(
+      Path directory, EventSink events, Operation<WorldSettlement> operation) {
+    return run(
+        directory,
+        events,
+        WorldSettlement::select,
         layout -> {
           events.inWorld(layout.root());
           return operation.run(layout);

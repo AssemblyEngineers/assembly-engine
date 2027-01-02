@@ -1410,7 +1410,7 @@ public final class Engine {
       throws EngineIoException {
     if (layout instanceof WorldLayout ordinary) return settle(ordinary, servers);
     if (layout instanceof OpenedWorld shared) {
-      return SharedSettlement.settle(shared, servers);
+      return SharedSettlement.settle(shared, servers).map(SharedSettlement.Result::receipts);
     }
     throw new IllegalArgumentException("Expected a validated world.");
   }

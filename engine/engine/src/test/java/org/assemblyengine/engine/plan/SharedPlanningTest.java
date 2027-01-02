@@ -41,6 +41,7 @@ import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.SharedFindingExamples;
 import org.assemblyengine.engine.WorldInspection;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.WorldSettlement;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.apply.SharedWriter;
@@ -2908,8 +2909,7 @@ class SharedPlanningTest {
     var world = WorldLayout.discoverForSettlement(root);
     var settled = Engine.settle(world, "absent.json");
     assertEquals(
-        new Outcome.Done<>(List.of("r-000000000001", "r-000000000002", "r-000000000003")),
-        settled);
+        new Outcome.Done<>(List.of("r-000000000001", "r-000000000002", "r-000000000003")), settled);
     var marker = root.resolve(IndexReader.pending(acting));
     assertFalse(Files.exists(marker));
     var manifest = Files.readAllBytes(marker.resolveSibling("manifest.json"));
@@ -4788,12 +4788,9 @@ class SharedPlanningTest {
       Files.write(retained, bytes);
     }
     Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
-    var world = WorldLayout.discoverForSettlement(root);
-    var settled = Engine.settle(world, "absent.json");
-    assertEquals(
-        new Outcome.Done<>(List.of("r-000000000001", "r-000000000002", "r-000000000003")),
-        settled);
-    assertEquals(settled, Engine.settle(world, "absent.json"));
+    var settlement = WorldSettlement.select(root);
+    assertEquals(new Outcome.Done<>(true), settlement.settle("absent.json"));
+    assertEquals(new Outcome.Done<>(false), settlement.settle("absent.json"));
     assertFalse(Files.exists(marker));
     try (var files = Files.list(staging)) {
       assertEquals(0, files.count());

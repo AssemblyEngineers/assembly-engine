@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.plan.ActivationFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -120,6 +121,91 @@ class WorldAssemblyChangeConformanceTest {
 
   private static String fingerprint(JsonObject data) {
     return ((JsonString) data.members().get("fingerprint")).value();
+  }
+
+  /// Use the normal command line for recovery and retry, including the final format move.
+  @Test
+  void publicSettlementRecoversEveryActivationPrefix(@TempDir Path work) throws IOException {
+    checkActivationPrefixes(root, work);
+  }
+
+  /// An imported history adds companions, heads, a replacement manifest and a scope removal.
+  @Test
+  void publicSettlementRecoversImportedHistoryAtEveryStep(@TempDir Path work) throws IOException {
+    var world = Files.createDirectory(work.resolve("imported"));
+    var fixtures = PendingSolveSite.FIXTURES;
+    CaseFiles.copy(fixtures.resolve("plan-directory/door-and-floor-removed"), world);
+    CaseFiles.copy(
+        fixtures.resolve("receipt/doorway-twice/receipts/r-000000000001"),
+        world.resolve("receipts/r-000000000001"));
+    CaseFiles.copy(fixtures.resolve("index/merged-doorway/index"), world.resolve("index"));
+    WorldHistoryCases.install(world);
+    Files.delete(world.resolve("bay/doorway.ae"));
+    PendingSolveSite.installSnapshot(world.resolve(".ae-world"));
+    checkActivationPrefixes(world, work);
+  }
+
+  private void checkActivationPrefixes(Path world, Path work) throws IOException {
+    var original = Files.createDirectory(work.resolve("original"));
+    CaseFiles.copy(world, original);
+    var preview = run(world, "--json " + ADD + " --preview", 0);
+    var confirmation = json.readTree(preview.out()).path("next").asString();
+    run(world, confirmation.substring(3) + " --json", 0);
+    var expected = CaseFiles.read(world);
+    int targets = 0;
+    for (int installed = 0; installed <= targets; installed++) {
+      var interrupted = Files.createDirectory(work.resolve("world-" + installed));
+      CaseFiles.copy(original, interrupted);
+      targets = ActivationFixture.interrupt(interrupted, installed);
+      var before = CaseFiles.read(interrupted);
+      var inspection = CaseFiles.run(List.of("world", "inspect"), interrupted);
+      assertEquals(0, inspection.status(), inspection::printed);
+      assertTrue(inspection.out().contains("ae world settle"), inspection::printed);
+      var nested = CaseFiles.run(List.of("world", "settle"), interrupted.resolve("bay"));
+      assertEquals(1, nested.status(), nested::printed);
+      assertTrue(nested.printed().contains("ae world settle"), nested::printed);
+      var conversion = CaseFiles.run(List.of("world", "recover"), interrupted);
+      assertEquals(1, conversion.status(), conversion::printed);
+      assertTrue(conversion.printed().contains("ae world settle"), conversion::printed);
+      CaseFiles.assertSameFiles(before, CaseFiles.read(interrupted));
+      var recovered = CaseFiles.run(List.of("world", "settle"), interrupted);
+      assertEquals(0, recovered.status(), recovered::printed);
+      assertEquals("World settled.\n", recovered.out());
+      CaseFiles.assertSameFiles(expected, CaseFiles.read(interrupted));
+      var retry = CaseFiles.run(List.of("world", "settle"), interrupted);
+      assertEquals(0, retry.status(), retry::printed);
+      assertEquals("Nothing to do.\n", retry.out());
+      var jsonRetry = CaseFiles.run(List.of("--json", "world", "settle"), interrupted);
+      assertEquals(0, jsonRetry.status(), jsonRetry::printed);
+      assertEquals(
+          "{\"command\":\"world settle\",\"event\":\"started\"}\n"
+              + "{\"event\":\"finished\",\"result\":\"idle\"}\n",
+          jsonRetry.out());
+      CaseFiles.assertSameFiles(expected, CaseFiles.read(interrupted));
+    }
+  }
+
+  @Test
+  void refusesDamagedOrCompetingActivationBeforeTheFirstMove() throws IOException {
+    ActivationFixture.interrupt(root, 0);
+    for (var path :
+        List.of(
+            ".ae-world/.activation-next/header/assembly.ae",
+            ".ae-world/.activation-pending",
+            ".ae-world/.publish-pending",
+            ".ae-world/.protection-shares-pending",
+            ".ae-world/ownership/pending.json")) {
+      var file = root.resolve(path);
+      var original = Files.exists(file) ? Files.readAllBytes(file) : null;
+      Files.writeString(file, "{}");
+      var before = CaseFiles.read(root);
+      var refusal = CaseFiles.run(List.of("--json", "world", "settle"), root);
+      assertEquals(1, refusal.status(), refusal::printed);
+      assertTrue(refusal.printed().contains("ae world settle"), refusal::printed);
+      CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+      if (original == null) Files.delete(file);
+      else Files.write(file, original);
+    }
   }
 
   @Test

@@ -30,6 +30,8 @@ import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.conversion.evidence.ArchiveEntry;
+import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.language.HeaderWriter;
 import org.assemblyengine.engine.language.Headers;
@@ -47,7 +49,7 @@ import org.jspecify.annotations.Nullable;
 
 /// Activation changes the declaration that normally grants write access. The existing writer locks
 /// cover the check and the decision. Recovery takes those same locks without issuing a world view.
-final class ActivationPublication {
+public final class ActivationPublication {
   private final Path root;
   private final Path store;
   private final Path marker;
@@ -376,6 +378,36 @@ final class ActivationPublication {
     durability.force(root);
     Files.delete(stage);
     durability.force(store);
+  }
+
+  /// Only an exact root with a durable activation may use the existing recovery locks.
+  public static Outcome<Boolean> settle(Path root) throws EngineIoException {
+    try {
+      var publication = new ActivationPublication(root, FileDurability.SYSTEM);
+      if (absent(publication.marker)) return new Outcome.Done<>(false);
+      for (var lock : List.of(INDEX + "lock", ".ae-world/.publish.lock")) {
+        var file = publication.root.resolve(lock);
+        publication.checkParent(file);
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+          return SharedPublication.refused(
+              OpenedWorld.ACTIVATION, "Missing or invalid activation lock " + lock + ".");
+        }
+        publication.requireFile(file);
+      }
+      return new Outcome.Done<>(publication.recover());
+    } catch (Refusal invalid) {
+      if (invalid.path().isPresent()) {
+        return SharedPublication.refused(invalid.path().orElseThrow(), invalid.reason());
+      }
+      return SharedPublication.refused(OpenedWorld.ACTIVATION, invalid.reason());
+    } catch (WorldView.Invalid invalid) {
+      return SharedPublication.refused(
+          invalid.path(), Objects.requireNonNull(invalid.getMessage()));
+    } catch (EngineIoException failure) {
+      throw failure;
+    } catch (IOException failure) {
+      throw new EngineIoException(OpenedWorld.ACTIVATION, "recovering activation", failure);
+    }
   }
 
   /// Recover after restart using only the root, the existing lock files and the recorded bytes.

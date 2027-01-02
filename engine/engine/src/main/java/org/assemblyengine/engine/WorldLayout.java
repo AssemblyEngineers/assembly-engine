@@ -49,6 +49,10 @@ public final class WorldLayout extends WorldView {
   public static Optional<Invalid> conversionRequired(Path directory) {
     try {
       return OpenedWorld.conversionRequired(directory);
+    } catch (Invalid interrupted) {
+      return interrupted.path().equals(OpenedWorld.ACTIVATION)
+          ? Optional.of(interrupted)
+          : Optional.empty();
     } catch (IOException unavailable) {
       return Optional.empty();
     }

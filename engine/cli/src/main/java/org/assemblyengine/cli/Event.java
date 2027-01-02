@@ -87,7 +87,7 @@ sealed interface Event {
   record SettleStarted() implements Event {}
 
   /// Every recorded operation has settled.
-  record Settled() implements Event {}
+  record Settled(boolean changed) implements Event {}
 
   /// `ae fmt` began, before it read anything.
   record Started(FormatMode mode) implements Event {}

@@ -538,10 +538,16 @@ public final class OpenedWorld extends WorldView {
   }
 
   /// Check the store before looking for an activation decision beneath it.
-  public static void checkActivation(Path root) throws Invalid {
+  public static boolean activationPending(Path root) throws Invalid {
     checkManagedParent(root, root.resolve(STORE));
-    if (!Files.notExists(root.resolve(ACTIVATION), LinkOption.NOFOLLOW_LINKS)) {
-      throw new Invalid(ACTIVATION, "This version of ae cannot recover an interrupted activation.");
+    return !Files.notExists(root.resolve(ACTIVATION), LinkOption.NOFOLLOW_LINKS);
+  }
+
+  /// Keep even a partially published world closed until settlement completes.
+  public static void checkActivation(Path root) throws Invalid {
+    if (activationPending(root)) {
+      throw new Invalid(
+          ACTIVATION, "Interrupted activation. Run ae world settle at the world root.");
     }
   }
 

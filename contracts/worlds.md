@@ -993,7 +993,7 @@ The `kind` is `world`,
 `convertible`, `interrupted` or `invalid`. For a site return its name
 in `world`, empty assemblies, path `site.ae` and the conversion message.
 For an interruption return the affected path, reason and operation
-(`convert` or `undo`). For an invalid root return its first reason and
+(`convert`, `undo` or `activation`). For an invalid root return its first reason and
 path. Use null for unknown identity or absent reason or operation, and
 empty arrays for absent lists. A world with unsettled work identifies
 the operation and pending path, such as `apply`, `rollback`, `index`
@@ -1004,6 +1004,19 @@ or rollback. Unsettled work blocks planning, applying, rolling back
 and converting. Studio can still open the world for editing, checking
 and solving, including when the server is offline. Those operations
 retain their own input checks and do not require settlement first.
+
+An interrupted activation closes the entire root, including editing,
+checking and solving. While `.ae-world/.activation-pending` exists,
+report `interrupted` with operation `activation`, the marker path,
+unknown world identity, empty assemblies and features, and settlement
+`ae world settle`. Commands that encounter the marker direct the user
+to run that command at the exact world root. Only there may settlement
+resume the recorded activation before ordinary discovery. It uses the
+existing locks and checks the complete decision and retained evidence
+before making changes. Refuse damaged or competing evidence. Recovery
+loads no extension and contacts no server. After successful recovery,
+another settlement with no pending work reports nothing to do.
+
 Use `ae world recover` only for an interrupted conversion or undo.
 That root remains closed until recovery completes. Otherwise set
 `settlement` to null.

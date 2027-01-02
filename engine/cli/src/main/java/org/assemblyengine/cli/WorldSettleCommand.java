@@ -1,7 +1,6 @@
 package org.assemblyengine.cli;
 
 import java.nio.file.Path;
-import org.assemblyengine.engine.Engine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -19,13 +18,12 @@ final class WorldSettleCommand implements SiteCommand {
 
   @Override
   public ExitCode run(Path root, EventSink events) {
-    return WorldCommand.runSettlement(
+    return WorldCommand.runWorldSettlement(
         root,
         events,
-        layout -> {
+        settlement -> {
           events.emit(new Event.SettleStarted());
-          return SiteCommand.finish(
-              events, Engine.settle(layout, servers), _ -> new Event.Settled());
+          return SiteCommand.finish(events, settlement.settle(servers), Event.Settled::new);
         });
   }
 }

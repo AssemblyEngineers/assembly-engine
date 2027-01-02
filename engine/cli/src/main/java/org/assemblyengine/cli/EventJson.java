@@ -49,7 +49,7 @@ final class EventJson {
       case Event.FixStarted _ -> started("fix");
       case Event.SettleStarted _ -> started("world settle");
       case Event.WorldConversion conversion -> conversion.result();
-      case Event.Settled _ -> object(Map.of("event", text("finished")));
+      case Event.Settled(var changed) -> settled(changed);
       case Event.FixFinished finished -> fixed(finished);
       case Event.FetchStarted started ->
           started("fetch " + started.kind(), "server", text(started.server()));
@@ -123,6 +123,11 @@ final class EventJson {
 
   private static JsonValue stored(Event.Stored stored) {
     return object(Map.of("event", text("finished"), "path", text(stored.path())));
+  }
+
+  /// Keep the existing finished event when work was completed.
+  private static JsonValue settled(boolean changed) {
+    return changed ? object(Map.of("event", text("finished"))) : finished(text("idle"));
   }
 
   private static JsonValue failed(Event.Failed failed) {

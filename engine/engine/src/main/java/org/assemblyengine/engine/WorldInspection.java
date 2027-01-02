@@ -35,7 +35,7 @@ public final class WorldInspection {
   public static JsonObject inspect(Path directory) {
     try {
       Path root = OpenedWorld.checkedDirectory(directory);
-      OpenedWorld.checkActivation(root);
+      if (OpenedWorld.activationPending(root)) return activation();
       try {
         OpenedWorld.checkConversionFence(root);
       } catch (WorldView.Invalid interrupted) {
@@ -51,6 +51,7 @@ public final class WorldInspection {
       return invalid(invalid.path(), invalid.reason());
 
     } catch (WorldView.Invalid invalid) {
+      if (invalid.path().equals(OpenedWorld.ACTIVATION)) return activation();
       return invalid(invalid.path(), Objects.requireNonNull(invalid.getMessage()));
     } catch (IOException failure) {
       return invalid(".", "Could not read the world directory.");
@@ -97,6 +98,18 @@ public final class WorldInspection {
     } catch (IllegalArgumentException invalid) {
       return invalid(ORIGINAL, Objects.requireNonNull(invalid.getMessage()));
     }
+  }
+
+  /// The partial headers cannot establish an identity until the recorded activation is complete.
+  private static JsonObject activation() {
+    return result(
+        "interrupted",
+        OpenedWorld.ACTIVATION,
+        JsonNull.NULL,
+        EMPTY,
+        new JsonString("Interrupted activation."),
+        new JsonString("activation"),
+        new JsonString("ae world settle"));
   }
 
   /// The journal's direction is descriptive. Only recovery may act on its contents.

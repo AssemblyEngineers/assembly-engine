@@ -255,7 +255,8 @@ final class EventSink {
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
       case Event.SharedPlan shared -> sharedPlan(shared);
-      case Event.Settled _ -> out.print("World settled.\n");
+      case Event.Settled(var changed) ->
+          out.print(changed ? "World settled.\n" : "Nothing to do.\n");
       case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
       case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");

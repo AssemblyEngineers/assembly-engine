@@ -232,6 +232,9 @@ public final class IndexFiles {
       Map<String, byte[]> chunks,
       Set<String> removed) {}
 
+  /// A decision or offline proposal can finish locally, leaving no sent receipt for lookup.
+  public record SharedRecovery(boolean hadWork, Optional<StoredReceipt> unfinished) {}
+
   /// A broken decision or inconsistent evidence must stay pending for inspection.
   private static final class Refusal extends IOException {
     private static final long serialVersionUID = 1L;
@@ -295,6 +298,11 @@ public final class IndexFiles {
 
     /// Finish a pending decision. Without one, return a sent receipt that still needs settlement.
     public Optional<StoredReceipt> recover(SharedHistory history) throws IOException {
+      return recoverWithStatus(history).unfinished();
+    }
+
+    /// Report the work observed during the same locked replay.
+    public SharedRecovery recoverWithStatus(SharedHistory history) throws IOException {
       return super.held.files.recoverShared(world(), history);
     }
   }
@@ -669,7 +677,7 @@ public final class IndexFiles {
   }
 
   /// A pending decision is sufficient to finish publication without a plan or a server.
-  private Optional<StoredReceipt> recoverShared(OpenedWorld world, SharedHistory history)
+  private SharedRecovery recoverShared(OpenedWorld world, SharedHistory history)
       throws IOException {
     var site = world.root();
     // Neither side of the index decision can safely settle beside a plan publication.
@@ -695,17 +703,17 @@ public final class IndexFiles {
       verifyAcceptance(world, receipts, pending, history);
       syncJournal(site);
       complete(site, store, receipts, pending);
-      return Optional.empty();
+      return new SharedRecovery(true, Optional.empty());
     }
     verifyShared(world, store, receipts, pending, history);
     syncJournal(site);
     finishShared(site, store, receipts, pending);
-    return Optional.empty();
+    return new SharedRecovery(true, Optional.empty());
   }
 
   /// Check the proposal against the unchanged index without advancing the chain. Only an offline
   /// proposal can be settled as failed merely because its decision is missing.
-  private Optional<StoredReceipt> withoutDecision(
+  private SharedRecovery withoutDecision(
       OpenedWorld world, ReceiptStore store, List<StoredReceipt> receipts, SharedHistory checks)
       throws IOException {
     var history = new ArrayList<>(receipts);
@@ -730,11 +738,11 @@ public final class IndexFiles {
     }
     checks.verifyHeads(world, index, history, null);
     discardStaging(world);
-    if (!unfinished) return Optional.empty();
+    if (!unfinished) return new SharedRecovery(false, Optional.empty());
     var receipt = receipts.getLast();
-    if (!receipt.indexOnly()) return Optional.of(receipt);
+    if (!receipt.indexOnly()) return new SharedRecovery(true, Optional.of(receipt));
     store.complete(receipt, history.getLast().status());
-    return Optional.empty();
+    return new SharedRecovery(true, Optional.empty());
   }
 
   /// Without a durable marker no staged digest can authorize publication.

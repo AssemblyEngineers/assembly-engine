@@ -189,6 +189,7 @@ public final class Conversion {
       throws EngineIoException {
     try {
       Path root = directory.toRealPath();
+      OpenedWorld.checkActivation(root);
       AcceptLock.checkPending(root);
       Path sibling = root.resolveSibling("." + root.getFileName() + Journal.MARKER);
       if (!Files.notExists(Completion.path(root), LinkOption.NOFOLLOW_LINKS)) {
@@ -289,6 +290,7 @@ public final class Conversion {
   /// handling in undo preparation.
   private static Optional<WorldView.Invalid> conflict(Path root) {
     try {
+      OpenedWorld.checkActivation(root);
       WorldLayout.checkOriginal(root);
       AcceptLock.checkPending(root);
       return Optional.empty();
@@ -416,6 +418,7 @@ public final class Conversion {
       throw new IOException("Expected a canonical and unambiguous source directory.");
     }
     Path root = absolute.toRealPath();
+    OpenedWorld.checkActivation(root);
     WorldLayout.checkOriginal(root);
     AcceptLock.checkPending(root);
     if (Files.isRegularFile(root.resolve("world.ae"), LinkOption.NOFOLLOW_LINKS)

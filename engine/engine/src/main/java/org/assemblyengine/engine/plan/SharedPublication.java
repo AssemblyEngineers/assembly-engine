@@ -191,7 +191,7 @@ public final class SharedPublication {
   }
 
   /// Place the finding at the evidence that failed its check, even when it is a staged file.
-  private static Outcome<Boolean> refused(String path, String reason) {
+  static Outcome<Boolean> refused(String path, String reason) {
     return new Outcome.Refused<>(
         List.of(
             new Finding.Named(
