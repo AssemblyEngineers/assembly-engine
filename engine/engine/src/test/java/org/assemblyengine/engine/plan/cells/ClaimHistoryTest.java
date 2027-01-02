@@ -73,6 +73,8 @@ import org.assemblyengine.engine.store.StoredKind;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Failure;
+import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.TransactionRequest;
@@ -1585,6 +1587,80 @@ class ClaimHistoryTest {
     Files.write(old, CanonicalJson.write(new JsonObject(fields)));
     sent(id, PlanData.AIR, PlanData.STONE);
     return new State(PlanData.AIR, List.of(), visible.result(), Optional.of(id), Optional.empty());
+  }
+
+  /// The sole live owner is at P. The failed ordinary request touches a different chunk, so
+  /// replaying its evidence alone leaves the activation boundary empty.
+  private void earlierFailure(String dimension, long written, Position skipped) throws IOException {
+    var earlier = earlierOwner();
+    earlierOwner(SECOND);
+    var directory = entries.resolve(SECOND);
+    var file = directory.resolve("receipt.json");
+    var metadata = fields(Files.readAllBytes(file));
+    var key = ((JsonString) metadata.get("plan_id")).value() + ":" + SECOND;
+    var at = Coordinates.toSync(new Position(256, 1, 1));
+    var request =
+        new TransactionRequest(
+            key,
+            dimension,
+            10,
+            Map.of(),
+            List.of(List.of(new Cell(at, PlanData.STONE, PlanData.AIR))));
+    var bytes = request.toBytes();
+    Files.write(directory.resolve("request.json"), bytes);
+    var print = Fingerprint.of(bytes).text();
+    var failure = new Failure(FailureCode.STOPPED, "stopped", List.of(), 0);
+    var progress = new Progress.Failed(failure, 3, List.of(Coordinates.toSync(skipped)));
+    var answer =
+        new TransactionState(
+            key, new TransactionState.Request.Recorded(print), 1, written, progress);
+    metadata.remove("index");
+    metadata.put("state", new JsonString("failed"));
+    metadata.put("request", new JsonString(print));
+    metadata.put("result", ((ReadResult.Accepted) CanonicalJson.read(answer.toBytes())).value());
+    Files.write(file, CanonicalJson.write(new JsonObject(metadata)));
+    install(FIRST, earlier, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+  }
+
+  /// The failure remains mandatory even when its only surviving neighbor lies outside selection.
+  private void rejectsEarlierFailure(long written, Position skipped, String reason)
+      throws IOException {
+    earlierFailure(DIMENSION, written, skipped);
+    var full = assertThrows(ClaimDesign.Refusal.class, this::read);
+    assertTrue(full.getMessage().contains(reason));
+    try (var _ = IndexFiles.planningLock(world)) {
+      var inventory = inventory();
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts());
+      var seeds = ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts());
+      var failure =
+          assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, seeds));
+      assertEquals(full.getMessage(), failure.getMessage());
+    }
+  }
+
+  @Test
+  void rejectsAnEarlierFailureWithMoreSkippedRestorationsThanWrites() throws IOException {
+    rejectsEarlierFailure(0, new Position(256, 1, 1), "invalid skipped restoration count");
+  }
+
+  @Test
+  void rejectsAnEarlierFailureWithASkippedCellOutsideItsRequest() throws IOException {
+    rejectsEarlierFailure(1, new Position(257, 1, 1), "skipped restoration outside the request");
+  }
+
+  /// A valid protocol dimension with an empty segment cannot identify an ownership directory.
+  @Test
+  void namesTheFailedRequestWithAnUnrepresentableChunkPath() throws IOException {
+    earlierFailure("test:a//b", 1, new Position(256, 1, 1));
+    try (var _ = IndexFiles.planningLock(world)) {
+      var inventory = inventory();
+      var failure =
+          assertThrows(
+              ClaimDesign.Refusal.class,
+              () -> ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts()));
+      assertTrue(failure.getMessage().contains("AE4407"));
+      assertTrue(failure.getMessage().contains(SECOND + "/request.json"));
+    }
   }
 
   /// The first ordinary request is disconnected. The second still establishes the original and the

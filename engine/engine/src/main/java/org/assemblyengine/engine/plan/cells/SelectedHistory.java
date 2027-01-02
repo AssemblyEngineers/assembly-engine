@@ -15,6 +15,7 @@ import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.jspecify.annotations.Nullable;
 
@@ -28,17 +29,25 @@ final class SelectedHistory {
   static Set<Chunk> failedChunks(OpenedWorld world, IndexView index, List<StoredReceipt> selected)
       throws IOException {
     var codec = new HistoryHeads(world, ClaimHistory.roles(index));
+    var directory = new ReceiptStore(world).directory();
     var earlier = new LinkedHashMap<String, StoredReceipt>();
     var chunks = new LinkedHashSet<Chunk>();
     for (var receipt : selected) {
       if (receipt.indexAfter().isEmpty()) {
         var proposal = codec.selected(receipt, transition(receipt, earlier));
-        for (var path : proposal.chunks()) chunks.add(Chunk.parse(path).orElseThrow());
-        for (var path : proposal.dependencies()) chunks.add(Chunk.parse(path).orElseThrow());
+        var request = directory + "/" + receipt.id() + "/request.json";
+        for (var path : proposal.chunks()) chunks.add(failedChunk(request, path));
+        for (var path : proposal.dependencies()) chunks.add(failedChunk(request, path));
       }
       earlier.put(receipt.id(), receipt);
     }
     return chunks;
+  }
+
+  /// A protocol dimension can contain an empty segment that the ownership tree cannot represent.
+  private static Chunk failedChunk(String request, String path) throws Refusal {
+    return Chunk.parse(path)
+        .orElseThrow(() -> refusal(request, "invalid ownership chunk path " + path));
   }
 
   /// Check the closure in both directions. A missing predecessor must not look like an empty cell,
