@@ -1,2 +1,4 @@
 Check the x axis in the overflow finding on line 7. The inclusive
 high x would be 9223372036854775808, one beyond the signed long limit.
+On line 9 the ordinary list grammar rejects the decimal point. Syntax
+precedes binding, so the box check never sees this value.

@@ -112,9 +112,36 @@ class TemplateSyntaxConformanceTest {
   }
 
   @Test
+  void countsTheFirstRecordInAnInputAsLevelOne() {
+    for (String prefix : List.of("template glint dot(at = ", "glint amber = dot(at = ")) {
+      String suffix = prefix.startsWith("template") ? ") {}" : ")";
+      String limit = prefix + "{ n = ".repeat(64) + "1" + " }".repeat(64) + suffix;
+      assertEquals(format(limit), format(format(limit)));
+      String excess = prefix + "{ n = ".repeat(65) + "1" + " }".repeat(65) + suffix;
+      var source = Utf8.decode("a.ae", bytes(excess)).source();
+      var deep = assertInstanceOf(Parser.Result.TooDeep.class, Parser.parseDesign(source));
+      assertEquals(prefix.length() + 64 * "{ n = ".length(), deep.offset());
+    }
+  }
+
+  @Test
+  void keepsQualifiedInstanceNamesAndInputsWhole() {
+    String text =
+        "template glint dot(target = bay.blue) { shade = $target }\n"
+            + "glint bay.amber = dot(target = bay.green)";
+    assertEquals("bay.amber", blocks(text).getLast().name().text());
+    assertTrue(format(text).contains("target = bay.blue"));
+    assertTrue(format(text).contains("target = bay.green"));
+    failure("glint amber { pulse bay.high = note }");
+    failure("glint amber = dot(target = bay.green.extra)");
+  }
+
+  @Test
   void leavesBadPositionItemsForBindingOnlyInInputs() throws IOException {
     String text = Files.readAllLines(FIXTURES.resolve("diagnostics/written.txt")).get(18);
     assertTrue(format(text).contains("at = [1, 2.5, 3]"));
+    String box = Files.readAllLines(FIXTURES.resolve("boxes/written.txt")).get(8);
+    assertEquals(box.indexOf('.'), failure(box));
     failure("glint amber { points = [1, 2.5, 3] }");
     failure("template glint dot(n) { points = [1, 2.5, $n] }");
     failure("template glint dot(n = [1, $n, 3]) {}");

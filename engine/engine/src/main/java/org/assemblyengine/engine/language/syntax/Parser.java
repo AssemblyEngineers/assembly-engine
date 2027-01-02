@@ -285,8 +285,12 @@ public final class Parser {
     // A default must be literal even when it contains a list or a record.
     boolean definition = inDefinition;
     inDefinition = definition && kind == ParametersKind.ARGUMENTS;
+    // A top-level header has the same depth allowance as a member in its block's body.
+    int enclosing = open;
+    open = Math.max(1, open);
     Optional<Value> value =
         peek() == '[' ? list(ListDepth.INPUT).map(item -> item) : value(name.get());
+    open = enclosing;
     inDefinition = definition;
     return value.map(item -> new Parameter(name.get(), Optional.of(item)));
   }
