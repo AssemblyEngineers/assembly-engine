@@ -9,3 +9,4 @@ AE2003 missing | 9 pulse
 AE2004 inverted_box | 11 1 | 11 base | 10 0
 AE2004 inverted_box | 12 1 | 12 2 0
 AE2004 inverted_box | 15 1 | 13 2
+AE2004 inverted_box | 16 1 | 16 base | 10 0

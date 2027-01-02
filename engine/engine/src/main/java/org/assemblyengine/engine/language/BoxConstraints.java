@@ -127,12 +127,13 @@ final class BoxConstraints {
 
   /// Keep axes together so an inverted box has one finding even when several axes are reversed.
   private record Constraint(String member, Form form, List<Axis> axes) {
-    void check(List<Axis> resolved, TemplateSources sources) {
+    boolean check(List<Axis> resolved, TemplateSources sources) {
       for (int i = 0; i < resolved.size(); i++) {
         var axis = resolved.get(i);
         if (form == Form.SIZE) axis.checkSize(sources);
-        else if (axis.inverted(axes.get(i), member, sources)) return;
+        else if (axis.inverted(axes.get(i), member, sources)) return false;
       }
+      return true;
     }
   }
 
@@ -162,7 +163,7 @@ final class BoxConstraints {
     for (var box : target.constraints) {
       if (use == Use.INSTANCE && box.form() == Form.SIZE) continue;
       var resolved = box.axes().stream().map(axis -> axis.bind(call)).toList();
-      box.check(resolved, sources);
+      if (!box.check(resolved, sources)) continue;
       var pending = resolved.stream().filter(Axis::pending).toList();
       if (!pending.isEmpty()) constraints.add(new Constraint(box.member(), box.form(), pending));
     }
