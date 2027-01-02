@@ -23,11 +23,9 @@ import org.assemblyengine.workspace.Workspace;
 /// Answers `textDocument/codeAction` with the fixes of the current compile's diagnostics in the
 /// requested range.
 ///
-/// A fix is an edit the explanation offers because the compile shows it resolves the finding
-/// without a choice only the author can make. Its title says what it changes. It is returned as a
-/// workspace edit for the client to apply to its buffers: the server never applies, saves or writes
-/// anything itself. A finding that needs a decision has no code action, and its diagnostic says
-/// what the decision is.
+/// A fix is a workspace edit for the client to apply to its buffers. The server never applies,
+/// saves or writes anything itself. A likely syntax edit requires the author's choice, even when
+/// preferred. Clients can request confidence in the action data and its diagnostic.
 final class CodeActions {
   private CodeActions() {}
 
@@ -50,7 +48,7 @@ final class CodeActions {
       JsonObject diagnostic = projection.diagnostic(finding, explanation);
       if (!overlaps(diagnostic, at)) continue;
       for (Explanation.Fix fix : explanation.fixes()) {
-        actions.add(action(workspace, spans, diagnostic, fix));
+        actions.add(action(workspace, spans, diagnostic, fix, projection.actionData(fix)));
       }
     }
     return new Success(new JsonArray(actions));
@@ -61,7 +59,8 @@ final class CodeActions {
       EditorWorkspace workspace,
       EditorProjection spans,
       JsonObject diagnostic,
-      Explanation.Fix fix) {
+      Explanation.Fix fix,
+      JsonObject data) {
     var changes = new TreeMap<String, List<JsonValue>>(CodePointOrder.INSTANCE);
     for (Explanation.Edit edit : fix.edits()) {
       changes
@@ -80,7 +79,7 @@ final class CodeActions {
     members.put("diagnostics", new JsonArray(List.of(diagnostic)));
     if (fix.preferred()) members.put("isPreferred", JsonBoolean.TRUE);
     members.put("edit", new JsonObject(Map.of("changes", new JsonObject(byUri))));
-    members.put("data", new JsonObject(Map.of("effect", new JsonString(fix.effect()))));
+    members.put("data", data);
     return new JsonObject(members);
   }
 

@@ -220,6 +220,58 @@ class LspFixturesTest {
   }
 
   @Test
+  void confidenceRequiresAnOptInAndAgreesWithThePublishedFix() throws IOException {
+    Path fixture = copy("input-free");
+    LspFixtures.Planner planner =
+        root ->
+            Files.readString(root.resolve("floor.ae")).contains("block:")
+                ? planned(
+                    """
+                    [{"code":"AE1001","cause":"unexpected_character",
+                      "message":"The file cannot be read as the .ae language: unexpected_character.",
+                      "path":"floor.ae","line":6,"column":8}]
+                    """)
+                : clean();
+    assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, planner));
+    mutate(fixture, "textDocument/publishDiagnostics", LspFixturesTest::addConfidence);
+    assertReported(
+        LspFixtures.checkCase(REPOSITORY, fixture, planner), "unexpected fix confidence");
+
+    Path client = fixture.resolve("client.jsonl");
+    Files.writeString(
+        client,
+        Files.readString(client)
+            .replace("\"status\":true", "\"fixConfidence\":true,\"status\":true"));
+    restore(fixture, "input-free");
+    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "no valid confidence");
+    mutate(fixture, "textDocument/publishDiagnostics", LspFixturesTest::addConfidence);
+    mutate(
+        fixture,
+        "7",
+        message -> {
+          JsonNode action = message.path("result").path(0);
+          addConfidence(action);
+          ((ObjectNode) action.path("data")).put("sure", "certain");
+        });
+    assertEquals(List.of(), LspFixtures.checkCase(REPOSITORY, fixture, planner));
+    mutate(
+        fixture,
+        "7",
+        message ->
+            ((ObjectNode) message.path("result").path(0).path("data")).put("sure", "likely"));
+    assertReported(LspFixtures.checkCase(REPOSITORY, fixture, planner), "diagnostic fix");
+  }
+
+  private static void addConfidence(JsonNode message) {
+    JsonNode params = message.has("params") ? message.path("params") : message;
+    for (JsonNode diagnostic : params.path("diagnostics")) {
+      for (JsonNode fix : diagnostic.path("data").path("fixes")) {
+        ((ObjectNode) fix).put("sure", "certain");
+      }
+    }
+  }
+
+  @Test
   void realTokenExamplePassesAndChangedCodeMessageOrMemberFails() throws IOException {
     Path fixture = copy("token-range");
     LspFixtures.Planner planner =

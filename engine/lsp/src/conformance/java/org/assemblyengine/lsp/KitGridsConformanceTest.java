@@ -67,7 +67,8 @@ class KitGridsConformanceTest {
             encoding,
             _ -> {},
             new Workspace.Threads(timer, workers),
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       if (Files.exists(directory.resolve("read.json"))) {
         assertEquals(json(directory.resolve("read.json")), result(read(workspace, text)));

@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// Tests read-only editor compiles, retained binding and buffer resynchronization.
 class EditorWorkspaceTest {
@@ -59,6 +60,7 @@ class EditorWorkspaceTest {
           new EditorContext.Request(new EditorContext.Keep(), new EditorContext.Keep()),
           Initialize.Markup.PLAINTEXT,
           EditorWorkspace.StatusNotifications.OMIT,
+          false,
           Initialize.RenamePreparation.UNSTATED);
 
   @TempDir Path site;
@@ -81,7 +83,8 @@ class EditorWorkspaceTest {
             encoding,
             notifications::add,
             new Workspace.Threads(timer, workers),
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       workspace.start();
       workspace.current().get(10, TimeUnit.SECONDS);
@@ -139,7 +142,8 @@ class EditorWorkspaceTest {
             Encoding.UTF16,
             notifications::add,
             threads,
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
 
     try (var workspace = new EditorWorkspace(config)) {
       workspace.start();
@@ -237,7 +241,8 @@ class EditorWorkspaceTest {
             Encoding.UTF16,
             _ -> {},
             new Workspace.Threads(timer, workers),
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       assertTrue(started.await(5, TimeUnit.SECONDS));
       workspace.start();
@@ -274,7 +279,8 @@ class EditorWorkspaceTest {
             Encoding.UTF16,
             _ -> {},
             threads,
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       workspace.start();
       var initial = workspace.current().get(10, TimeUnit.SECONDS);
@@ -319,7 +325,8 @@ class EditorWorkspaceTest {
             Encoding.UTF16,
             _ -> {},
             threads,
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       workspace.start();
       var initial = workspace.current().get(10, TimeUnit.SECONDS);
@@ -574,7 +581,8 @@ class EditorWorkspaceTest {
             Encoding.UTF16,
             _ -> {},
             threads,
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       workspace.open("floor.ae", new OpenBuffers.Buffer(1, valid));
       workspace.start();
@@ -864,8 +872,62 @@ class EditorWorkspaceTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void confidenceBelongsOnlyToTheFixThatPassedItsTrial(boolean optIn) throws Exception {
+    OneBoxEditorSite.copyTo(site);
+    String uri = site.resolve("floor.ae").toUri().toString();
+    var ae = new JsonObject(Map.of("fixConfidence", JsonBoolean.TRUE));
+    var experimental = new JsonObject(Map.of("ae", ae));
+    var capabilities = new JsonObject(optIn ? Map.of("experimental", experimental) : Map.of());
+    try (var client = new FramedEditorClient(EditorInputs.NONE)) {
+      initialize(client, capabilities);
+      client.write(requestWithoutParams(2, "ae/elements"));
+      responseResult(client.read(), 2, JsonObject.class);
+      client.write(openDocument(uri, 1, "group first { item : 1 }\ngroup second { item = }\n"));
+      var range =
+          new JsonObject(
+              Map.of(
+                  "start", EditorWorkspace.position(new Position(0, 0)),
+                  "end", EditorWorkspace.position(new Position(2, 0))));
+      var params = new JsonObject(Map.of("textDocument", document(uri), "range", range));
+      client.write(request(3, "textDocument/codeAction", params));
+      var findings = diagnostics(client.read(), uri, 1).elements();
+      assertEquals(2, findings.size());
+      var fixes = diagnosticFixes(findings.getFirst());
+      assertEquals(1, fixes.size());
+      assertTrue(diagnosticFixes(findings.getLast()).isEmpty());
+      var fix = assertInstanceOf(JsonObject.class, fixes.getFirst()).members();
+      assertEquals(optIn ? new JsonString("certain") : null, fix.get("sure"));
+      assertEquals(optIn ? 4 : 3, fix.size());
+      assertEquals(JsonBoolean.TRUE, fix.get("preferred"));
+
+      var actions = responseResult(client.read(), 3, JsonArray.class).elements();
+      assertEquals(1, actions.size());
+      var action = assertInstanceOf(JsonObject.class, actions.getFirst()).members();
+      assertEquals(new JsonArray(List.of(findings.getFirst())), action.get("diagnostics"));
+      assertEquals(JsonBoolean.TRUE, action.get("isPreferred"));
+      var data = assertInstanceOf(JsonObject.class, action.get("data")).members();
+      assertEquals(fix.get("effect"), data.get("effect"));
+      assertEquals(fix.get("sure"), data.get("sure"));
+      assertEquals(optIn ? 2 : 1, data.size());
+      shutdown(client, 4);
+    }
+  }
+
+  private static List<JsonValue> diagnosticFixes(JsonValue diagnostic) {
+    var members = assertInstanceOf(JsonObject.class, diagnostic).members();
+    var data = assertInstanceOf(JsonObject.class, members.get("data")).members();
+    return assertInstanceOf(JsonArray.class, data.get("fixes")).elements();
+  }
+
   private void initialize(FramedEditorClient client) throws Exception {
-    var root = new JsonObject(Map.of("rootUri", new JsonString(site.toUri().toString())));
+    initialize(client, new JsonObject(Map.of()));
+  }
+
+  private void initialize(FramedEditorClient client, JsonObject capabilities) throws Exception {
+    var rootUri = new JsonString(site.toUri().toString());
+    var root = new JsonObject(Map.of("rootUri", rootUri, "capabilities", capabilities));
     client.write(request(1, "initialize", root));
     assertEquals(
         JsonRpc.result(

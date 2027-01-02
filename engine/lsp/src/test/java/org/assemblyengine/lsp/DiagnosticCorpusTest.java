@@ -164,7 +164,8 @@ class DiagnosticCorpusTest {
             Encoding.UTF16,
             notifications::add,
             new Workspace.Threads(timer, workers),
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       int version = 1;
       for (Map.Entry<String, String> buffer : buffers.entrySet()) {

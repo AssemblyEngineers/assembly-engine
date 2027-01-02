@@ -37,6 +37,7 @@ final class DiagnosticProjection {
   private final Function<Place.Position, JsonObject> range;
   private final Function<EditorQuery.Range, JsonObject> span;
   private final Stamp stamp;
+  private final boolean fixConfidence;
 
   /// The compile a publication belongs to.
   ///
@@ -49,11 +50,13 @@ final class DiagnosticProjection {
       Function<String, String> uri,
       Function<Place.Position, JsonObject> range,
       Function<EditorQuery.Range, JsonObject> span,
-      Stamp stamp) {
+      Stamp stamp,
+      boolean fixConfidence) {
     this.uri = uri;
     this.range = range;
     this.span = span;
     this.stamp = stamp;
+    this.fixConfidence = fixConfidence;
   }
 
   /// A path and the corresponding publishDiagnostics parameters.
@@ -231,19 +234,26 @@ final class DiagnosticProjection {
   }
 
   /// The fixes by title and effect; the edits themselves arrive through `textDocument/codeAction`.
-  private static JsonArray fixes(Explanation explanation) {
+  private JsonArray fixes(Explanation explanation) {
     return new JsonArray(
         explanation.fixes().stream()
-            .<JsonValue>map(fix ->
-                new JsonObject(
-                    Map.of(
-                        "title",
-                        new JsonString(fix.title()),
-                        "effect",
-                        new JsonString(fix.effect()),
-                        "preferred",
-                        fix.preferred() ? JsonBoolean.TRUE : JsonBoolean.FALSE)))
+            .<JsonValue>map(fix -> {
+              var members = new LinkedHashMap<>(actionData(fix).members());
+              members.put("title", new JsonString(fix.title()));
+              members.put("preferred", fix.preferred() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
+              return new JsonObject(members);
+            })
             .toList());
+  }
+
+  /// Both projections share the client's opt-in and the confidence of this particular edit.
+  JsonObject actionData(Explanation.Fix fix) {
+    var members = new LinkedHashMap<String, JsonValue>();
+    members.put("effect", new JsonString(fix.effect()));
+    if (fixConfidence) {
+      fix.sure().ifPresent(sure -> members.put("sure", new JsonString(sure)));
+    }
+    return new JsonObject(members);
   }
 
   /// The finding this one follows from, by code, cause, name and place.
