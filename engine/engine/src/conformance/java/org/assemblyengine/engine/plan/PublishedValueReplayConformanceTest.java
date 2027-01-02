@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,7 +17,9 @@ import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.SolveState;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.language.Site;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.SolvedPreflight.Slot;
 import org.assemblyengine.engine.plan.compose.Lowered;
 import org.assemblyengine.engine.plan.element.ElementData;
@@ -80,26 +83,13 @@ class PublishedValueReplayConformanceTest {
 
   @Test
   void rechecksTheExactSlotAndPreservesAnEqualReader(@TempDir Path root) throws IOException {
-    var layout = world(root);
-    var producer = producer(6);
-    var query =
-        new ValueQueries(
-            BINDING, layout.scope(), "b", "test.spark", (_, _) -> Optional.of(producer));
-    query.ask(query.reference(new Name("source"), 0), LEVEL, ValueQueries.Mode.REQUIRED);
-    var reader =
-        new ValueEvidence(
-            "east.b",
-            "result",
-            "test.spark",
-            "reader",
-            "test.spark",
-            READER,
-            List.of(),
-            query.observations());
-    var saved = file("b", reader, 1);
+    world(root, "[\"published_values\"]");
+    var layout = WorldLayout.open(root);
+    var producer = producer(layout, 6);
+    var saved = reader(layout, producer);
     var original = Map.of("data/a", file("a", producer, 1), "data/b", saved);
     var equal = Map.of("data/a", file("a", producer, 2), "data/b", saved);
-    var changed = Map.of("data/a", file("a", producer(7), 3), "data/b", saved);
+    var changed = Map.of("data/a", file("a", producer(layout, 7), 3), "data/b", saved);
     Engine.sharingPhysicalReplay(() -> {
       assertEquals(SolveState.CURRENT, state(layout, original, Set.of()));
       assertEquals(SolveState.STALE, state(layout, original, Set.of("data/a")));
@@ -110,24 +100,100 @@ class PublishedValueReplayConformanceTest {
     });
   }
 
+  /// Identical local names, paths and projections never grant authority across assemblies.
+  @Test
+  void keepsValueReadsLocalWithSharedClaims(@TempDir Path root) throws IOException {
+    world(root, "[\"published_values\",\"shared_claims\"]");
+    assembly(root, "west");
+    var east = OpenedWorld.readAssembly(root, "east");
+    var west = OpenedWorld.readAssembly(root, "west");
+    var query =
+        new ValueQueries(
+            BINDING,
+            east.scope(),
+            "b",
+            "test.spark",
+            (_, _) -> {
+              throw new AssertionError("A foreign source must fail before lookup");
+            });
+    var source = query.reference(new Name("source"), 0);
+    var foreign = new ValueQueries.Source(source.origin(), west.scope().qualify("a"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> query.ask(foreign, LEVEL, ValueQueries.Mode.REQUIRED));
+
+    var local = producer(east, 6);
+    var sibling = producer(west, 6);
+    var saved = reader(east, local);
+    var files = Map.of("data/a", file("a", local, 1), "data/b", saved);
+    var westFiles = Map.of("data/a", file("a", sibling, 1), "data/b", reader(west, sibling));
+    var transplanted = Map.of("data/a", westFiles.get("data/a"), "data/b", saved);
+    Engine.sharingPhysicalReplay(() -> {
+      assertEquals(SolveState.CURRENT, state(east, files, Set.of()));
+      assertEquals(SolveState.STALE, state(east, transplanted, Set.of()));
+      assertEquals(SolveState.STALE, state(east, files, Set.of("data/a")));
+      assertEquals(SolveState.STALE, state(west, transplanted, Set.of()));
+      assertEquals(SolveState.CURRENT, state(west, westFiles, Set.of()));
+      return null;
+    });
+  }
+
+  private static byte[] reader(WorldView layout, ValueEvidence producer) {
+    var query =
+        new ValueQueries(
+            BINDING,
+            layout.scope(),
+            "b",
+            "test.spark",
+            (name, member) -> {
+              assertEquals(layout.scope().qualify(name), producer.element());
+              assertEquals(producer.member(), member);
+              return Optional.of(producer);
+            });
+    var source = query.reference(new Name("source"), 0);
+    var value = query.ask(source, LEVEL, ValueQueries.Mode.REQUIRED).orElseThrow();
+    assertEquals(producer.publication(LEVEL).value(), value.value());
+    var reader =
+        new ValueEvidence(
+            layout.scope().qualify("b"),
+            "result",
+            "test.spark",
+            "reader",
+            "test.spark",
+            READER,
+            List.of(),
+            query.observations());
+    assertEquals(
+        List.of(
+            new JsonArray(
+                List.of(new JsonString(producer.element()), new JsonString(producer.member())))),
+        reader.sources());
+    return file("b", reader, 1);
+  }
+
   /// The world declaration alone enables the new framing.
-  private static WorldLayout world(Path root) throws IOException {
-    Files.createDirectories(root.resolve("east"));
+  private static void world(Path root, String features) throws IOException {
     Files.createDirectories(root.resolve(".ae-world"));
     Files.writeString(root.resolve("world.ae"), "world hall { language = 1 format = 2 }");
     Files.writeString(
-        root.resolve("east/assembly.ae"),
-        "assembly east { dimension = \"minecraft:overworld\" "
-            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
-    Files.writeString(
         root.resolve(".ae-world/format.json"),
-        "{\"features\":[\"published_values\"],\"format\":2,\"world\":\"hall\"}");
-    return WorldLayout.open(root);
+        "{\"features\":" + features + ",\"format\":2,\"world\":\"hall\"}");
+    assembly(root, "east");
   }
 
-  private static ValueEvidence producer(long level) {
+  private static void assembly(Path root, String name) throws IOException {
+    Files.createDirectories(root.resolve(name));
+    Files.writeString(
+        root.resolve(name).resolve("assembly.ae"),
+        "assembly "
+            + name
+            + " { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
+  }
+
+  private static ValueEvidence producer(WorldView layout, long level) {
     return new ValueEvidence(
-        "east.a",
+        layout.scope().qualify("a"),
         "result",
         "test.spark",
         "source",
@@ -144,7 +210,7 @@ class PublishedValueReplayConformanceTest {
 
   /// The preflight pass receives the same local binding as planning and lowering.
   private static SolveState state(
-      @Nullable WorldLayout layout, Map<String, byte[]> files, Set<String> stale) {
+      @Nullable WorldView layout, Map<String, byte[]> files, Set<String> stale) {
     var bounds = new Box(new Position(0, 0, 0), new Position(15, 15, 15));
     var site =
         new Site(

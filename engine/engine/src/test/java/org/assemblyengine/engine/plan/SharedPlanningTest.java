@@ -211,6 +211,26 @@ class SharedPlanningTest {
     return planner.publishShared(snapshot, registry, FileDurability.SYSTEM);
   }
 
+  @Test
+  void preservesBothFeaturesInThePlanAndReceipt() throws IOException {
+    write(
+        ".ae-world/format.json",
+        "{\"features\":[\"published_values\",\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    acting = OpenedWorld.readAssembly(root, "amber");
+    planner = new Planner(acting, BUILD, new ComponentRegistry.Session(), new SnapshotCache());
+    var features =
+        new JsonArray(List.of(new JsonString("published_values"), new JsonString("shared_claims")));
+    var id = publish();
+    var directory = root.resolve(PlanPaths.directory(acting, id));
+    assertEquals(features, fields(directory.resolve("manifest.json")).get("features"));
+    assertEquals(features, fields(directory.resolve("claims.json")).get("features"));
+    var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
+    assertEquals(receipt, receipts().getLast());
+    var entry = root.resolve(new ReceiptStore(acting).directory()).resolve(receipt.id());
+    assertEquals(features, fields(entry.resolve("receipt.json")).get("features"));
+    assertEquals(features, fields(entry.resolve("claims.json")).get("features"));
+  }
+
   /// A command review and the publication must use the same selected inputs and hashed bytes.
   @Test
   void previewsPublishesAndChecksTheSelectedPlan() throws IOException {
