@@ -9,18 +9,11 @@ definition and 4,998 records. The unused spare costs one definition.
 Neither emits a block during definition checks.
 Each instance costs one definition visit, one emitted block and
 4,998 records. Repeat the last line with distinct names sample_1
-through sample_19. The compile costs 5,000 + 19 * 5,000 = 100,000
-units. Add sample_20 to cross the limit at group on line 5,023
-with group on line 1 related. At a trial limit of 1,000,000 use 199
-instances and then 200. The excess is at group on line 5,203.
-The trial limit is for measurement only. For both cases check the
-following exact sites in the generated main/design.ae. The primary
-token is group at columns 19 through 23 inclusive for sample_20
-and columns 20 through 24 inclusive for sample_200. The related
+through sample_199. The compile costs 5,000 + 199 * 5,000 = 1,000,000
+units. Check the exact boundary in preflight without allocating the rows.
+Add sample_200 to cross the limit. In main/design.ae the primary token
+is group on line 5,203 at columns 20 through 24 inclusive. The related
 token is group on line 1 at columns 16 through 20 inclusive.
-
-The two entries of findings.txt give the 100,000 and 1,000,000 unit
-refusals in that order.
 
 For a row boundary put the literal marks list directly in an ordinary chime
 and add one pulse from a template as a sibling. Use 9,999 marks and
