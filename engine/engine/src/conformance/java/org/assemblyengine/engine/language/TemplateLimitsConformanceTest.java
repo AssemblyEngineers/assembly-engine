@@ -73,6 +73,56 @@ class TemplateLimitsConformanceTest {
   }
 
   @Test
+  void namedRowsChargeEveryCopyOfCommonEntriesAndOnlyTheirOwnAdditions() {
+    String design =
+        "template chime group {}\n"
+            + "chime sample = group { marks = [%s] pulse high { count = 1 } "
+            + "each west {} each east { %s } }";
+    String common = records(4997);
+    assertEquals(new Outcome.Done<>(10001), fixtures.preflight(design.formatted(common, "")));
+    var excess = fixtures.bind(design.formatted(common, "pulse low { count = 1 }"));
+    assertEquals(List.of(range(2, 16, 21), range(1, 16, 21)), limit(excess));
+  }
+
+  @Test
+  void namedNestedRowsShareTheElementLimitWithLiteralRecords() {
+    String design =
+        "template pulse note { count = 1 }\n"
+            + "chime dawn { pulse high = note { each west {} each east {} } marks = [%s] }";
+    assertInstanceOf(Outcome.Done.class, fixtures.bind(design.formatted(records(9998))));
+    assertEquals(
+        List.of(range(2, 27, 31), range(1, 16, 20)),
+        limit(fixtures.bind(design.formatted(records(9999)))));
+  }
+
+  @Test
+  void nestedCallsInRowBodiesCountDuringDefinitionChecksAndEveryInstanceVisit() {
+    String design =
+        """
+        template pulse note { count = 1 }
+        template chime pair {
+          pulse high = note {
+            each west {}
+            each east { pulse echo = note }
+          }
+        }
+        chime dawn = pair { each north {} each south {} }
+        """;
+    // One visit to note, seven units for pair, then eight per instance of pair.
+    assertEquals(new Outcome.Done<>(24), fixtures.preflight(design));
+  }
+
+  @Test
+  void namedRowsShareTheCompileLimitAcrossWrittenBlocks() throws IOException {
+    String pairs =
+        total(4998, 99).replace(" = group\n", " = group { each west {} each east {} }\n");
+    String last = pairs + "chime last = group { each west {}";
+    assertEquals(new Outcome.Done<>(1_000_000), fixtures.preflight(last + " }"));
+    var excess = fixtures.preflight(last + " each east {} }");
+    assertEquals(List.of(range(5103, 14, 19), range(1, 16, 21)), limit(excess));
+  }
+
+  @Test
   void aLongChainOfEmptyBodiesStillCostsVisits() {
     var design = new StringBuilder("template template spare_1 { each = 1 }\n");
     for (int i = 2; i <= 10000; i++) {
