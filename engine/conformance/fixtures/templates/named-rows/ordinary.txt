@@ -1,0 +1,12 @@
+glint band_west {
+  weight = 1/2
+  shade = "minecraft:stone"
+  tone = soft
+  box = { min = [2, 3, 4] max = [3, 3, 4] }
+}
+glint band_east {
+  weight = 1/2
+  shade = "minecraft:glass"
+  tone = soft
+  box = { min = [3, 3, 4] max = [4, 3, 4] }
+}
