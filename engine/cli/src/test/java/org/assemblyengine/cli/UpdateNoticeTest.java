@@ -19,8 +19,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins when `ae` says that a newer version is out, and above all when it stays silent.
@@ -186,25 +184,23 @@ class UpdateNoticeTest {
   }
 
   @Test
-  @DisabledOnOs(
-      value = OS.WINDOWS,
-      disabledReason = "The home folders of macOS and Linux are no absolute paths on Windows.")
   void theFoldersAreTheOnesOfTheSystem() {
-    Path home = Path.of("/home/sam");
+    Path home = temporary.resolve("home/sam");
+    Path cache = temporary.resolve("cache");
     assertEquals(
         Optional.of(
             new UserFolders(
                 home.resolve("Library/Application Support/Assembly Engine"),
                 home.resolve("Library/Caches/Assembly Engine"))),
-        UserFolders.of("Mac OS X", "/home/sam", Map.of("XDG_CACHE_HOME", "/cache")));
+        UserFolders.of("Mac OS X", home.toString(), Map.of("XDG_CACHE_HOME", cache.toString())));
     assertEquals(
         Optional.of(
             new UserFolders(
-                home.resolve(".config/assembly-engine"), Path.of("/cache/assembly-engine"))),
+                home.resolve(".config/assembly-engine"), cache.resolve("assembly-engine"))),
         UserFolders.of(
             "Linux",
-            "/home/sam",
-            Map.of("XDG_CACHE_HOME", "/cache", "XDG_CONFIG_HOME", "relative")));
+            home.toString(),
+            Map.of("XDG_CACHE_HOME", cache.toString(), "XDG_CONFIG_HOME", "relative")));
     assertEquals(Optional.empty(), UserFolders.of("Linux", "", Map.of()));
   }
 
