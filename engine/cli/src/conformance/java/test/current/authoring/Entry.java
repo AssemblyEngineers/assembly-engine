@@ -47,6 +47,7 @@ public final class Entry implements Authoring {
       value = problem.named(source).dataFile(LINE).get(1);
     }
     if (name.equals("b")) value = 0;
+    if (name.equals("first")) value = 1;
     return copy(problem, count, value, many);
   }
 
@@ -64,6 +65,22 @@ public final class Entry implements Authoring {
     }
     if (name.equals("planner") && !target.has(LINE)) {
       return new Solution(LINE, bytes.flip(), name, List.of(), List.of(), followers(problem));
+    }
+    if (name.equals("request") && target.integer(OFFSET) == -1) {
+      var addition =
+          new DesignEdit.NewElement(
+              "test.current",
+              new Name("plan"),
+              new Name("second"),
+              List.of(new Edit(OFFSET, "0")),
+              Optional.of("lines.ae"));
+      return new Solution(
+          LINE,
+          bytes.flip(),
+          name,
+          List.of(),
+          List.of(),
+          List.of(new DesignEdit.Members(edits), addition));
     }
     return new Solution(
         LINE,
@@ -96,6 +113,10 @@ public final class Entry implements Authoring {
 
   private static Solution guide(Problem problem) {
     var target = problem.element();
+    if (target.name().text().equals("counter")) {
+      int count = problem.peers(new Name("plan")).size();
+      return new Solution(LINE, ByteBuffer.wrap(new byte[] {1, (byte) count}), "count", List.of());
+    }
     int side = problem.setting(new Name("traffic"), new Name("side")).choice();
     problem.world().blockState(3, 64, 0);
     if (target.name().text().equals("guide") || target.name().text().equals("spare")) {
@@ -103,7 +124,8 @@ public final class Entry implements Authoring {
     }
     if (target.name().text().equals("source")) problem.peers(new Name("copy"));
     if (target.name().text().equals("root")) problem.peers(new Name("plain"));
-    if (target.name().text().equals("empty")) {
+    if (target.name().text().equals("empty")
+        || (target.name().text().equals("other") && !problem.peers(new Name("marker")).isEmpty())) {
       return new Solution(new Name("note"), ByteBuffer.wrap(new byte[] {1}), "note", List.of());
     }
     String history = target.has(LINE) ? "history " + target.dataFile(LINE).get(1) : "new";
