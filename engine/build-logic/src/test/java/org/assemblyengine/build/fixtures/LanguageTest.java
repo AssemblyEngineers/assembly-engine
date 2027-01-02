@@ -27,6 +27,21 @@ class LanguageTest {
   }
 
   @Test
+  void formatsTheWrittenTemplateFixture() throws IOException {
+    Path fixture =
+        Path.of(
+            System.getProperty("assembly.engineDir"),
+            "conformance",
+            "fixtures",
+            "templates",
+            "format");
+    var reading = language.read("a.ae", Files.readAllBytes(fixture.resolve("written.txt")));
+    assertEquals(List.of(), reading.findings());
+    assertEquals(
+        Files.readString(fixture.resolve("formatted.txt")), Language.canonical(reading.source()));
+  }
+
+  @Test
   void nestedBlocksKeepTheirHeadersAndFitShortBodiesOnOneLine() throws IOException {
     Path fixture =
         Path.of(

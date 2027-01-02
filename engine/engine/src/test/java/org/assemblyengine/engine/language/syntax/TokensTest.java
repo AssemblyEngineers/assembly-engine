@@ -31,6 +31,20 @@ class TokensTest {
   }
 
   @Test
+  void keepsAnInputReferenceWholeInAnUnfinishedCall() {
+    var source = Utf8.decode("f.ae", "ink(n=$n,".getBytes(StandardCharsets.UTF_8)).source();
+    assertEquals(
+        List.of(
+            new Tokens.Token(Tokens.Kind.NAME, 0, 3, "ink"),
+            new Tokens.Token(Tokens.Kind.PUNCTUATION, 3, 4, "("),
+            new Tokens.Token(Tokens.Kind.NAME, 4, 5, "n"),
+            new Tokens.Token(Tokens.Kind.PUNCTUATION, 5, 6, "="),
+            new Tokens.Token(Tokens.Kind.PLACEHOLDER, 6, 8, "$n"),
+            new Tokens.Token(Tokens.Kind.PUNCTUATION, 8, 9, ",")),
+        Tokens.scan(source));
+  }
+
+  @Test
   void escapedQuotesAndCommentsRemainSingleTokens() {
     var source =
         Utf8.decode("f.ae", "a { n=\"a\\\"b\" # x\t😀\n}".getBytes(StandardCharsets.UTF_8))
