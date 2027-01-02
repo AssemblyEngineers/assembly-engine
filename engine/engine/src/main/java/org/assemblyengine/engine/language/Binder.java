@@ -273,7 +273,6 @@ public final class Binder {
       return;
     }
     expansion = new TemplateExpansion(designs, this, limit);
-    expansion.expand();
   }
 
   TemplateSources sources() {
@@ -390,8 +389,9 @@ public final class Binder {
     SourceText source = file.source();
     List<String> fileUses = kinds.used(source.path(), used);
     var blocks = new ArrayList<BoundFile.Classified>();
-    var written = expansion == null ? file.blocks() : expansion.blocks(file);
-    for (Block sourceBlock : written) {
+    for (Block written : file.blocks()) {
+      Block sourceBlock = expansion == null ? written : expansion.materialize(written);
+      if (sourceBlock == null) continue;
       String type = sourceBlock.type().text();
       BuiltIn kind = BuiltIn.of(type).orElse(null);
       Block block = sourceBlock;

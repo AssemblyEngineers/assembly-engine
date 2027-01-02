@@ -24,6 +24,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.jspecify.annotations.Nullable;
 
 /// Materialize only after the whole compile fits. Bindings point into the written tree.
 final class TemplateExpansion {
@@ -41,7 +42,6 @@ final class TemplateExpansion {
 
   private final TemplateGraph graph;
   private final TemplateSources sources;
-  private final Map<TemplateSources.Node, Block> expanded = new LinkedHashMap<>();
   private final Map<TemplateSources.Node, Written> written = new LinkedHashMap<>();
   private final boolean refused;
 
@@ -76,26 +76,14 @@ final class TemplateExpansion {
     return graph.failedElement(name);
   }
 
-  /// Expand only valid instances, keeping definitions out of the binding stream.
-  void expand() {
-    if (refused) return;
-    for (var root : graph.roots) {
-      if (root.definition() || !graph.usesTemplates(root) || graph.invalid.contains(root)) continue;
-      var frame = new Frame(root, root.block(), Map.of(), List.of(root.mark(sources)));
-      expanded.put(new TemplateSources.Node(root.block()), block(frame));
-    }
-  }
-
-  /// Preserve written order and reuse ordinary blocks directly.
-  List<Block> blocks(Parsed file) {
-    var result = new ArrayList<Block>();
-    for (var block : file.blocks()) {
-      var key = new TemplateSources.Node(block);
-      if (block.declaration().isPresent() || graph.invalid.contains(written.get(key))) continue;
-      if (needed(block) && !expanded.containsKey(key)) continue;
-      result.add(expanded.getOrDefault(key, block));
-    }
-    return result;
+  /// Materialize one valid instance at its written position. Ordinary blocks need no copies.
+  @Nullable Block materialize(Block block) {
+    sources.nextBlock();
+    var root = Objects.requireNonNull(written.get(new TemplateSources.Node(block)));
+    if (root.definition() || graph.invalid.contains(root)) return null;
+    if (!needed(block)) return block;
+    if (refused || !graph.usesTemplates(root)) return null;
+    return block(new Frame(root, block, Map.of(), List.of(root.mark(sources))));
   }
 
   /// Collect the call chain iteratively and apply contributions from the innermost body first.
