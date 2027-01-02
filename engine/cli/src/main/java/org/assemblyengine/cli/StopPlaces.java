@@ -15,6 +15,9 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.FindingContext;
+import org.assemblyengine.engine.core.Origin;
+import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
@@ -53,46 +56,101 @@ final class StopPlaces {
             new EditorQuery.ValuePlace(
                 member, subject.row(), subject.field().map(name -> name.text()));
         marked.put(i, place);
-        files.computeIfAbsent(
-            place.path(), path -> Objects.requireNonNull(binding.sources().get(path)).bytes());
+        files.computeIfAbsent(place.path(), path -> bytes(binding, path));
       }
     }
     if (files.isEmpty()) return;
     var context = new FindingContext(FindingContext.sources(files));
     var hashes = new LinkedHashMap<String, String>();
+    var texts = new LinkedHashMap<String, JsonValue>();
     var links = new ArrayList<JsonValue>();
     for (var entry : marked.entrySet()) {
-      var range = context.value(entry.getValue());
-      if (range.isEmpty()) continue;
-      var place = range.orElseThrow();
-      String path = place.path();
+      var marks = marks(context, entry.getValue());
+      if (marks.isEmpty()) continue;
+      var primary = marks.getFirst().range();
+      String path = primary.start().path();
       String hash =
-          hashes.computeIfAbsent(
-              path, file -> Fingerprint.of(Objects.requireNonNull(files.get(file))).digits());
-      links.add(
-          new JsonObject(
-              Map.of(
-                  "index", new JsonInteger(entry.getKey()),
-                  "path", new JsonString(path),
-                  "start", TerminalJson.position(context.position(path, place.start())),
-                  "end", TerminalJson.position(context.position(path, place.end())),
-                  "hash", new JsonString(hash))));
+          hashes.computeIfAbsent(path, file -> Fingerprint.of(bytes(binding, file)).digits());
+      var link = range(primary);
+      link.put("index", new JsonInteger(entry.getKey()));
+      link.put("hash", new JsonString(hash));
+      if (destination == Destination.STANDALONE) {
+        capture(binding, marks, texts, link);
+      }
+      links.add(new JsonObject(link));
     }
     if (links.isEmpty()) return;
     response.put("stopPlaces", new JsonArray(links));
     if (destination == Destination.STANDALONE) {
       // A command may have captured other bytes before this worker, or before a staged edit.
-      var texts = new LinkedHashMap<String, JsonValue>();
-      hashes
-          .keySet()
-          .forEach(path ->
-              texts.put(
-                  path,
-                  new JsonString(
-                      new String(
-                          Objects.requireNonNull(files.get(path)), StandardCharsets.UTF_8))));
       response.put("stopSources", new JsonObject(texts));
     }
+  }
+
+  private static byte[] bytes(ToolBinding binding, String path) {
+    return Objects.requireNonNull(binding.sources().get(path)).bytes();
+  }
+
+  /// Only the private command reply carries the additional marks and their source excerpts.
+  private static void capture(
+      ToolBinding binding,
+      List<Origin> marks,
+      Map<String, JsonValue> texts,
+      Map<String, JsonValue> link) {
+    for (var mark : marks) {
+      texts.computeIfAbsent(
+          mark.range().start().path(),
+          path -> new JsonString(new String(bytes(binding, path), StandardCharsets.UTF_8)));
+    }
+    var related = new ArrayList<JsonValue>();
+    for (var mark : marks.subList(1, marks.size())) {
+      var fields = range(mark.range());
+      fields.put("message", new JsonString(mark.label()));
+      related.add(new JsonObject(fields));
+    }
+    if (!related.isEmpty()) link.put("related", new JsonArray(related));
+  }
+
+  /// Keep the solver's reason on the written row or instance. The supplying token follows its
+  /// owners, before the definitions and calls. A missing field has no value to mark.
+  private static List<Origin> marks(FindingContext context, EditorQuery.ValuePlace place) {
+    var chain = place.origin();
+    if (chain.isPresent()) {
+      var source = chain.orElseThrow();
+      var sites = source.origins();
+      int index = 0;
+      while (index < sites.size() && !sites.get(index).label().equals("Definition")) index++;
+      if (index < sites.size()) {
+        var marks = new ArrayList<>(sites);
+        if (sites.stream().noneMatch(site -> site.range().equals(source.token()))) {
+          marks.add(index, new Origin("Value", source.token()));
+        }
+        return marks;
+      }
+    }
+    var value = context.value(place);
+    if (value.isEmpty()) return List.of();
+    var range = value.orElseThrow();
+    var start = position(context, range.path(), range.start());
+    var end = position(context, range.path(), range.end());
+    return List.of(new Origin("Value", new SourceRange(start, end)));
+  }
+
+  private static Place.Position position(FindingContext context, String path, int offset) {
+    var at = context.position(path, offset);
+    return new Place.Position(path, at.line(), at.column());
+  }
+
+  private static Map<String, JsonValue> range(SourceRange range) {
+    var fields = new LinkedHashMap<String, JsonValue>();
+    fields.put("path", new JsonString(range.start().path()));
+    fields.put("start", position(range.start()));
+    fields.put("end", position(range.end()));
+    return fields;
+  }
+
+  private static JsonArray position(Place.Position at) {
+    return TerminalJson.position(new FindingContext.Position(at.line(), at.column()));
   }
 
   /// The private reply carries just the sources needed to render the marked stops.
@@ -116,18 +174,27 @@ final class StopPlaces {
     for (var value : array.elements()) {
       var link = ((JsonObject) value).members();
       int index = number(Objects.requireNonNull(link.get("index")));
-      String path = ((JsonString) Objects.requireNonNull(link.get("path"))).value();
-      var range =
-          new EditorQuery.Range(
-              path,
-              offset(context, path, Objects.requireNonNull(link.get("start"))),
-              offset(context, path, Objects.requireNonNull(link.get("end"))));
       var stop = (JsonObject) stops.get(index);
-      places.add(
-          new Explanation.Related(
-              range, ((JsonString) Objects.requireNonNull(stop.members().get("reason"))).value()));
+      places.add(related(context, link, stop.members().get("reason")));
+      if (link.get("related") instanceof JsonArray related) {
+        for (var mark : related.elements()) {
+          var fields = ((JsonObject) mark).members();
+          places.add(related(context, fields, fields.get("message")));
+        }
+      }
     }
     return Optional.of(new Captured(context, List.copyOf(places)));
+  }
+
+  private static Explanation.Related related(
+      FindingContext context, Map<String, JsonValue> fields, JsonValue message) {
+    String path = ((JsonString) Objects.requireNonNull(fields.get("path"))).value();
+    var range =
+        new EditorQuery.Range(
+            path,
+            offset(context, path, Objects.requireNonNull(fields.get("start"))),
+            offset(context, path, Objects.requireNonNull(fields.get("end"))));
+    return new Explanation.Related(range, ((JsonString) Objects.requireNonNull(message)).value());
   }
 
   private static int offset(FindingContext context, String path, JsonValue value) {

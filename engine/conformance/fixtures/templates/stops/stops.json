@@ -1,0 +1,12 @@
+[
+  {"reason":"missing","box":{"min":[0,0,0],"max":[0,0,0]},
+   "subject":{"element":"dawn","member":"beats","row":3,"field":"level"}},
+  {"reason":"supplied","box":{"min":[1,0,0],"max":[1,0,0]},
+   "subject":{"element":"dawn","member":"beats","row":1,"field":"level"}},
+  {"reason":"default","box":{"min":[2,0,0],"max":[2,0,0]},
+   "subject":{"element":"dawn","member":"beats","row":0,"field":"level"}},
+  {"reason":"fixed","box":{"min":[3,0,0],"max":[3,0,0]},
+   "subject":{"element":"dawn","member":"beats","row":2,"field":"level"}},
+  {"reason":"platform","box":{"min":[4,0,0],"max":[4,0,0]},
+   "subject":{"element":"dawn","member":"level"}}
+]

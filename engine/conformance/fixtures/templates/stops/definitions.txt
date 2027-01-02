@@ -1,0 +1,12 @@
+template pulse note(n = 5) {
+  level = $n
+}
+template pulse pair = note(n = 7)
+template platform band {
+  rows = []
+  pulse high = note
+  pulse echo = pair
+  pulse fixed { level = 3 }
+  pulse empty {}
+  level = 8
+}

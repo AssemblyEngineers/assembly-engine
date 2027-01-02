@@ -39,6 +39,63 @@ class StopSubjectConformanceTest {
   @TempDir Path temp;
 
   @Test
+  void marksTheWrittenRowAndItsTemplateChainWithoutChangingTheReport() throws Exception {
+    var fixture = StopSubjectSite.FIXTURES.resolve("templates/stops");
+    var site = StopSubjectSite.install(temp.resolve("templates"), JSON.createObjectNode());
+    var definitions = site.root().resolve("bay/notes.ae");
+    Files.copy(fixture.resolve("definitions.txt"), definitions);
+    Files.copy(fixture.resolve("written.txt"), site.root().resolve("bay/dawn.ae"));
+    var stops = JSON.readTree(Files.readString(fixture.resolve("stops.json")));
+    var empty = JSON.createArrayNode();
+    site.solve("", "Cannot settle", stops, empty, empty, StopSubjectSite.Release.IMMEDIATE);
+
+    JsonNode live;
+    try (var server = StopSubjectProcess.serve(site.root())) {
+      server.initialize(site.root());
+      live = server.result(server.start("dawn"));
+      server.shutdown();
+    }
+    assertTrue(
+        SolveConformanceTest.schema("serve-job.schema.json").validate(live).isEmpty(),
+        live.toString());
+    var terminal = StopSubjectProcess.solve(site.root(), "dawn", "stopped");
+    assertTerminal("stopped", terminal);
+    assertEquals(1, terminal.path("findings").size());
+    var result = terminal.path("result");
+    var saved = jobDirectory(site.root(), result).resolve("result.json");
+    assertEquals(result, JSON.readTree(Files.readAllBytes(saved)));
+    assertEquals(result.path("report"), live.path("report"));
+    var expected = JSON.createObjectNode().put("outcome", "stopped");
+    expected.putObject("report").put("summary", "Cannot settle").set("stops", stops);
+    expected.putArray("files");
+    assertObservation(expected, result, "template stops");
+
+    var evidence = terminal.at("/findings/0/explanation");
+    var run = StaleRun.run(site.root(), Rendering.JSON, StaleRun.Interruption.NONE);
+    assertEquals(ExitCode.REFUSED, run.exit(), run.out());
+    var stale = JSON.readTree(run.out().lines().toList().getLast());
+    assertEquals(evidence.path("primary"), stale.at("/findings/0/explanation/primary"));
+    assertEquals(evidence.path("related"), stale.at("/findings/0/explanation/related"));
+    var places = JSON.createArrayNode().add(evidence.path("primary"));
+    evidence.path("related").forEach(places::add);
+    assertEquals(JSON.readTree(Files.readString(fixture.resolve("places.json"))), places);
+    var links = live.path("stopPlaces");
+    int[] marked = {0, 11, 20, 26};
+    assertEquals(marked.length, links.size());
+    for (int i = 0; i < marked.length; i++) {
+      var link = links.get(i);
+      var place = places.get(marked[i]);
+      assertEquals(i + 1, link.path("index").asInt());
+      var source = site.root().resolve(place.path("path").asString());
+      assertEquals(
+          Fingerprint.of(Files.readAllBytes(source)).digits(), link.path("hash").asString());
+      for (String key : java.util.List.of("path", "start", "end")) {
+        assertEquals(place.path(key), link.path(key));
+      }
+    }
+  }
+
+  @Test
   void marksTheWrittenFieldsOfTheSecondNestedRowInDirectAndStaleSolves() throws Exception {
     var bindings = fixture("capture.json").path("bindings");
     var site = StopSubjectSite.install(temp.resolve("nested"), bindings);
