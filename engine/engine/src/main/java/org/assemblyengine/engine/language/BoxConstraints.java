@@ -72,7 +72,13 @@ final class BoxConstraints {
                 && (low.call() != null || (low.defaulted() && !length.defaulted()));
         var supplier = at ? low : length;
         SizedBox.checkSum(
-            start, count, SizedBox.AXES.get(axis), at, supplier.source(), supplier.call(), sources);
+            start,
+            count,
+            SizedBox.AXES.get(axis),
+            at ? SizedBox.Supplier.AT : SizedBox.Supplier.SIZE,
+            supplier.source(),
+            supplier.call(),
+            sources);
       }
     }
   }

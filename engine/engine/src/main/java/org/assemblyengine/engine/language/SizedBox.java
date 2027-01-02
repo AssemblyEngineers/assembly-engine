@@ -224,12 +224,18 @@ final class SizedBox {
         : Optional.empty();
   }
 
+  /// The operand to highlight when a definition's known values overflow.
+  enum Supplier {
+    AT,
+    SIZE
+  }
+
   /// Check the same inclusive arithmetic for a definition with known input values.
   static void checkSum(
       IntegerValue start,
       IntegerValue length,
       Extent extent,
-      boolean at,
+      Supplier supplier,
       SourceText source,
       @Nullable Origin call,
       TemplateSources sources) {
@@ -240,7 +246,9 @@ final class SizedBox {
     } catch (ArithmeticException overflow) {
       var error = overflow(start, length, extent);
       report(
-          at ? new Problem("at", start, start.offset(), error.guidance(), null) : error,
+          supplier == Supplier.AT
+              ? new Problem("at", start, start.offset(), error.guidance(), null)
+              : error,
           source,
           sources,
           call);

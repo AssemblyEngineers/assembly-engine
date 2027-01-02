@@ -106,7 +106,8 @@ final class NestedEdits {
       var member = held.get(edit.getKey());
       var declaration = declarations.get(edit.getKey());
       var replacement = edit.getValue().value().orElse(null);
-      if (!edits.change(original, edit.getKey(), member, replacement, declaration)) {
+      if (declaration == null
+          || !edits.change(original, edit.getKey(), member, replacement, declaration)) {
         return new MemberEdit.InvalidValue();
       }
     }
