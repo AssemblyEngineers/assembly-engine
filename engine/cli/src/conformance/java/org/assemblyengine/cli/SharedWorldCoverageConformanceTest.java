@@ -206,6 +206,8 @@ class SharedWorldCoverageConformanceTest {
 
   private void checkPendingSettlement() throws IOException {
     reset();
+    // The separate refusal cases need an unsolved sibling. This receipt needs a valid plan.
+    Files.delete(root.resolve("loft/design.ae"));
     var site = new BuilderSite(root);
     Files.writeString(
         root.resolve("bay/extra.ae"),
