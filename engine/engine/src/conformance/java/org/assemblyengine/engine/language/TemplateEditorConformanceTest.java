@@ -232,12 +232,25 @@ class TemplateEditorConformanceTest {
 
   @Test
   void followsANameForwardedThroughANestedRowArgument() throws IOException {
-    String text =
+    assertForwardedName(
         """
         template pulse note(related) { count = 1 parent = $related }
         template chime band(x) { pulse high = note { each west(related = $x) {} } }
         chime dawn = band(x = dawn_low) { pulse low { count = 1 } }
-        """;
+        """);
+  }
+
+  @Test
+  void followsANameUsedInANestedRowBody() throws IOException {
+    assertForwardedName(
+        """
+        template pulse note { count = 1 }
+        template chime band(x) { pulse high = note { each west { parent = $x } } }
+        chime dawn = band(x = dawn_low) { pulse low { count = 1 } }
+        """);
+  }
+
+  private static void assertForwardedName(String text) throws IOException {
     assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text));
     var query = queries(text, "");
     int use = text.indexOf("dawn_low");
