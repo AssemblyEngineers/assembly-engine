@@ -591,8 +591,65 @@ class TemplateBindingConformanceTest {
               .filter(finding -> finding.split(" \\| ", 3)[1].startsWith(line + " "))
               .toList());
     }
-    check(read("named/elements/written"), List.of("AE2709 not_accepted | 4 each"));
+    var rows = read("named/errors/written").lines().toList();
+    var expected = read("named/errors/findings").lines().toList();
+    assertEquals(rows.size(), expected.size());
+    for (int i = 0; i < rows.size(); i++) {
+      check("\n".repeat(i) + rows.get(i), List.of(expected.get(i)));
+    }
     check(read("named/repeatable/written"), read("named/repeatable/findings").lines().toList());
+  }
+
+  @Test
+  void namedRowsProduceTheWrittenOutElementsAndNestedPaths() throws IOException {
+    for (String name : List.of("named/elements", "named/nested", "named-rows")) {
+      var written = bound(fixtures.bind(read(name + "/written")));
+      var ordinary = bound(fixtures.bind(read(name + "/ordinary")));
+      assertEquals(inputs(ordinary), inputs(written), name);
+    }
+    var elements = bound(fixtures.bind(read("named/elements/written")));
+    var file = elements.files().get(2).parsed();
+    var block = file.blocks().getLast();
+    var index = elements.expansion();
+    assertEquals(
+        List.of("tint_west", "tint_east", "tint_north"),
+        index.names(TemplateSources.block(file.source(), block)));
+    assertTrue(index.origins("tint").isEmpty());
+    assertEquals(range(4, 8, 12), index.origins("tint_west").get("").origins().getFirst().range());
+    assertEquals(range(5, 8, 12), index.origins("tint_east").get("").origins().getFirst().range());
+  }
+
+  @Test
+  void reversingTheRowsReversesTheElementsWithoutChangingTheirValues() throws IOException {
+    var first = bound(fixtures.bind(read("named-rows/written")));
+    var second = bound(fixtures.bind(read("named-rows/reversed")));
+    assertEquals(inputs(first).reversed(), inputs(second));
+    assertEquals(inputs(bound(fixtures.bind(read("named-rows/reversed-ordinary")))), inputs(second));
+    var west = first.expansion().origins("band_west");
+    var east = first.expansion().origins("band_east");
+    assertEquals(west.get("weight").token(), east.get("weight").token());
+    assertEquals(west.get("tone").token(), east.get("tone").token());
+    assertEquals(9, west.get("box").token().start().line());
+    assertEquals(12, east.get("box").token().start().line());
+    assertEquals(8, west.get("weight").origins().getFirst().range().start().line());
+    assertEquals(11, east.get("weight").origins().getFirst().range().start().line());
+  }
+
+  @Test
+  void aSharedArgumentKeepsItsTokenAndEachNestedRowKeepsItsOwnOrigin() throws IOException {
+    var expanded = bound(fixtures.bind(read("named/nested/written"))).expansion();
+    var paths = expanded.origins("dawn");
+    var west = paths.get("beats[0].count");
+    var east = paths.get("beats[2].count");
+    assertEquals(west.token(), east.token());
+    assertEquals(6, west.token().start().line());
+    assertEquals(7, west.origins().getFirst().range().start().line());
+    assertEquals(10, east.origins().getFirst().range().start().line());
+    var pitch = paths.get("beats[2].pitch");
+    assertEquals(10, pitch.token().start().line());
+    assertEquals(
+        List.of(10, 6, 1),
+        pitch.origins().stream().map(origin -> origin.range().start().line()).limit(3).toList());
   }
 
   private void check(String source, List<String> expected) {

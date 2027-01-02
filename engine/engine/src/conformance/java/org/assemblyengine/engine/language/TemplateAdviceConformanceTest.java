@@ -244,8 +244,8 @@ class TemplateAdviceConformanceTest {
   }
 
   @Test
-  void namedRowsAreReservedAndFallbackStepsDistinguishBothRowConflicts() throws IOException {
-    String design = read("named/elements/written");
+  void ordinaryBlocksRefuseNamedRowsAndFallbackStepsDistinguishBothRowConflicts() {
+    String design = "template pale { each = 2 each west {} }";
     var finding = fixtures.inspect(design, "", "").findings().getFirst();
     var explanation = context(design, "").explain(finding);
     assertEquals("This block cannot use `each`.", explanation.summary());
