@@ -18,6 +18,8 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.WorldInspection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -182,6 +184,9 @@ class WorldInspectionTextTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "Windows allows no control characters in the name of a folder.")
   void escapesControlCharactersFromFilesAndFolders() {
     JsonObject verdict =
         object(
