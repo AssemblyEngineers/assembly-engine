@@ -148,8 +148,11 @@ public record Member(
     }
     elementKinds = elementKinds.map(List::copyOf);
     requiredAspects = List.copyOf(requiredAspects);
+    if (elementKinds.isPresent() && !requiredAspects.isEmpty()) {
+      throw new IllegalArgumentException("give only one target requirement");
+    }
     if (elementKinds.isPresent() || !requiredAspects.isEmpty()) {
-      checkTarget(type, elementKinds, requiredAspects);
+      checkTarget(type, elementKinds.orElse(List.of()), requiredAspects);
     }
     if (warnOnUnmatchedName
         && names.filter(local -> local.use() == LocalNames.Use.OPEN).isEmpty()) {
@@ -180,16 +183,12 @@ public record Member(
     }
   }
 
-  /// An empty kind list requires existence alone. The two lists cannot be combined.
-  private static void checkTarget(Type type, Optional<List<Name>> kinds, List<Aspect.Id> aspects) {
+  /// An empty kind list requires existence alone. Each alternative must be distinct.
+  private static void checkTarget(Type type, List<Name> kinds, List<Aspect.Id> aspects) {
     if (type != Type.ELEMENT && type != Type.ELEMENTS) {
       throw new IllegalArgumentException("only element references can require a target");
     }
-    if (kinds.isPresent() && !aspects.isEmpty()) {
-      throw new IllegalArgumentException("give only one target requirement");
-    }
-    var accepted = kinds.orElse(List.of());
-    if (Set.copyOf(accepted).size() != accepted.size()) {
+    if (Set.copyOf(kinds).size() != kinds.size()) {
       throw new IllegalArgumentException("accepted kinds must be distinct");
     }
     if (Set.copyOf(aspects).size() != aspects.size()) {
@@ -263,7 +262,8 @@ public record Member(
         peerArea,
         names,
         Optional.empty(),
-        false);
+        false,
+        List.of());
   }
 
   /// Require each supplied reference to name an existing element. Requires extension API 0.5.33.
@@ -328,6 +328,7 @@ public record Member(
     }
   }
 
+  /// Require an existing element, limiting its kind when the list is nonempty.
   private Member withKinds(List<Name> kinds) {
     checkUnrestricted();
     return new Member(
@@ -393,7 +394,8 @@ public record Member(
         peerArea,
         Optional.empty(),
         Optional.empty(),
-        false);
+        false,
+        List.of());
   }
 
   /// Creates a member with no peer-area role.
