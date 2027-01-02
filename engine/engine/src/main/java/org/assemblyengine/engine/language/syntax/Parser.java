@@ -40,6 +40,9 @@ public final class Parser {
   /// A string reached a line break or end of file between characters, outside an escape.
   public static final String CLOSING_QUOTE_EXPECTATION = "Expected a closing double quote.";
 
+  /// The record around a list, or the file, ends where the list goes on or closes.
+  public static final String CLOSING_BRACKET_EXPECTATION = "Expected `]` to close the list.";
+
   /// The most lists and records that may stand one inside another, the value of a block's member
   /// being the first.
   public static final int NESTING_LIMIT = 64;
@@ -414,7 +417,7 @@ public final class Parser {
       return Optional.empty();
     }
     if (peek() == '}' || peek() == END) {
-      fail("Expected `]` to close the list.");
+      fail(CLOSING_BRACKET_EXPECTATION);
       return Optional.empty();
     }
     if (!expect(']')) {
