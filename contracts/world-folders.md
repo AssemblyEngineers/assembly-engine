@@ -7,11 +7,14 @@ It covers these folders with everything below them, and the folders between them
 - `<assembly>/data/stores` and `<assembly>/data/solved`, in an older site `data/stores` and `data/solved`
 - `.ae-world/jobs`, in an older site `.ae/jobs`
 - `.ae-world/bindings`, which an older site does not have
-- `.ae`, which holds the accept lock `solver-store-accept.lock` and the journal of an interrupted accept in both layouts
+- `.ae`, which holds the accept lock `solver-store-accept.lock` in both layouts
+- `.ae-world/solver-store-accept.pending`, the journal of an interrupted accept, in an older site `.ae/solver-store-accept.pending`
+
+Assembly Studio accepts a solve, `ae` does not. In this contract a command is also an accept in Studio, which writes to `data/stores`, `data/solved`, `.ae-world/bindings`, the journal and the lock.
 
 ## The promise
 
-The path of the world is trusted when a command starts, and only then. The command opens the world once and keeps it open until it ends. Below it, the command follows no link to a folder or a file, and that includes the folder of an assembly. Nothing another program does to the name of a folder leads the command to read, write or delete a file outside the world it opened.
+The path of the world is trusted when a command starts, and only then. The command opens the world once and keeps it open until it ends. Below it, the command follows no link to a folder or a file, and that includes the folder of an assembly. Nothing another program does to the name of a folder leads the command to read, write or delete a file outside the world it opened, with one exception: if another program moves a folder the command has open out of the world, the command may finish its work in that folder, and that includes deleting the files of its own job there.
 
 The command opens each folder relative to the one above it, from the open world down. It never opens the world or a folder below it a second time by path. While it works in a folder, it keeps the promise in one of two ways:
 
@@ -31,10 +34,16 @@ The protection never keeps a second `ae` command from working in the same world.
 | Folder | Who uses it |
 | --- | --- |
 | The world, the assembly folder, its `data`, `data/stores` and the stores in it, `data/solved`, `.ae-world`, `.ae-world/bindings`, `.ae` | Any number of commands read them. Accepting a solve writes there under the accept lock. |
+| The journal of an interrupted accept | Only the accept that holds the accept lock writes, replays or deletes it. Other commands look whether it is there. |
 | `.ae-world/jobs` | Every session keeps its ledger here. Commands create and delete job folders and replace the record of the last stale solve. |
-| `.ae-world/jobs/<job>` and everything below | One command writes there and deletes the folder. A later `ae solve --stale` reads the results of finished jobs. |
+| `.ae-world/jobs/<job>` and everything below | One command writes there and deletes the folder. A later `ae solve --stale` or `ae check-solve` reads the results of finished jobs. |
 
-Deleting a job's folder is work in `.ae-world/jobs`. The command empties the folder, closes it and then deletes it by its name in the open `jobs` folder, without following a link. If another program prevents that, the folder stays for a later command to delete, and the result of this command does not change.
+Deleting a job's folder is work in `.ae-world/jobs`. The command empties the folder, closes it and then deletes it by its name in the open `jobs` folder, without following a link. If another program prevents that, the folder stays and the result of this command does not change. Two rules keep such a folder from disturbing a later job:
+
+- The command leaves its ledger in place as well. The name of a job depends on the number of the ledger, so no later job gets the name of a folder that stayed.
+- A command that replaces the result of its own job with a failure report empties the folder and writes the report there. It does not need the folder to be gone first.
+
+No later command deletes a folder that stayed, because it did not start that job.
 
 ## Code that runs during a solve
 
@@ -46,8 +55,8 @@ Windows keeps the promise in the second way for commands that write. Java does n
 
 For each folder from the world down:
 
-1. Open it relative to the open folder above, without following a link. Let others read and write in it, but not delete or rename it. Create a missing folder the same way. Only the world itself is opened by its path.
-2. Refuse if it is a link.
+1. Open it relative to the open folder above, without following a link. Let others read and write in it, but not delete or rename it. Create a missing folder the same way. Only the world itself is opened by its path, and only there a link is followed, because that path is trusted at the start.
+2. Refuse if the open folder is a link.
 
 In the folder in use, one more step comes before any other operation:
 
@@ -66,7 +75,7 @@ Every deletion names the file or folder relative to the open folder it is in and
 3. Close the kept file in the job's folder, then that folder.
 4. Delete it by its name in `jobs`, then look whether it is gone. Windows can report success for a folder that stays because another program still has a file in it open.
 
-Reading the results of a finished job needs no kept file. Open the job's folder and then each file relative to it, and let others delete both, so that a reader never stands in the way of the command that deletes the job. Windows refuses to open a file this way if the folder has become a link.
+Reading the results of a finished job needs no kept file. Open the job's folder and then each file relative to it, and let others delete both, so that Windows does not refuse the deletion while a reader has a file open. The folder can still stay then, as in step 4. Windows refuses to open a file this way if the folder has become a link.
 
 Two `ae` commands can take these steps in one folder at the same moment, because each lets others read and write. Virus scanners, search and file windows can have a folder or a file open for a moment in a way that prevents opening, creating, replacing or deleting it. Try each of these a fixed number of times with a fixed pause, without reading the clock, and then refuse with the path. A file or folder that only had to be tidied up stays behind instead and does not change the result of the command.
 
@@ -79,15 +88,16 @@ Windows needs a file system that refuses the changes above, gives the world an i
 | NTFS and ReFS on a disk of this computer | yes | |
 | exFAT | no | Windows gives no identity for its folders. |
 | A network share | no | On a share of the same computer, a file created in a folder that had become a link landed behind the link, and a change to a folder could not be made durable. Shares of other computers have not been tested. |
+| A disk that Windows shows as a folder of another disk | no | It has not been tested whether a kept file also holds the folders on the other disk. |
 | Any other | no | It has not been tested. |
 
 A share reports the file system of the computer behind it, so the name `NTFS` alone is not enough. Ask whether the folder is remote as well.
 
-On an unsupported file system a command that would write to the solver store refuses before its first write. The refusal names the file system, or says that the world is on a network share, and advises keeping the world on an NTFS disk of this computer.
+On an unsupported file system a command that would write to the solver store refuses before its first write. The refusal names the file system, or says that the world is on a network share, and advises keeping the world on an NTFS disk of this computer. `ae serve` writes its ledger when a session starts, so it refuses the session.
 
 ## Tests
 
-Code that implements a part of this contract comes with the tests for it. They accept a refusal or a file in the right folder, and never a file outside.
+Code that implements a part of this contract comes with the tests for it. They accept a refusal or a file in the folder the command opened, wherever that folder is now, and never a file anywhere else outside the world.
 
 On every supported system they swap the folder in use, each folder above it and the world: between opening one folder and the next, between the operations of a command, and between two folders the command works in one after the other. They also swap each folder below the world before the command opens it, put a link in place of the assembly's folder, and start the process for a solve after the world was swapped.
 
@@ -95,7 +105,7 @@ On Windows they use a junction and a symbolic link for each swap. They also cove
 
 - a junction in place of an empty folder, set before step 3 by a program that may only write attributes
 - two commands that start in one folder at the same moment
-- a folder, file or kept file that another program keeps open, also while a job is deleted
+- a folder, file or kept file that another program keeps open, also while a job is deleted, and the same solve again after the job's folder stayed
 - a command that is stopped while it has a kept file
 - a separate program working in the folder of a job
 - an unsupported file system
