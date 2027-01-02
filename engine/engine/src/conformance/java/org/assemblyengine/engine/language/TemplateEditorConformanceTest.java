@@ -217,6 +217,39 @@ class TemplateEditorConformanceTest {
   }
 
   @Test
+  void completesTheCommonHeaderAndBodyOfANestedCallWithRows() throws IOException {
+    String text =
+        """
+        template pulse note(n) { count = $n }
+        chime dawn { pulse high = note(n = 1) { each west {} } }
+        """;
+    var query = queries(text, "");
+    assertEquals(List.of("n"), labels(query, DESIGN, text.indexOf("n = 1")));
+    var fields = List.of("parent", "pitch", "pulse");
+    assertEquals(fields, labels(query, DESIGN, text.indexOf("each west") - 1));
+    assertEquals(fields, labels(query, DESIGN, text.indexOf("} } }") + 2));
+  }
+
+  @Test
+  void followsANameForwardedThroughANestedRowArgument() throws IOException {
+    String text =
+        """
+        template pulse note(related) { count = 1 parent = $related }
+        template chime band(x) { pulse high = note { each west(related = $x) {} } }
+        chime dawn = band(x = dawn_low) { pulse low { count = 1 } }
+        """;
+    assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text));
+    var query = queries(text, "");
+    int use = text.indexOf("dawn_low");
+    int low = text.indexOf("pulse low") + "pulse ".length();
+    assertEquals(List.of("dawn_high_west", "dawn_low"), labels(query, DESIGN, use));
+    assertEquals(List.of(new EditorQuery.Range(DESIGN, low, low + 3)), query.definition(DESIGN, use));
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, use, use + 8)),
+        query.references(DESIGN, low, EditorQuery.Declaration.OMIT));
+  }
+
+  @Test
   void restrictsTemplateTargetsToVisibleKindsAndRecoversAfterAnOpenCall() throws IOException {
     String definition = "template glint pin(t) { tone = $t }\n";
     String library = "template glint std_pin(t) { tone = $t }\n";

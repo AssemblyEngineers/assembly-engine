@@ -299,9 +299,8 @@ public final class EditorQueries {
       String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
     if (completeNamedRow(path, block, cursor, items)) return;
     var kind = registered(path, block);
-    var rows = kind.map(found -> NestedQueries.rows(found, block)).orElse(List.of());
     if (kind.isPresent()) {
-      var row = NestedQueries.completionScope(rows, cursor.offset());
+      var row = NestedQueries.completionScope(kind.orElseThrow(), block, null, cursor.offset());
       if (row.isPresent()) {
         completeRow(path, block, kind.orElseThrow(), row.orElseThrow(), cursor, items);
         return;
@@ -326,6 +325,7 @@ public final class EditorQueries {
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
     var presentation = presentation(path, block);
     var optional = optional(path, block);
+    var rows = kind.map(found -> NestedQueries.rows(found, block)).orElse(List.of());
     var assigned = assigned(block.members(), rows);
     assigned.addAll(supplied.fields());
     kind.ifPresent(found -> {
@@ -374,8 +374,10 @@ public final class EditorQueries {
     var schema = nestedSchema(path, block);
     if (schema.isEmpty()) return false;
     var nested = schema.orElseThrow();
-    NestedQueries.completionScope(nested.rows(), cursor.offset())
-        .ifPresent(row -> completeRow(path, block, nested.kind(), row, cursor, items));
+    var row =
+        NestedQueries.completionScope(nested.kind(), block, nested.word(), cursor.offset())
+            .orElseGet(nested::root);
+    completeRow(path, block, nested.kind(), row, cursor, items);
     return true;
   }
 

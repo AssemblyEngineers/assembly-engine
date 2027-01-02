@@ -28,10 +28,14 @@ final class NestedQueries {
       return kind.fields().getOrDefault(word.member().text(), List.of());
     }
 
+    Row root() {
+      return new Row(block, word, Optional.empty(), "");
+    }
+
     /// Start at the template's own row so children use the right parent word.
     List<Row> rows() {
       var rows = new ArrayList<Row>();
-      rows.add(new Row(block, word, Optional.empty(), ""));
+      rows.add(root());
       rows.addAll(NestedQueries.rows(kind, block, word, ""));
       return rows;
     }
@@ -90,20 +94,40 @@ final class NestedQueries {
     return enclosing(rows(kind, root.at(offset)), offset, block -> block.start() <= offset);
   }
 
-  /// Complete a child word in its parent. The child owns the rest of its header and body.
-  static Optional<Row> completionScope(List<Row> rows, int offset) {
-    return enclosing(
-        rows, offset, block -> block.row().map(Block::kind).orElse(block.kind()).end() < offset);
+  /// Follow the written children so a call's common header and body remain in scope between rows.
+  /// Complete a child word in its parent, then select the row only inside its own range.
+  static Optional<Row> completionScope(
+      EditorResult.Kind kind, Block root, @Nullable NestedBlock parent, int offset) {
+    Optional<Row> found = Optional.empty();
+    Block enclosing = root;
+    String prefix = prefix(root);
+    while (true) {
+      var child =
+          EditorSyntax.firstPassing(enclosing.children(), block -> contains(block, offset))
+              .filter(block -> block.kind().end() < offset);
+      if (child.isEmpty()) return found;
+      var block = child.orElseThrow().at(offset);
+      if (block.row().filter(row -> offset <= row.kind().end()).isPresent()) return found;
+      var word = declaredWord(kind, block, parent);
+      if (word.isEmpty()) return found;
+      var row = row(block, word.orElseThrow(), parent, prefix);
+      found = Optional.of(row);
+      enclosing = block;
+      parent = row.word();
+      prefix = row.path();
+    }
+  }
+
+  private static boolean contains(Block block, int offset) {
+    return offset < block.end()
+        || (offset == block.end() && (!block.complete() || block.open() == block.end()));
   }
 
   /// Parents precede their children, so the last containing row is the innermost one.
   private static Optional<Row> enclosing(List<Row> rows, int offset, Predicate<Block> entered) {
     return rows.stream()
         .filter(row -> entered.test(row.block()))
-        .filter(row ->
-            offset < row.block().end()
-                || (offset == row.block().end()
-                    && (!row.block().complete() || row.block().open() == row.block().end())))
+        .filter(row -> contains(row.block(), offset))
         .reduce((_, inner) -> inner);
   }
 
@@ -145,6 +169,27 @@ final class NestedQueries {
     return block.row().isPresent() ? Scope.EXPANDED : Scope.WRITTEN;
   }
 
+  /// A word can introduce a row only at the root or under a declared parent.
+  private static Optional<NestedBlock> declaredWord(
+      EditorResult.Kind kind, Block child, @Nullable NestedBlock parent) {
+    return kind.nestedBlocks().stream().filter(word -> allows(word, child, parent)).findFirst();
+  }
+
+  private static boolean allows(NestedBlock word, Block child, @Nullable NestedBlock parent) {
+    return word.word().text().equals(child.kind().spelling())
+        && (parent == null ? word.root() : word.parents().containsKey(parent.word()));
+  }
+
+  private static Row row(
+      Block block, NestedBlock word, @Nullable NestedBlock parent, String prefix) {
+    var field =
+        parent == null
+            ? Optional.<Name>empty()
+            : Optional.ofNullable(word.parents().get(parent.word()));
+    String name = block.instanceName();
+    return new Row(block, word, field, prefix.isEmpty() ? name : prefix + "_" + name);
+  }
+
   /// Follow only declared edges. The editor can still read the rest of a damaged file.
   private static void collect(
       EditorResult.Kind kind,
@@ -156,19 +201,13 @@ final class NestedQueries {
     for (var child : block.children()) {
       if (scope == Scope.EXPANDED && rows.size() >= INSTANCE_LIMIT) return;
       for (var word : kind.nestedBlocks()) {
-        if (!word.word().text().equals(child.kind().spelling())) continue;
-        if (parent == null ? !word.root() : !word.parents().containsKey(parent.word())) continue;
-        var field =
-            parent == null
-                ? Optional.<Name>empty()
-                : Optional.ofNullable(word.parents().get(parent.word()));
+        if (!allows(word, child, parent)) continue;
         for (var instance : child.instances()) {
           var expanded = scope == Scope.EXPANDED ? scope : scope(instance);
           if (expanded == Scope.EXPANDED && rows.size() >= INSTANCE_LIMIT) return;
-          String name = instance.instanceName();
-          String path = prefix.isEmpty() ? name : prefix + "_" + name;
-          rows.add(new Row(instance, word, field, path));
-          collect(kind, instance, word, path, rows, expanded);
+          var row = row(instance, word, parent, prefix);
+          rows.add(row);
+          collect(kind, instance, word, row.path(), rows, expanded);
         }
       }
     }
