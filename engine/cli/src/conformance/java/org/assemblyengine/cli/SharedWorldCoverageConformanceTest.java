@@ -94,12 +94,17 @@ class SharedWorldCoverageConformanceTest {
         execute("--json " + DROP.replace("loft", "bay"), new byte[0], true));
     reset();
     buildAndUndoLoft();
+    var drift = new SharedDriftRows(new BuilderSite(root), snapshot, this::record);
+    reset();
+    drift.distinctCells();
+    reset();
+    drift.sharedCell();
     var report = ENGINE.resolve("cli/build/reports/shared-world-coverage.tsv");
     Files.createDirectories(report.getParent());
     Files.writeString(
         report, "entry\tresult\tevidence\n" + String.join("\n", rows.values()) + "\n");
     assertEquals(
-        commands.size() + 7, rows.keySet().stream().filter(s -> !s.startsWith("serve ")).count());
+        commands.size() + 10, rows.keySet().stream().filter(s -> !s.startsWith("serve ")).count());
   }
 
   private void buildAndUndoLoft() throws IOException {
@@ -351,6 +356,16 @@ class SharedWorldCoverageConformanceTest {
         case "batch" ->
             record("batch", batch(List.of(("plan --assembly bay" + selectors()).split(" "))));
         case "check" -> checkBuild(words);
+        case "index accept-drift" -> {
+          var result = execute(words, new byte[0], false);
+          assertEquals(1, result.status(), result::printed);
+          for (String assembly : List.of("bay", "loft")) {
+            String choice =
+                "ae index accept-drift --assembly " + assembly + " --snapshot " + snapshot;
+            assertTrue(result.printed().lines().anyMatch(choice::equals), result::printed);
+          }
+          record(name, result);
+        }
         case "check-solve" -> {
           var review = JSON.createObjectNode();
           review.putObject("open");
