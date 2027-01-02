@@ -681,7 +681,11 @@ public final class EditorQueries {
         found.uncertain(local);
         continue;
       }
-      if (element(declaration.path(), block).isEmpty()) continue;
+      if (element(declaration.path(), block).isEmpty()) {
+        // As in binding, an unresolved type can hide a second declaration of this name.
+        if (!kernelKinds(declaration.path()).contains(kind)) found.uncertain(local);
+        continue;
+      }
       found.element(local, kind);
       for (var word : localNames(declaration.path(), block)) {
         if (word.names().use() == EditorResult.NameUse.DEFINES) {
