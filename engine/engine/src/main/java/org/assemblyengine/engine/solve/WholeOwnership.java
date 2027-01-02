@@ -135,7 +135,8 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
 
   /// Reject inconsistent counts, digests and receipt boundaries.
   private static Complete complete(String target, String dimension, Map<String, JsonValue> fields) {
-    int count = Math.toIntExact(((JsonInteger) Objects.requireNonNull(fields.get("count"))).value());
+    int count =
+        Math.toIntExact(((JsonInteger) Objects.requireNonNull(fields.get("count"))).value());
     long through = ((JsonInteger) Objects.requireNonNull(fields.get("through"))).value();
     var digest =
         new Fingerprint(((JsonString) Objects.requireNonNull(fields.get("digest"))).value());

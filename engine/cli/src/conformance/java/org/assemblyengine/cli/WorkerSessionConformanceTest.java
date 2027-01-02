@@ -63,7 +63,12 @@ class WorkerSessionConformanceTest {
       var terminal = JSON.readTree(failed.out().lines().toList().getLast());
       assertEquals("solver_failed", terminal.path("findings").path(0).path("cause").asString());
       assertTrue(
-          terminal.path("result").path("report").path("summary").asString().contains("OutOfMemoryError"),
+          terminal
+              .path("result")
+              .path("report")
+              .path("summary")
+              .asString()
+              .contains("OutOfMemoryError"),
           failed::printed);
       assertArrayEquals(solution, Files.readAllBytes(saved));
       assertArrayEquals(binding, Files.readAllBytes(table));

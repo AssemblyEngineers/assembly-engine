@@ -44,7 +44,12 @@ class WholeOwnershipTest {
 
   private ElementWrites store(Function<Position, Optional<Content>> snapshot) {
     return new ElementWrites(
-        root, ElementWrites.Reads.of(root), DIMENSION, snapshot, Set.of(TARGET, "other"), _ -> true);
+        root,
+        ElementWrites.Reads.of(root),
+        DIMENSION,
+        snapshot,
+        Set.of(TARGET, "other"),
+        _ -> true);
   }
 
   private static WriteCell write(Position at, String name) {

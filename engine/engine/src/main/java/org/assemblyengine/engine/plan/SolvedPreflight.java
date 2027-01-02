@@ -259,7 +259,10 @@ final class SolvedPreflight {
                     cells -> built().firstBlocks(cells), told -> built().stillFirst(told)))
             .orElse(true)
         && envelope.originalBlocks().map(saved -> saved.matches(originals())).orElse(true)
-        && envelope.wholeOwnership().map(saved -> built().matchesWhole(element, saved)).orElse(true);
+        && envelope
+            .wholeOwnership()
+            .map(saved -> built().matchesWhole(element, saved))
+            .orElse(true);
   }
 
   /// A full history scan serves the entire compile, including several saved solves.
