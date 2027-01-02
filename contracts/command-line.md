@@ -116,6 +116,32 @@ The help of every command ends with one example that the command line accepts. T
 
 A command that needs a world and finds none says that there is no world in this folder or above it, and names `ae world create`. An unknown assembly lists the assemblies the world has. Both keep their code, cause, exit status and JSON message.
 
+## Looking at a world
+
+`ae world inspect` without `--json` says in plain lines what the world is and whether it can be opened. With `--json`, before or after the command words, it prints the object that `worlds.md` describes, with the same bytes as before. Both exit with status 0 whatever they find, since the answer is the result. Both only read.
+
+The plain form looks for the world from the folder it is in, as other commands do. `--json` reads exactly the folder it is given.
+
+```text
+This is the world `hall`.
+
+Assembly `bay` in minecraft:overworld, from 0,-1,0 to 15,15,15
+```
+
+Every assembly has a line, in the order of the object. What follows depends on the world:
+
+| The world | What the text adds |
+| --- | --- |
+| It opens, and the object gives a reason | The reason |
+| It has unfinished work | The operation and its path, what has to wait, and `ae world settle` |
+| It is a site from before worlds | The name of the site and the message every command gives for it |
+| A conversion or its undo was interrupted | Which of them, the path, and `ae world recover` |
+| It cannot be opened | `` There is a world here that `ae` cannot open. ``, then the path and the reason |
+| Its world format or one of its features is unknown | The same, and that the world may need a newer `ae` |
+| There is none here or above | The text other commands give, which names `ae world create` |
+
+Names and paths are escaped as in every other text.
+
 ## The catalog
 
 The remedy and explanation of AE1003 become short. They say what the code means and point to `ae --help` and `ae <command> --help`, and they carry no list of commands, which went out of date twice. `ae explain` labels the example of every code as the input that causes the finding.
@@ -128,7 +154,7 @@ The help of a finding never shows `\n` in place of a line break. A step with an 
 2. `ae` alone, and the help.
 3. Outside a world, unknown assemblies, the label in `ae explain`, and line breaks in the help of a finding.
 
-`ae world inspect` without `--json`, and the advice `ae fmt` gives for a missing `]`, are separate changes.
+The advice `ae fmt` gives for a missing `]` is a separate change.
 
 ## Verification
 

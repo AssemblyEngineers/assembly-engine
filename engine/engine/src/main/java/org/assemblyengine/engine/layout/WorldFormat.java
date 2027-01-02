@@ -25,6 +25,12 @@ public record WorldFormat(Optional<LegacyHistory> legacyHistory, Map<String, Str
     designPaths = Map.copyOf(designPaths);
   }
 
+  /// Why a declaration of another format is refused.
+  public static final String OTHER_FORMAT = "Expected format 2.";
+
+  /// Why a declaration that requires any feature is refused.
+  public static final String OTHER_FEATURES = "Expected an empty list of supported features.";
+
   private static final Set<String> FIELDS = Set.of("features", "format", "world");
   private static final Set<String> LEGACY_FIELDS =
       Set.of("assembly", "acceptances", "receipts", "manifest", "archive", "plans");
@@ -44,13 +50,13 @@ public record WorldFormat(Optional<LegacyHistory> legacyHistory, Map<String, Str
     }
     var fields = object.members();
     if (!fields.getOrDefault("format", JsonNull.NULL).equals(new JsonInteger(2))) {
-      throw new IllegalArgumentException("Expected format 2.");
+      throw new IllegalArgumentException(OTHER_FORMAT);
     }
     if (!new JsonString(world).equals(fields.get("world"))) {
       throw new IllegalArgumentException("The world name differs from world.ae.");
     }
     if (!(fields.get("features") instanceof JsonArray features) || !features.elements().isEmpty()) {
-      throw new IllegalArgumentException("Expected an empty list of supported features.");
+      throw new IllegalArgumentException(OTHER_FEATURES);
     }
     if (fields.keySet().equals(FIELDS)) {
       return new WorldFormat(Optional.empty(), Map.of());

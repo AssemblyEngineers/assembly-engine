@@ -49,10 +49,7 @@ class WorldInspectTest {
   }
 
   @Test
-  void requiresJsonAndReservesHelpForText() {
-    var missing =
-        assertInstanceOf(Invocation.Usage.class, Invocation.parse(List.of("world", "inspect")));
-    assertEquals(UsageCause.MISSING_OPTION.text(), missing.finding().cause().text());
+  void reservesHelpForText() {
     assertInstanceOf(
         Invocation.Help.class, Invocation.parse(List.of("world", "inspect", "--help")));
     var unknown =
