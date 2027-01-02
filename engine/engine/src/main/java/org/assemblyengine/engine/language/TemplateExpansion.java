@@ -118,8 +118,9 @@ final class TemplateExpansion {
 
   /// The row is more specific than the block that contains it.
   private void addRow(Written owner, Instance instance, List<Origin> chain) {
-    if (instance.row() != null) {
-      chain.addFirst(sources.mark(owner.source(), instance.row().name(), "Row"));
+    var row = instance.row();
+    if (row != null) {
+      chain.addFirst(sources.mark(owner.source(), row.name(), "Row"));
     }
   }
 
@@ -134,8 +135,9 @@ final class TemplateExpansion {
     var entries = new ArrayList<Entry>();
     for (var part : frames.reversed()) {
       append(part, path, graph.rows(part.block()).common(), entries);
-      if (part.instance().row() != null) {
-        append(part, path, part.instance().row().body().entries(), entries);
+      var row = part.instance().row();
+      if (row != null) {
+        append(part, path, row.body().entries(), entries);
       }
     }
     Frame first = frames.getFirst();
@@ -150,6 +152,7 @@ final class TemplateExpansion {
             sources.range(source, token.offset()),
             first.chain());
     var body = new RecordValue(written.body().offset(), entries);
+    if (row != null) sources.namedRow(name, source, written.name(), row.name());
     var result = new Block(type, name, body, written.end());
     return sources.keep(result, TemplateSources.block(source, written), frame.chain());
   }
@@ -179,8 +182,9 @@ final class TemplateExpansion {
   private Frame call(Frame caller, String path) {
     var edge = Objects.requireNonNull(graph.call(caller.block()));
     var chain = new ArrayList<>(caller.chain());
-    chain.add(edge.target().mark(sources));
-    chain.add(edge.mark(sources));
+    int at = caller.instance().row() == null ? chain.size() : 2;
+    chain.add(at, edge.target().mark(sources));
+    chain.add(at + 1, edge.mark(sources));
     var bindings = new LinkedHashMap<String, Binding>();
     for (var argument : caller.instance().arguments()) {
       bindings.put(argument.name().text(), new Binding(caller, argument.value().orElseThrow()));

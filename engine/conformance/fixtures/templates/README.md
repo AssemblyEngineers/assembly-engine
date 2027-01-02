@@ -26,4 +26,6 @@ An optional number before the substring selects its occurrence from the
 left, starting at one. Match whole tokens, including the dollar sign
 on a substitution. Match the complete range of each substring.
 The files under `named` compare explicit rows with their written-out blocks.
-Check AE2709 at `each` in an ordinary or repeatable block.
+Check AE2709 at `each` in an ordinary block. The reserved repeatable case
+applies once a kind can declare a repeatable name. Until then `tap` uses
+unique paths, so the named instance produces `dawn_rim_west`.

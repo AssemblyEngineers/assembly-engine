@@ -55,7 +55,7 @@ final class TemplateChecks {
   }
 
   /// A nested path must be unique across the element, but defines a name only in its own scope.
-  private record RowName(Origin site, Optional<LocalNames> names) {
+  private record RowName(Origin site, Optional<LocalNames> names, @Nullable Instance generated) {
     /// A nested name satisfies a reference only in the scope its declaration defines.
     boolean defines(Local local) {
       return names
@@ -173,7 +173,8 @@ final class TemplateChecks {
     var fields = parent == null ? shape.fields() : shape.row(parent);
     for (var instance : graph.rows(root.block()).instances(root.block(), "")) {
       paths.clear();
-      String prefix = instance.row() == null ? "" : instance.row().name().text() + "_";
+      var row = instance.row();
+      String prefix = row == null ? "" : row.name().text() + "_";
       supplied.put(root, body(root, instance, shape, fields, parent, null, prefix));
     }
     if (root.definition() && !paths.isEmpty()) inheritedPaths.put(root, paths);
@@ -235,8 +236,9 @@ final class TemplateChecks {
         prefix,
         assignments,
         graph.rows(block).common(),
-        false);
-    if (instance.row() != null) {
+        Body.COMMON);
+    var row = instance.row();
+    if (row != null) {
       entries(
           root,
           instance,
@@ -246,10 +248,16 @@ final class TemplateChecks {
           inferredParent,
           prefix,
           assignments,
-          instance.row().body().entries(),
-          true);
+          row.body().entries(),
+          Body.ADDITION);
     }
     return assignments;
+  }
+
+  /// Distinguish duplicate written fields from attempts to override the common body.
+  private enum Body {
+    COMMON,
+    ADDITION
   }
 
   /// Check row additions against the fields supplied by both the definition and the block.
@@ -263,7 +271,7 @@ final class TemplateChecks {
       String prefix,
       Map<String, Assignment> assignments,
       List<Entry> entries,
-      boolean addition) {
+      Body body) {
     for (var entry : entries) {
       if (entry instanceof Member member) {
         if (parent != null
@@ -283,7 +291,7 @@ final class TemplateChecks {
             member.name().text(),
             member.name(),
             Contribution.MEMBER,
-            addition);
+            body);
         member(root, fields, member);
       } else if (entry instanceof Block child) {
         var declaration = shape.word(child.type().text());
@@ -299,18 +307,20 @@ final class TemplateChecks {
             word.member().text(),
             child.type(),
             Contribution.ROW,
-            addition);
+            body);
         var rowFields = shape.row(word);
         var names = rowNames(rowFields, word);
         var parentField = parent == null ? null : word.parents().get(parent.word());
         String inferred = parentField == null ? null : parentField.text();
         for (var nested : graph.rows(child).instances(child, prefix)) {
-          var token = nested.row() == null ? child.name() : nested.row().name();
+          var named = nested.row();
+          var token = named == null ? child.name() : named.name();
           var mark = sources.mark(root.source(), token, "Nested name");
           String path = nested.path();
-          var prior = paths.putIfAbsent(path, new RowName(mark, names));
+          var current = new RowName(mark, names, nested.row() == null ? null : nested);
+          var prior = paths.putIfAbsent(path, current);
           if (prior != null) {
-            sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(mark));
+            collision(root, path, current, prior, mark);
             continue;
           }
           var described = describeNested(root, nested);
@@ -323,6 +333,31 @@ final class TemplateChecks {
 
   private TemplateInputs inputs(Written root) {
     return Objects.requireNonNull(inputs.get(root));
+  }
+
+  /// A joined path points to its row even when the other block came later.
+  private void collision(Written root, String path, RowName current, RowName prior, Origin site) {
+    var generated = current.generated() == null ? prior : current;
+    var other = current.generated() == null ? current : prior;
+    var instance = generated.generated();
+    if (instance == null) {
+      sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(site));
+      return;
+    }
+    String full = root.definition() ? path : root.name() + "_" + path;
+    String suffix = Objects.requireNonNull(instance.row()).name().text();
+    sources.finding(
+        Code.TEMPLATE_ROW,
+        Cause.DUPLICATE_ELEMENT,
+        "Row `"
+            + suffix
+            + "` of `"
+            + full.substring(0, full.length() - suffix.length() - 1)
+            + "` would make another `"
+            + full
+            + "`.",
+        generated.site(),
+        other.site());
   }
 
   /// A caller can add siblings, but cannot fill in a row already written in the definition.
@@ -369,8 +404,15 @@ final class TemplateChecks {
       String path = prefix + entry.getKey();
       var prior = paths.putIfAbsent(path, entry.getValue());
       if (prior != null) {
-        sources.named(
-            Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(call.mark(sources), prior.site()));
+        if (entry.getValue().generated() != null || prior.generated() != null) {
+          collision(call.caller(), path, entry.getValue(), prior, call.mark(sources));
+        } else {
+          sources.named(
+              Code.LOCAL_NAME,
+              Cause.DUPLICATE_NAME,
+              path,
+              List.of(call.mark(sources), prior.site()));
+        }
       }
     }
   }
@@ -398,12 +440,12 @@ final class TemplateChecks {
       String name,
       Name token,
       Contribution contribution,
-      boolean addition) {
+      Body body) {
     var site = sources.mark(root.source(), token, "Assignment");
     var earlier = assigned.putIfAbsent(name, new Assignment(site, root, contribution));
     if (earlier == null
         || (earlier.contribution() == Contribution.ROW && contribution == Contribution.ROW)) return;
-    if (earlier.owner().equals(root) && !addition) {
+    if (earlier.owner().equals(root) && body == Body.COMMON) {
       sources.named(Code.MEMBER, Cause.DUPLICATE, name, List.of(site, earlier.site()));
     } else {
       boolean shared = earlier.owner().equals(root);
@@ -640,8 +682,13 @@ final class TemplateChecks {
     var assignments = new LinkedHashMap<String, Assignment>();
     for (var piece : Shapes.members(row)) {
       assign(
-          root, new Instance(root.block(), null, root.name()), assignments,
-          piece.name().text(), piece.name(), Contribution.MEMBER, false);
+          root,
+          new Instance(root.block(), null, root.name()),
+          assignments,
+          piece.name().text(),
+          piece.name(),
+          Contribution.MEMBER,
+          Body.COMMON);
       member(root, fields, piece);
     }
     for (var field : fields) {

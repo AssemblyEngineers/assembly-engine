@@ -113,11 +113,12 @@ final class NestedQueries {
     return root.header().definition() ? "" : name.substring(name.indexOf('.') + 1);
   }
 
+  /// Enumerate every named instance in written order for a whole-block query.
   static List<Row> rows(EditorResult.Kind kind, Block root) {
     if (root.hasRows()) {
       var rows = new ArrayList<Row>();
       for (var instance : root.instances()) {
-        collect(kind, instance, null, prefix(instance), rows, true);
+        collect(kind, instance, null, prefix(instance), rows, Scope.EXPANDED);
       }
       return rows;
     }
@@ -129,8 +130,19 @@ final class NestedQueries {
       EditorResult.Kind kind, Block root, @Nullable NestedBlock parent, String prefix) {
     if (root.children().isEmpty()) return List.of();
     var rows = new ArrayList<Row>();
-    collect(kind, root, parent, prefix, rows, root.row().isPresent());
+    collect(kind, root, parent, prefix, rows, scope(root));
     return rows;
+  }
+
+  /// Limit projected copies without truncating an ordinary written list.
+  private enum Scope {
+    WRITTEN,
+    EXPANDED
+  }
+
+  /// An instance selected from a row introduces an expansion.
+  private static Scope scope(Block block) {
+    return block.row().isPresent() ? Scope.EXPANDED : Scope.WRITTEN;
   }
 
   /// Follow only declared edges. The editor can still read the rest of a damaged file.
@@ -140,9 +152,9 @@ final class NestedQueries {
       @Nullable NestedBlock parent,
       String prefix,
       List<Row> rows,
-      boolean projected) {
+      Scope scope) {
     for (var child : block.children()) {
-      if (projected && rows.size() >= INSTANCE_LIMIT) return;
+      if (scope == Scope.EXPANDED && rows.size() >= INSTANCE_LIMIT) return;
       for (var word : kind.nestedBlocks()) {
         if (!word.word().text().equals(child.kind().spelling())) continue;
         if (parent == null ? !word.root() : !word.parents().containsKey(parent.word())) continue;
@@ -151,8 +163,8 @@ final class NestedQueries {
                 ? Optional.<Name>empty()
                 : Optional.ofNullable(word.parents().get(parent.word()));
         for (var instance : child.instances()) {
-          boolean expanded = projected || instance.row().isPresent();
-          if (expanded && rows.size() >= INSTANCE_LIMIT) return;
+          var expanded = scope == Scope.EXPANDED ? scope : scope(instance);
+          if (expanded == Scope.EXPANDED && rows.size() >= INSTANCE_LIMIT) return;
           String name = instance.instanceName();
           String path = prefix.isEmpty() ? name : prefix + "_" + name;
           rows.add(new Row(instance, word, field, path));

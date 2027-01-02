@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
@@ -29,6 +30,12 @@ import org.jspecify.annotations.Nullable;
 final class TemplateGraph {
   /// A block and the file that determines its visibility.
   record Written(SourceText source, Block block) {
+    /// A written root is unique by its source and header. Avoid walking its body per row.
+    @Override
+    public int hashCode() {
+      return Objects.hash(source.path(), block.name());
+    }
+
     String name() {
       return block.name().text();
     }

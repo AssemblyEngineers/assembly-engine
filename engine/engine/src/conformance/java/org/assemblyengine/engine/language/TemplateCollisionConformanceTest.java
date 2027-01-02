@@ -42,6 +42,22 @@ class TemplateCollisionConformanceTest {
   }
 
   @Test
+  void namedNestedRowsPointToTheSuffixInEitherOrder() {
+    String definition = "template pulse note { count = 1 }\n";
+    String generated = "pulse high = note { each west {} }";
+    String plain = "pulse high_west { count = 2 }";
+    for (String body : List.of(generated + "\n" + plain, plain + "\n" + generated)) {
+      String ranges = body.startsWith(generated) ? "3 west | 4 high_west" : "4 west | 3 high_west";
+      check(definition + "chime dawn {\n" + body + "\n}", ranges, "west", "dawn_high");
+    }
+    check(
+        definition + "chime dawn { " + generated + " }\nchime dawn_high_west {}",
+        "2 west | 2 dawn | 3 dawn_high_west",
+        "west",
+        "dawn_high");
+  }
+
+  @Test
   void anInheritedChildReservesItsFullPath() {
     String written =
         """

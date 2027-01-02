@@ -502,6 +502,7 @@ final class Jar {
     };
   }
 
+  /// Tell the component author which declaration to raise before publishing.
   private static Optional<Refusal> libraryRefusal(String feature, ComponentVersion required) {
     return Optional.of(
         new Refusal(

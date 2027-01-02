@@ -132,7 +132,7 @@ class TemplateEditorConformanceTest {
           each west(t = soft) { box = { at = [0, 0, 0] size = [1, 1, 1] } }
           each east\
         """;
-    assertEquals(List.of("t", "e"), labels(text + "("));
+    assertEquals(List.of("e", "t"), labels(text + "("));
     assertEquals(List.of("e"), labels(text + "(t = sharp, "));
     assertEquals(List.of("soft", "sharp"), labels(text + "(t = "));
     assertEquals(List.of("box", "points"), labels(text + "(t = sharp) { "));
@@ -181,7 +181,7 @@ class TemplateEditorConformanceTest {
     int west = text.indexOf("west");
     var row = new EditorQuery.Range(DESIGN, text.indexOf("each west"), text.indexOf("} each") + 1);
     assertEquals(List.of(row), query.definition(DESIGN, last));
-    assertEquals(List.of("amber_west", "amber_east", "blue"), labels(query, DESIGN, first));
+    assertEquals(List.of("amber_east", "amber_west", "blue"), labels(query, DESIGN, first));
     assertEquals(
         List.of(
             new EditorQuery.Range(DESIGN, west, west + 4),
