@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.ElementKind;
@@ -48,6 +49,21 @@ class GuardedTest {
   /// An offer that can return a guarded object or refuse the call.
   public interface Echo {
     Facet echo(Facet value) throws LoweringRefusal;
+  }
+
+  @Test
+  void aNestedOfferFailureKeepsTheInnermostProvidersAttribution() {
+    var cause = new IllegalArgumentException("bad echo");
+    Echo implementation =
+        value -> {
+          throw cause;
+        };
+    var inner = (Echo) Guarded.offered(Echo.class, implementation, "sample.inner");
+    var outer = (Echo) Guarded.offered(Echo.class, inner, "sample.outer");
+    var fault = assertThrows(EngineFault.class, () -> outer.echo(new EngineFacet()));
+    assertEquals("socket-provider", fault.invariant());
+    assertEquals("sample.inner", fault.getMessage());
+    assertSame(cause, fault.getCause());
   }
 
   @Test

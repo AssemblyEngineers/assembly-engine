@@ -1,5 +1,8 @@
 package org.assemblyengine.engine.registry;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -32,11 +35,13 @@ final class Guarded implements InvocationHandler {
   /// memory.
   private static final int HASH = 0;
 
+  private final Class<?> type;
   private final Object target;
   private final String text;
   private final @Nullable String offer;
 
-  private Guarded(Object target, String text, @Nullable String offer) {
+  private Guarded(Class<?> type, Object target, String text, @Nullable String offer) {
+    this.type = type;
     this.target = target;
     this.text = text;
     this.offer = offer;
@@ -50,14 +55,16 @@ final class Guarded implements InvocationHandler {
   static <T> T over(Class<T> type, T target, String text) {
     return type.cast(
         Proxy.newProxyInstance(
-            type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, text, null)));
+            type.getClassLoader(), new Class<?>[] {type}, new Guarded(type, target, text, null)));
   }
 
   /// A provider crosses the boundary only as the owner's interface. Keep the attribution separate
   /// from the constant text a component can read from the proxy.
   static Object offered(Class<?> type, Object target, String attribution) {
     return Proxy.newProxyInstance(
-        type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, "offer", attribution));
+        type.getClassLoader(),
+        new Class<?>[] {type},
+        new Guarded(type, target, "offer", attribution));
   }
 
   /// Answers a call on the proxy: `equals`, `hashCode` and `toString` itself, and any other method
@@ -65,7 +72,9 @@ final class Guarded implements InvocationHandler {
   @Override
   public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
     if (method.getDeclaringClass() != Object.class) {
-      return call(method, args == null ? new Object[0] : args);
+      var arguments = args == null ? new Object[0] : args;
+      if (offer != null) return callProvider(method, arguments, offer);
+      return call(method, arguments);
     }
     return switch (method.getName()) {
       case "equals" -> same(args[0]);
@@ -77,17 +86,44 @@ final class Guarded implements InvocationHandler {
 
   /// Calls the target's method and gives what it threw as it threw it.
   private Object call(Method method, Object[] args) throws Throwable {
+    // The implementation belongs to the component even when it also implements an API interface.
+    // The registry needs the original value to check it and wrap it as the socket type.
+    boolean registeringOffer = type == Registry.class && method.getName().equals("offer");
     try {
-      return exposed(method.invoke(target, exposedAll(args)));
+      return exposed(method.invoke(target, registeringOffer ? args : exposedAll(args)));
     } catch (InvocationTargetException e) {
-      if (offer != null && e.getCause() instanceof RuntimeException failure) {
-        throw new EngineFault("socket-provider", offer, failure);
-      }
       throw e.getCause();
     } catch (IllegalAccessException e) {
       // Each method is a public method of a public interface of an exported package.
       throw new EngineFault(
           "guarded-accessible", method + " of " + target.getClass().getName() + ": " + e, e);
+    }
+  }
+
+  /// Keep a downstream provider's attribution when an offer calls another offer.
+  private Object callProvider(Method method, Object[] args, String attribution) throws Throwable {
+    var handle = providerMethod(method);
+    try {
+      return exposed(handle.invokeWithArguments(exposedAll(args)));
+    } catch (RuntimeException failure) {
+      if (failure instanceof EngineFault fault && fault.invariant().equals("socket-provider")) {
+        throw fault;
+      }
+      throw new EngineFault("socket-provider", attribution, failure);
+    }
+  }
+
+  /// Resolve through the public socket type. A proxy may give a method declared on an inaccessible
+  /// parent interface, even though the socket itself exposes that method to every caller.
+  private MethodHandle providerMethod(Method method) {
+    var signature = MethodType.methodType(method.getReturnType(), method.getParameterTypes());
+    try {
+      return MethodHandles.publicLookup()
+          .findVirtual(type, method.getName(), signature)
+          .asFixedArity()
+          .bindTo(target);
+    } catch (NoSuchMethodException | IllegalAccessException failure) {
+      throw new EngineFault("guarded-accessible", method.toString(), failure);
     }
   }
 
