@@ -91,6 +91,7 @@ public final class Parser {
   private boolean tooDeep;
   // The lists and records open around the current offset, a block's own record among them.
   private int open;
+  private Recovery.Trace trace;
 
   private Parser(SourceText source) {
     this.source = source;
@@ -121,6 +122,55 @@ public final class Parser {
     var parser = new Parser(source);
     parser.assemblyDesign = true;
     return parser.result();
+  }
+
+  /// Only recovery reads a single production at an original source offset.
+  static Parser designAt(SourceText source, int offset) {
+    var parser = new Parser(source);
+    parser.assemblyDesign = true;
+    parser.pos = offset;
+    return parser;
+  }
+
+  /// A restart needs a complete header through the start of its call or record.
+  Optional<Recovery.Identity> candidateHeader() {
+    var header = header();
+    skipSpace();
+    if (failed() || (peek() != '{' && peek() != '=')) return Optional.empty();
+    return header.map(Parser::identity);
+  }
+
+  /// A row can have inputs, and a child cannot declare a template or use a qualified name.
+  Optional<Recovery.Identity> childHeader() {
+    var type = name();
+    if (type.isEmpty() || !requireSpace()) return Optional.empty();
+    var name = name();
+    if (name.isEmpty()) return Optional.empty();
+    skipSpace();
+    boolean row = type.get().text().equals("each") && peek() != '=';
+    if (row) {
+      parameters(ParametersKind.ARGUMENTS);
+      skipSpace();
+    }
+    if (failed() || (peek() != '{' && peek() != '=')) return Optional.empty();
+    return Optional.of(new Recovery.Identity(type.get(), name.get(), false, row));
+  }
+
+  private static Recovery.Identity identity(Header header) {
+    return new Recovery.Identity(
+        header.type(), header.name(), header.declaration().isPresent(), false);
+  }
+
+  Optional<Block> diagnosticBlock(Recovery.Trace trace) {
+    this.trace = trace;
+    var block = block();
+    if (!failed() && peek() != END && skipGap(new ArrayList<>()) == 0) fail();
+    if (failed()) {
+      trace.failure = new Result.Failed(failure, expectation);
+      trace.tooDeep = tooDeep;
+      return Optional.empty();
+    }
+    return block;
   }
 
   /// Stop at the first failed production, including the nesting limit.
@@ -198,6 +248,10 @@ public final class Parser {
 
   /// A third word after `template` distinguishes a definition from the ordinary kind.
   private Optional<Block> block() {
+    return header().flatMap(this::block);
+  }
+
+  private Optional<Header> header() {
     inDefinition = false;
     Optional<Name> type = name();
     if (type.isEmpty() || !requireSpace()) {
@@ -216,10 +270,10 @@ public final class Parser {
       return name()
           .flatMap(name -> {
             var declaration = new Declaration(type.get(), parameters(ParametersKind.DECLARATIONS));
-            return block(new Header(second.get(), name, Optional.of(declaration)));
+            return Optional.of(new Header(second.get(), name, Optional.of(declaration)));
           });
     }
-    return block(new Header(type.get(), second.get(), Optional.empty()));
+    return Optional.of(new Header(type.get(), second.get(), Optional.empty()));
   }
 
   /// A call can omit its body. Leave the gap after a bodyless call for the enclosing production.
@@ -228,6 +282,14 @@ public final class Parser {
     Name name = header.name();
     var declaration = header.declaration();
     skipSpace();
+    if (trace != null && !failed() && (peek() == '{' || peek() == '=')) {
+      if (open == 0) {
+        trace.identity = identity(header);
+        trace.headerEnd = pos;
+      } else if (open == 1 && trace.opening >= 0) {
+        trace.nested.add(identity(header));
+      }
+    }
     Optional<Call> call = Optional.empty();
     if (assemblyDesign && peek() == '=') {
       pos++;
@@ -248,6 +310,7 @@ public final class Parser {
       return Optional.empty();
     }
 
+    if (trace != null && open == 0 && peek() == '{') trace.opening = pos;
     Optional<RecordValue> body = recordValue(name.text());
     if (body.isEmpty()) return Optional.empty();
     return Optional.of(new Block(type, name, body.get(), pos, declaration, call, true));
@@ -316,6 +379,7 @@ public final class Parser {
     var entries = new ArrayList<Entry>();
     skipGap(entries);
     while (!failed() && peek() != '}') {
+      recordEntryAt(start);
       Optional<Entry> entry = entry();
       if (entry.isEmpty()) {
         return Optional.empty();
@@ -324,6 +388,7 @@ public final class Parser {
       int gap = skipGap(entries);
       if (!failed() && peek() != '}') {
         if (peek() == END) {
+          recordEntryAt(start);
           fail(
               owner.isEmpty()
                   ? "Expected `}` to close the record."
@@ -340,6 +405,10 @@ public final class Parser {
     pos++;
     open--;
     return Optional.of(new RecordValue(start, entries));
+  }
+
+  private void recordEntryAt(int start) {
+    if (trace != null && open == 1 && trace.opening == start) trace.entries.add(pos);
   }
 
   /// A second word starts a nested block. An equals sign starts a member's value.
@@ -360,7 +429,10 @@ public final class Parser {
     if (failed()) {
       return Optional.empty();
     }
-    return value(name.get()).map(value -> new Member(name.get(), value));
+    int start = pos;
+    var value = value(name.get());
+    if (trace != null) trace.member(name.get(), start, pos, peek(), value);
+    return value.map(item -> new Member(name.get(), item));
   }
 
   /// Reserve the row syntax separately from an ordinary member or a call of kind `each`.
@@ -369,6 +441,9 @@ public final class Parser {
     if (assemblyDesign && type.text().equals("each") && peek() != '=') {
       Optional<Parameters> arguments = parameters(ParametersKind.ARGUMENTS);
       skipSpace();
+      if (trace != null && open == 1 && trace.opening >= 0 && !failed() && peek() == '{') {
+        trace.nested.add(new Recovery.Identity(type, name, false, true));
+      }
       return recordValue(name.text()).map(body -> new Each(type, name, arguments, body, pos));
     }
     return block(new Header(type, name, Optional.empty())).map(block -> block);

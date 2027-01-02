@@ -78,7 +78,7 @@ public final class SourceReader {
   }
 
   /// Parses a file that is UTF-8.
-  private static Outcome<Parsed> parse(SourceText source, Parser.Result result) {
+  static Outcome<Parsed> parse(SourceText source, Parser.Result result) {
     return switch (result) {
       case Parser.Result.Failed failed -> {
         boolean atEnd = failed.offset() == source.length();
@@ -92,13 +92,13 @@ public final class SourceReader {
   }
 
   /// Refuses a parsed file with a number out of range.
-  private static Outcome<Parsed> ranged(Parsed parsed) {
+  static Outcome<Parsed> ranged(Parsed parsed) {
     List<Finding> findings = outOfRange(parsed.source(), parsed.tree().items());
 
     return findings.isEmpty() ? new Outcome.Done<>(parsed) : new Outcome.Refused<>(findings);
   }
 
-  private static Outcome<Parsed> unreadable(
+  static Outcome<Parsed> unreadable(
       SourceText source, Cause cause, int offset, String expectation) {
     var finding = new Finding.Plain(Code.SYNTAX, cause, Positions.at(source, offset), expectation);
     return new Outcome.Refused<>(List.of(finding));
