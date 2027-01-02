@@ -480,6 +480,19 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
+  void closingBraceAdviceNamesTheLineButFixLeavesTheFileAlone() throws IOException {
+    var source = Files.readString(StopSubjectSite.FIXTURES.resolve("syntax-recovery/inner-brace.ae"));
+    Files.writeString(root.resolve(FILE), source);
+    var fix = List.of("fix");
+    var text = run(fix, "").out();
+    assertTrue(text.contains("Add a closing `}` at the end of line 2."), text);
+    var finding = finding(run(fix, "--json"));
+    assertEquals("unexpected_end", finding.path("cause").asString());
+    assertTrue(finding.at("/explanation/fixes").isEmpty());
+    assertEquals(source, Files.readString(root.resolve(FILE)));
+  }
+
+  @Test
   void confidenceIsOptionalAndBelongsToEachTestedEdit() throws IOException {
     Files.writeString(root.resolve("bay/other.ae"), "pulse other { rates = [1 2, 3] }\n");
     for (var command : COMMANDS) {

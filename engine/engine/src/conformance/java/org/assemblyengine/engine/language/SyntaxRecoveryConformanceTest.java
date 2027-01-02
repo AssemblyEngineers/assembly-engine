@@ -269,6 +269,62 @@ class SyntaxRecoveryConformanceTest {
   }
 
   @Test
+  void onlyOneMemberCheckedReadingCanNameTheMissingBrace() throws IOException {
+    var inner = brace("inner");
+    assertEquals("Add a closing `}` at the end of line 2.", inner.steps().getFirst().text());
+    int end = range(braceSource("inner"), "11]").end();
+    assertEquals(new Range(A, end, end), inner.related().getFirst().range());
+    assertEquals("Closing brace goes here.", inner.related().getFirst().message());
+
+    var outer = brace("outer");
+    assertEquals("Add a closing `}` at the end of line 3.", outer.steps().getFirst().text());
+    int last = range(braceSource("outer"), "\"minecraft:oak_planks\"").end();
+    assertEquals(new Range(A, last, last), outer.related().getFirst().range());
+  }
+
+  @Test
+  void twoGapsOrNoValidReadingLeaveThePositionOpen() throws IOException {
+    for (String name : List.of("ambiguous", "invalid")) {
+      var explanation = brace(name);
+      assertEquals(
+          "`cells floor` is still open. Check its closing brace and those of its nested records.",
+          explanation.steps().getFirst().text());
+      assertEquals(
+          List.of("End of file"), explanation.related().stream().map(mark -> mark.message()).toList());
+    }
+  }
+
+  @Test
+  void commentsAndTrialLimitsCannotGiveTheWrongPlace() throws IOException {
+    var text = braceSource("inner").replace("11]", "11] # } 🔔").replace("\n", "\r\n");
+    var explanation = braceAdvice(text);
+    int end = range(text, "11]").end();
+    assertEquals(new Range(A, end, end), explanation.related().getFirst().range());
+    assertEquals(
+        "Add a closing `}` after column 47 on line 2.", explanation.steps().getFirst().text());
+    var large = braceSource("inner").replace("11]", "11] #" + "x".repeat(65536));
+    assertTrue(braceAdvice(large).steps().getFirst().text().contains("is still open"));
+  }
+
+  private static String braceSource(String name) throws IOException {
+    return Files.readString(ROOT.resolve(name + "-brace.ae"), UTF_8);
+  }
+
+  private static Explanation brace(String name) throws IOException {
+    return braceAdvice(braceSource(name));
+  }
+
+  private static Explanation braceAdvice(String text) throws IOException {
+    var files = Map.of(A, text.getBytes(UTF_8));
+    var findings = refused(files);
+    assertEquals(List.of("AE1001 unexpected_end main/a.ae 1:13"), points(findings));
+    var explanation = new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
+    assertEquals(new Range(A, 12, 13), explanation.primary().orElseThrow().range());
+    assertTrue(explanation.fixes().isEmpty());
+    return explanation;
+  }
+
+  @Test
   void anUnclosedBlockCannotConsumeACompleteSibling() throws IOException {
     var text = "bell one { pitch = 1\nbell two { pitch = 2 }";
     var files = Map.of(A, text.getBytes(UTF_8));
