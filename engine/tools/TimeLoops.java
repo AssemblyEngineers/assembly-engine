@@ -593,6 +593,8 @@ public final class TimeLoops {
     command.addAll(List.of(arguments));
     ProcessBuilder builder = new ProcessBuilder(command).directory(site.toFile());
     builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+    // Many timed runs would fill the log that holds the person's own.
+    builder.environment().put("AE_LOG", "off");
     long begun = System.nanoTime();
     Process process = builder.start();
     String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
