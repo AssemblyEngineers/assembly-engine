@@ -70,6 +70,38 @@ class WholeOwnershipConformanceTest {
   }
 
   @Test
+  void aGuardedProposalRequiresTheExactReceiptBoundary() throws IOException {
+    var site = site();
+    String air = site.snapshot(List.of());
+    site.solve("subject", "points", air);
+    var run =
+        CaseFiles.run(
+            site.stored(
+                air,
+                "--json",
+                "solve",
+                "subject",
+                "--component",
+                BuilderSite.COMPONENT,
+                "--solver",
+                "whole"),
+            root);
+    assertEquals(0, run.status(), run::printed);
+    var json = new ObjectMapper();
+    var result = json.readTree(run.out().lines().toList().getLast()).path("result");
+    SolveGuardConformanceTest.guard(result);
+    var open = json.createObjectNode();
+    var selectors = site.stored(air);
+    SolveGuardConformanceTest.check(root, List.of(result), open, true, selectors);
+    site.build(air);
+    var answer = cells(air).whole("subject");
+    assertEquals(List.of(), answer.positions());
+    assertEquals(1, assertInstanceOf(WholeOwnership.Complete.class, answer.saved()).through());
+    var refusal = SolveGuardConformanceTest.check(root, List.of(result), open, false, selectors);
+    assertTrue(refusal.path("reason").asString().contains("whole-ownership"), refusal::toString);
+  }
+
+  @Test
   void editorReplaysSnapshotSelectionWithoutARegistry() throws IOException {
     var site = site();
     String air = site.snapshot(List.of());
