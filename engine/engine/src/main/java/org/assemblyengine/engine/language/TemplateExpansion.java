@@ -49,7 +49,7 @@ final class TemplateExpansion {
   private final TemplateGraph graph;
   private final TemplateSources sources;
   private final Map<TemplateSources.Node, Written> written = new LinkedHashMap<>();
-  private final Set<TemplateSources.Node> relative;
+  private final Set<TemplateChecks.Reference> relative;
   private final boolean refused;
 
   /// Check the graph and its budget before creating any expanded syntax nodes.
@@ -175,6 +175,7 @@ final class TemplateExpansion {
 
   /// Follow forwarded inputs to their written token and copy the value for this instance.
   private Value value(Frame frame, Value value, List<Origin> chain) {
+    Value use = value;
     if (value instanceof Placeholder) {
       var forwarded = new ArrayList<Origin>();
       while (value instanceof Placeholder placeholder) {
@@ -195,7 +196,7 @@ final class TemplateExpansion {
           case DecimalValue v -> new DecimalValue(v.offset(), v.text());
           case FractionValue v -> new FractionValue(v.offset(), v.text());
           case StringValue v -> new StringValue(v.offset(), v.spelling());
-          case WordValue v -> word(frame, v);
+          case WordValue v -> word(frame, use, v);
           case ListValue list -> list(frame, list, chain);
           case RecordValue record -> record(frame, record, chain);
           case Placeholder _ -> throw new IllegalStateException("Unresolved template input");
@@ -204,8 +205,9 @@ final class TemplateExpansion {
   }
 
   /// Apply the path of the definition that supplied the token, even when a later call forwarded it.
-  private WordValue word(Frame frame, WordValue value) {
-    String prefix = relative.contains(new TemplateSources.Node(value)) ? frame.prefix() : "";
+  private WordValue word(Frame frame, Value use, WordValue value) {
+    String prefix =
+        relative.contains(new TemplateChecks.Reference(use, value)) ? frame.prefix() : "";
     return new WordValue(value.offset(), prefix + value.text());
   }
 

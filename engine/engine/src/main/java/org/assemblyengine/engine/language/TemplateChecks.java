@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,6 +42,16 @@ final class TemplateChecks {
   /// A literal name belongs to a single scope within the definition.
   private record Local(String scope, String word) {}
 
+  /// A single supplied word can be used in several fields, even in different local scopes.
+  private record Pending(WordValue word, Local local) {}
+
+  /// A reference is relative only at this use of this particular supplying token.
+  record Reference(TemplateSources.Node use, TemplateSources.Node supplier) {
+    Reference(Value use, WordValue supplier) {
+      this(new TemplateSources.Node(use), new TemplateSources.Node(supplier));
+    }
+  }
+
   /// A nested path must be unique across the element, but defines a name only in its own scope.
   private record RowName(Origin site, Optional<LocalNames> names) {
     boolean defines(Local local) {
@@ -77,8 +88,8 @@ final class TemplateChecks {
   private final Map<Written, TemplateInputs> inputs = new LinkedHashMap<>();
   private final Map<Written, Map<String, Assignment>> supplied = new LinkedHashMap<>();
   private final Map<Written, Map<Local, Origin>> inheritedNames = new LinkedHashMap<>();
-  private final Set<TemplateSources.Node> relative = new LinkedHashSet<>();
-  private final Map<WordValue, Local> references = new LinkedHashMap<>();
+  private final Set<Reference> relative = new LinkedHashSet<>();
+  private final Map<Pending, List<Value>> references = new LinkedHashMap<>();
   private final Map<Written, Map<String, RowName>> inheritedPaths = new LinkedHashMap<>();
   private Map<Local, Origin> localNames = new LinkedHashMap<>();
   private Map<String, RowName> paths = new LinkedHashMap<>();
@@ -146,7 +157,9 @@ final class TemplateChecks {
   /// Check a definition even when no instance uses it.
   private void check(Written root) {
     int before = sources.findings.size();
-    var input = new TemplateInputs(graph, binder, root, (field, word) -> local(root, field, word));
+    var input =
+        new TemplateInputs(
+            graph, binder, root, (use, word) -> local(root, use.field(), use.placeholder(), word));
     var shape = shape(root);
     if (shape == null) return;
     paths = new LinkedHashMap<>();
@@ -164,18 +177,18 @@ final class TemplateChecks {
   }
 
   /// Only references to inferred row names need the instance path during expansion.
-  Set<TemplateSources.Node> relativeReferences() {
+  Set<Reference> relativeReferences() {
     return Set.copyOf(relative);
   }
 
   /// Resolve after both the body and its defaults have supplied all their definitions.
   private void checkReferences(Written root) {
     for (var reference : references.entrySet()) {
-      var local = reference.getValue();
-      var token = reference.getKey();
+      var local = reference.getKey().local();
+      var token = reference.getKey().word();
       var row = paths.get(local.word());
       if (row != null && row.defines(local)) {
-        relative.add(new TemplateSources.Node(token));
+        for (var use : reference.getValue()) relative.add(new Reference(use, token));
       } else if (!localNames.containsKey(local)) {
         sources.named(
             Code.LOCAL_NAME,
@@ -387,7 +400,7 @@ final class TemplateChecks {
     if (root.definition()
         && field.names().isPresent()
         && member.value() instanceof WordValue word) {
-      local(root, field, word);
+      local(root, field, word, word);
     }
     if (field.kind() == Kind.ELEMENT
         && root.definition()
@@ -399,7 +412,7 @@ final class TemplateChecks {
   }
 
   /// Defer references until all literal definitions are known.
-  private void local(Written root, Field field, WordValue word) {
+  private void local(Written root, Field field, Value use, WordValue word) {
     var names = field.names().orElseThrow();
     var local = new Local(names.scope().text(), word.text());
     if (names.use() == LocalNames.Use.DEFINES) {
@@ -409,7 +422,9 @@ final class TemplateChecks {
         sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, word.text(), List.of(mark, previous));
       }
     }
-    if (names.use() == LocalNames.Use.REFERS) references.put(word, local);
+    if (names.use() == LocalNames.Use.REFERS) {
+      references.computeIfAbsent(new Pending(word, local), _ -> new ArrayList<>()).add(use);
+    }
   }
 
   /// Both box spellings accept coordinate placeholders.

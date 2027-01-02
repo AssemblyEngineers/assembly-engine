@@ -84,7 +84,7 @@ final class TemplateInputs {
   }
 
   /// One written constraint and its source, including constraints reached through calls.
-  record Use(Field field, Type type, Origin origin, Extent extent) {
+  record Use(Field field, Type type, Origin origin, Extent extent, Placeholder placeholder) {
     /// Describe the field's choices or the particular form its value must take.
     String requirement() {
       if (!field.choices().isEmpty()) return "one of " + String.join(", ", field.choices());
@@ -166,14 +166,14 @@ final class TemplateInputs {
   private final TemplateSources sources;
   private final Binder binder;
   private final Written owner;
-  private final BiConsumer<Field, WordValue> local;
+  private final BiConsumer<Use, WordValue> local;
   private final Map<String, Input> inputs = new LinkedHashMap<>();
   private final BoxConstraints boxes = new BoxConstraints();
   private final Map<String, Value> defaults = new LinkedHashMap<>();
 
   /// Keep the first declaration so a duplicate has one related site.
   TemplateInputs(
-      TemplateGraph graph, Binder binder, Written owner, BiConsumer<Field, WordValue> local) {
+      TemplateGraph graph, Binder binder, Written owner, BiConsumer<Use, WordValue> local) {
     this.graph = graph;
     this.sources = graph.sources;
     this.binder = binder;
@@ -213,7 +213,9 @@ final class TemplateInputs {
 
   /// Preserve the axis of a scalar size when an input passes through another template.
   void require(Placeholder placeholder, Field field, Type type, Extent extent) {
-    require(placeholder, new Use(field, type, value(owner.source(), placeholder, "Use"), extent));
+    require(
+        placeholder,
+        new Use(field, type, value(owner.source(), placeholder, "Use"), extent, placeholder));
   }
 
   /// Report incompatible uses at the later placeholder.
@@ -422,7 +424,7 @@ final class TemplateInputs {
           element(word);
           checkedElement = true;
         }
-        if (owner.definition() && use.field().names().isPresent()) local.accept(use.field(), word);
+        if (owner.definition() && use.field().names().isPresent()) local.accept(use, word);
       }
     }
   }
