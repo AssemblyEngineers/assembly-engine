@@ -1,0 +1,136 @@
+package org.assemblyengine.engine.registry;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.command.ComponentSource;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.distribution.ComponentAdder;
+import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.Registry;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/// The API promise belongs to the archive, even when its library is absent from the lock.
+class TemplateLibraryTest {
+  private static final String PREFIX = "META-INF/assembly/library/";
+  private static final String DEFINITION = "template chime tune(note) { tone = $note }";
+
+  @TempDir Path site;
+
+  @Test
+  void refusesBeforePublicationInstallationOrRegistration() throws IOException {
+    byte[] jar = archive("0.5.32", "notes/tune.ae", DEFINITION);
+    var fingerprint = Fingerprint.of(jar);
+    byte[] lock =
+        """
+        {"components":{"sample.music":"%s"},"libraries":{}}
+        """
+            .formatted(fingerprint.text())
+            .getBytes(UTF_8);
+    var candidate = new ComponentRegistry.Candidate(lock, Map.of(fingerprint, jar));
+    assertTemplateRefusal(ComponentRegistry.read(site, candidate));
+    assertTemplateRefusal(add(jar));
+    assertFalse(Files.exists(site.resolve("ae.lock")));
+    assertFalse(Files.exists(site.resolve(Jar.path(fingerprint))));
+    assertFalse(Files.exists(site.resolve(".ae/libraries")));
+
+    Path installed = site.resolve(Jar.path(fingerprint));
+    Files.createDirectories(installed.getParent());
+    Files.write(installed, jar);
+    Files.write(site.resolve("ae.lock"), lock);
+    assertTemplateRefusal(ComponentRegistry.load(site));
+  }
+
+  @Test
+  void aCallAloneRequiresTheLevelEvenInsideARecord() throws IOException {
+    assertTemplateRefusal(
+        add(archive("0.5.33", "site.ae", "chime song { notes = [{ chime lead = tune }] }")));
+  }
+
+  @Test
+  void acceptsTheFirstLevelThatReadsTemplates() throws IOException {
+    assertInstanceOf(Outcome.Done.class, add(archive("0.5.34", "tune.ae", DEFINITION)));
+  }
+
+  @Test
+  void acceptsAnOlderLibraryWithOrdinaryNamesAndData() throws IOException {
+    String design =
+        """
+        # template chime tune {}
+        template tint {
+          template = tune
+          each = "chime lead = tune"
+        }
+        """;
+    assertInstanceOf(Outcome.Done.class, add(archive("0.5.24", "tint.ae", design)));
+  }
+
+  private Outcome<?> add(byte[] jar) throws IOException {
+    Files.write(site.resolve("music.jar"), jar);
+    return new ComponentAdder(site, Duration.ofSeconds(1))
+        .add(new ComponentSource.Files(List.of("music.jar")));
+  }
+
+  private static void assertTemplateRefusal(Outcome<?> result) {
+    Outcome.Refused<?> refused = assertInstanceOf(Outcome.Refused.class, result);
+    assertEquals(1, refused.findings().size());
+    var finding = refused.findings().getFirst();
+    assertEquals("AE8006", finding.code().text());
+    String message = finding.message();
+    assertTrue(message.contains("sample.music"), message);
+    assertTrue(message.contains("0.5.34"), message);
+    assertTrue(message.contains("component.json"), message);
+    assertTrue(message.contains("rebuild"), message);
+  }
+
+  private static byte[] archive(String api, String path, String design) throws IOException {
+    String name = Entry.class.getName();
+    String descriptor =
+        """
+        {"id":"sample.music","api":"%s","requires":[],"exports":[],"entry":"%s"}
+        """
+            .formatted(api, name);
+    var bytes = new ByteArrayOutputStream();
+    try (var zip = new ZipOutputStream(bytes)) {
+      write(zip, "component.json", descriptor);
+      zip.putNextEntry(new ZipEntry(name.replace('.', '/') + ".class"));
+      try (var in = Entry.class.getResourceAsStream("TemplateLibraryTest$Entry.class")) {
+        Objects.requireNonNull(in).transferTo(zip);
+      }
+      zip.closeEntry();
+      write(zip, PREFIX + "library.json", "{\"uses\":[]}");
+      write(zip, PREFIX + "data/sample.ae", DEFINITION);
+      write(zip, PREFIX + "sample.txt", DEFINITION);
+      write(zip, PREFIX + path, design);
+    }
+    return bytes.toByteArray();
+  }
+
+  private static void write(ZipOutputStream zip, String name, String text) throws IOException {
+    zip.putNextEntry(new ZipEntry(name));
+    zip.write(text.getBytes(UTF_8));
+    zip.closeEntry();
+  }
+
+  public static final class Entry implements Component {
+    @Override
+    public void register(Registry registry) {
+      throw new AssertionError("The archive must be checked before registration");
+    }
+  }
+}
