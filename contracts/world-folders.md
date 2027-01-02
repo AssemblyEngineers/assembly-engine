@@ -16,7 +16,8 @@ It covers these folders with everything below them, and the folders between them
 
 - accepting a solve
 - undoing or redoing an accepted solve
-- opening a world in which an accept was interrupted, because that restores or finishes the accept
+- restoring an earlier state of files in these folders
+- opening a world in which one of these actions was interrupted, because that undoes or finishes it
 
 ## The promise
 
@@ -39,7 +40,7 @@ The protection never keeps a second `ae` command from working in the same world.
 
 | Folder | Who uses it |
 | --- | --- |
-| The world, the assembly folder, its `data`, `data/stores` and the stores in it, `data/solved`, `.ae-world`, `.ae-world/bindings`, `.ae` | Any number of commands read them. Accepting a solve, undoing or redoing it, and restoring an interrupted accept write there under the accept lock. |
+| The world, the assembly folder, its `data`, `data/stores` and the stores in it, `data/solved`, `.ae-world`, `.ae-world/bindings`, `.ae` | Any number of commands read them. The actions of an editor listed above write there under the accept lock. |
 | The journal of an interrupted accept and the folder in which an accept prepares its files | Only an editor that holds the accept lock writes, replays or deletes them. Other commands look whether the journal is there. |
 | `.ae-world/jobs` | Every session keeps its ledger here. Commands create and delete job folders and replace the record of the last stale solve. |
 | `.ae-world/jobs/<job>` and everything below | One command writes there and deletes the folder. A later `ae solve --stale` or `ae check-solve` reads the results of finished jobs. |
