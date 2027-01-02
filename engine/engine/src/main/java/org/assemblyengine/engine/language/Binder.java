@@ -278,15 +278,17 @@ public final class Binder {
         if (!written.type().text().equals(BuiltIn.PROTECTION.type())) continue;
         if (binder.expansion != null && !binder.expansion.valid(written)) return Optional.empty();
         if (written.declaration().isPresent()) continue;
-        var block = binder.materialize(written);
-        if (block == null) return Optional.empty();
-        int before = binder.findings.size();
-        block = binder.scoped(file.source(), block, BuiltIn.PROTECTION, List.of());
-        var members =
-            binder.checkBlockMembers(
-                file.source(), block, BuiltIn.PROTECTION.fields(), new LinkedHashMap<>());
-        if (binder.findings.size() != before) return Optional.empty();
-        protections.add(new BoundFile.Classified.Kernel(block, BuiltIn.PROTECTION, members));
+        var blocks = binder.materialize(written);
+        if (blocks.isEmpty()) return Optional.empty();
+        for (var materialized : blocks) {
+          int before = binder.findings.size();
+          var block = binder.scoped(file.source(), materialized, BuiltIn.PROTECTION, List.of());
+          var members =
+              binder.checkBlockMembers(
+                  file.source(), block, BuiltIn.PROTECTION.fields(), new LinkedHashMap<>());
+          if (binder.findings.size() != before) return Optional.empty();
+          protections.add(new BoundFile.Classified.Kernel(block, BuiltIn.PROTECTION, members));
+        }
       }
     }
     return Optional.of(protections);
@@ -411,8 +413,9 @@ public final class Binder {
     findings.add(new Finding.Plain(Code.SITE_FILE, Cause.MISSING, place));
   }
 
-  private @Nullable Block materialize(Block written) {
-    return expansion == null ? written : expansion.materialize(written);
+  /// Ordinary declarations keep their exact syntax and contribute a single block.
+  private List<Block> materialize(Block written) {
+    return expansion == null ? List.of(written) : expansion.materialize(written);
   }
 
   private Block scoped(
@@ -428,65 +431,74 @@ public final class Binder {
     List<String> fileUses = kinds.used(source.path(), used);
     var blocks = new ArrayList<BoundFile.Classified>();
     for (Block written : file.blocks()) {
-      Block sourceBlock = materialize(written);
-      if (sourceBlock == null) continue;
-      String type = sourceBlock.type().text();
-      BuiltIn kind = BuiltIn.of(type).orElse(null);
-      Block block = scoped(source, sourceBlock, kind, fileUses);
-      if (kind == BuiltIn.SETTINGS) {
-        // A settings block is named for a group, which can repeat an element's name, so it is
-        // no block of the names that must be unique, and it is no element.
-        settings(source, block, fileUses).ifPresent(blocks::add);
-        continue;
+      for (var sourceBlock : materialize(written)) {
+        classify(source, fileUses, sourceBlock, blocks);
       }
-      String component = "kernel";
-      if (kind == null) {
-        List<String> registering = kinds.registering(type, fileUses);
-        if (registering.size() > 1) {
-          names.uncertain(block.name().text());
-          blockType(source, block, Cause.AMBIGUOUS);
-          continue;
-        }
-        if (registering.isEmpty()) {
-          names.uncertain(block.name().text());
-          blockType(source, block, Cause.NOT_ACCEPTED);
-          continue;
-        }
-        component = registering.getFirst();
-        var fields = declared(component, type);
-        var expanded =
-            NestedRows.expand(
-                source, block, kinds.nestedBlocks(component, type), fields, findings, sources);
-        sources.index(expanded.block(), ExpansionIndex.Namespace.ELEMENT);
-        Members members = extensionMembers(source, expanded.block(), fields);
-        blocks.add(
-            new BoundFile.Classified.Extension(
-                expanded.block(), type, component, members, expanded.sources()));
-      } else {
-        sources.index(
-            block,
-            kind == BuiltIn.OWNS || kind == BuiltIn.DOWNGRADE
-                ? ExpansionIndex.Namespace.ANCILLARY
-                : ExpansionIndex.Namespace.ELEMENT);
-        Members members = checkBlockMembers(source, block, kind.fields(), new LinkedHashMap<>());
-        blocks.add(new BoundFile.Classified.Kernel(block, kind, members));
-      }
-
-      if (kind == BuiltIn.OWNS) {
-        // An `owns` block has the name of the element it describes, so it is no block of the
-        // names that must be unique.
-        owns.add(new FileBlock(source, block));
-        continue;
-      }
-      if (kind == BuiltIn.DOWNGRADE) {
-        // So is a `downgrade` block, and an element may have several.
-        downgrades.add(new FileBlock(source, block));
-        continue;
-      }
-
-      registerName(source, block, kind, component);
     }
     return new BoundFile(file, List.copyOf(blocks));
+  }
+
+  /// Classify the expanded blocks in the same order as written declarations.
+  private void classify(
+      SourceText source,
+      List<String> fileUses,
+      Block sourceBlock,
+      List<BoundFile.Classified> blocks) {
+    String type = sourceBlock.type().text();
+    BuiltIn kind = BuiltIn.of(type).orElse(null);
+    Block block = scoped(source, sourceBlock, kind, fileUses);
+    if (kind == BuiltIn.SETTINGS) {
+      // A settings block is named for a group, which can repeat an element's name, so it is
+      // no block of the names that must be unique, and it is no element.
+      settings(source, block, fileUses).ifPresent(blocks::add);
+      return;
+    }
+    String component = "kernel";
+    if (kind == null) {
+      List<String> registering = kinds.registering(type, fileUses);
+      if (registering.size() > 1) {
+        names.uncertain(block.name().text());
+        blockType(source, block, Cause.AMBIGUOUS);
+        return;
+      }
+      if (registering.isEmpty()) {
+        names.uncertain(block.name().text());
+        blockType(source, block, Cause.NOT_ACCEPTED);
+        return;
+      }
+      component = registering.getFirst();
+      var fields = declared(component, type);
+      var expanded =
+          NestedRows.expand(
+              source, block, kinds.nestedBlocks(component, type), fields, findings, sources);
+      sources.index(expanded.block(), ExpansionIndex.Namespace.ELEMENT);
+      Members members = extensionMembers(source, expanded.block(), fields);
+      blocks.add(
+          new BoundFile.Classified.Extension(
+              expanded.block(), type, component, members, expanded.sources()));
+    } else {
+      sources.index(
+          block,
+          kind == BuiltIn.OWNS || kind == BuiltIn.DOWNGRADE
+              ? ExpansionIndex.Namespace.ANCILLARY
+              : ExpansionIndex.Namespace.ELEMENT);
+      Members members = checkBlockMembers(source, block, kind.fields(), new LinkedHashMap<>());
+      blocks.add(new BoundFile.Classified.Kernel(block, kind, members));
+    }
+
+    if (kind == BuiltIn.OWNS) {
+      // An `owns` block has the name of the element it describes, so it is no block of the
+      // names that must be unique.
+      owns.add(new FileBlock(source, block));
+      return;
+    }
+    if (kind == BuiltIn.DOWNGRADE) {
+      // So is a `downgrade` block, and an element may have several.
+      downgrades.add(new FileBlock(source, block));
+      return;
+    }
+
+    registerName(source, block, kind, component);
   }
 
   /// Views and protections share the declaration namespace but cannot serve as elements.

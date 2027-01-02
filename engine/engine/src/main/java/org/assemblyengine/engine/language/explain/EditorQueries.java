@@ -285,14 +285,19 @@ public final class EditorQueries {
     }
   }
 
+  /// A row header takes arguments from the template, not members from the kind.
+  private boolean completeNamedRow(
+      String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
+    if (TemplateQueries.inInvalidRow(block, cursor.offset())) return true;
+    if (block.row().isEmpty() || cursor.offset() > block.open()) return false;
+    templates.complete(path, block, block, cursor, items);
+    return true;
+  }
+
   /// A recovered value takes precedence over field names even when its type is unknown.
   private void completeBody(
       String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
-    if (TemplateQueries.inInvalidRow(block, cursor.offset())) return;
-    if (block.row().isPresent() && cursor.offset() <= block.open()) {
-      templates.complete(path, block, block, cursor, items);
-      return;
-    }
+    if (completeNamedRow(path, block, cursor, items)) return;
     var kind = registered(path, block);
     var rows = kind.map(found -> NestedQueries.rows(found, block)).orElse(List.of());
     if (kind.isPresent()) {
