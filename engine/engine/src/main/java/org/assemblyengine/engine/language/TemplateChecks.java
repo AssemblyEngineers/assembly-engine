@@ -406,7 +406,7 @@ final class TemplateChecks {
     if (field.kind() == Kind.ELEMENT
         && root.definition()
         && member.value() instanceof WordValue word) {
-      inputs(root).element(word);
+      inputs(root).element(field, word);
     } else {
       binder.checkLiteral(root.source(), field, member);
     }
@@ -528,7 +528,9 @@ final class TemplateChecks {
                   NAME ->
                   throw new IllegalStateException("Not a list");
             };
-        var itemField = new Field(field.name(), kind);
+        var itemField =
+            new Field(
+                field.name(), kind, false, List.of(), List.of(), Optional.empty(), field.rule());
         for (var item : items) member(root, List.of(itemField), new Member(member.name(), item));
       }
       case LANGUAGE_VERSION,

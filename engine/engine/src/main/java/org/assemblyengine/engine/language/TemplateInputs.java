@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -412,7 +413,6 @@ final class TemplateInputs {
 
   /// Validate every field constraint, even after resolving an element reference.
   private void check(Input input, Value value, String instance, String template, Supply supply) {
-    boolean checkedElement = false;
     for (var use : input.uses) {
       if (!valid(use, value)) {
         bad(input, value, instance, template, supply, use);
@@ -420,10 +420,7 @@ final class TemplateInputs {
       }
       if (!SizedBox.positive(value, use.extent(), owner.source(), sources)) return;
       if (value instanceof WordValue word) {
-        if (!checkedElement && use.field().kind() == Kind.ELEMENT) {
-          element(word);
-          checkedElement = true;
-        }
+        if (use.field().kind() == Kind.ELEMENT && !element(use.field(), word)) return;
         if (owner.definition() && use.field().names().isPresent()) local.accept(use, word);
       }
     }
@@ -443,15 +440,20 @@ final class TemplateInputs {
   }
 
   /// A literal reference must be visible where it was written.
-  void element(WordValue word) {
+  boolean element(Field field, WordValue word) {
     String name = binder.localElement(word.text());
-    if (!graph.visibleElement(owner.source(), name)) {
-      sources.named(
-          Code.MEMBER_DEFAULT,
-          Cause.UNKNOWN_ELEMENT,
-          name,
-          List.of(value(owner.source(), word, "Element")));
-    }
+    var rule = field.rule();
+    var cause =
+        graph.visibleElement(owner.source(), name)
+            ? graph.refusal(rule, name)
+            : Optional.of(Cause.UNKNOWN_ELEMENT);
+    if (cause.isEmpty()) return true;
+    sources.named(
+        rule.requiresTarget() ? Code.ELEMENT_REFERENCE : Code.MEMBER_DEFAULT,
+        cause.orElseThrow(),
+        name,
+        List.of(value(owner.source(), word, "Element")));
+    return false;
   }
 
   /// Link the supplying value to the use that required a different shape.

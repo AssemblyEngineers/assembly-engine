@@ -904,7 +904,13 @@ final class SourceExplanations {
       Explainer explainer, Draft draft, Located at, String owner, String name) {
     var declared = Binder.editorBoxMembers();
     var available = new LinkedHashMap<>(declared);
-    EditorQueries.assigned(explainer.nestedMembers(at), List.of()).forEach(available::remove);
+    var supplied = EditorQueries.assigned(explainer.nestedMembers(at), List.of());
+    if (supplied.contains("min") || supplied.contains("max")) {
+      available.keySet().removeAll(List.of("at", "size"));
+    } else if (supplied.contains("at") || supplied.contains("size")) {
+      available.keySet().removeAll(List.of("min", "max"));
+    }
+    supplied.forEach(available::remove);
     unknownMember(draft, at, owner, name, declared, available, Map.of(), Map.of());
   }
 

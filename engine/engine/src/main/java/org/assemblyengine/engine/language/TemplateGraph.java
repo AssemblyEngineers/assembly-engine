@@ -6,10 +6,13 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Origin;
+import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult.NameRule;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Each;
@@ -58,6 +61,7 @@ final class TemplateGraph {
   final Set<Written> invalid = new LinkedHashSet<>();
   final TemplateSources sources;
   private final Kinds kinds;
+  private final FieldNames targets;
   private final Map<String, Written> definitions = new LinkedHashMap<>();
   private final Map<Written, List<Edge>> edges = new LinkedHashMap<>();
   private final Map<String, List<Written>> declarations = new LinkedHashMap<>();
@@ -72,6 +76,7 @@ final class TemplateGraph {
   TemplateGraph(List<Parsed> files, Binder binder) {
     this.sources = binder.sources();
     this.kinds = binder.kinds();
+    this.targets = new FieldNames(kinds.aspects().orElse(EditorResult.Aspects.UNAVAILABLE));
     for (Parsed file : files) {
       for (Block block : file.blocks()) {
         var written = new Written(file.source(), block);
@@ -82,10 +87,37 @@ final class TemplateGraph {
       }
     }
     collisions(binder);
+    registerTargets(binder);
     for (Written root : roots) collect(root, root.block());
     edges.replaceAll((_, calls) -> List.copyOf(calls));
     for (Written root : roots) if (!finished.contains(root)) order(root);
     for (Written root : ordered) if (failedDependency(root)) invalid.add(root);
+  }
+
+  /// Check even unused definitions against the component that registers each written element.
+  private void registerTargets(Binder binder) {
+    for (var entry : declarations.entrySet()) {
+      String name = entry.getKey();
+      var group = entry.getValue();
+      if (group.size() != 1) {
+        targets.uncertain(name);
+        continue;
+      }
+      var written = group.getFirst();
+      if (!element(written)) continue;
+      String type = written.block().type().text();
+      if (BuiltIn.of(type).isPresent()) {
+        targets.element(name, "kernel", type);
+        continue;
+      }
+      var owners = kinds.registering(type, binder.used(written.source()));
+      if (owners.size() == 1) targets.element(name, owners.getFirst(), type);
+      else targets.uncertain(name);
+    }
+  }
+
+  Optional<Cause> refusal(NameRule rule, String name) {
+    return targets.refusal(rule, name);
   }
 
   /// Reserve written names before expansion, including declarations after the instance.

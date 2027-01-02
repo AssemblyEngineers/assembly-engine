@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -394,7 +395,12 @@ public final class EditorQueries {
           completeValue(path, root, member, found.type(), cursor, items);
         } else if (found.type().equals("ELEMENT")) {
           offerElements(
-              root, name, found.rule(), valuePrefix(cursor.document(), cursor.offset()), items);
+              path,
+              root,
+              name,
+              found.rule(),
+              valuePrefix(cursor.document(), cursor.offset()),
+              items);
         } else {
           offerChoices(items, found.choices(), facts.field(name));
           found
@@ -530,7 +536,7 @@ public final class EditorQueries {
           registered(path, block)
               .map(kind -> kind.rules().getOrDefault(field, EditorResult.NameRule.NONE))
               .orElse(EditorResult.NameRule.NONE);
-      offerElements(block, field, rule, prefix, items);
+      offerElements(path, block, field, rule, prefix, items);
     } else if ("CHOICE".equals(type)) {
       offerChoices(
           items,
@@ -565,8 +571,6 @@ public final class EditorQueries {
                 .forEach(id ->
                     add(items, prefix, id, EditorQuery.CompletionKind.RESOURCE_ID, "RESOURCE_ID")));
   }
-
-
 
   /// The id a `cells` block's `block` member names, when its value is one complete string.
   static Optional<String> blockId(Block block) {
@@ -716,9 +720,13 @@ public final class EditorQueries {
       List<LocalNameQueries.Written> element,
       String prefix,
       Map<String, EditorQuery.Completion> items) {
-    candidates(names, element)
-        .forEach(
-            word -> add(items, prefix, word, EditorQuery.CompletionKind.LOCAL_NAME, names.scope()));
+    var words = candidates(names, element);
+    if (names.use() == EditorResult.NameUse.REFERS
+        && element.stream().anyMatch(word -> !word.text().equals(word.word().spelling()))) {
+      words = words.stream().sorted(CodePointOrder.INSTANCE).toList();
+    }
+    words.forEach(
+        word -> add(items, prefix, word, EditorQuery.CompletionKind.LOCAL_NAME, names.scope()));
   }
 
   /// Definitions belong to their author. Reference candidates depend on the declared use.
@@ -770,6 +778,7 @@ public final class EditorQueries {
 
   /// Match the prefix against local spellings only after ordering all permitted elements.
   void offerElements(
+      String path,
       Block block,
       String field,
       EditorResult.NameRule rule,
@@ -779,7 +788,18 @@ public final class EditorQueries {
         prefix.startsWith(elementPrefix()) ? prefix.substring(elementPrefix().length()) : prefix;
     if (local.contains(".")) return;
     var lookup = names();
-    for (String name : lookup.targets(rule, block.kind().spelling(), field)) {
+    var targets = lookup.targets(rule, block.kind().spelling(), field);
+    if (scoped(block) && library(path).isPresent()) {
+      var visibleNames = new HashSet<String>();
+      for (var declaration : elementHeaders()) {
+        if (visible(path, declaration.path())) visibleNames.add(designName(declaration.block()));
+      }
+      targets = targets.stream().filter(visibleNames::contains).toList();
+    }
+    if (scoped(block) && !rule.requiresTarget()) {
+      targets = targets.stream().sorted(CodePointOrder.INSTANCE).toList();
+    }
+    for (String name : targets) {
       add(items, local, name, EditorQuery.CompletionKind.ELEMENT, lookup.kind(name));
     }
   }
@@ -807,7 +827,13 @@ public final class EditorQueries {
           .filter(candidate -> candidate.name().equals(field))
           .forEach(candidate -> {
             if (candidate.type().equals("ELEMENT")) {
-              offerElements(block, field, candidate.rule(), valuePrefix(document, offset), items);
+              offerElements(
+                  document.source().path(),
+                  block,
+                  field,
+                  candidate.rule(),
+                  valuePrefix(document, offset),
+                  items);
             }
             offerChoices(items, candidate.choices(), facts.field(field));
             candidate

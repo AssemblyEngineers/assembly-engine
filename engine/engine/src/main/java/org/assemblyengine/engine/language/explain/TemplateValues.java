@@ -42,6 +42,18 @@ final class TemplateValues {
     return names;
   }
 
+  /// A supplied word can reach several fields through forwarding. Identify the failing use.
+  List<Field> elementFields(String path, Block root, int offset) {
+    var fields = new ArrayList<Field>();
+    writtenNames(
+        path,
+        root,
+        (value, field) -> {
+          if (value.start() == offset && field.rule().requiresTarget()) fields.add(field);
+        });
+    return fields;
+  }
+
   /// Resolve scoped names against the element that supplies the argument.
   List<LocalNameQueries.Written> localNames(String path, Block root) {
     var names = new ArrayList<LocalNameQueries.Written>();
@@ -114,11 +126,11 @@ final class TemplateValues {
             EditorQueries.offerChoices(
                 allowed, field.choices(), EditorResult.MemberPresentation.EMPTY);
         case "ELEMENT", "ELEMENTS" ->
-            queries.offerElements(root, field.name(), field.rule(), prefix, allowed);
+            queries.offerElements(path, root, field.name(), field.rule(), prefix, allowed);
         case "NAME" -> {
           if (field.names().isEmpty()) continue;
           var names = field.names().orElseThrow();
-          if (names.use() != EditorResult.NameUse.REFERS) continue;
+          if (names.use() == EditorResult.NameUse.DEFINES) continue;
           queries.offerNames(names, queries.localNames(path, root), prefix, allowed);
         }
         default -> {
@@ -188,7 +200,8 @@ final class TemplateValues {
       var names = queries.registered(path, block).map(kind -> kind.names().get(name));
       var choices = queries.choices(path, block).getOrDefault(name, List.of());
       var rule =
-          queries.registered(path, block)
+          queries
+              .registered(path, block)
               .map(kind -> kind.rules().getOrDefault(name, EditorResult.NameRule.NONE))
               .orElse(EditorResult.NameRule.NONE);
       return List.of(new Field(name, type, false, choices, names, rule));
