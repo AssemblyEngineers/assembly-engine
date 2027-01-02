@@ -700,7 +700,7 @@ record as a legacy gap.
 
 At activation preserve the earlier receipt and acceptance bytes. Verify
 the preceding manifest by reconstructing its canonical bytes without
-the added features and companions. Use the last acceptance's fingerprint
+the added features, companions and heads. Use the last acceptance's fingerprint
 when it replaced the manifest while keeping the receipt pointer. Use the
 sealed conversion identity and original local names for a manifest still
 in the imported format. Historical names and confirmation plans retain
@@ -720,6 +720,77 @@ scope sidecar in the same publication. A preview only prepares these bytes
 and the checked protection share. Recheck the inputs under the lock before
 publication.
 
+### Ownership history heads
+
+For a written shared index require `heads` in
+[`manifest.json`](schemas/index-manifest.schema.json). It is an ordered
+array of `[id,fingerprint]` pairs, one per indexed change. Use the existing
+receipt and acceptance IDs. Read receipts in sequence, placing acceptances
+immediately after their receipt pointer in acceptance sequence order.
+Include rolled-back applies and every committed inverse, even one leaving
+all units in place. Failed, prepared and other uncommitted proposals have
+no head. Check them as before. Only the proposed committed change can
+extend the list during pending verification.
+
+Store each [head](schemas/index-head.schema.json) at
+`.ae-world/ownership/heads/<id>.json`. Fingerprint its complete canonical
+JSON bytes, with no trailing newline. All fingerprints here use SHA-256
+with the `sha256:` prefix. Derive the exact members from checked evidence.
+
+| Member | Value |
+| --- | --- |
+| `format`, `world` | 2 and the checked world name, including for imported history |
+| `id`, `kind` | The record ID and `apply`, `rollback` or `acceptance` |
+| `dimension` | The request dimension, the offline receipt dimension or the acceptance dimension |
+| `complete` | True for a shared receipt with its checked claim file or a shared acceptance with inline claim rows. False for earlier records without that evidence |
+| `body` | Fingerprint of the canonical record projection below |
+| `claims`, `request` | Exact fingerprints of the receipt's `claims.json` and `request.json`, respectively, or null for each absent file. Both are null for an acceptance |
+| `chunks`, `dependencies` | The two path lists below, including empty lists |
+
+For a receipt retain every member except `ae_version` and `index` and set
+`state` to `done`. Include the result, when present, and the original
+spelling of imported names. For an acceptance retain every member except
+`after`, including any inline claims. This keeps the head stable when an
+apply is marked rolled back and avoids hashing the manifest through its
+own head. Verify the actual states, target links and manifest fingerprints
+separately. A null file fingerprint requires absence, including on disk.
+Refuse a missing file where the record requires one.
+
+Use distinct numerical chunk paths relative to `ownership/`, sorted by
+code point in each list. For a position use the enclosing dimension and
+floor division of x and z by 16 for the chunk, then of the chunk coordinates
+by 32 for the region. Use the `.own` spelling even for a companion alone
+or a path with no surviving file. Keep a path in both lists when applicable.
+
+- `chunks` includes each claim row, every request cell, every confirmation
+  and release chunk, all skipped positions in `left`, and every accepted
+  record. Include all numerical spans started, retired, removed or reopened
+  by the change, including earlier changes without claim rows. Use the
+  recorded transition, including an inverse's checked selection, even
+  when a later change erased the span. For a shared change require every
+  numerical or companion path put or removed by the decision to be in
+  this set, using the corresponding numerical spelling.
+- `dependencies` includes every request unit member, every recorded receipt
+  support, and all unit members and supports of every contribution on
+  either side of every changed row, including hidden contributions.
+  For a skipped unit include all its members from the target request.
+  Use the recorded positions even outside the assembly bounds. A null
+  unit supplies no additional positions.
+
+At activation derive a head for every earlier indexed change from the
+checked history. Keep the old record bytes. Include all known paths for
+incomplete records and keep reading those bodies in full. Preserve existing
+refusals for gaps. A missing shared record cannot become incomplete.
+An unwritten index has no manifest or heads. A first indexed change starts
+from an empty list. Worlds without `shared_claims` have no heads.
+
+Check the entire history, including all bodies, requests, claim files,
+acceptances and ownership evidence as before. Independently derive the
+ordered pairs and compare the exact head bytes, paths and fingerprints.
+Refuse missing, extra, linked, noncanonical, duplicated, reordered or
+inconsistent evidence with AE4407. A head never authorizes skipping a read
+or weakening replay, rollback or dependency checks.
+
 ### Interrupted activation
 
 Use the world lock and then the publication lock for both checks and
@@ -738,21 +809,64 @@ world root, without opening a partial world or compiling a design.
 
 Check all remaining sources, destinations and retained evidence before
 moving anything. Accept only a prefix of this order: shares, server list,
-companions in path order, manifest, removal of the imported scope if
-present, new assembly directory containing only its header, format.
+companions in path order, heads in path order, manifest, removal of the
+imported scope if present, new assembly directory containing only its
+header, format.
 Refuse competing pending work, missing locks, extra files or inconsistent
 evidence. Force each change and its parents before advancing. Remove the
 marker only after the whole result is durable. A retry completes the same
 decision, or finds it already complete. Uncommitted staging alone changes
 no world data.
 
+Bind every new head, its prior absence and the manifest in the preview and
+activation decision. Recheck the retained inputs, including absent files,
+and derive the same heads before confirmation and recovery. Verify the
+original manifest fingerprint even after installation by projecting away
+`features`, `claims` and `heads` as above. Refuse a changed prefix or
+unexpected head before moving any file.
+
+### Pending history
+
 Durably publish the receipt evidence with the prepared receipt before
 sending any request. Under the world lock use the existing pending index
-protocol for both chunk types and the manifest. Cover every companion put
-or removal in `pending.json`. Publish chunks before the manifest, mark
-the receipt indexed before clearing the marker. For an index-only change
-the durable pending marker commits the change. Before that point discard
+protocol for both chunk types, the new head and the manifest. Cover every
+companion put or removal in `pending.json`. Publish chunks and any acceptance
+before the head, then the manifest. Mark the receipt indexed before
+clearing the marker. For an index-only change the durable pending marker
+commits the change. Before that point discard
 uncommitted staging and settle the prepared receipt as failed.
+
+For each shared decision add `before` to
+[`pending.json`](schemas/index-pending.schema.json). Use the exact previous
+manifest fingerprint, or null for an unwritten index. Before publishing
+the pending marker, retain the previous bytes under
+`ownership/staged/<digest>` using the
+same 64 hexadecimal digits as for a staged put. Force them with the other
+staged files. This copy has no destination in `files`. Keep it until the
+marker is durably cleared, then remove it with the remaining staging.
+Without a marker, leftover staging authorizes no action.
+
+For a receipt exclude the proposed receipt from the preceding history.
+For an acceptance exclude only the proposed acceptance. Check the previous
+manifest against that history, including its last receipt or acceptance
+fingerprint and the activation projection where applicable. Require the
+retained bytes for non-null `before` even when the new manifest is already
+installed. For null require an unwritten preceding index. Accept only the
+exact preceding manifest or its absence as recorded, or the exact proposed
+manifest at the destination.
+
+Check all prior heads against the preceding history and require their
+ordered pairs unchanged in the proposal. Require exactly one appended
+pair and exactly one new head put in `files`, matching the proposed
+record. Verify the staged or installed head against the checked body,
+the full proposed history and the exact chunk puts and removals. Require
+the new path absent before publication or already installed with the
+decision's exact bytes during recovery. Refuse an altered prefix, missing
+prior bytes, unexpected file or inconsistent result before moving anything
+or clearing the marker. Repeat these checks on every recovery, even after
+the receipt is indexed or the target marked rolled back.
+
+### Receipt decisions
 
 For a write, prepare the original transaction and the claim file together.
 Keep the world lock from the final comparison through submission and

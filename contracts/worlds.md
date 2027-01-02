@@ -203,7 +203,7 @@ with the changes below. A digest in a path is 64 lowercase hex digits.
 | `.ae-world/reviews/<id>.json`, `.ae-world/reviews/<id>.rollback.json` | inspection-record | Preserve, create notes through the Engine |
 | Both plan directories under `renders/` | renders and PNG files | Rebuild only unreferenced images |
 | `.ae-world/history/entries/<id>/` | receipt, receipt-request, inspection-record | Keep intact with the world |
-| `.ae-world/ownership/` | index-manifest, index-acceptance, scope and AEO1 chunks | Keep intact with receipts |
+| `.ae-world/ownership/` | index-manifest, index-acceptance, index-head for shared claims, scope and AEO1 chunks | Keep intact with receipts |
 | `.ae-world/protections.json` | protections | Keep with publication |
 | `.ae-world/conversion.json`, `.ae-world/undo.pack` | Inventory and archive below | Preserve locally for undo |
 | `servers.json` | servers | Belongs to the machine and holds keys, so keep it outside the world, such as at `../servers.json`. Leave one inside alone, and do not track it |
