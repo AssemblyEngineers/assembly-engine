@@ -1,0 +1,1 @@
+{"name":"tone","type":"CHOICE","presence":"required","words":["a2","a_1"],"socket":{"owner":"sample.music","name":"tone","offers":[{"word":"a2","provider":"sample.second"},{"word":"a_1","provider":"sample.first"}]},"fields":null,"value":null,"range":null}
