@@ -437,24 +437,30 @@ public final class Binder {
         continue;
       }
 
-      Place name = Positions.at(source, block.name().offset());
-      var places = designNames.computeIfAbsent(block.name().text(), _ -> new ArrayList<>());
-      if (!places.isEmpty()) names.uncertain(block.name().text());
-      places.add(name);
-      if (kind == BuiltIn.VIEW) {
-        // `ae render` builds in these views, so a declared one of their names would make
-        // `--view` mean two views.
-        if (Language.KERNEL_VIEWS.contains(block.name().text())) {
-          findings.add(new Finding.Named(Code.VIEW, Cause.KERNEL_NAME, name, block.name().text()));
-        }
-      } else if (kind == BuiltIn.PROTECTION) {
-        protections.add(new FileBlock(source, block));
-      } else {
-        elements.add(block.name().text());
-        names.element(block.name().text(), component, type);
-      }
+      registerName(source, block, kind, component);
     }
     return new BoundFile(file, List.copyOf(blocks));
+  }
+
+  /// Views and protections share the declaration namespace but cannot serve as elements.
+  private void registerName(
+      SourceText source, Block block, @Nullable BuiltIn kind, String component) {
+    String text = block.name().text();
+    Place name = Positions.at(source, block.name().offset());
+    var places = designNames.computeIfAbsent(text, _ -> new ArrayList<>());
+    if (!places.isEmpty()) names.uncertain(text);
+    places.add(name);
+    if (kind == BuiltIn.VIEW) {
+      // A built-in view name would make `--view` mean two views.
+      if (Language.KERNEL_VIEWS.contains(text)) {
+        findings.add(new Finding.Named(Code.VIEW, Cause.KERNEL_NAME, name, text));
+      }
+    } else if (kind == BuiltIn.PROTECTION) {
+      protections.add(new FileBlock(source, block));
+    } else {
+      elements.add(text);
+      names.element(text, component, block.type().text());
+    }
   }
 
   /// Binds a `settings` block of a design file. A library's design file may hold none, since its
