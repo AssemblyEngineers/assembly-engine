@@ -97,7 +97,9 @@ class PlanHeapConformanceTest {
     int offset = heap.size();
     assertEquals(heap, actual.subList(0, offset));
 
-    int commandIndex = cli.indexOf("--json") == 0 ? 1 : 0;
+    boolean startsWithForm =
+        !cli.isEmpty() && List.of("--json", "--short").contains(cli.getFirst());
+    int commandIndex = startsWithForm ? 1 : 0;
     if (commandIndex < cli.size() && List.of("solve", "batch").contains(cli.get(commandIndex))) {
       assertEquals("--enable-native-access=org.assemblyengine.cli", actual.get(offset));
       offset++;
