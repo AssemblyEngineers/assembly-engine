@@ -96,6 +96,7 @@ final class TemplateValues {
         });
   }
 
+  /// Retain the supplying token only when this input defines a name in a local scope.
   private void definingInput(
       Declaration target,
       String path,
@@ -139,6 +140,7 @@ final class TemplateValues {
     for (var slot : parameters.slots()) collectName(definition, slot, accept);
   }
 
+  /// Only a single literal word can supply a name directly at this slot.
   private void collectName(
       Declaration definition, EditorHeaders.Slot slot, BiConsumer<Token, Field> accept) {
     if (slot.name().isEmpty() || slot.value().size() != 1) return;
@@ -168,6 +170,7 @@ final class TemplateValues {
     return List.copyOf(items.keySet());
   }
 
+  /// Intersect required choices and references. Open names can suggest words but impose no limit.
   private void offerWords(
       String path,
       Block root,
