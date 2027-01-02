@@ -11,8 +11,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.Test;
@@ -114,16 +112,6 @@ final class LogWriterTest {
   }
 
   @Test
-  void usesTheDayOfTheUsersTimeZone() throws InterruptedException {
-    var days = new StringBuilder();
-    var writer = new LogWriter((day, _) -> days.append(day), home, ZoneId.of("Asia/Tokyo"));
-    writer.start();
-    log(writer, "late");
-
-    assertEquals("2027-02-01", days.toString());
-  }
-
-  @Test
   void neverHoldsUpTheProgramWhenTheOutputHangs() {
     var never = new CountDownLatch(1);
     LogWriter writer = started((_, _) -> awaitForever(never));
@@ -155,7 +143,7 @@ final class LogWriterTest {
   }
 
   private LogWriter started(LogOutput output) {
-    var writer = new LogWriter(output, home, ZoneOffset.UTC);
+    var writer = new LogWriter(output, home);
     writer.start();
     return writer;
   }

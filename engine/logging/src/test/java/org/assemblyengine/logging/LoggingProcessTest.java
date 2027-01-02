@@ -72,6 +72,25 @@ final class LoggingProcessTest {
   }
 
   @Test
+  void writesDaysAndTimesInUtcWhateverTheTimeZone() throws IOException, InterruptedException {
+    // It is never the same day in these two.
+    for (String zone : List.of("Etc/GMT+12", "Etc/GMT-14")) {
+      var command = command(folder.toString(), "threads");
+      command.add(1, "-Duser.timezone=" + zone);
+      assertEquals(UNDISTURBED, start(command).result());
+    }
+
+    assertEquals(18, lines().size());
+    for (String line : lines()) assertTrue(line.matches("\\S+\\+00:00 INFO .*"), line);
+    try (var files = Files.list(folder)) {
+      for (Path file : files.toList()) {
+        String day = Files.readAllLines(file).getLast().substring(0, "2027-01-31".length());
+        assertTrue(file.getFileName().toString().contains(day), file + " ends on " + day);
+      }
+    }
+  }
+
+  @Test
   void writesDownWhyAProgramCrashed() throws IOException, InterruptedException {
     assertEquals(new Result(70, "", ""), start(folder.toString(), "crash").result());
 
