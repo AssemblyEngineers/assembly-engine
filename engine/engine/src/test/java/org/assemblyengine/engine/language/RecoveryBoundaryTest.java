@@ -57,6 +57,16 @@ class RecoveryBoundaryTest {
   }
 
   @Test
+  void anUnfinishedChildCannotClaimTheNextBlocksColon() {
+    var text = TEXT.replace("count = 1 }", "count = 1");
+    var report = read(text);
+    assertEquals(2, report.findings().size());
+    assertEquals(new Place.Position(PATH, 3, 1), report.findings().getFirst().place());
+    assertEquals(new Place.Position(PATH, 3, 18), report.findings().getLast().place());
+    assertTrue(context(text).explain(report.findings().getFirst()).fixes().isEmpty());
+  }
+
+  @Test
   void aDifferentCaptureCannotReuseTheChildDecision() {
     var failure = read(TEXT).findings().getLast();
     var changed = TEXT.replace("chime", "other");

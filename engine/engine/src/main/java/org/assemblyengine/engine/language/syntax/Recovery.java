@@ -339,16 +339,16 @@ public final class Recovery {
     }
     Optional<MissingBrace> brace = Optional.empty();
     var failure = trace.failure();
+    if (next < tokens.size() && (boundary == Boundary.MISSING_BRACE || failure.offset() >= end)) {
+      // A later failure belongs to the next production even if the preceding record has an
+      // unfinished child. Keep the first failure of the prefix without guessing a delimiter.
+      var prefix = new Trace();
+      Parser.designAt(source, tokens.get(start).start(), end).diagnosticBlock(prefix);
+      failure = prefix.failure();
+    }
     if (boundary == Boundary.MISSING_BRACE) {
       int nextEnd = next < tokens.size() ? tokens.get(next).end() : end;
       brace = Optional.of(new MissingBrace(trace.opening, end, nextEnd));
-      if (next < tokens.size()) {
-        // The grammar could have continued into the sibling and failed in its body. Read only
-        // the preceding production to locate its own failure and keep the grammar's wording.
-        var prefix = new Trace();
-        Parser.designAt(source, tokens.get(start).start(), end).diagnosticBlock(prefix);
-        failure = prefix.failure();
-      }
     }
     slips.add(
         new Slip(

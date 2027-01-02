@@ -195,6 +195,7 @@ class SyntaxRecoveryConformanceTest {
     for (String source :
         List.of(
             "cells wall { block : \"minecraft:stone\" }\nowns wal { roles = [\"shapes:body\"] }",
+            "cells wall { block = 1/0 }\nowns wal { roles = [\"shapes:body\"] }",
             "template cells stone { block : \"minecraft:stone\" }\ncells wall = stone {}\n"
                 + "owns wal { roles = [\"shapes:body\"] }")) {
       var files = Map.of(A, source.getBytes(UTF_8));

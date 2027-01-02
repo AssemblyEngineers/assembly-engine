@@ -13,11 +13,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.explain.EditorHeaders.Parameters;
 import org.assemblyengine.engine.language.explain.EditorQueries.Cursor;
 import org.assemblyengine.engine.language.explain.EditorQueries.Declaration;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
-import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 
@@ -71,7 +71,9 @@ final class TemplateQueries {
       var block = current.block();
       if (!block.complete()) return false;
       var document = Objects.requireNonNull(queries.documents().get(current.path()));
-      if (!Parser.matchesDesignBlock(document.source(), block.start(), block.end())) return false;
+      if (!SourceReader.readableDesignBlock(document.source(), block.start(), block.end())) {
+        return false;
+      }
       if (block.header().call().isPresent()) {
         var base = target(current.path(), block);
         if (base.isEmpty()) return false;

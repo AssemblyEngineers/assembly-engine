@@ -138,8 +138,8 @@ public final class Parser {
   }
 
   /// Check an editor's candidate declaration against the grammar without reading its neighbors.
-  public static boolean matchesDesignBlock(SourceText source, int start, int end) {
-    return designAt(source, start, end).result() instanceof Result.Matched;
+  public static Result parseDesignInterval(SourceText source, int start, int end) {
+    return designAt(source, start, end).result();
   }
 
   /// A proven sibling ends the preceding production even when its text also parses as a child.

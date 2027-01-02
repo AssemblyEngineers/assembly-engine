@@ -52,6 +52,13 @@ public final class SourceReader {
     return ranged(match(path, bytes, Parser::parseDesign));
   }
 
+  /// Check an editor candidate in place, including numbers in its body and template arguments.
+  public static boolean readableDesignBlock(SourceText source, int start, int end) {
+    var result = Parser.parseDesignInterval(source, start, end);
+    return result instanceof Parser.Result.Matched matched
+        && outOfRange(source, matched.tree().items()).isEmpty();
+  }
+
   /// Only parsed files can have range findings.
   private static Outcome<Parsed> ranged(Outcome<Parsed> input) {
     return switch (input) {
