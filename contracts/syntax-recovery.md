@@ -128,21 +128,21 @@ unverifiable trial leaves the advice without an edit.
 
 ## Confidence and writes
 
-Add optional `sure` with value `certain` or `likely` to each tested syntax fix in
-`Explanation.Fix`, JSON `explanation.fixes`, LSP diagnostic data and the matching
-code action data. Show the same distinction in human help. Keep `preferred` and
+Record `sure` with value `certain` or `likely` for each tested syntax fix in
+`Explanation.Fix`. Show the same distinction in human help. Keep `preferred` and
 LSP `isPreferred` independent of confidence. A likely edit requires a person's
 choice. Missing confidence gives no permission to apply a syntax edit. Keep the
 catalog's existing rules for mechanical semantic fixes.
 
 Today `SiteFixer` refuses syntax failures before `SiteFixes` runs its mechanical
-passes. The proposed first automatic syntax repair is the certain replacement
+passes. The only automatic syntax repair is the certain replacement
 of a colon by an equals sign at a member assignment. Require a unique tested
 edit, an editable design file and no overlap or shared token. Recheck the exact
 original bytes and strictly read all the editable files with the combined edits
 in memory before entering the existing passes. If any syntax error remains,
 refuse without writing. Never write a locked library or a stale buffer. Do not
-grant automatic application merely because a code action is preferred.
+grant automatic application merely because a code action is preferred. Bracket
+and comma edits always require a person's choice, even when certain.
 
 Proposed initial trial limits are 64 KiB per original or edited block, 16 candidates
 per block and 1 MiB of trial input per file. Count the full candidate input in
@@ -159,8 +159,13 @@ status and result. Use the ranges and labels of [Finding places](finding-places.
 and the edit coordinates of [Terminal findings](terminal-findings.md). Convert
 both endpoints against the original text in the negotiated editor encoding.
 Keep related places ordered and clear obsolete diagnostics on the next check.
-Old clients can ignore `sure`. Check the strict Studio readers before shipping
-the field. Update the independent `LspFixtures` checker and recorded serve and
+Studio 0.7.0 rejects a terminal refusal containing an unexpected key in a fix.
+Keep default JSON unchanged. Include `sure` in `explanation.fixes` only when the
+caller explicitly requests fix confidence. Advertise support in the editor
+protocol and include `sure` in LSP diagnostic and matching code action data only
+when the client requests that capability. Keep edit objects unchanged. Test both
+forms, including a second unrelated finding in the same refusal. Update the
+independent `LspFixtures` checker and recorded serve and
 LSP replays to the same rules.
 
 Keep the grammar, extension APIs, plan bytes, digests and checkpoint format.
