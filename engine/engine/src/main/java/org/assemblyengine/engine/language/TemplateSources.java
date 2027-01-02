@@ -76,6 +76,7 @@ final class TemplateSources {
     finding(code, cause, message, "", primary, related);
   }
 
+  /// Keep the advice with the same ordered places as the problem it explains.
   void finding(
       Code code, Cause cause, String message, String advice, Origin primary, Origin... related) {
     var marks = new ArrayList<Origin>();

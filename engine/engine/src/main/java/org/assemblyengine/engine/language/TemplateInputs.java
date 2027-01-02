@@ -85,6 +85,7 @@ final class TemplateInputs {
 
   /// One written constraint and its source, including constraints reached through calls.
   record Use(Field field, Type type, Origin origin, Extent extent) {
+    /// Describe the field's choices or the particular form its value must take.
     String requirement() {
       if (!field.choices().isEmpty()) return "one of " + String.join(", ", field.choices());
       if (field.kind() == Kind.RESOURCE_ID) {
@@ -127,6 +128,7 @@ final class TemplateInputs {
       return true;
     }
 
+    /// Describe the combined constraint, keeping any more specific string requirement.
     String requirement() {
       if (!choices.isEmpty()) return "one of " + String.join(", ", choices);
       if (type == Type.STRING) {
