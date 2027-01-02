@@ -170,6 +170,42 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void aSharedWordOnlyGetsTheInstancePathAtItsReferenceUse() {
+    String ordinary =
+        """
+        chime dawn {
+          pulse high { count = 1 parent = dawn_high }
+          taps = [{ key = high count = 2 }]
+        }
+        """;
+    var expected = inputs(bound(fixtures.bind(ordinary)));
+    for (String definition :
+        List.of(
+            """
+            template chime band(n = high) {
+              pulse high { count = 1 parent = $n }
+              taps = [{ key = $n count = 2 }]
+            }
+            """,
+            """
+            template pulse note(n) { count = 1 parent = $n }
+            template chime band(n = high) {
+              pulse high = note(n = $n)
+              taps = [{ key = $n count = 2 }]
+            }
+            """,
+            """
+            template chime base(n) {
+              taps = [{ key = $n count = 2 }]
+              pulse high { count = 1 parent = $n }
+            }
+            template chime band = base(n = high)
+            """)) {
+      assertEquals(expected, inputs(bound(fixtures.bind(definition + "chime dawn = band"))));
+    }
+  }
+
+  @Test
   void inheritedLiteralKeysStayUnqualifiedInAForwardingDefinition() {
     String definition =
         """
