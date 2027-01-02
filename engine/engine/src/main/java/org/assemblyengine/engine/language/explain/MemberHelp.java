@@ -252,7 +252,7 @@ final class MemberHelp {
   }
 
   /// A rational bound is already written in exact design syntax.
-  private static String bound(MemberPresentation facts, String key) {
+  static String bound(MemberPresentation facts, String key) {
     return facts.facts().members().get(key) instanceof JsonInteger(long value)
         ? Long.toString(value)
         : facts.text(key).orElse("");

@@ -190,7 +190,8 @@ class LibraryFindingsTest {
           Code.ORPHAN_SOLVER_STORE,
           Code.STALE_SOLVE,
           Code.COMPONENT_REMOVAL,
-          Code.TOOL_UPDATE);
+          Code.TOOL_UPDATE,
+          Code.UNKNOWN_KIND);
 
   @Test
   void everyCodeIsSaidToBeOrNotToBeInALibrarysFile() {

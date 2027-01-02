@@ -559,6 +559,7 @@ final class CodeCauses {
     define(definitions, Code.FAMILY, Cause.DIFFERS, Cause.UNLISTED_BLOCK);
     define(definitions, Code.CONFIRM, Cause.DIFFERS, Cause.UNKNOWN_CONTENT);
     define(definitions, Code.UNKNOWN_CODE, Cause.UNKNOWN);
+    define(definitions, Code.UNKNOWN_KIND, Cause.UNKNOWN);
     define(
         definitions,
         Code.MANIFEST,

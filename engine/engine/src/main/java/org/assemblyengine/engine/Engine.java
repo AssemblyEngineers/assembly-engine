@@ -52,6 +52,7 @@ import org.assemblyengine.engine.command.Fixed;
 import org.assemblyengine.engine.command.FormatMode;
 import org.assemblyengine.engine.command.Formatted;
 import org.assemblyengine.engine.command.IndexVerified;
+import org.assemblyengine.engine.command.Guide;
 import org.assemblyengine.engine.command.KitHeights;
 import org.assemblyengine.engine.command.Noted;
 import org.assemblyengine.engine.command.NumericValue;
@@ -116,6 +117,7 @@ import org.assemblyengine.engine.plan.CapturedRegistration;
 import org.assemblyengine.engine.plan.DesignCheck;
 import org.assemblyengine.engine.plan.EditorPresentation;
 import org.assemblyengine.engine.plan.EngineBuild;
+import org.assemblyengine.engine.plan.GuideReader;
 import org.assemblyengine.engine.plan.HeightQueries;
 import org.assemblyengine.engine.plan.Planner;
 import org.assemblyengine.engine.plan.SharedPublication;
@@ -1259,6 +1261,11 @@ public final class Engine {
   /// Reads a project-relative kit and the selected registry without compiling a design.
   public Outcome<KitHeights> kitHeights(KitHeights.Query query) throws EngineIoException {
     return HeightQueries.read(site, layout, query);
+  }
+
+  /// Describes the language and the kinds that the world can use, without reading its designs.
+  public Outcome<Guide> guide(Guide.Query query) throws EngineIoException {
+    return GuideReader.read(layout, query);
   }
 
   /// Gives the kit a text reads as, or its findings. It reads nothing from disk.

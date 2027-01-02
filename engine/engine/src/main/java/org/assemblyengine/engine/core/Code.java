@@ -195,7 +195,8 @@ public enum Code {
           + " declaration back before you delete anything."),
   STALE_SOLVE("AE8029", "The pending solves cannot run: {cause} for {name}."),
   COMPONENT_REMOVAL("AE8030", "The component {name} cannot be removed: {cause}."),
-  TOOL_UPDATE("AE8031", "ae was not updated: {cause}.");
+  TOOL_UPDATE("AE8031", "ae was not updated: {cause}."),
+  UNKNOWN_KIND("AE8032", "No element kind here is named {name}.");
 
   private final String text;
   private final String template;
