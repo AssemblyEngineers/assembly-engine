@@ -39,6 +39,27 @@ public final class Music implements Authoring {
             }));
   }
 
+  /// This interface links until the proxy inspects its checked exceptions.
+  public interface BrokenVoice {
+    Socket<BrokenVoice> SOCKET = new Socket<>("sample.music", new Name("broken"), BrokenVoice.class);
+
+    byte note() throws Missing;
+  }
+
+  /// Deliberately omitted from the owner's archive.
+  public static final class Missing extends Exception {
+    private static final long serialVersionUID = 1L;
+  }
+
+  /// Register a working solver alongside the broken interface.
+  public static final class Broken implements Authoring {
+    @Override
+    public void register(AuthoringRegistry registry) {
+      new Music().register(registry);
+      registry.socket(BrokenVoice.SOCKET);
+    }
+  }
+
   /// A caught early read must still refuse the load.
   public static final class Early implements Authoring {
     @Override

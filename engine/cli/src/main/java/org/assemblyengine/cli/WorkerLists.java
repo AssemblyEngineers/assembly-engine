@@ -175,13 +175,14 @@ final class WorkerLists implements Worker.Lists {
     sockets = load.sockets();
     loaded = true;
     registration = new Unavailable();
-    // Older checkpoints need the original archives for a comparison. A new registration from
-    // the current lock could silently change which provider supplied a word.
+    // Replay only a complete capture. Older loads without library captures still support
+    // fingerprint discovery. With no Engine facts, the authoring batch refuses any sockets.
     if (sockets.openings().isEmpty() && load.checkpoint().isPresent()) {
       var binding = ToolBinding.read(load.checkpoint().orElseThrow());
       var retained = binding.facts().load();
       if (retained.isPresent()
           && retained.orElseThrow().jars().isPresent()
+          && retained.orElseThrow().libraries().isPresent()
           && retained.orElseThrow().fingerprints().equals(fingerprints)
           && binding.metadata().isPresent()) {
         capturedCatalog(retained.orElseThrow(), binding.metadata().orElseThrow())

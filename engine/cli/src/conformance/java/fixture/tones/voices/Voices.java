@@ -1,5 +1,6 @@
 package fixture.tones.voices;
 
+import fixture.tones.authoring.Music.BrokenVoice;
 import fixture.tones.authoring.Music.Voice;
 import java.util.Objects;
 import org.assemblyengine.authoring.api.Authoring;
@@ -20,6 +21,20 @@ public final class Voices implements Authoring {
           }
           return 1;
         });
+  }
+
+  /// The implementation itself needs no reference to the omitted exception.
+  public static final class Broken implements Authoring, BrokenVoice {
+    @Override
+    public void register(AuthoringRegistry registry) {
+      new Voices().register(registry);
+      registry.offer(BrokenVoice.SOCKET, new Name("loud"), this);
+    }
+
+    @Override
+    public byte note() {
+      return 2;
+    }
   }
 
   /// An additional word has no matching Engine offer.

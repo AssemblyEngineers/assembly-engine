@@ -320,6 +320,24 @@ public final class Sockets {
                 offer.implementation(),
                 attribution,
                 jar.authoring() ? jar.loader() : null);
+      } catch (LinkageError _) {
+        // The proxy resolves the owner's method signatures, including checked exceptions.
+        findings.add(
+            problem(
+                known(held, id.owner()),
+                Cause.SOCKET_TYPE,
+                offer.component()
+                    + " offers "
+                    + word.text()
+                    + " to "
+                    + id.description()
+                    + " through "
+                    + offer.type().getName()
+                    + ", but the owner cannot link that interface for the proxy. "
+                    + "Make every type in its method signatures available to "
+                    + id.owner()
+                    + " and lock the corrected jar."));
+        return;
       } catch (IllegalArgumentException _) {
         findings.add(
             problem(

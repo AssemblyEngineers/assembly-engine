@@ -95,6 +95,32 @@ class AuthoringSocketsConformanceTest {
     assertNotSame(reloaded, worker.catalog(delivery(restored)).orElseThrow());
   }
 
+  @Test
+  void discoveryReadsTheExactJarsOfAnOlderCheckpointWithoutLibraryCaptures() throws Exception {
+    var plain = PendingSolveSite.install(site.resolve("plain"), PendingSolveSite.CASES.get("ready"));
+    var legacy = withoutSocketAndLibraryCaptures(checkpoint(plain.root()));
+    var worker = new WorkerLists(new Engine(WorldLayout.open(plain.root())));
+    Files.delete(plain.root().resolve("world.lock"));
+    assertEquals(1, worker.entries(delivery(legacy), "jobs").elements().size());
+  }
+
+  @Test
+  void discoveryRefusesSocketsWhenAnOlderCheckpointCannotSupplyTheComparison() throws Exception {
+    install(PROVIDER, "Music", "Voices");
+    var legacy = withoutSocketAndLibraryCaptures(checkpoint());
+    var worker = new WorkerLists(new Engine(WorldLayout.open(site)));
+    assertTrue(worker.catalog(delivery(legacy)).isEmpty());
+  }
+
+  /// Keep the exact component archives and the metadata, omitting both later capture fields.
+  private static JsonObject withoutSocketAndLibraryCaptures(JsonObject saved) {
+    var fields = new TreeMap<>(withSockets(saved, null).members());
+    var load = new TreeMap<>(((JsonObject) fields.get("registeredLoad")).members());
+    load.remove("libraries");
+    fields.put("registeredLoad", new JsonObject(load));
+    return new JsonObject(fields);
+  }
+
   /// Write a legacy capture or replace its retained openings without touching the archives.
   private static JsonObject withSockets(JsonObject saved, @Nullable JsonArray sockets) {
     var fields = new TreeMap<>(saved.members());
@@ -103,6 +129,21 @@ class AuthoringSocketsConformanceTest {
     if (sockets != null) metadata.put("sockets", sockets);
     fields.put("metadata", new JsonObject(metadata));
     return new JsonObject(fields);
+  }
+
+  @Test
+  void aMissingCheckedExceptionRefusesTheEntireCatalogAtTheInterfaceOwnersJar() throws Exception {
+    install(PROVIDER, "Music$Broken", "Voices$Broken");
+    var run = solve();
+    assertEquals(1, run.status(), run::printed);
+    assertTrue(run.printed().contains("AE8022"), run::printed);
+    assertTrue(run.printed().contains("socket_type"), run::printed);
+    assertTrue(run.printed().contains(locked.get(OWNER).substring(7) + ".jar"), run::printed);
+    assertTrue(run.printed().contains("Music$BrokenVoice"), run::printed);
+    assertTrue(run.printed().contains("loud"), run::printed);
+    assertTrue(run.printed().contains(PROVIDER), run::printed);
+    var worker = new WorkerLists(new Engine(WorldLayout.open(site)));
+    assertTrue(worker.catalog(delivery(checkpoint())).isEmpty());
   }
 
   @Test
@@ -285,7 +326,11 @@ class AuthoringSocketsConformanceTest {
   }
 
   private JsonObject checkpoint() throws Exception {
-    return StaleRun.compile(site, StaleRun.inputs(site)).checkpoint().orElseThrow();
+    return checkpoint(site);
+  }
+
+  private static JsonObject checkpoint(Path root) throws Exception {
+    return StaleRun.compile(root, StaleRun.inputs(root)).checkpoint().orElseThrow();
   }
 
   /// Use the same fingerprints, uses and kinds as the worker's delivery.
@@ -366,7 +411,10 @@ class AuthoringSocketsConformanceTest {
         OWNER,
         "fixture.tones.engine.Music",
         List.of("fixture.tones.engine.Music$Tone", "fixture.tones.engine.Music$Lower"),
-        List.of("fixture.tones.authoring.Music", "fixture.tones.authoring.Music$Voice"),
+        List.of(
+            "fixture.tones.authoring.Music",
+            "fixture.tones.authoring.Music$Voice",
+            "fixture.tones.authoring.Music$BrokenVoice"),
         "",
         "authoring." + music,
         LEVEL,
