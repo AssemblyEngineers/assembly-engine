@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -991,6 +992,13 @@ public final class SiteDirectory {
       return Optional.of(creation.create(path));
     } catch (FileAlreadyExistsException _) {
       return Optional.empty();
+    } catch (AccessDeniedException denied) {
+      // Windows denies access, and does not say the name exists, when a directory has it already.
+      if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+        return Optional.empty();
+      }
+
+      throw denied;
     }
   }
 
