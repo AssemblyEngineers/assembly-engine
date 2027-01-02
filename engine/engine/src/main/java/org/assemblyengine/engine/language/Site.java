@@ -63,6 +63,38 @@ public record Site(
     ExpansionIndex expansion) {
   private static final String UNNAMED = "site";
 
+  /// A site with named protections and no expanded declarations.
+  public Site(
+      String name,
+      String dimension,
+      Box bounds,
+      List<Element> elements,
+      List<Extension> extensions,
+      List<Box> protections,
+      List<ModelFile> files,
+      Map<String, Set<String>> roles,
+      List<Downgrade> downgrades,
+      List<View> views,
+      Map<String, Settings> settings,
+      Map<String, Box> namedProtections,
+      Map<String, Set<String>> allows) {
+    this(
+        name,
+        dimension,
+        bounds,
+        elements,
+        extensions,
+        protections,
+        files,
+        roles,
+        downgrades,
+        views,
+        settings,
+        namedProtections,
+        allows,
+        ExpansionIndex.EMPTY);
+  }
+
   /// A site constructed without named protection information.
   public Site(
       String name,
@@ -89,8 +121,7 @@ public record Site(
         views,
         settings,
         Map.of(),
-        Map.of(),
-        ExpansionIndex.EMPTY);
+        Map.of());
   }
 
   /// A site with no `settings` block.
