@@ -140,6 +140,10 @@ public final class HeldFolderProbe {
 
   /// Turns an existing folder into a junction, as another program with the right to write could.
   private static void turnIntoJunction(Path folder, Path target) throws Throwable {
+    turnIntoJunction(folder, target, GENERIC_WRITE);
+  }
+
+  private static void turnIntoJunction(Path folder, Path target, int access) throws Throwable {
     byte[] name = ("\\??\\" + target).getBytes(StandardCharsets.UTF_16LE);
     byte[] shown = target.toString().getBytes(StandardCharsets.UTF_16LE);
     int paths = name.length + 2 + shown.length + 2;
@@ -152,7 +156,7 @@ public final class HeldFolderProbe {
     data.set(number, 14, (short) shown.length);
     MemorySegment.copy(name, 0, data, ValueLayout.JAVA_BYTE, 16, name.length);
     MemorySegment.copy(shown, 0, data, ValueLayout.JAVA_BYTE, 16 + name.length + 2, shown.length);
-    MemorySegment writer = open(folder, GENERIC_WRITE, SHARE_ALL);
+    MemorySegment writer = open(folder, access, SHARE_ALL);
     try {
       int set =
           (int)
@@ -218,6 +222,59 @@ public final class HeldFolderProbe {
     show("  list the child", () -> Files.list(child).close());
     close(writing);
     close(outer);
+  }
+
+  /// The right to write attributes alone may be enough to set a link, past any sharing.
+  private static void attributesOnly(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== a program with only the right to write attributes");
+    Path free = Files.createDirectory(parent.resolve("attributes-free"));
+    show("junction on a folder nobody holds", () -> turnIntoJunction(free, elsewhere, 0x100));
+
+    Path strict = Files.createDirectory(parent.resolve("attributes-strict"));
+    MemorySegment reading = open(strict, LIST | READ_ATTRIBUTES, 0x1);
+    System.out.println("  a link before: " + isLink(reading));
+    show("junction on an empty folder held with read sharing", () -> turnIntoJunction(strict, elsewhere, 0x100));
+    System.out.println("  the held handle now says link: " + isLink(reading));
+    Path strictFile = strict.resolve("kept");
+    show("  a kept file created by path", () -> Files.writeString(strictFile, ""));
+    System.out.println("  it landed elsewhere: " + Files.exists(elsewhere.resolve("kept")));
+    Files.deleteIfExists(elsewhere.resolve("kept"));
+    close(reading);
+
+    Path none = Files.createDirectory(parent.resolve("attributes-none"));
+    MemorySegment alone = open(none, LIST | READ_ATTRIBUTES, 0);
+    show("junction on an empty folder held without sharing", () -> turnIntoJunction(none, elsewhere, 0x100));
+    close(alone);
+
+    Path kept = Files.createDirectory(parent.resolve("attributes-kept"));
+    Path keeper = Files.writeString(kept.resolve("serve-1"), "");
+    MemorySegment wide = open(kept, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    MemorySegment file = open(keeper, READ_ATTRIBUTES | LIST, SHARE_READ_WRITE);
+    show("junction on a folder with a kept file", () -> turnIntoJunction(kept, elsewhere, 0x100));
+    System.out.println("  the held handle says link: " + isLink(wide));
+    close(file);
+    close(wide);
+  }
+
+  /// A folder above is not protected until the next one is held.
+  private static void wayDown(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== a folder above, emptied before the next one is held");
+    Path store = Files.createDirectory(parent.resolve("store"));
+    Path jobs = Files.createDirectory(store.resolve("jobs"));
+    Path other = Files.createDirectory(elsewhere.resolve("jobs"));
+    MemorySegment above = open(store, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    System.out.println("  the one above is a link: " + isLink(above));
+    show("move the next one away", () -> Files.move(jobs, parent.resolve("away")));
+    show("turn the one above into a junction", () -> turnIntoJunction(store, elsewhere));
+    MemorySegment next = open(jobs, LIST | READ_ATTRIBUTES, 0x1);
+    System.out.println("  the next one is a link: " + isLink(next));
+    show("  the next one is the folder elsewhere", () -> {
+      close(next);
+      System.out.println("  " + identity(jobs).equals(identity(other)));
+    });
+    System.out.println("  asked again, the one above is a link: " + isLink(above));
+    close(above);
+    Files.delete(other);
   }
 
   private static void show(String what, Step step) {
@@ -377,6 +434,9 @@ public final class HeldFolderProbe {
     show("a kept file", () -> kept(root, elsewhere));
     show("handing over", () -> handedOver(root, elsewhere));
     show("junctions", () -> junctions(Files.createDirectory(root.resolve("links")), elsewhere));
+    Path more = Files.createDirectory(root.resolve("more"));
+    show("attributes only", () -> attributesOnly(more, elsewhere));
+    show("the way down", () -> wayDown(more, elsewhere));
     show("folders", () -> folders(root));
   }
 
