@@ -114,8 +114,15 @@ public sealed interface Finding {
   /// @param expectation the message that replaces the catalog's, empty for the catalog's own
   /// @param detail what exactly is wrong in a refused `servers.json`, for a person to read below
   ///   the message, empty for other findings; the message and the protocols leave it out
+  /// @param advice the first step for this template finding, empty for catalog guidance
   record Plain(
-      Code code, Cause cause, Place place, String expectation, String detail, List<Origin> marks)
+      Code code,
+      Cause cause,
+      Place place,
+      String expectation,
+      String detail,
+      List<Origin> marks,
+      String advice)
       implements Finding {
     /// Checks that the code takes the cause, that only a file that cannot be read and a command
     /// line that leaves something out have an expectation, and that only `servers.json` has a
@@ -140,6 +147,20 @@ public sealed interface Finding {
       if (!detail.isEmpty() && code != Code.SERVERS_FILE) {
         throw new EngineFault("finding-detail-matches-code", code.text());
       }
+      if (!advice.isEmpty() && !code.templateFinding()) {
+        throw new EngineFault("finding-advice-matches-code", code.text());
+      }
+    }
+
+    /// A marked finding with catalog guidance.
+    public Plain(
+        Code code,
+        Cause cause,
+        Place place,
+        String expectation,
+        String detail,
+        List<Origin> marks) {
+      this(code, cause, place, expectation, detail, marks, "");
     }
 
     /// An ordinary finding with no related sites.

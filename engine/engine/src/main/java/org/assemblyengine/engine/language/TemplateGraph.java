@@ -172,6 +172,7 @@ final class TemplateGraph {
               + "`, but this instance needs `"
               + block.type().text()
               + "`.",
+          "Use a template that makes `" + block.type().text() + "`.",
           mark,
           target.mark(sources));
       invalid.add(root);

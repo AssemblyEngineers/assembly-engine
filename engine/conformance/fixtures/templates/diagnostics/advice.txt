@@ -1,5 +1,5 @@
-AE2700 | Declare `missing` or use a declared input.
 AE2700 | Use `$n` in the template or remove the input.
+AE2700 | Declare `missing` or use a declared input.
 AE2700 | Use `$n` in the template or remove the input.
 AE2700 | Keep one declaration.
 AE2701 | Give the two uses separate inputs.

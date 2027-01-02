@@ -23,7 +23,9 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 
@@ -79,6 +81,53 @@ class TerminalProseTest {
     String line = HELP + "word ".repeat(60);
     checkHelpLength(line);
     assertThrows(AssertionError.class, () -> checkHelpLength(line + "example"));
+  }
+
+  @Test
+  void templateHelpAndRelatedPlacesUseTheSameCapturedFindingInEachForm() {
+    var terminal = new TerminalFindings();
+    terminal.capture(
+        FindingContext.sources(
+            Map.of(
+                "call.ae", "glint amber = dot(at = soft)".getBytes(StandardCharsets.UTF_8),
+                "base.ae",
+                    "template glint dot(at) { points = [$at] }".getBytes(StandardCharsets.UTF_8))));
+    var start = new Place.Position("call.ae", 1, 24);
+    String message = "The instance `amber` gives `at` a word, but `dot` needs a position.";
+    String advice = "Write three integers in brackets.";
+    var finding =
+        new Finding.Plain(
+            Code.TEMPLATE_VALUE,
+            Cause.WRONG_TYPE,
+            start,
+            message,
+            "",
+            List.of(
+                new Origin(
+                    "Argument", new SourceRange(start, new Place.Position("call.ae", 1, 28))),
+                new Origin(
+                    "Use",
+                    new SourceRange(
+                        new Place.Position("base.ae", 1, 36),
+                        new Place.Position("base.ae", 1, 39)))),
+            advice);
+    String full = terminal.text(finding, Rendering.TEXT);
+    assertTrue(full.contains("call.ae:1:24"), full);
+    assertTrue(full.contains("base.ae:1:36"), full);
+    assertTrue(full.contains("^^^^") && full.contains("---"), full);
+    assertTrue(full.endsWith(HELP + advice + "\n"), full);
+    assertEquals(
+        "error[AE2705] at call.ae:1:24: " + message + "\n",
+        terminal.text(finding, Rendering.SHORT));
+    var fields = explanation(terminal, finding).members();
+    assertEquals(new JsonString(message), fields.get("summary"));
+    var steps = (JsonArray) fields.get("steps");
+    assertEquals(
+        new JsonString(advice), ((JsonObject) steps.elements().getFirst()).members().get("text"));
+    var related = (JsonArray) fields.get("related");
+    assertEquals(
+        new JsonString("base.ae"),
+        ((JsonObject) related.elements().getFirst()).members().get("path"));
   }
 
   @Test
@@ -248,7 +297,8 @@ class TerminalProseTest {
         Finding.Named.unmetRequirement(
             new Place.WholeFile("component.jar"),
             "fixture.pulses",
-            "it requires fixture.gears, which the world does not lock, so add that component first");
+            "it requires fixture.gears, which the world does not lock, so add that component"
+                + " first");
     for (var mode : List.of(Rendering.TEXT, Rendering.SHORT)) {
       assertTrue(
           terminal.text(finding, mode).lines().findFirst().orElseThrow().contains("fixture.gears"));
@@ -292,7 +342,8 @@ class TerminalProseTest {
     var summaries =
         Map.of(
             "deck",
-                "`deck` and another element conflict because they both put a structure part in the same cell.",
+                "`deck` and another element conflict because they both put a structure part in the"
+                    + " same cell.",
             "map.txt", "`map.txt` names `data/map.txt`, which does not exist.",
             "tick", "The solve for tick cannot finish: the solver stopped.");
     for (var entry :

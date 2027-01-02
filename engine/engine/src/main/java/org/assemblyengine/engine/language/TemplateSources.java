@@ -73,10 +73,16 @@ final class TemplateSources {
 
   /// Keep the primary token first, followed by related sites in explanation order.
   void finding(Code code, Cause cause, String message, Origin primary, Origin... related) {
+    finding(code, cause, message, "", primary, related);
+  }
+
+  void finding(
+      Code code, Cause cause, String message, String advice, Origin primary, Origin... related) {
     var marks = new ArrayList<Origin>();
     marks.add(primary);
     marks.addAll(List.of(related));
-    findings.add(new Finding.Plain(code, cause, primary.range().start(), message, "", marks));
+    findings.add(
+        new Finding.Plain(code, cause, primary.range().start(), message, "", marks, advice));
   }
 
   /// Use the first written site as the finding's primary position.
