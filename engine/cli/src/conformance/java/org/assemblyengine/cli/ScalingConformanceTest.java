@@ -3,8 +3,11 @@ package org.assemblyengine.cli;
 import static org.assemblyengine.cli.ScalingWork.Work.ANSWERS_CHECKED;
 import static org.assemblyengine.cli.ScalingWork.Work.BLOCKS_EMITTED;
 import static org.assemblyengine.cli.ScalingWork.Work.BLOCKS_READ;
+import static org.assemblyengine.cli.ScalingWork.Work.CELL_COMPARISONS;
 import static org.assemblyengine.cli.ScalingWork.Work.COMPILES;
 import static org.assemblyengine.cli.ScalingWork.Work.NODES_LOWERED;
+import static org.assemblyengine.cli.ScalingWork.Work.SORTED_MERGES;
+import static org.assemblyengine.cli.ScalingWork.Work.SORTED_STEPS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
@@ -25,8 +28,10 @@ class ScalingConformanceTest {
     assertPlanGrowsAtMost(new ScalingWorld(64, 0, 0, 0), new ScalingWorld(1024, 0, 0, 0));
   }
 
+  /// This says nothing about the receipts and the ownership index that a plan reads, which grow
+  /// with the history. [ScalingTargetTest] counts the receipts and the walks over sorted maps.
   @Test
-  void planningOneBlockReadsNoMoreWhereMoreIsBuilt() throws IOException {
+  void historyAddsNoCompileSnapshotReadOrBlockToAPlan() throws IOException {
     assertPlanGrowsAtMost(new ScalingWorld(64, 0, 0, 0), new ScalingWorld(64, 0, 100_000, 0));
   }
 
@@ -45,6 +50,8 @@ class ScalingConformanceTest {
         ANSWERS_CHECKED,
         BLOCKS_READ,
         BLOCKS_EMITTED,
+        SORTED_MERGES,
+        SORTED_STEPS,
         NODES_LOWERED);
     assertEquals(3, small.solvedAfterMove(), "elements a move leaves to solve");
     assertEquals(3, large.solvedAfterMove(), "elements a move leaves to solve");
@@ -64,7 +71,14 @@ class ScalingConformanceTest {
         COMPILES,
         ANSWERS_CHECKED,
         BLOCKS_READ,
-        BLOCKS_EMITTED);
+        BLOCKS_EMITTED,
+        SORTED_MERGES,
+        SORTED_STEPS);
+    // A hash map compares two cells only to confirm one it finds, so a sound build stays below one
+    // comparison for each block of the face, whereas a copy that walks past other keys on its way
+    // to a free slot compares each key many times.
+    ScalingWork.assertAtMost(32 * 32, CELL_COMPARISONS, small, "the first build of a hillside");
+    ScalingWork.assertAtMost(44 * 44, CELL_COMPARISONS, large, "the first build of a hillside");
   }
 
   private Map<ScalingWork.Work, Long> firstBuild(ScalingWorld world, String name)
@@ -83,7 +97,8 @@ class ScalingConformanceTest {
         "planning one block",
         COMPILES,
         BLOCKS_READ,
-        BLOCKS_EMITTED);
+        BLOCKS_EMITTED,
+        SORTED_MERGES);
   }
 
   private static void assertGrows(

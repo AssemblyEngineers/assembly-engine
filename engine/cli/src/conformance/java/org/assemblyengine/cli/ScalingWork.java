@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -8,8 +9,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordedMethod;
@@ -20,7 +23,8 @@ import jdk.jfr.consumer.RecordingFile;
 /// counted, which leaves out the solver process; everything counted here happens in the engine.
 ///
 /// A count is of method calls, so it does not depend on the machine. It does depend on the names
-/// below, which is why a test checks that each count it compares is above zero.
+/// below. The recorder reports every method it finds, with zero calls too, so a work whose method
+/// it did not report has no count, and a test fails instead of reading the silence as no work.
 final class ScalingWork {
   /// The work counted and the methods whose calls measure it.
   enum Work {
@@ -34,8 +38,21 @@ final class ScalingWork {
         "org.assemblyengine.world.snapshot.SnapshotView::matchesColumnToFloor"),
     /// Chunks of the stored snapshot indexed for reading.
     CHUNKS_LOADED("org.assemblyengine.world.snapshot.SnapshotView$RunIndex::add"),
-    /// Blocks the lowered forms claim.
-    BLOCKS_EMITTED("org.assemblyengine.engine.plan.lower.FormResolver$Contribution::<init>"),
+    /// Blocks the resolved elements set or clear, one for each block however large the box that
+    /// claims it.
+    BLOCKS_EMITTED("org.assemblyengine.engine.plan.lower.Resolver::set"),
+    /// Merges into sorted maps. The forms claim their blocks this way, so there is one for each
+    /// block of a box, and one more each time a block is claimed again.
+    SORTED_MERGES("java.util.TreeMap::merge"),
+    /// Steps from one entry of a sorted map to the next. The cells of an element are held in sorted
+    /// maps, so each walk or copy of them takes a step for each cell, and a copy built in order
+    /// calls nothing of the product that could be counted instead.
+    SORTED_STEPS("java.util.TreeMap::successor"),
+    /// Comparisons of two cells of a physical check for equality. A hash map whose hash codes are
+    /// well spread makes one only for a key it finds.
+    CELL_COMPARISONS("org.assemblyengine.engine.solve.CapturedSolverInputs$Cell::equals"),
+    /// Reads of stored receipts, two calls for each receipt read from its directory.
+    RECEIPT_READS("org.assemblyengine.engine.receipt.ReceiptStore::readOne"),
     /// Nodes of the grid lowered.
     NODES_LOWERED("test.lattice.engine.Entry$Node::lower");
 
@@ -61,6 +78,9 @@ final class ScalingWork {
       var methods = new ArrayList<String>();
       for (Work work : Work.values()) methods.add(work.methods);
       recording.enable("jdk.MethodTiming").with("filter", String.join(";", methods));
+      // A decoded snapshot is kept by a weak reference, so whether one from an earlier action is
+      // still there depends on the collector. Collecting first starts every action without it.
+      System.gc();
       recording.start();
       action.run();
       recording.stop();
@@ -86,22 +106,25 @@ final class ScalingWork {
     var counts = new EnumMap<Work, Long>(Work.class);
     for (Work work : Work.values()) {
       long total = 0;
-      List<String> counted = List.of(work.methods.split(";"));
+      var unreported = new HashSet<String>(List.of(work.methods.split(";")));
+      var counted = Set.copyOf(unreported);
       for (var call : calls.entrySet()) {
         String name = call.getKey().substring(0, call.getKey().indexOf(' '));
-        if (counted.contains(name)) total += call.getValue();
+        if (!counted.contains(name)) continue;
+        unreported.remove(name);
+        total += call.getValue();
       }
-      counts.put(work, total);
+      if (unreported.isEmpty()) counts.put(work, total);
     }
     return counts;
   }
 
-  /// Holds the count of the larger case to a multiple of the smaller one's, which must have counted
-  /// something, or the names above no longer name the work.
+  /// Holds the count of the larger case to a multiple of the smaller one's, which must be above
+  /// zero for the multiple to mean anything.
   static void assertGrowsAtMost(
       double factor, Work work, Map<Work, Long> small, Map<Work, Long> large, String operation) {
-    long before = small.get(work);
-    long after = large.get(work);
+    long before = counted(small, work, operation);
+    long after = counted(large, work, operation);
     assertTrue(before > 0, () -> operation + " counted no " + work);
     assertTrue(
         after <= factor * before,
@@ -115,5 +138,19 @@ final class ScalingWork {
                 + before
                 + " then "
                 + after);
+  }
+
+  /// Holds a count to a limit of its own, for work that a sound operation barely does at all, where
+  /// there is no smaller count to multiply.
+  static void assertAtMost(long most, Work work, Map<Work, Long> counts, String operation) {
+    long count = counted(counts, work, operation);
+    assertTrue(
+        count <= most, () -> operation + " took " + count + " " + work + ", at most " + most);
+  }
+
+  private static long counted(Map<Work, Long> counts, Work work, String operation) {
+    Long count = counts.get(work);
+    assertNotNull(count, () -> operation + " found no method to count for " + work);
+    return count;
   }
 }
