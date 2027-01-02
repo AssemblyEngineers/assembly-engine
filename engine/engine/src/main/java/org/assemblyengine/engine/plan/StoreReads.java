@@ -111,8 +111,8 @@ final class StoreReads implements ElementWrites.Reads {
     return read;
   }
 
-  /// Read the complete history under the existing lock. A pristine world has no lock yet, so
-  /// refuse a writer crossing the read instead of creating a file during review.
+  /// Read the complete history under the existing lock. A pristine world has no lock yet, so refuse
+  /// a writer crossing the read instead of creating a file during review.
   private Outcome<List<StoredReceipt>> checkedSolve(WorldView world) throws EngineIoException {
     OpenedWorld.requireValidated(world);
     String directory = IndexReader.directory(world);
@@ -134,8 +134,12 @@ final class StoreReads implements ElementWrites.Reads {
         return new Outcome.Done<>(history.receipts());
       }
     } catch (ClaimDesign.Refusal invalid) {
-      return new Outcome.Refused<>(
-          List.of(HistoryInventory.finding(invalid.path().orElse(directory), invalid.reason())));
+      var path =
+          invalid
+              .path()
+              .orElseThrow(
+                  () -> new EngineIoException(directory, "checking shared ownership", invalid));
+      return new Outcome.Refused<>(List.of(HistoryInventory.finding(path, invalid.reason())));
     } catch (IOException failure) {
       throw new EngineIoException(directory, "checking shared ownership", failure);
     }
