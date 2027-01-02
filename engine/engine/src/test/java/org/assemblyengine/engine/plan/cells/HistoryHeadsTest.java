@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -22,6 +23,10 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexAcceptance;
+import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexManifest;
+import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
@@ -47,6 +52,7 @@ class HistoryHeadsTest {
   private List<String> fixture;
   private ReceiptStore store;
   private HistoryHeads heads;
+  private OpenedWorld world;
 
   @BeforeEach
   void setup() throws IOException {
@@ -59,7 +65,7 @@ class HistoryHeadsTest {
     Files.writeString(
         directory.resolve("format.json"),
         "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
-    var world = OpenedWorld.readAssembly(root, "amber");
+    world = OpenedWorld.readAssembly(root, "amber");
     store = new ReceiptStore(world);
     heads = new HistoryHeads(world, ROLES);
     entries = Files.createDirectories(directory.resolve("history/entries"));
@@ -88,6 +94,115 @@ class HistoryHeadsTest {
     Files.writeString(directory.resolve("request.json"), fixture.getFirst());
     Files.writeString(directory.resolve("receipt.json"), fixture.get(1));
     Files.writeString(directory.resolve("claims.json"), lines("first").get(1));
+  }
+
+  /// Use the final acceptance boundary. Its retired record has no remaining numerical or companion
+  /// file, but both changes must still be read and checked.
+  private Path accepted() throws IOException {
+    first();
+    var index = world.store().resolve("ownership");
+    Files.createDirectories(index.resolve("accepted"));
+    Files.createDirectories(index.resolve("heads"));
+    Files.writeString(index.resolve(IndexAcceptance.path(1)), fixture.get(5));
+    Files.writeString(index.resolve("heads/" + FIRST + ".json"), fixture.get(2));
+    Files.writeString(index.resolve("heads/a-000000000001.json"), fixture.get(6));
+    Files.writeString(index.resolve("manifest.json"), fixture.get(7));
+    return index;
+  }
+
+  private List<HistoryHead> inventory() throws IOException {
+    try (var _ = IndexFiles.planningLock(world)) {
+      return HistoryInventory.read(world, Map.of());
+    }
+  }
+
+  private void refused() {
+    var error = assertThrows(ClaimDesign.Refusal.class, this::inventory);
+    assertTrue(error.getMessage().startsWith("AE4407"));
+  }
+
+  @Test
+  void readsTheEntireInventoryAndPreservesTheManifestOrder() throws IOException {
+    accepted();
+    var history = inventory();
+    assertEquals(
+        List.of(FIRST, IndexAcceptance.id(1)), history.stream().map(HistoryHead::id).toList());
+    var index = assertInstanceOf(Reading.Accepted.class, IndexReader.inventory(world, checked()));
+    var manifest = assertInstanceOf(IndexView.class, index.value()).manifest();
+    assertEquals(history.stream().map(HistoryHead::pair).toList(), manifest.heads().orElseThrow());
+    assertArrayEquals(fixture.get(7).getBytes(UTF_8), manifest.bytes(world));
+    assertInstanceOf(Reading.Refused.class, IndexReader.whole(world, checked()));
+  }
+
+  @Test
+  void refusesMissingExtraLinkedAndNoncanonicalHeadFiles() throws IOException {
+    var index = accepted();
+    var file = index.resolve("heads/" + FIRST + ".json");
+    Files.delete(file);
+    refused();
+    var extra = index.resolve("heads/" + SECOND + ".json");
+    Files.writeString(extra, fixture.get(2));
+    Files.writeString(file, fixture.get(2));
+    refused();
+    Files.delete(extra);
+    Files.writeString(file, fixture.get(2) + "\n");
+    refused();
+    Files.delete(file);
+    var outside = Files.writeString(root.resolve("outside"), fixture.get(2));
+    Files.createSymbolicLink(file, outside);
+    refused();
+    Files.delete(file);
+    Files.createLink(file, outside);
+    refused();
+  }
+
+  /// Rebind the last acceptance as well, so a refusal must survive a matching manifest digest.
+  private void replaceManifest(Path index, String manifest) throws IOException {
+    var file = Files.writeString(index.resolve("manifest.json"), manifest);
+    var after = Fingerprint.of(Files.readAllBytes(file)).text();
+    Files.writeString(
+        index.resolve(IndexAcceptance.path(1)),
+        fixture.get(5).replaceFirst("sha256:[0-9a-f]{64}", after));
+  }
+
+  @Test
+  void refusesReorderedDuplicateAndMissingPairsWithAReboundAcceptance() throws IOException {
+    var index = accepted();
+    var manifest = fixture.get(7);
+    var first =
+        "[\"" + FIRST + "\",\"" + Fingerprint.of(fixture.get(2).getBytes(UTF_8)).text() + "\"]";
+    var second =
+        "[\""
+            + IndexAcceptance.id(1)
+            + "\",\""
+            + Fingerprint.of(fixture.get(6).getBytes(UTF_8)).text()
+            + "\"]";
+    for (var changed :
+        List.of(
+            manifest.replace(first + "," + second, second + "," + first),
+            manifest.replace(IndexAcceptance.id(1), FIRST),
+            manifest.replace("," + second, ""),
+            manifest.replace(first, "[" + first.substring(1, first.length() - 1) + ",null]"),
+            manifest.replace("\"heads\":[" + first + "," + second + "],", ""))) {
+      replaceManifest(index, changed);
+      refused();
+    }
+  }
+
+  @Test
+  void checksEarlierBodiesEvenWhenTheLastAcceptanceAndHeadDigestsMatch() throws IOException {
+    var index = accepted();
+    var receipt = entries.resolve(FIRST).resolve("receipt.json");
+    Files.writeString(
+        receipt, fixture.get(1).replace("\"server\":\"test\"", "\"server\":\"other\""));
+    refused();
+    Files.writeString(receipt, fixture.get(1));
+    var changed = fixture.get(2).replace("\"complete\":true", "\"complete\":false");
+    Files.writeString(index.resolve("heads/" + FIRST + ".json"), changed);
+    var original = Fingerprint.of(fixture.get(2).getBytes(UTF_8)).text();
+    replaceManifest(
+        index, fixture.get(7).replace(original, Fingerprint.of(changed.getBytes(UTF_8)).text()));
+    refused();
   }
 
   @Test
@@ -315,5 +430,56 @@ class HistoryHeadsTest {
         heads
             .receipt(rollback.withStatus(new StoredReceipt.Status.FailedUnanswered()), unresolved)
             .isEmpty());
+    earlierInventory(receipts, unknown, selected);
+  }
+
+  /// Two acceptances at one pointer precede a later inverse, even after the target has been marked
+  /// rolled back. The missing selection cannot be guessed from the release chunks.
+  private void earlierInventory(
+      List<StoredReceipt> receipts, HistoryHead unknown, HistoryHead selected) throws IOException {
+    var original = acceptance();
+    var first =
+        new IndexAcceptance(
+            PRINT, DIMENSION, FIRST, original.records(), original.snapshot(), original.tick());
+    var retired = original.records().getFirst();
+    var other =
+        new IndexAcceptance.Accepted(
+            new Position(17, 1, 1),
+            List.of(),
+            retired.element(),
+            retired.expected(),
+            retired.found(),
+            retired.role(),
+            FIRST);
+    var second =
+        new IndexAcceptance(
+            PRINT, DIMENSION, FIRST, List.of(other), original.snapshot(), original.tick() + 1);
+    var ordinary = IndexManifest.empty().with(new TreeMap<>(), SECOND);
+    var manifest = SharedOwnership.withCompanions(ordinary, ordinary, Map.of(), Set.of());
+    var index = new IndexView(true, manifest, new TreeMap<>(), List.of(first, second));
+    var history = HistoryInventory.derive(world, index, receipts, Map.of());
+    assertEquals(
+        List.of(FIRST, IndexAcceptance.id(1), IndexAcceptance.id(2), SECOND),
+        history.stream().map(HistoryHead::id).toList());
+    assertEquals(unknown, history.getLast());
+    var selection = Map.of(SECOND, Set.of(new Chunk(DIMENSION, 4, 0)));
+    assertEquals(selected, HistoryInventory.derive(world, index, receipts, selection).getLast());
+    var reversed =
+        new IndexView(
+            true,
+            manifest,
+            new TreeMap<>(),
+            List.of(
+                new IndexAcceptance(
+                    PRINT,
+                    DIMENSION,
+                    SECOND,
+                    original.records(),
+                    original.snapshot(),
+                    original.tick()),
+                second));
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> HistoryInventory.derive(world, reversed, receipts, selection));
   }
 }

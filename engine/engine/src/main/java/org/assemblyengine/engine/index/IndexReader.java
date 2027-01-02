@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -25,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.ArchiveEntry;
 import org.assemblyengine.engine.conversion.evidence.ConversionInventory;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
@@ -93,13 +95,27 @@ public final class IndexReader {
   private final String indexPath;
   private final String manifestPath;
   private final String pendingPath;
+  private final Heads headsMode;
+
+  /// Readers without full replay must refuse a manifest carrying heads.
+  private enum Heads {
+    ABSENT,
+    REQUIRED
+  }
+
   // The highest receipt number, of `r-999999999999`.
   private static final long LAST_RECEIPT = 999_999_999_999L;
 
   /// Choose a namespace once and keep it for all evidence inspected in this read.
   private IndexReader(Path site, @Nullable WorldView layout) {
+    this(site, layout, Heads.ABSENT);
+  }
+
+  /// Select the evidence expected for the whole read before inspecting any paths.
+  private IndexReader(Path site, @Nullable WorldView layout, Heads headsMode) {
     this.site = site;
     this.layout = layout;
+    this.headsMode = headsMode;
     indexPath = layout == null ? INDEX : directory(layout);
     manifestPath = indexPath + "/" + IndexManifest.NAME;
     pendingPath = layout == null ? PENDING : pending(layout);
@@ -129,8 +145,13 @@ public final class IndexReader {
   /// @param acceptancePaths the acceptance files' paths relative to `index/`
   /// @param chunks the chunks that the chunk files are of
   /// @param claims the paths of all shared claim companions
+  /// @param heads the history head paths in file order
   private record Listing(
-      boolean hasManifest, List<String> acceptancePaths, List<Chunk> chunks, List<String> claims) {}
+      boolean hasManifest,
+      List<String> acceptancePaths,
+      List<Chunk> chunks,
+      List<String> claims,
+      List<String> heads) {}
 
   /// What the records of a chunk file are held against: the ids the manifest gives, and the numbers
   /// of the receipts that merged into the index.
@@ -187,6 +208,15 @@ public final class IndexReader {
     return new IndexReader(layout.root(), layout).whole(receipts);
   }
 
+  /// Read the entire shared index for history replay. The caller must also compare the head
+  /// projections against the checked bodies before using this inventory.
+  public static Reading<IndexView> inventory(WorldView layout, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected shared_claims.");
+    return new IndexReader(layout.root(), layout, Heads.REQUIRED).whole(receipts);
+  }
+
   /// A full read checks every file named by the manifest, including retired records.
   private Reading<IndexView> whole(List<StoredReceipt> receipts) throws EngineIoException {
     return whole(receipts, null);
@@ -235,6 +265,7 @@ public final class IndexReader {
               : listing.hasManifest() ? manifest(receipts, acceptances) : emptyManifest(receipts);
 
       if (proposed != null) checkPrevious(receipts, acceptances, manifest, proposed);
+      checkHeads(manifest, listing.heads());
       Known known = Known.of(manifest, receipts);
       SortedMap<String, List<IndexRecord>> read = new TreeMap<>(CodePointOrder.INSTANCE);
       var numerical = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -510,9 +541,14 @@ public final class IndexReader {
     var acceptancePaths = new ArrayList<String>();
     var chunks = new ArrayList<Chunk>();
     var claims = new ArrayList<String>();
+    var heads = new ArrayList<String>();
 
     for (String file : files) {
       if (proposed != null && file.equals("pending.json")) continue;
+      if (headsMode == Heads.REQUIRED && file.matches("heads/[ra]-[0-9]{12}\\.json")) {
+        heads.add(file);
+        continue;
+      }
       if (layout != null
           && (file.equals("lock")
               || file.equals("scope.json")
@@ -529,7 +565,27 @@ public final class IndexReader {
         case Member.Chunked(Chunk chunk) -> chunks.add(chunk);
       }
     }
-    return new Listing(hasManifest, acceptancePaths, chunks, claims);
+    return new Listing(hasManifest, acceptancePaths, chunks, claims, heads);
+  }
+
+  /// Head paths share a namespace with dimension directories. Only exact head filenames can satisfy
+  /// the inventory, and each must be a single regular file.
+  private void checkHeads(IndexManifest manifest, List<String> files) {
+    var remaining = new TreeSet<>(files);
+    for (var head : manifest.heads().orElseGet(List::of)) {
+      String path = "heads/" + head.id() + ".json";
+      String shown = indexPath + "/" + path;
+      if (!remaining.remove(path)) throw breaks(Cause.WRONG_FILES, shown, "missing history head");
+      var file = site.resolve(shown);
+      try {
+        ArchiveEntry.checkFile(
+            file, Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+      } catch (IOException e) {
+        throw breaks(Cause.WRONG_FILES, shown, "expected a single regular history head");
+      }
+    }
+    if (!remaining.isEmpty())
+      throw breaks(Cause.WRONG_FILES, indexPath + "/" + remaining.first(), "unlisted history head");
   }
 
   /// A missing or extra companion changes what the reader could infer about hidden owners.
@@ -680,6 +736,13 @@ public final class IndexReader {
     var tree = Tree.of(value, Cause.INVALID_MEMBERS, manifestPath, manifestPath);
     var scope = new IndexScope(layout, imported);
     IndexManifest manifest = IndexManifest.parse(tree, scope);
+    if ((headsMode == Heads.REQUIRED) != manifest.heads().isPresent())
+      throw breaks(
+          Cause.INVALID_MEMBERS,
+          manifestPath,
+          headsMode == Heads.REQUIRED
+              ? "missing history heads"
+              : "history heads require full replay");
     if (layout != null) checkScope(manifest, scope, print);
 
     tablesKeepTheirIds(manifest);

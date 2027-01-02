@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +16,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -40,6 +42,7 @@ import org.jspecify.annotations.Nullable;
 ///   index that no receipt has written
 /// @param claims the checked companion fingerprints for a shared manifest, including hidden-only
 ///   chunks
+/// @param heads the history fingerprints in publication order, when the manifest carries heads
 public record IndexManifest(
     SortedMap<String, Integer> elements,
     SortedMap<String, Role> roles,
@@ -47,7 +50,8 @@ public record IndexManifest(
     int nextRole,
     SortedMap<String, String> files,
     Optional<String> writtenBy,
-    Optional<SortedMap<String, String>> claims) {
+    Optional<SortedMap<String, String>> claims,
+    Optional<List<Head>> heads) {
   /// The manifest's path relative to `index/`.
   public static final String NAME = "manifest.json";
 
@@ -60,7 +64,20 @@ public record IndexManifest(
               + "/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.own");
   private static final Pattern FINGERPRINT = Pattern.compile("sha256:[0-9a-f]{64}");
   private static final Pattern RECEIPT = Pattern.compile("r-[0-9]{12}");
+  private static final Pattern HEAD = Pattern.compile("[ra]-[0-9]{12}");
   private static final long MAX_ID = 2147483646L;
+
+  /// One indexed change. The order of these pairs is independent of the order of the file paths.
+  public record Head(String id, Fingerprint fingerprint) {
+    /// Only receipt and acceptance IDs can name a head file.
+    public Head {
+      if (!HEAD.matcher(id).matches()) throw new IllegalArgumentException("Invalid head ID.");
+    }
+
+    private JsonValue json() {
+      return new JsonArray(List.of(new JsonString(id), new JsonString(fingerprint.text())));
+    }
+  }
 
   /// A role's entry in `roles`.
   ///
@@ -94,7 +111,27 @@ public record IndexManifest(
       int nextRole,
       SortedMap<String, String> files,
       Optional<String> writtenBy) {
-    this(elements, roles, nextElement, nextRole, files, writtenBy, Optional.empty());
+    this(
+        elements,
+        roles,
+        nextElement,
+        nextRole,
+        files,
+        writtenBy,
+        Optional.empty(),
+        Optional.empty());
+  }
+
+  /// The companion table can be prepared before the history inventory is attached.
+  public IndexManifest(
+      SortedMap<String, Integer> elements,
+      SortedMap<String, Role> roles,
+      int nextElement,
+      int nextRole,
+      SortedMap<String, String> files,
+      Optional<String> writtenBy,
+      Optional<SortedMap<String, String>> claims) {
+    this(elements, roles, nextElement, nextRole, files, writtenBy, claims, Optional.empty());
   }
 
   /// Copies the tables and the files into code point order.
@@ -103,6 +140,21 @@ public record IndexManifest(
     roles = sorted(roles);
     files = sorted(files);
     claims = claims.map(IndexManifest::sorted);
+    heads = heads.map(List::copyOf);
+    if (heads.isPresent()) {
+      if (claims.isEmpty() || writtenBy.isEmpty())
+        throw new IllegalArgumentException("Expected a written shared index.");
+      var ids = new LinkedHashSet<String>();
+      for (var head : heads.orElseThrow()) {
+        if (!ids.add(head.id())) throw new IllegalArgumentException("Duplicate head ID.");
+      }
+    }
+  }
+
+  /// Attach the checked history without changing the receipt pointer or numerical tables.
+  public IndexManifest withHeads(List<Head> history) {
+    return new IndexManifest(
+        elements, roles, nextElement, nextRole, files, writtenBy, claims, Optional.of(history));
   }
 
   /// The manifest of an index that holds nothing yet, which no file holds: a merge into it writes
@@ -164,6 +216,8 @@ public record IndexManifest(
       var companions = new LinkedHashMap<String, JsonValue>();
       claims.orElseThrow().forEach((path, print) -> companions.put(path, new JsonString(print)));
       members.put("claims", new JsonObject(companions));
+      heads.ifPresent(history ->
+          members.put("heads", new JsonArray(history.stream().map(Head::json).toList())));
     }
     return CanonicalJson.write(new JsonObject(members));
   }
@@ -215,7 +269,7 @@ public record IndexManifest(
     boolean shared = scope.shared() && !scope.imported();
     var members = new ArrayList<>(MEMBERS);
     if (shared) members.addAll(List.of("features", "claims"));
-    Tree root = scope.check(tree, members);
+    Tree root = scope.check(tree, members, shared ? List.of("heads") : List.of());
     if (shared
         && !root.member("features").array().stream()
             .map(Tree::string)
@@ -239,7 +293,24 @@ public record IndexManifest(
         counters.nextRole(),
         files,
         Optional.of(counters.receipt()),
-        claims);
+        claims,
+        root.optional("heads").map(IndexManifest::heads));
+  }
+
+  /// Reject repeated IDs even when the two fingerprints differ.
+  private static List<Head> heads(Tree listed) {
+    var ids = new LinkedHashSet<String>();
+    var heads = new ArrayList<Head>();
+    for (var entry : listed.array()) {
+      var pair = entry.array();
+      if (pair.size() != 2) throw entry.mismatch("must be an id and fingerprint pair");
+      var id = pair.getFirst().string(HEAD, "must be a receipt or acceptance id");
+      if (!ids.add(id)) throw entry.mismatch("repeated history head id");
+      heads.add(
+          new Head(
+              id, new Fingerprint(pair.getLast().string(FINGERPRINT, "must be a fingerprint"))));
+    }
+    return heads;
   }
 
   /// A companion may exist without a numerical chunk, but never outside its canonical path.
