@@ -41,12 +41,15 @@ public final class ProcessCommandLine {
     try {
       Path answer = Files.createTempFile("command-line-", ".txt");
       try {
-        Process query =
+        var command =
             new ProcessBuilder(
                     "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", question)
                 .redirectOutput(answer.toFile())
-                .redirectError(ProcessBuilder.Redirect.INHERIT)
-                .start();
+                .redirectError(ProcessBuilder.Redirect.INHERIT);
+        // A build started from PowerShell 7 passes on module folders that powershell.exe can't
+        // load.
+        command.environment().remove("PSModulePath");
+        Process query = command.start();
         query.getOutputStream().close();
         if (!query.waitFor(60, TimeUnit.SECONDS)) {
           query.destroyForcibly().waitFor();
