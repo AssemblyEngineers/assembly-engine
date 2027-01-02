@@ -6,20 +6,28 @@ import org.assemblyengine.engine.WorldInspection;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
-/// The Studio handshake has a single JSON reply independent of the event stream.
+/// The verdict on a world. The Studio handshake is its single JSON reply, independent of the event
+/// stream and about exactly the folder it names. A person is told about the world around them.
 @Command(
     name = "inspect",
     description = "Read the world identity and report whether it can be opened.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class WorldInspectCommand implements SiteCommand {
-  @Option(names = Ae.JSON, description = "Write one canonical JSON object.", required = true)
+  @Option(names = Ae.JSON, description = "Write one canonical JSON object.")
   private boolean json;
 
   @Override
   public ExitCode run(Path root, EventSink events) {
-    if (!json) return ExitCode.USAGE;
-    events.output().writeBytes(CanonicalJson.write(WorldInspection.inspect(root)));
-    events.output().print("\n");
+    var out = events.output();
+    if (json || events.rendering() == Rendering.JSON) {
+      out.writeBytes(CanonicalJson.write(WorldInspection.inspect(root)));
+      out.print("\n");
+    } else {
+      out.print(
+          WorldInspection.inspectEnclosing(root)
+              .map(WorldInspectionText::of)
+              .orElse(EventSink.NO_WORLD));
+    }
     return ExitCode.FINISHED;
   }
 }

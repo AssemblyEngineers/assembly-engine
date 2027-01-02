@@ -2,6 +2,7 @@ package org.assemblyengine.engine.plan;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -20,6 +21,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.kit.Kit;
 import org.assemblyengine.engine.kit.KitReader;
+import org.assemblyengine.engine.language.FieldNames;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
@@ -45,6 +47,18 @@ final class SiteKits {
   ///   follow to use
   /// @param kits each kit that was read with no finding, by path relative to the site
   record Read(SiteCheck.Inspection inspection, Map<String, byte[]> data, Map<String, Kit> kits) {}
+
+  /// Only successfully read effective kits supply names, each category in its own scope.
+  static FieldNames names(Collection<Kit> kits) {
+    var names = new FieldNames();
+    for (Kit kit : kits) {
+      kit.roles().forEach(role -> names.define("role", role.name()));
+      kit.braces().forEach(brace -> names.define("brace", brace.name()));
+      kit.sections().forEach(section -> names.define("section", section.name()));
+      kit.parts().forEach(part -> names.define("part", part.name()));
+    }
+    return names;
+  }
 
   /// Reads each kit that a raw data member of a bound element names, once. A site that binding
   /// refused has its own findings alone, and a kit that no member names is not read.

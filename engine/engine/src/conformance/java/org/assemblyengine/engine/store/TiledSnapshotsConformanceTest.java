@@ -26,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
@@ -85,7 +86,7 @@ class TiledSnapshotsConformanceTest {
           "{\"main\": {\"key\": \"c3RvcmUta2V5LWZvci1maXh0dXJlcw==\", \"port\": "
               + server.port()
               + ", \"sandbox\": false, \"sites\": [\""
-              + site
+              + JsonPaths.inString(site.toString())
               + "\"]}}";
       Files.writeString(site.resolve("servers.json"), servers, StandardCharsets.UTF_8);
 

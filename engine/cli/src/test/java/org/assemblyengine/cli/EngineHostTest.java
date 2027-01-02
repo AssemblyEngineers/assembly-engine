@@ -25,10 +25,15 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Sessions of one shared host, each through a real client process: a session answers as `ae serve`
 /// does, sessions keep to their own sites, and one whose client is killed leaves the others alone.
+@DisabledOnOs(
+    value = OS.WINDOWS,
+    disabledReason = "The client of the shared host is a C program for Unix.")
 class EngineHostTest {
   // Only ends a test that hangs. A busy machine can take many seconds over a working session.
   private static final long HANGS_AFTER_SECONDS = 90;

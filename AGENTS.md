@@ -29,7 +29,10 @@ Before changing module boundaries, review `engine/module-table.txt` and the modu
    unseeded randomness, no hash-order iteration into output, no locale-dependent
    formatting, no floating point across a stage boundary. The forbidden-API check fails
    the build on each, and the plan hash test compiles twice under different locales and
-   seeds.
+   seeds. Only the methods that the check names, each with its reason, may read the clock,
+   because the log file says when each line was written and the notice of a newer `ae` is
+   due once a day, and a test proves for each that the time never reaches a plan, receipt,
+   finding or other result. Adding a method to that list needs a maintainer's approval.
 5. The kernel knows no domain. Roads, buildings, districts and machines live in
    extensions; mod-specific block behavior lives in block packs.
 6. Applying, checking and rolling back never load extension code.
@@ -93,6 +96,26 @@ sign-off trailers for a tool.
 Comments and documentation explain why, never what the code used to be or who asked for
 it. Use American spelling and sentence-case headings. Reserve bold for labels a reader
 will look up. Use commas, periods or parentheses in place of em and en dashes.
+
+## Printing and logging
+
+Product code never uses `System.out`, `System.err`, `IO.println` or `printStackTrace()`. The
+`strayPrinting` check refuses them everywhere but in `ProcessStreams`, the only class that reads
+`System.out` and `System.err`. A command writes its output to the stream it is given. Log everything
+else through SLF4J. Logging never changes what a command prints, its status or any file it writes.
+
+| Level | What to log |
+|---|---|
+| `ERROR` | A fault in the product itself: a broken invariant, or a file that could not be written |
+| `WARN` | A refusal, or a problem the product worked around |
+| `INFO` | The start, the end and the result of a command, a process or a job |
+| `DEBUG` | Detail that helps only while looking for a cause |
+
+Never log a password, key or token, the name of a user, the name or address of a server, the
+contents of a design file, or a conversation with an agent. Never log a server profile, a request
+header or a whole settings file either. Masking is a second line of defense, not a reason to pass
+such a value. Messages of exceptions can quote these, so log the type and the stack without the
+message when the exception comes from a file, a request or an extension.
 
 ## Java checks
 

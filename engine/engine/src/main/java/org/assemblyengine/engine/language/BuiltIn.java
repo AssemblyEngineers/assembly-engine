@@ -81,10 +81,29 @@ public enum BuiltIn {
       boolean optional,
       List<String> choices,
       List<Field> fields,
-      Optional<LocalNames> names) {
+      Optional<LocalNames> names,
+      org.assemblyengine.engine.editor.EditorResult.NameRule rule) {
     Field {
       choices = List.copyOf(choices);
       fields = List.copyOf(fields);
+    }
+
+    /// A field with no additional name requirement.
+    Field(
+        String name,
+        Kind kind,
+        boolean optional,
+        List<String> choices,
+        List<Field> fields,
+        Optional<LocalNames> names) {
+      this(
+          name,
+          kind,
+          optional,
+          choices,
+          fields,
+          names,
+          org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     Field(String name, Kind kind) {

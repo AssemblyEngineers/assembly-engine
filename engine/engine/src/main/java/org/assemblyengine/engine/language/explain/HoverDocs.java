@@ -21,6 +21,7 @@ import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
 import org.assemblyengine.engine.language.syntax.Tokens.Kind;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
+import org.jspecify.annotations.Nullable;
 
 /// Builds hover content from one compile: what a finding means, what a block type or member is for,
 /// and what a value refers to.
@@ -269,9 +270,8 @@ final class HoverDocs {
     EditorResult.LocalNames names = registered.map(kind -> kind.names().get(name)).orElse(null);
     MemberHelp.ValueHelp help =
         presented
-            ? MemberHelp.valueHelp(facts, type, names)
-            : new MemberHelp.ValueHelp(
-                "Takes " + Explainer.typeText(type, names) + ".", Optional.empty());
+            ? MemberHelp.memberHelp(name, facts, type, names)
+            : shortHelp(name, facts, type, names);
     List<String> words = queries.choices(path, block).getOrDefault(name, List.of());
     var sections = new ArrayList<HoverSection>();
     if (type.equals("CHOICE") && !(presented && MemberHelp.hasChoiceHelp(facts))) {
@@ -287,6 +287,7 @@ final class HoverDocs {
                   .toList()));
     }
     var notes = new ArrayList<String>();
+    if (!presented) help.guidance().ifPresent(notes::add);
     registered.ifPresent(kind ->
         kind.reads().stream()
             .filter(read -> read.member().equals(name))
@@ -306,6 +307,19 @@ final class HoverDocs {
             List.of(),
             presented ? MemberHelp.detail(facts, words, help) : facts.text("description"));
     return Optional.of(new EditorQuery.Hover(doc, range(path, token.start(), token.end())));
+  }
+
+  /// Keep the short type summary for unpresented members, with row guidance in the notes.
+  private static MemberHelp.ValueHelp shortHelp(
+      String name,
+      EditorResult.MemberPresentation facts,
+      String type,
+      EditorResult.@Nullable LocalNames names) {
+    var guidance =
+        type.equals("RECORDS")
+            ? MemberHelp.memberHelp(name, facts, type, names).guidance()
+            : Optional.<String>empty();
+    return new MemberHelp.ValueHelp("Takes " + Explainer.typeText(type, names) + ".", guidance);
   }
 
   /// What an element or data file member stands for when it is left out, as a design would write

@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -52,6 +53,30 @@ public final class WorldInspection {
     } catch (IOException failure) {
       return invalid(".", "Could not read the world directory.");
     }
+  }
+
+  /// The verdict on the world around a folder.
+  ///
+  /// @param above the folder of the world, if it is not the folder that was asked about
+  public record Enclosing(JsonObject verdict, Optional<Path> above) {}
+
+  /// Returns the verdict on the world around a folder, or empty when neither the folder nor one
+  /// above it holds a world. An interrupted conversion can leave no header, so the folder itself is
+  /// still checked for one.
+  public static Optional<Enclosing> inspectEnclosing(Path directory) {
+    Optional<Path> root;
+    try {
+      root = OpenedWorld.enclosingRoot(directory);
+    } catch (IOException _) {
+      // The folder cannot be read or is no plain directory, and its own verdict says so.
+      return Optional.of(new Enclosing(inspect(directory), Optional.empty()));
+    }
+    var verdict = inspect(root.orElse(directory));
+    if (root.isEmpty() && new JsonString("invalid").equals(verdict.members().get("kind"))) {
+      return Optional.empty();
+    }
+    var above = root.filter(found -> !found.equals(directory.toAbsolutePath()));
+    return Optional.of(new Enclosing(verdict, above));
   }
 
   /// A convertible verdict identifies the original header. Preview checks the rest of the input.

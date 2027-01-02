@@ -8,3 +8,8 @@ pulse tick {
 wave signal {
   points = [{ rise = 2 }]
 }
+
+beat pattern {
+  tempo = 3
+  parts = []
+}

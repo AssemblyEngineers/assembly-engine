@@ -22,6 +22,7 @@ record CommandHeading(String title, List<String> commands) {
           of("Plan and look", "plan", "assets", "render"),
           of("Change the world", "receipt", "apply", "check", "rollback", "index"),
           of("Keep it small", "prune"),
+          of("Keep ae current", "update"),
           of("For other programs", "batch", "lsp", "serve", "check-solve"));
 
   // Picocli's own list leaves two columns before a name, before a description and before the lines

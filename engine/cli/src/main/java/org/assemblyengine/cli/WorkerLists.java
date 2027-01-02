@@ -189,12 +189,12 @@ final class WorkerLists implements Worker.Lists {
 
   private static void report(Throwable failure) {
     CommandLog.failed(failure);
-    System.err.println(Lines.fault(Faults.of(failure)));
+    ProcessStreams.err().println(Lines.fault(Faults.of(failure)));
   }
 
   private static void report(List<Finding> findings) {
     CommandLog.refused(findings);
-    findings.forEach(finding -> System.err.println(Lines.finding(finding)));
+    findings.forEach(finding -> ProcessStreams.err().println(Lines.finding(finding)));
   }
 
   /// A listed tool and its handles.

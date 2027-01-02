@@ -55,7 +55,12 @@ public final class Prose {
           Map.entry(Cause.MISSING_PART, "a part is missing"),
           Map.entry(Cause.SETS_NO_CELLS, "the element sets no cells"),
           Map.entry(Cause.BLOCK_NOT_LISTED, "the existing block is outside the list"),
-          Map.entry(Cause.NOTHING_WRITTEN, "all the cells are already in place"));
+          Map.entry(Cause.NOTHING_WRITTEN, "all the cells are already in place"),
+          Map.entry(Cause.HOMEBREW, "Homebrew installed this copy"),
+          Map.entry(Cause.OTHER_COPY, "this is not the copy the install script put in use"),
+          Map.entry(Cause.NO_ANSWER, "the newest version is not known"),
+          Map.entry(Cause.NO_TERMINAL, "there is nobody to ask"),
+          Map.entry(Cause.NOT_INSTALLED, "the install script failed"));
 
   /// Prepare the catalog once. A single compile can explain many findings of the same code.
   record Text(String template, String remedy, String explanation) {}

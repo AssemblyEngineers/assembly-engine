@@ -121,14 +121,14 @@ final class StaleSolve {
     }
 
     /// Retains the fact that the prerequisite was verified even after a later edit spoils it.
-    Optional<Finding> advance(EditorResult next, int index) {
+    Optional<Finding> advance(EditorResult next, int index, CurrentCheck.Proposal proposal) {
       hasPublishers = false;
       for (String target : marked) {
         if (deferred.containsKey(target)) continue;
         try {
           for (var input : CurrentCheck.inputs(next, target)) {
             hasPublishers = true;
-            advance(next, index, input);
+            advance(next, index, input, proposal);
           }
         } catch (IllegalArgumentException invalid) {
           return Optional.of(CurrentCheck.refusal(target, invalid));
@@ -139,12 +139,12 @@ final class StaleSolve {
     }
 
     /// A different publisher may still be absent at the point this one becomes stale.
-    private void advance(EditorResult next, int index, CurrentCheck.Input input) {
+    private void advance(
+        EditorResult next, int index, CurrentCheck.Input input, CurrentCheck.Proposal proposal) {
       var failure = CurrentCheck.failure(next, input);
       if (failure.isEmpty() || !failure.orElseThrow().stale()) {
         spoiled.remove(input);
-      } else if (CurrentCheck.inputs(current, input.target()).contains(input)
-          && CurrentCheck.failure(current, input).isEmpty()) {
+      } else if (CurrentCheck.spoiled(current, next, input, failure.orElseThrow(), proposal)) {
         var evidence = input.evidence(current, next, failure.orElseThrow());
         spoiled.put(input, new Transition(index, evidence));
       }
@@ -371,7 +371,9 @@ final class StaleSolve {
         var ended = job(owned.beforeJob(site, inputs), run, step, done, request);
         if (ended.isPresent()) return ended.orElseThrow();
         if (waiting.needsLowering(done.getLast().designs())) {
-          var invalid = waiting.advance(compileProposals(run, done), done.size() - 1);
+          var proposal =
+              new CurrentCheck.Proposal(step.element(), done.getLast().solved().keySet());
+          var invalid = waiting.advance(compileProposals(run, done), done.size() - 1, proposal);
           if (invalid.isPresent()) return refuse(events, List.of(invalid.orElseThrow()));
         }
       }

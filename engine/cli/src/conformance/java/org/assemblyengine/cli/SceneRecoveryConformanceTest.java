@@ -147,20 +147,23 @@ class SceneRecoveryConformanceTest {
     Path control = Files.createDirectories(work.resolve("search-only-control"));
 
     Path parent = scene.getParent();
-    Set<PosixFilePermission> originalPermissions = Files.getPosixFilePermissions(parent);
+    // Where folders have no Unix permissions, only the wrapped file system refuses the listing.
+    boolean unix = parent.getFileSystem().supportedFileAttributeViews().contains("posix");
+    Set<PosixFilePermission> originalPermissions =
+        unix ? Files.getPosixFilePermissions(parent) : Set.of();
     Set<PosixFilePermission> searchOnly =
         Set.of(
             PosixFilePermission.OWNER_EXECUTE,
             PosixFilePermission.GROUP_EXECUTE,
             PosixFilePermission.OTHERS_EXECUTE);
     try {
-      Files.setPosixFilePermissions(parent, searchOnly);
+      if (unix) Files.setPosixFilePermissions(parent, searchOnly);
       var store = new SceneStore(RecoveryFileSystem.wrap(root, control, "search-only-parent"));
       store.recover(pid -> false);
 
       assertFalse(Files.exists(scratch, LinkOption.NOFOLLOW_LINKS));
     } finally {
-      Files.setPosixFilePermissions(parent, originalPermissions);
+      if (unix) Files.setPosixFilePermissions(parent, originalPermissions);
     }
   }
 

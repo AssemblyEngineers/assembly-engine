@@ -1,4 +1,4 @@
-version 0.5.32
+version 0.5.33
 module org.assemblyengine.extension.api: Java 25
 module org.assemblyengine.extension.api: exports org.assemblyengine.extension.api
 module org.assemblyengine.extension.api: exports org.assemblyengine.extension.api.kit
@@ -143,15 +143,20 @@ org.assemblyengine.extension.api.Member$Type: public static org.assemblyengine.e
 org.assemblyengine.extension.api.Member$Type: public static org.assemblyengine.extension.api.Member$Type[] values()
 org.assemblyengine.extension.api.Member: public boolean equals(java.lang.Object)
 org.assemblyengine.extension.api.Member: public boolean peerArea()
-org.assemblyengine.extension.api.Member: public final record(org.assemblyengine.extension.api.Name name, org.assemblyengine.extension.api.Member$Type type, org.assemblyengine.extension.api.Member$Presence presence, java.util.List<java.lang.String> choices, java.util.List<org.assemblyengine.extension.api.Member> fields, org.assemblyengine.extension.api.Member$DataFileKind dataFileKind, boolean peerArea, java.util.Optional<org.assemblyengine.extension.api.Member$LocalNames> names) extends java.lang.Record
+org.assemblyengine.extension.api.Member: public boolean warnOnUnmatchedName()
+org.assemblyengine.extension.api.Member: public final record(org.assemblyengine.extension.api.Name name, org.assemblyengine.extension.api.Member$Type type, org.assemblyengine.extension.api.Member$Presence presence, java.util.List<java.lang.String> choices, java.util.List<org.assemblyengine.extension.api.Member> fields, org.assemblyengine.extension.api.Member$DataFileKind dataFileKind, boolean peerArea, java.util.Optional<org.assemblyengine.extension.api.Member$LocalNames> names, java.util.Optional<java.util.List<org.assemblyengine.extension.api.Name>> elementKinds, boolean warnOnUnmatchedName) extends java.lang.Record
 org.assemblyengine.extension.api.Member: public int hashCode()
 org.assemblyengine.extension.api.Member: public java.lang.String toString()
 org.assemblyengine.extension.api.Member: public java.util.List<java.lang.String> choices()
 org.assemblyengine.extension.api.Member: public java.util.List<org.assemblyengine.extension.api.Member> fields()
+org.assemblyengine.extension.api.Member: public java.util.Optional<java.util.List<org.assemblyengine.extension.api.Name>> elementKinds()
 org.assemblyengine.extension.api.Member: public java.util.Optional<org.assemblyengine.extension.api.Member$LocalNames> names()
 org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.Member$DataFileKind dataFileKind()
 org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.Member$Presence presence()
 org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.Member$Type type()
+org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.Member acceptingKinds(org.assemblyengine.extension.api.Name...)
+org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.Member requiringElement()
+org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.Member warningOnUnmatchedName()
 org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.MemberPresentation$Declaration withPresentation(org.assemblyengine.extension.api.MemberPresentation)
 org.assemblyengine.extension.api.Member: public org.assemblyengine.extension.api.Name name()
 org.assemblyengine.extension.api.Member: public static org.assemblyengine.extension.api.Member choice(org.assemblyengine.extension.api.Name, java.lang.String...)
@@ -174,6 +179,7 @@ org.assemblyengine.extension.api.Member: public void <init>(org.assemblyengine.e
 org.assemblyengine.extension.api.Member: public void <init>(org.assemblyengine.extension.api.Name, org.assemblyengine.extension.api.Member$Type, org.assemblyengine.extension.api.Member$Presence, java.util.List<java.lang.String>, java.util.List<org.assemblyengine.extension.api.Member>, org.assemblyengine.extension.api.Member$DataFileKind)
 org.assemblyengine.extension.api.Member: public void <init>(org.assemblyengine.extension.api.Name, org.assemblyengine.extension.api.Member$Type, org.assemblyengine.extension.api.Member$Presence, java.util.List<java.lang.String>, java.util.List<org.assemblyengine.extension.api.Member>, org.assemblyengine.extension.api.Member$DataFileKind, boolean)
 org.assemblyengine.extension.api.Member: public void <init>(org.assemblyengine.extension.api.Name, org.assemblyengine.extension.api.Member$Type, org.assemblyengine.extension.api.Member$Presence, java.util.List<java.lang.String>, java.util.List<org.assemblyengine.extension.api.Member>, org.assemblyengine.extension.api.Member$DataFileKind, boolean, java.util.Optional<org.assemblyengine.extension.api.Member$LocalNames>)
+org.assemblyengine.extension.api.Member: public void <init>(org.assemblyengine.extension.api.Name, org.assemblyengine.extension.api.Member$Type, org.assemblyengine.extension.api.Member$Presence, java.util.List<java.lang.String>, java.util.List<org.assemblyengine.extension.api.Member>, org.assemblyengine.extension.api.Member$DataFileKind, boolean, java.util.Optional<org.assemblyengine.extension.api.Member$LocalNames>, java.util.Optional<java.util.List<org.assemblyengine.extension.api.Name>>, boolean)
 org.assemblyengine.extension.api.MemberPresentation$Builder: public org.assemblyengine.extension.api.MemberPresentation build()
 org.assemblyengine.extension.api.MemberPresentation$Builder: public org.assemblyengine.extension.api.MemberPresentation$Builder appliesWhen(org.assemblyengine.extension.api.Name, java.lang.String...)
 org.assemblyengine.extension.api.MemberPresentation$Builder: public org.assemblyengine.extension.api.MemberPresentation$Builder choice(java.lang.String, java.lang.String, java.lang.String)

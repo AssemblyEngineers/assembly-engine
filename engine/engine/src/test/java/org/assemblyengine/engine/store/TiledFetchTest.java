@@ -28,6 +28,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.Region;
@@ -768,7 +769,7 @@ class TiledFetchTest {
             + "\", \"port\": "
             + mod.port()
             + ", \"sandbox\": false, \"sites\": [\""
-            + site
+            + JsonPaths.inString(site.toString())
             + "\"]}}");
     var regions = new ArrayList<Region>();
     for (int cx : at) {

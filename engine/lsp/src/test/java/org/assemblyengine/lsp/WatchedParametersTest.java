@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.List;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -16,12 +15,20 @@ class WatchedParametersTest {
   @Test
   void retainsRawPathsAndRefusesAnInvalidChange() {
     var accepted =
-        value("{\"changes\":[{\"uri\":\"file:///site/a/../site.ae\",\"type\":2,\"extra\":true}]}");
+        value(
+            "{\"changes\":[{\"uri\":\""
+                + SiteFolder.URI
+                + "/a/../site.ae\",\"type\":2,\"extra\":true}]}");
     assertEquals(
-        List.of(Path.of("/site/a/../site.ae")), WatchedParameters.read(accepted).orElseThrow());
+        List.of(SiteFolder.PATH.resolve("a/../site.ae")),
+        WatchedParameters.read(accepted).orElseThrow());
     var invalid =
         value(
-            "{\"changes\":[{\"uri\":\"file:///site/site.ae\",\"type\":2},{\"uri\":\"file:///site/data/x\",\"type\":4}]}");
+            "{\"changes\":[{\"uri\":\""
+                + SiteFolder.URI
+                + "/site.ae\",\"type\":2},{\"uri\":\""
+                + SiteFolder.URI
+                + "/data/x\",\"type\":4}]}");
     assertTrue(WatchedParameters.read(invalid).isEmpty());
   }
 

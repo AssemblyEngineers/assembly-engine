@@ -109,18 +109,22 @@ class ScenePrunerTest {
     file(".ae/scene/cells/" + A + ".json");
     Path locked = file(".ae/scene/tiles/" + B + ".json");
     file(".ae/scene/tiles/" + "c".repeat(64) + ".json");
-    // A folder that cannot be written keeps its files.
-    Files.setPosixFilePermissions(locked.getParent(), PosixFilePermissions.fromString("r-x------"));
+    Path folder = locked.getParent();
+    boolean unix = folder.getFileSystem().supportedFileAttributeViews().contains("posix");
 
     try {
+      // On Unix a folder that cannot be written keeps its files. Windows keeps a read-only file.
+      if (unix) Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("r-x------"));
+      else Files.setAttribute(locked, "dos:readonly", true);
+
       var failure = assertThrows(EngineIoException.class, () -> prune(List.of()));
 
       assertEquals(".ae/scene/tiles/" + B + ".json", failure.path());
       assertTrue(Files.notExists(site.resolve(".ae/scene/cells/" + A + ".json")));
       assertTrue(Files.exists(locked));
     } finally {
-      Files.setPosixFilePermissions(
-          locked.getParent(), PosixFilePermissions.fromString("rwx------"));
+      if (unix) Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"));
+      else Files.setAttribute(locked, "dos:readonly", false);
     }
   }
 }

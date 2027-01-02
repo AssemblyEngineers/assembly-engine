@@ -40,6 +40,11 @@ import org.jspecify.annotations.Nullable;
 /// standard output and a failure as a fault line on standard error. Every line ends with a line
 /// feed, whatever the platform's line separator is.
 final class EventSink {
+  /// What a person reads when neither the folder nor one above it holds a world.
+  static final String NO_WORLD =
+      "There is no world in this folder or above it. Go to the folder of your world, or start"
+          + " one with `ae world create`.\n";
+
   private final Rendering rendering;
   private final PrintStream out;
   private final PrintStream err;
@@ -54,7 +59,7 @@ final class EventSink {
     world = root;
   }
 
-  /// The four commands that explain findings share one context for their operation.
+  /// Has the findings of this command explained, all with one context for its operation.
   void explainFindings() {
     explanations = new TerminalFindings();
   }
@@ -141,9 +146,7 @@ final class EventSink {
       return;
     }
     if (invalid instanceof WorldView.NoWorld) {
-      err.print(
-          "There is no world in this folder or above it. Go to the folder of your world, or start"
-              + " one with `ae world create`.\n");
+      err.print(NO_WORLD);
       return;
     }
     String detail = Objects.requireNonNullElse(invalid.getMessage(), "Could not open the world.");

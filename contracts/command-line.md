@@ -106,6 +106,7 @@ A world that is there and cannot be opened, such as a site from before worlds or
 | Plan and look | `plan`, `assets`, `render` |
 | Change the world | `receipt`, `apply`, `check`, `rollback`, `index` |
 | Keep it small | `prune` |
+| Keep ae current | `update` |
 | For other programs | `batch`, `lsp`, `serve` and any other command that speaks a protocol |
 
 A command under no heading fails the build, so a new one cannot be forgotten. The help ends with the address of the first steps.
@@ -115,6 +116,32 @@ The help of every command ends with one example that the command line accepts. T
 ## Outside a world, and names the world does not have
 
 A command that needs a world and finds none says that there is no world in this folder or above it, and names `ae world create`. An unknown assembly lists the assemblies the world has. Both keep their code, cause, exit status and JSON message.
+
+## Looking at a world
+
+`ae world inspect` without `--json` says in plain lines what the world is and whether it can be opened. With `--json`, before or after the command words, it prints the object that `worlds.md` describes, with the same bytes as before. Both exit with status 0 whatever they find, since the answer is the result. Both only read.
+
+The plain form also finds a world above the folder it is in. It then ends with the folder of the world and says to go there, since the paths start at that folder and `ae world recover` and `ae world convert` work only in it. `--json` reads exactly the folder it is given.
+
+```text
+This is the world `hall`.
+
+Assembly `bay` in minecraft:overworld, from 0,-1,0 to 15,15,15
+```
+
+Every assembly has a line, in the order of the object. What follows depends on the world:
+
+| The world | What the text adds |
+| --- | --- |
+| It opens, and the object gives a reason | The reason |
+| It has unfinished work | The operation and its path, what has to wait, and `ae world settle` |
+| It is a site from before worlds | The name of the site and the message every command gives for it |
+| A conversion or its undo was interrupted | Which of them, the path, and `ae world recover` |
+| It cannot be opened | `` There is a world here that `ae` cannot open. ``, then the path and the reason |
+| It cannot be opened, and the reason is `Expected format 2.` or `Expected an empty list of supported features.` | The same, and that either the world needs a newer `ae` or the file is damaged |
+| There is none here or above | The text other commands give, which names `ae world create` |
+
+Names and paths are escaped as in every other text.
 
 ## The catalog
 
@@ -128,7 +155,11 @@ The help of a finding never shows `\n` in place of a line break. A step with an 
 2. `ae` alone, and the help.
 3. Outside a world, unknown assemblies, the label in `ae explain`, and line breaks in the help of a finding.
 
-`ae world inspect` without `--json`, and the advice `ae fmt` gives for a missing `]`, are separate changes.
+## A list without its `]`
+
+Reading stops at the next member, at the next nested block or at `}`, and the finding keeps that place, its code and its cause. The explanation marks the open `[` as a related place, which gives its line, and says what the `]` belongs before. The summary names the line as well, except where a `}` follows the last item directly: there it stays `` Expected `]` to close the list. `` An open list inside an open list marks both.
+
+The advice is left out where another mistake is more likely: if a `]` closes the list further on, if the file has more `{` than `}` or fewer, or if reading would still stop at the same place with the `]` and a line break added. A list whose next item is a list, as in `[[0, 1 [2, 3]]`, is not recognized either, since a comma can be missing there as well. Nor is a member or block whose first name stands on an earlier line than the place where reading stops, since that name can be the last item of the list. In these cases the explanation does not point to the list.
 
 ## Verification
 

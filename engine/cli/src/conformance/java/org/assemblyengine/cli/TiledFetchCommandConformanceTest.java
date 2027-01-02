@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.store.StreamingMod;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -458,7 +459,7 @@ class TiledFetchCommandConformanceTest {
         + "\", \"port\": "
         + port
         + ", \"sandbox\": false, \"sites\": [\""
-        + site
+        + JsonPaths.inString(site.toString())
         + "\"]}}";
   }
 

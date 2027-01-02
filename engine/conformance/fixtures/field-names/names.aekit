@@ -1,0 +1,22 @@
+kit colors {
+  version = 1
+  roles = { azure = "minecraft:stone" }
+  legend = { w = wire }
+}
+
+brace wire {
+  flat = "minecraft:stone"
+  gentle = "minecraft:stone"
+  diagonal = "minecraft:stone"
+  steep = "minecraft:stone"
+}
+
+section sheet {
+  bay = 3
+  at = [1, 0]
+  rows = ["ww"]
+}
+
+part pin {
+  cells = [{ at = [0, 0, 0] role = azure }]
+}

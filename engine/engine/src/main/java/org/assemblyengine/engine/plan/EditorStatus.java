@@ -34,7 +34,7 @@ final class EditorStatus {
     boolean components = compilation.metadata().isPresent() || merges;
     boolean bound = compilation.site().isPresent();
     boolean unknownReads = findings.stream().anyMatch(EditorStatus::unknownRead);
-    boolean world = findings.stream().anyMatch(f -> !unknownRead(f));
+    boolean world = findings.stream().anyMatch(f -> !unknownRead(f) && f.code() != Code.OPEN_NAME);
 
     var checks = new ArrayList<Check>();
     checks.add(check(CheckName.COMPONENTS, components ? CheckState.PASSED : CheckState.PROBLEMS));

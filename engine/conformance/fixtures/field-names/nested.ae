@@ -1,0 +1,8 @@
+song dawn {
+  pulse first {
+    source = peal
+    pulse second { source = dawn }
+  }
+  back = dawn_first_second
+}
+bell peal {}

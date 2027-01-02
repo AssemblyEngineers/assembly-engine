@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -462,7 +463,8 @@ class CommandLogProcessTest {
 
   private static String request(String id, Path site, String line) {
     String words = "\"" + String.join("\",\"", line.split(" ", -1)) + "\"";
-    return "{\"id\":\"" + id + "\",\"site\":\"" + site + "\",\"args\":[" + words + "]}\n";
+    String folder = JsonPaths.inString(site.toString());
+    return "{\"id\":\"" + id + "\",\"site\":\"" + folder + "\",\"args\":[" + words + "]}\n";
   }
 
   @ParameterizedTest
@@ -608,7 +610,7 @@ class CommandLogProcessTest {
   }
 
   /// The content of every file below the folder, by path.
-  private static Map<String, String> files(Path folder) throws IOException {
+  static Map<String, String> files(Path folder) throws IOException {
     var files = new TreeMap<String, String>();
     try (var walk = Files.walk(folder)) {
       for (Path file : walk.filter(Files::isRegularFile).toList()) {

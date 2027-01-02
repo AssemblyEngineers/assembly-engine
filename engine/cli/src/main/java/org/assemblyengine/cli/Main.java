@@ -17,28 +17,36 @@ public final class Main {
 
   /// Runs `ae` and exits with its status.
   public static void main(String[] arguments) {
-    var out = new PrintStream(System.out, false, StandardCharsets.UTF_8);
-    var err = new PrintStream(System.err, false, StandardCharsets.UTF_8);
+    var out = new PrintStream(ProcessStreams.out(), false, StandardCharsets.UTF_8);
+    var err = new PrintStream(ProcessStreams.err(), false, StandardCharsets.UTF_8);
     Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
+    RunLog.start(System.getenv());
     Path site = Path.of(System.getProperty("user.dir"));
     // `ae serve` writes its client from a thread of its own, which a client that reads nothing
     // leaves blocked inside a write. It writes to this stream, which nothing else locks, so the
     // flush of `out` below never waits on that write and the process ends when the session does.
     var protocol = new FileOutputStream(FileDescriptor.out);
     var output = new Ae.Output(out, err, helpColor(), protocol);
-    int status = Ae.run(List.of(arguments), site, System.in, output);
+    int status = RunLog.record(() -> Ae.run(List.of(arguments), site, System.in, output));
     out.flush();
+    err.flush();
+    UpdateNotice.ofProcess(List.of(arguments), status).ifPresent(err::print);
     err.flush();
     System.exit(status);
   }
 
+  /// Whether both standard input and standard output are on a terminal. Java tells nothing about
+  /// standard error.
+  static boolean atTerminal() {
+    return Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false);
+  }
+
   /// Help is styled with ANSI color only on a terminal and only when `NO_COLOR` is unset or empty,
-  /// and plain otherwise. The console is a terminal only with both standard input and standard
-  /// output on one, so help piped elsewhere is always plain.
+  /// and plain otherwise, so help piped elsewhere is always plain.
   private static Ansi helpColor() {
-    boolean terminal = Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false);
     return helpColor(
-        terminal ? OutputDestination.TERMINAL : OutputDestination.OTHER, System.getenv("NO_COLOR"));
+        atTerminal() ? OutputDestination.TERMINAL : OutputDestination.OTHER,
+        System.getenv("NO_COLOR"));
   }
 
   /// The styling of help for a process whose output is a terminal or not, and whose `NO_COLOR`

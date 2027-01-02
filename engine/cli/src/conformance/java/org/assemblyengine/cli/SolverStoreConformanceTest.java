@@ -62,6 +62,8 @@ import org.assemblyengine.serve.JobLedger;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Runs private-store golden cases against the authoring API, standalone solver, serve worker and
@@ -184,6 +186,9 @@ class SolverStoreConformanceTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The test makes the store unreadable with Unix file permissions.")
   void unreadableStoreFailsTheJobWithoutStoppingTheWorker() throws Exception {
     var site = site("unreadable-store");
     var world = worldSite("unreadable-world");
@@ -594,7 +599,7 @@ class SolverStoreConformanceTest {
     assertEquals("failed", text(event, "event"));
     var fault = object(event, "fault");
     assertEquals("io", text(fault, "kind"));
-    assertEquals(site.root().relativize(entry).toString(), text(fault, "path"));
+    assertEquals(site.root().relativize(entry).toString().replace('\\', '/'), text(fault, "path"));
     assertEquals("Symbolic link in world.", text(fault, "message"));
     assertEquals(target, Files.readSymbolicLink(entry));
     CaseFiles.assertSameFiles(before, CaseFiles.read(site.root()));
@@ -1620,6 +1625,9 @@ class SolverStoreConformanceTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The test keeps new files out of the folder with Unix permissions.")
   void serveStagesCompanionsWithAReadOnlySiteRoot() throws Exception {
     var site = site("read-only-root");
     var scenario = goldenJob("replacement-and-creation");
@@ -1891,9 +1899,9 @@ class SolverStoreConformanceTest {
     Path design = site.root().resolve("track.ae");
     var file = offer.solved();
     requireOffer(
-        file.move().source().equals(site.root().relativize(solution).toString())
-            && file.move().destination().equals(site.root().relativize(data).toString())
-            && file.design().equals(site.root().relativize(design).toString()),
+        file.move().source().equals(offered(site, solution))
+            && file.move().destination().equals(offered(site, data))
+            && file.design().equals(offered(site, design)),
         "invalid_source");
     paths.file(design);
     paths.file(solution);
@@ -1905,6 +1913,11 @@ class SolverStoreConformanceTest {
             : bindCompanions(site, job, offer.store().orElseThrow(), paths);
     return new BoundProposal(
         new BoundCompanion(solution, data, file.move().fingerprint()), companions);
+  }
+
+  /// An offer names every file with slashes, whatever separator the system uses.
+  private static String offered(PrivateStoreSite site, Path path) {
+    return site.root().relativize(path).toString().replace('\\', '/');
   }
 
   /// Only confirmed absence permits creation. Inaccessible parents are not missing directories.
@@ -1997,8 +2010,8 @@ class SolverStoreConformanceTest {
       Path source = job.resolve("store").resolve(name);
       Path target = site.store().resolve(name);
       requireOffer(
-          companion.move().source().equals(site.root().relativize(source).toString())
-              && companion.move().destination().equals(site.root().relativize(target).toString()),
+          companion.move().source().equals(offered(site, source))
+              && companion.move().destination().equals(offered(site, target)),
           "invalid_source");
       paths.file(source);
       paths.file(target);

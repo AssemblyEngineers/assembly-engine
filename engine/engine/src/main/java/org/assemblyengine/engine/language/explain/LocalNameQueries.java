@@ -130,13 +130,14 @@ final class LocalNameQueries {
 
   /// The names an element defines in a scope, which are what a reference to the scope can take.
   static List<String> defined(List<Written> element, String scope) {
-    return element.stream()
+    var counts = new java.util.LinkedHashMap<String, Integer>();
+    element.stream()
         .filter(value ->
             value.names().scope().equals(scope)
                 && value.names().use() == EditorResult.NameUse.DEFINES)
         .map(Written::text)
-        .distinct()
-        .toList();
+        .forEach(word -> counts.merge(word, 1, Integer::sum));
+    return counts.keySet().stream().filter(word -> counts.getOrDefault(word, 0) == 1).toList();
   }
 
   /// The one word that defines the name a reference holds.
@@ -237,7 +238,7 @@ final class LocalNameQueries {
               definitions.isEmpty()
                   ? "This element does not define it in the scope `" + scope + "`."
                   : "Refers to a name of the scope `" + scope + "` of this element.";
-          case OPEN -> "A name of the scope `" + scope + "`, which the design files do not define.";
+          case OPEN -> "An open name in the scope `" + scope + "` of this assembly.";
         };
     List<HoverSection> sections =
         selected.value().names().use() == EditorResult.NameUse.OPEN || definitions.isEmpty()

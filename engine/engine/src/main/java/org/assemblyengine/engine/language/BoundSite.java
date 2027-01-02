@@ -19,9 +19,11 @@ record BoundSite(
     Box bounds,
     List<BoundFile> files,
     List<String> uses,
-    Map<String, Map<String, Site.Default>> defaults) {
+    Map<String, Map<String, Site.Default>> defaults,
+    List<FieldNames.Open> open) {
   BoundSite {
     uses = List.copyOf(uses);
     defaults = Map.copyOf(defaults);
+    open = List.copyOf(open);
   }
 }

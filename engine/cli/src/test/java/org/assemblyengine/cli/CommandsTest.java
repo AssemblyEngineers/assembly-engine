@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import picocli.CommandLine;
+import picocli.CommandLine.Help;
 import picocli.CommandLine.Help.Ansi;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Model.OptionSpec;
@@ -49,10 +50,16 @@ class CommandsTest {
     return all;
   }
 
+  /// The plain help of a command as `ae` prints it. Picocli's own text ends lines as the system
+  /// does.
+  static String help(CommandLine command) {
+    return command.getUsageMessage(Ansi.OFF).replace(System.lineSeparator(), "\n");
+  }
+
   @Test
   void everyCommandHasHelpThatNamesItsOptions() throws IOException {
     for (CommandLine command : commands()) {
-      String help = command.getUsageMessage(Ansi.OFF);
+      String help = help(command);
       String name = command.getCommandSpec().qualifiedName();
 
       assertTrue(help.startsWith("Usage: " + name), help);
@@ -78,7 +85,7 @@ class CommandsTest {
   void theHelpOfACommandThatStartsWithAServerSaysHowToSetOneUp() {
     var found = new ArrayList<String>();
     for (CommandLine command : commands()) {
-      if (command.getUsageMessage(Ansi.OFF).contains("\n" + ServerSetup.guide() + "\n")) {
+      if (help(command).contains("\n" + ServerSetup.guide() + "\n")) {
         found.add(command.getCommandSpec().qualifiedName());
       }
     }
@@ -112,7 +119,9 @@ class CommandsTest {
     // second form with repeatable file options and no positional ids.
     for (CommandLine command : commands()) {
       CommandSpec spec = command.getCommandSpec();
-      String synopsis = command.getHelp().synopsis(0);
+      // Plain whatever terminal the tests run in.
+      String synopsis =
+          command.getHelpFactory().create(spec, Help.defaultColorScheme(Ansi.OFF)).synopsis(0);
 
       for (PositionalParamSpec id : spec.positionalParameters()) {
         if (command.getCommand() instanceof ComponentAddCommand) {
@@ -164,7 +173,7 @@ class CommandsTest {
         Then plan the next change with that snapshot:
           ae plan --assembly bay --snapshot 7d01c2aa --registry 91cc04d7
         """,
-        check.getUsageMessage(Ansi.OFF));
+        help(check));
   }
 
   @Test
@@ -194,6 +203,8 @@ class CommandsTest {
             "--count-z",
             "1"),
         UsageCause.INVALID_VALUE);
+    lines.put(List.of("update", "now"), UsageCause.UNEXPECTED_ARGUMENT);
+    lines.put(List.of("--json", "update"), UsageCause.UNKNOWN_OPTION);
     lines.put(List.of("prune"), UsageCause.MISSING_COMMAND);
     lines.put(List.of("prune", "frob"), UsageCause.UNKNOWN_COMMAND);
     lines.put(List.of("prune", "snapshots", "all"), UsageCause.UNEXPECTED_ARGUMENT);
@@ -282,20 +293,19 @@ class CommandsTest {
 
       Printed printed = run(line);
 
-      String expected = command.getUsageMessage(Ansi.OFF);
+      String expected = help(command);
       assertEquals(0, printed.status(), line::toString);
       assertEquals(expected, printed.out(), line::toString);
       assertEquals("", printed.err(), line::toString);
       assertTrue(expected.startsWith("Usage: " + command.getCommandSpec().qualifiedName()));
     }
-    assertEquals(root.getUsageMessage(Ansi.OFF), run(List.of("--help")).out());
+    assertEquals(help(root), run(List.of("--help")).out());
   }
 
   @Test
   void helpWinsOverAnyUsageErrorButNotOverJsonOrAnOptionsValue() {
     // Help takes precedence over the usage rules, and `--json` lines stay JSON only.
-    String checkHelp =
-        new Ae().commandLine().getSubcommands().get("check").getUsageMessage(Ansi.OFF);
+    String checkHelp = help(new Ae().commandLine().getSubcommands().get("check"));
 
     assertEquals(checkHelp, run(List.of("check", "--help")).out());
     assertEquals(checkHelp, run(List.of("check", "--snapshot", "--live", "--help")).out());

@@ -16,7 +16,9 @@ import java.util.Map;
 import java.util.Set;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -135,6 +137,87 @@ class CurrentInputsConformanceTest {
     SolveGuardConformanceTest.restoreOwnership(site, built.root());
     refused("copy", "guide");
     check(site, List.of(held), JSON.createObjectNode(), false);
+  }
+
+  private void requestAddition(String source, String extra, List<String> initial)
+      throws IOException {
+    lay(
+        """
+        guide counter {}
+        copy request { source = %s offset = 1 }
+        plan first { source = request offset = 1 }
+        """
+                .formatted(source)
+            + extra);
+    batch(initial, List.of());
+    var design = site.resolve("bay/lines.ae");
+    Files.writeString(
+        design, Files.readString(design).replace(source + " offset = 1", source + " offset = -1"));
+  }
+
+  @Test
+  void aRequestCanSpoilItsOwnVerifiedPrerequisiteBeforeItsReaderRuns() throws Exception {
+    requestAddition("counter", "", List.of("counter", "request", "first"));
+    var design = site.resolve("bay/lines.ae");
+    var result = batch(List.of("request"), List.of("counter", "first", "request", "second"));
+    assertEquals(
+        JSON.readTree("[{\"element\":\"bay.first\",\"blockedBy\":\"bay.request\"}]"),
+        result.path("deferred"));
+    assertTrue(Files.readString(design).contains("plan second"));
+    assertFalse(Files.readString(design).contains("offset = -1"));
+    batch(List.of("counter", "request", "first", "second"), List.of());
+    assertEquals(2, Engine.solvedPayload(file("counter"), "line").get(1));
+    batch(List.of(), List.of());
+    var inputs = StaleRun.inputs(site);
+    assertInstanceOf(
+        Outcome.Done.class,
+        new Engine(WorldLayout.open(site))
+            .plan(inputs.snapshot().orElseThrow(), inputs.registry().orElseThrow()));
+  }
+
+  @Test
+  void theGuardReplaysTheExactStalePrerequisiteBeyondAMarkedReader() throws IOException {
+    requestAddition(
+        "middle",
+        "copy middle { source = counter offset = 1 }\n",
+        List.of("counter", "middle", "request", "first"));
+    var result =
+        batch(List.of("request"), List.of("counter", "first", "middle", "request", "second"));
+    assertEquals(
+        JSON.readTree("[{\"element\":\"bay.first\",\"blockedBy\":\"bay.request\"}]"),
+        result.path("deferred"));
+    var job = result.path("review").get(0).path("job").asString();
+    var proof =
+        JSON.readTree(
+            Files.readString(site.resolve(".ae-world/jobs").resolve(job).resolve("evidence.json")));
+    var deferred = proof.path("acceptance").path("deferred").get(0);
+    assertEquals("bay.counter", deferred.path("blocked").asString());
+    batch(List.of("counter", "middle", "request", "first", "second"), List.of());
+    batch(List.of(), List.of());
+  }
+
+  @Test
+  void aNewlyStalePrerequisiteCannotConcealAnUnrelatedStaleAnswer() throws IOException {
+    requestAddition(
+        "counter",
+        """
+        guide other {}
+        many many { source = [request, other] offset = 0 }
+        """,
+        List.of("counter", "other", "request", "first", "many"));
+    Files.writeString(site.resolve("bay/markers.ae"), "marker changed {}\n");
+    var events = solve(site, "--stale");
+    var refusal = events.getLast();
+    assertEquals("refused", refusal.path("event").asString(), refusal::toString);
+    assertEquals("bay.other", refusal.path("findings").get(0).path("name").asString());
+    assertEquals(
+        List.of("bay.other", "bay.request"),
+        events.stream()
+            .filter(event -> event.path("event").asString().equals("job"))
+            .map(event -> event.path("element").asString())
+            .toList());
+    assertTrue(Files.readString(site.resolve("bay/lines.ae")).contains("offset = -1"));
+    assertFalse(Files.exists(site.resolve("bay/data/solved/other.note")));
   }
 
   @Test
@@ -322,7 +405,8 @@ class CurrentInputsConformanceTest {
         site.resolve("bay/lines.ae"),
         "guide guide {}\n" + COPY + "many many { source = [] offset = 0 }\n");
     var changed = engine.compileWithProposals(inputs, Map.of(), Map.of());
-    assertTrue(waiting.advance(changed, 0).isEmpty());
+    assertTrue(
+        waiting.advance(changed, 0, new CurrentCheck.Proposal("bay.guide", Set.of())).isEmpty());
     assertTrue(waiting.needsLowering(Map.of()));
     assertEquals(
         "bay.guide",

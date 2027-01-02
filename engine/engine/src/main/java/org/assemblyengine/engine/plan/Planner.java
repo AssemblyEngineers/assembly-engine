@@ -710,8 +710,9 @@ public final class Planner {
             capture.solved());
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
     FamilyDeclarations families = declarationsOf(components.families());
-    SiteCheck.Inspection inspection =
-        SiteKits.read(site, binding, data, registry, families, layout).inspection();
+    var kits = SiteKits.read(site, binding, data, registry, families, layout);
+    var names = SiteKits.names(kits.kits().values());
+    SiteCheck.Inspection inspection = kits.inspection();
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
             designs,
@@ -731,10 +732,13 @@ public final class Planner {
                 .map(finding -> Downgrades.qualify(finding, this::elementIdentity))
                 .toList();
         findings.addAll(unknownReads);
+        findings.addAll(names.warnings(inspection.open()));
       }
     }
 
-    var metadata = EditorProjection.metadata(components, before.blockIds(), before.blockStates());
+    var metadata =
+        EditorProjection.metadata(components, before.blockIds(), before.blockStates())
+            .withKitNames(names.definitions());
     var world = CapturedPhysics.planningWorld(selection, components);
     var captured =
         new Captured(
@@ -980,6 +984,9 @@ public final class Planner {
             compiling.stored().registry(),
             declarationsOf(compiling.components().families()),
             layout);
+    if (!kits.kits().isEmpty()) {
+      metadata = metadata.withKitNames(SiteKits.names(kits.kits().values()).definitions());
+    }
     return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);
   }
 
@@ -1042,12 +1049,28 @@ public final class Planner {
     Optional<LazyDesign> design =
         editor ? built.lowered().map(_ -> retainDesign(built.design())) : Optional.empty();
     return new SiteCompilation(
-        built.outcome(),
+        withWarnings(built.outcome(), source, compiling.mode()),
         built.solved(),
         Optional.of(compiled),
         built.lowered(),
         editorCells,
         design);
+  }
+
+  /// An open name can be judged only after every effective kit has been read. Its warning belongs
+  /// to the command's diagnostics, outside the placement and downgrade checks.
+  private static Outcome<CompiledPlan> withWarnings(
+      Outcome<CompiledPlan> outcome, InspectedSources source, CompileMode mode) {
+    if (source.inspection().open().isEmpty()) return outcome;
+    var warnings = SiteKits.names(source.kits().values()).warnings(source.inspection().open());
+    if (warnings.isEmpty()) return outcome;
+    if (outcome instanceof Outcome.Done<CompiledPlan> done) {
+      return new Outcome.Done<>(done.value().withWarnings(warnings));
+    }
+    if (mode != CompileMode.EDITOR) return outcome;
+    var findings = new ArrayList<>(((Outcome.Refused<CompiledPlan>) outcome).findings());
+    findings.addAll(warnings);
+    return new Outcome.Refused<>(SiteCheck.ordered(findings));
   }
 
   /// Qualify before checkpointing, so replacement compilers see the same ownership and conflicts.

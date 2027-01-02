@@ -2,14 +2,15 @@ package org.assemblyengine.cli;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -25,6 +26,18 @@ final class CurrentCheck {
 
   /// The first prerequisite that failed, and whether an earlier proposal could have made it stale.
   record Blocked(String name, Finding finding, boolean stale) {}
+
+  /// The files supplied by this particular proposal, both when staging and when replaying.
+  record Proposal(String element, Set<String> members) {
+    /// Only the members of this job can replace a stale answer at this prefix.
+    static Proposal of(JsonObject acceptance) {
+      var members = new LinkedHashSet<String>();
+      for (var file : WorkerResult.members(acceptance)) {
+        members.add(WorkerResult.text(file, "member"));
+      }
+      return new Proposal(WorkerResult.text(acceptance, "element"), members);
+    }
+  }
 
   /// One resolved publisher, independent of other entries of the same reference.
   record Input(String target, String reference, String publisher, String member) {
@@ -114,14 +127,17 @@ final class CurrentCheck {
   /// The first failed prerequisite is chosen in solve order across all named publishers.
   private static Optional<Blocked> check(EditorResult result, Map<String, List<String>> required) {
     if (required.isEmpty()) return Optional.empty();
-    var graph =
-        StaleOrder.of(result.bound().orElseThrow().elements(), result.metadata().orElseThrow());
-    for (String name : graph.prerequisites(required.keySet())) {
+    for (String name : prerequisites(result, required.keySet())) {
       var element = SolveChanges.element(result, name);
       var blocked = check(result, element, required.getOrDefault(name, List.of()));
       if (blocked.isPresent()) return blocked;
     }
     return Optional.empty();
+  }
+
+  private static List<String> prerequisites(EditorResult result, Set<String> publishers) {
+    return StaleOrder.of(result.bound().orElseThrow().elements(), result.metadata().orElseThrow())
+        .prerequisites(publishers);
   }
 
   /// A present file can be stale even when the lowerer would otherwise accept its payload.
@@ -153,12 +169,54 @@ final class CurrentCheck {
     return Optional.empty();
   }
 
+  /// A publisher can replace its own stale answer and spoil a verified input of that answer in the
+  /// same edit. In that case the reader never sees the entire chain current.
+  static boolean spoiled(
+      EditorResult before, EditorResult after, Input input, Blocked blocked, Proposal proposal) {
+    if (!blocked.stale() || !inputs(before, input.target()).contains(input)) return false;
+    var previous = failure(before, input);
+    if (previous.isEmpty()) return true;
+    String publisher = input.publisher();
+    if (!previous.orElseThrow().stale()
+        || !previous.orElseThrow().name().equals(publisher)
+        || !proposal.element().equals(publisher)
+        || !proposal.members().contains(input.member())
+        || SolveChanges.element(after, publisher).solved().get(input.member())
+            != EditorResult.SolveState.CURRENT) return false;
+    var prior = prerequisiteInputs(before, publisher, blocked.name());
+    for (var prerequisite : prerequisiteInputs(after, publisher, blocked.name())) {
+      if (prior.contains(prerequisite)
+          && failure(before, prerequisite).isEmpty()
+          && failure(after, prerequisite)
+              .filter(Blocked::stale)
+              .map(Blocked::name)
+              .filter(blocked.name()::equals)
+              .isPresent()) return true;
+    }
+    return false;
+  }
+
+  /// The first blocker may be beyond an intermediate reader. Match the exact marked edge on the
+  /// publisher's chain in both captures, including its required solved member.
+  private static Set<Input> prerequisiteInputs(
+      EditorResult result, String publisher, String blocked) {
+    var required = new LinkedHashSet<Input>();
+    for (String reader : prerequisites(result, Set.of(publisher))) {
+      for (var input : inputs(result, reader)) {
+        if (input.publisher().equals(blocked)) required.add(input);
+      }
+    }
+    return required;
+  }
+
   /// Reproduce the transition at the exact proposal that caused it. A preexisting stale input
   /// cannot justify skipping a reader, even when the final site is still stale.
-  static void verifyDeferred(EditorResult before, EditorResult after, JsonValue deferred) {
+  static void verifyDeferred(EditorResult before, EditorResult after, JsonObject acceptance) {
+    var deferred = acceptance.members().get("deferred");
     if (!(deferred instanceof JsonArray rows) || rows.elements().isEmpty()) {
       throw new IllegalArgumentException("invalid deferred inputs");
     }
+    var proposal = Proposal.of(acceptance);
     for (var row : rows.elements()) {
       if (!(row instanceof JsonObject proof))
         throw new IllegalArgumentException("invalid deferral");
@@ -170,11 +228,9 @@ final class CurrentCheck {
               WorkerResult.text(proof, "publisher"),
               WorkerResult.text(proof, "member"));
       var failure = failure(after, input);
-      if (!inputs(before, target).contains(input)
-          || !inputs(after, target).contains(input)
-          || failure(before, input).isPresent()
+      if (!inputs(after, target).contains(input)
           || failure.isEmpty()
-          || !failure.orElseThrow().stale()
+          || !spoiled(before, after, input, failure.orElseThrow(), proposal)
           || !proof.equals(input.evidence(before, after, failure.orElseThrow()))) {
         throw new IllegalArgumentException(
             "changed deferral of " + target + " on " + input.publisher());

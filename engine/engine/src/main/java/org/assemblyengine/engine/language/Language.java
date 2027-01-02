@@ -65,11 +65,15 @@ public final class Language {
   /// each design root, so an assembly named data remains valid.
   static boolean worldFile(WorldView layout, Collection<String> libraries, String path) {
     if (path.equals("world.ae")) return true;
-    if (path.startsWith(layout.assembly() + "/")) {
-      String relative = path.substring(layout.assembly().length() + 1);
-      return relative.equals(SITE_FILE) || isDesignFile(relative);
-    }
-    return libraries.stream().anyMatch(library -> isLibraryFile(library, path));
+    if (path.startsWith(layout.assembly() + "/")) return rootedDesign(layout.assembly(), path);
+    return libraries.stream().anyMatch(library -> rootedDesign(library, path));
+  }
+
+  /// A recovered path can supply elements only from this assembly or a locked library.
+  public static boolean editorDesign(String assembly, Collection<String> libraries, String path) {
+    if (libraries.stream().anyMatch(library -> rootedDesign(library, path))) return true;
+    if (assembly.isEmpty()) return isDesignFile(path) && !path.equals("world.ae");
+    return rootedDesign(assembly, path) && !path.equals(assembly + "/assembly.ae");
   }
 
   /// The files a site reads out of every file path in it: `site.ae` and the design files, in code
@@ -85,7 +89,7 @@ public final class Language {
         .filter(path ->
             path.equals(SITE_FILE)
                 || isDesignFile(path)
-                || libraries.stream().anyMatch(library -> isLibraryFile(library, path)))
+                || libraries.stream().anyMatch(library -> rootedDesign(library, path)))
         .sorted(CodePointOrder.INSTANCE)
         .toList();
   }
@@ -118,11 +122,9 @@ public final class Language {
     return name.startsWith(".") || path.equals(DATA_DIRECTORY);
   }
 
-  /// Whether a path relative to the site is a design file of the library in a directory: it is
-  /// under the directory and, relative to it, ends in `.ae` with no skipped directory above it. A
-  /// `site.ae` there is a design file like any other.
-  private static boolean isLibraryFile(String library, String path) {
-    String prefix = library + "/";
+  /// A `site.ae` under an assembly or a library is a design file like any other.
+  private static boolean rootedDesign(String root, String path) {
+    String prefix = root + "/";
     if (!path.startsWith(prefix)) {
       return false;
     }

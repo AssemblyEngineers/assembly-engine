@@ -18,7 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
-import picocli.CommandLine.Help.Ansi;
 
 /// Pins `ae prune snapshots` as a command: its events in both renderings, the exit status of each
 /// way it ends, the lines it prints, and its help. What it removes is pinned by the engine and the
@@ -248,7 +247,7 @@ class PruneCommandTest {
         Example:
           ae prune snapshots --dry-run
         """,
-        snapshots.getUsageMessage(Ansi.OFF));
+        CommandsTest.help(snapshots));
     assertEquals(
         """
         Usage: ae prune [--help] COMMAND
@@ -261,7 +260,7 @@ class PruneCommandTest {
         Example:
           ae prune snapshots --dry-run
         """,
-        prune.getUsageMessage(Ansi.OFF));
+        CommandsTest.help(prune));
   }
 
   @Test
@@ -299,7 +298,7 @@ class PruneCommandTest {
         Example:
           ae prune scene --dry-run
         """,
-        scene.getUsageMessage(Ansi.OFF));
+        CommandsTest.help(scene));
   }
 
   /// Stores a journal that lists no tile as stored.

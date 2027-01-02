@@ -66,6 +66,9 @@ import org.assemblyengine.sync.protocol.Registry;
 /// No class of any component is loaded until the lock, every component, every library and every
 /// block pack keep their rules, so a refused site runs none of its code.
 public final class ComponentRegistry {
+  // The first patch with explicit element requirements and open-name warnings.
+  private static final long FIELD_NAMES_PATCH = 33;
+
   private static final Comparator<Finding> ORDER =
       Comparator.comparing((Finding finding) -> finding.code().text(), CodePointOrder.INSTANCE)
           .thenComparing(
@@ -931,6 +934,12 @@ public final class ComponentRegistry {
       return;
     }
 
+    // The archive level is checked before class loading. Only the completed registration can
+    // tell whether an otherwise valid declaration used a newer API than its jar claims.
+    if (input.jar().descriptor().patch() < FIELD_NAMES_PATCH && recorder.usesFieldNames()) {
+      findings.add(refusal(Cause.UNSUPPORTED_API, input.jar().path(), input.id()));
+      return;
+    }
     gathered.add(input.id(), recorder);
   }
 

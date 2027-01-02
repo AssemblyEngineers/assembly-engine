@@ -18,6 +18,13 @@ when set, selects the Java runtime.
 larger workload, run `AE_PLAN_MAX_HEAP=8g ae plan ...`, using Java's heap size syntax.
 The override also applies to `ae batch`. The process also uses memory outside the Java heap.
 
+Each run writes a log file that says which command ran, how it ended and why it failed.
+The files are in `~/Library/Logs/Assembly Engine` on macOS, in
+`%LOCALAPPDATA%\Assembly Engine\Logs` on Windows and in
+`~/.local/state/assembly-engine/logs` on Linux. Days and times in them are in UTC,
+whatever the computer's time zone. They are kept for 14 days and take at most 50 MB. Set
+`AE_LOG=off` to write none. The tests of this repository run with it off.
+
 Tools that run several commands can keep `ae batch` open with two pipes. Send a UTF-8
 JSON line on standard input and read its reply on standard output. For example, send
 this line for the assembly `bay` in `/work/world` and keep the input open until the reply
@@ -118,4 +125,16 @@ server and accepts the Minecraft EULA for it. Give it one package and one mod.
 ./gradlew :cli:packageAe :sync-mod-1.20.1:remapJar
 sh sync-mod-1.20.1/src/package/check.sh cli/build/release/ae-*.tar.gz \
   sync-mod-1.20.1/build/libs/assembly-sync-mc1.20.1-*.jar
+```
+
+When the release is public, name its version in `releases.json` on the website. This comes last,
+because `ae update` offers a version as soon as the file names it. Then look at the public file, which
+must name the released version for `ae`. An old answer can last five minutes. Install the released
+version with its install script and let it read the file too. It must say that it is the newest
+version, but it also says so while the file names an older one, so this does not replace the look at
+the file. The rules for the file are in [New versions of `ae`](../contracts/new-versions.md).
+
+```sh
+curl -fsS https://assemblyengine.org/releases.json
+ae update
 ```

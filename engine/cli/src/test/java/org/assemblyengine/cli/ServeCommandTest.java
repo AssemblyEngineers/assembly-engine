@@ -10,7 +10,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
-import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,7 +22,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +34,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -56,6 +53,8 @@ import org.assemblyengine.serve.ServeServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine.Help.Ansi;
 
@@ -1134,13 +1133,17 @@ class ServeCommandTest {
     return assertInstanceOf(JsonObject.class, message.members().get("result"), response);
   }
 
-  /// Fingerprints every site file so tool tests detect any workspace write.
+  /// Fingerprints every site file so tool tests detect any workspace write. A session's ledger is
+  /// recorded by its length, because Windows refuses to read it while the session holds its lock.
   private Map<String, String> siteContents() throws IOException {
     var contents = new TreeMap<String, String>();
     try (var paths = Files.walk(site)) {
       for (Path path : paths.filter(Files::isRegularFile).toList()) {
+        boolean ledger =
+            path.getParent().endsWith("jobs") && path.getFileName().toString().startsWith("serve-");
         contents.put(
-            site.relativize(path).toString(), Fingerprint.of(Files.readAllBytes(path)).text());
+            site.relativize(path).toString(),
+            ledger ? Files.size(path) + " bytes" : Fingerprint.of(Files.readAllBytes(path)).text());
       }
     }
     return contents;
@@ -1288,6 +1291,9 @@ class ServeCommandTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The test makes the jar unreadable with Unix file permissions.")
   void anUnreadableCapturedJarLeavesTheWorkerRunningWithNoRegistrations() throws Exception {
     var mapping = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.SOLVE);
     installHeaders("\"fixture.transport\"");
@@ -1336,10 +1342,7 @@ class ServeCommandTest {
                 .toHandle()
                 .descendants()
                 .filter(ProcessHandle::isAlive)
-                .anyMatch(child ->
-                    child.info().arguments().stream()
-                        .flatMap(Arrays::stream)
-                        .anyMatch("worker"::equals)));
+                .anyMatch(child -> ProcessCommandLine.of(child).contains("worker")));
         assertEquals("", Files.readString(site.resolve(".ae-world/jobs/serve-1")));
         assertTrue(Files.notExists(site.resolve("roads-registered")));
       } finally {
@@ -1587,10 +1590,8 @@ class ServeCommandTest {
       List<ProcessHandle> first =
           children("compile").stream()
               .filter(child ->
-                  child.info().arguments().stream()
-                      .map(List::of)
-                      .anyMatch(args ->
-                          args.containsAll(List.of("--snapshot", "bda5", "--registry", "505d"))))
+                  ProcessCommandLine.of(child)
+                      .containsAll(List.of("--snapshot", "bda5", "--registry", "505d")))
               .toList();
       assertEquals(1, first.size());
       ProcessHandle original = first.getFirst();
@@ -1758,8 +1759,7 @@ class ServeCommandTest {
         .children()
         .filter(ProcessHandle::isAlive)
         .filter(child ->
-            child.info().arguments().stream()
-                .flatMap(Arrays::stream)
+            ProcessCommandLine.of(child).stream()
                 .anyMatch(argument -> List.of(roles).contains(argument)))
         .toList();
   }
@@ -1767,30 +1767,7 @@ class ServeCommandTest {
   /// Starts the packaged CLI so each session owns its children and uses the real launch options.
   private Process startServeProcess(ProcessBuilder.Redirect error) throws IOException {
     Path engine = Path.of(System.getProperty("assembly.fixtureRoot")).getParent().getParent();
-    String modules =
-        Stream.concat(
-                Stream.of(
-                        "cli",
-                        "authoring",
-                        "authoring-api",
-                        "lsp",
-                        "serve",
-                        "workspace",
-                        "engine",
-                        "canonical-json",
-                        "extension-api",
-                        "logging",
-                        "sync-protocol",
-                        "world")
-                    .map(name -> engine.resolve(name + "/build/libs/" + name + ".jar")),
-                Stream.of(engine.resolve("cli/build/library-jars")))
-            .map(Path::toString)
-            .collect(Collectors.joining(File.pathSeparator));
-    return new ProcessBuilder(
-            engine.resolveSibling("bin").resolve("ae-java").toString(),
-            Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-            modules,
-            "serve")
+    return new ProcessBuilder(SourceLauncher.command(engine, List.of("serve")))
         .directory(site.toFile())
         .redirectError(error)
         .start();

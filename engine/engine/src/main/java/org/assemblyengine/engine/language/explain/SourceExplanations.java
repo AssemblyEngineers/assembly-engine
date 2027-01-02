@@ -53,6 +53,10 @@ final class SourceExplanations {
       return;
     }
     if (cause == Cause.UNEXPECTED_CHARACTER && !expectation.isEmpty()) {
+      if (expectation.equals(Parser.CLOSING_BRACKET_EXPECTATION)) {
+        unclosedList(explainer, at)
+            .ifPresent(list -> explainUnclosedList(explainer, draft, at, list));
+      }
       return;
     }
 
@@ -227,6 +231,15 @@ final class SourceExplanations {
       return;
     }
 
+    Optional<UnclosedList> list = unclosedList(explainer, at);
+    if (list.isPresent()) {
+      UnclosedList left = list.orElseThrow();
+      int line = explainer.line(at.path(), left.brackets().getFirst().start());
+      draft.summary("The list that starts on line " + line + " has no closing `]`.");
+      explainUnclosedList(explainer, draft, at, left);
+      return;
+    }
+
     String after =
         previous
             .map(token -> " after `" + token.spelling() + "`")
@@ -245,6 +258,58 @@ final class SourceExplanations {
                 : "Delete the invisible character "
                     + shown
                     + "; it often arrives by copying text.");
+  }
+
+  /// The list whose missing `]` explains the failure. It takes the whole file, since a `]` further
+  /// on means that the mistake is another one.
+  private static Optional<UnclosedList> unclosedList(Explainer explainer, Located at) {
+    return at.document()
+        .flatMap(document ->
+            UnclosedList.at(
+                significantBefore(document, document.source().length()),
+                significantBefore(document, at.offset()).size()))
+        .filter(list -> startsOnLineOfFailure(explainer, at, list))
+        .filter(list -> readsOnWhenClosed(explainer, at, list));
+  }
+
+  /// A name on an earlier line can be the last item of the list, in front of a block that lacks its
+  /// own name. A `]` before it would take the item out of the list.
+  private static boolean startsOnLineOfFailure(Explainer explainer, Located at, UnclosedList list) {
+    return explainer.line(at.path(), list.next().start()) == explainer.line(at.path(), at.offset());
+  }
+
+  /// Something else can be wrong inside the list, such as a comment where none may stand. The
+  /// advice helps only if reading gets past the place where the list should have ended.
+  private static boolean readsOnWhenClosed(Explainer explainer, Located at, UnclosedList list) {
+    int from = list.comma().map(Token::start).orElse(list.next().start());
+    int to = list.comma().map(Token::end).orElse(from);
+    int end = at.document().orElseThrow().source().length();
+    // Nothing but a space or a line break separates a value from the member after it.
+    String closing = list.closing() + "\n";
+    String edited =
+        explainer.slice(at.path(), 0, from) + closing + explainer.slice(at.path(), to, end);
+    if (!(Utf8.decode(at.path(), edited.getBytes(StandardCharsets.UTF_8))
+        instanceof Utf8.Decoded.Valid valid)) {
+      return false;
+    }
+    int next = list.next().start() + closing.length() - (to - from);
+    return switch (Parser.parseDesign(valid.source())) {
+      case Parser.Result.Matched _ -> true;
+      case Parser.Result.Failed failed -> failed.offset() > next;
+      case Parser.Result.TooDeep deep -> deep.offset() > next;
+    };
+  }
+
+  /// Marks where the list starts. No edit is offered, since an item can be missing as well.
+  private static void explainUnclosedList(
+      Explainer explainer, Draft draft, Located at, UnclosedList list) {
+    int line = explainer.line(at.path(), list.brackets().getFirst().start());
+    draft.fact("open_line", String.valueOf(line));
+    for (Token bracket : list.brackets()) {
+      draft.related(
+          Explainer.range(at.path(), bracket.start(), bracket.end()), "This `[` is never closed.");
+    }
+    draft.step(list.repair());
   }
 
   /// A missing closing brace can leave a list separator inside a record. Only offer to remove the
@@ -609,7 +674,7 @@ final class SourceExplanations {
     Optional<Explainer.RecordContext> record =
         kind == Cause.MISSING ? explainer.recordAtBrace(at) : explainer.recordAtField(at);
     if (record.isPresent()) {
-      recordField(draft, block, record.orElseThrow(), name, kind);
+      recordField(explainer, draft, at, record.orElseThrow(), name, kind);
       return;
     }
 
@@ -639,7 +704,20 @@ final class SourceExplanations {
     Map<String, EditorResult.LocalNames> names =
         explainer.kind(at.path(), block).map(EditorResult.Kind::names).orElse(Map.of());
     if (kind == Cause.UNKNOWN) {
-      unknownMember(draft, at, owner, name, declared, names);
+      if (inBox) {
+        unknownBox(explainer, draft, at, owner, name);
+        return;
+      }
+      var available = explainer.remaining(at.path(), block, declared);
+      unknownMember(
+          draft,
+          at,
+          owner,
+          name,
+          declared,
+          available,
+          names,
+          explainer.queries().choices(at.path(), block));
     } else if (inBox) {
       boxCorner(explainer, draft, at, block, owner, name, kind);
     } else if (kind == Cause.MISSING) {
@@ -716,10 +794,7 @@ final class SourceExplanations {
                   + Explainer.exampleValue(type)
                   + "` inside the box, with the position you mean.");
     } else if (cause == Cause.UNKNOWN) {
-      draft
-          .summary(
-              owner + " has no member `" + name + "`; it takes only " + describe(corners) + ".")
-          .step("Remove `" + name + "`, or rename it to the corner you mean.");
+      unknownBox(explainer, draft, at, owner, name);
     } else if (cause == Cause.DUPLICATE) {
       draft
           .summary(owner + " gives `" + name + "` more than once.")
@@ -757,7 +832,13 @@ final class SourceExplanations {
   /// A field of a record in a list that is unknown, missing or repeated. The record is the one the
   /// finding is placed in, and its fields are the ones its member declares.
   private static void recordField(
-      Draft draft, Block block, Explainer.RecordContext record, String name, Cause cause) {
+      Explainer explainer,
+      Draft draft,
+      Located at,
+      Explainer.RecordContext record,
+      String name,
+      Cause cause) {
+    Block block = at.block().orElseThrow();
     var declared = new LinkedHashMap<String, String>();
     record.fields().forEach(field -> declared.put(field.name(), field.type()));
     String owner = record.subject(block);
@@ -772,10 +853,7 @@ final class SourceExplanations {
         .fact("declared_fields", describe(declared));
 
     if (cause == Cause.UNKNOWN) {
-      draft
-          .summary(
-              owner + " has no field `" + name + "`; it takes only " + describe(declared) + ".")
-          .step("Remove `" + name + "`, or rename it to one of the fields the record takes.");
+      unknownField(explainer, draft, at, record, owner, name, declared);
     } else if (cause == Cause.MISSING) {
       String type = declared.getOrDefault(name, "");
       draft
@@ -821,6 +899,77 @@ final class SourceExplanations {
         .step("Keep just one `" + kind + "` block in this file.");
   }
 
+  /// A box's remaining corners depend only on the assignments inside its own braces.
+  private static void unknownBox(
+      Explainer explainer, Draft draft, Located at, String owner, String name) {
+    var declared = Binder.editorBoxMembers();
+    var available = new LinkedHashMap<>(declared);
+    EditorQueries.assigned(explainer.nestedMembers(at), List.of()).forEach(available::remove);
+    unknownMember(draft, at, owner, name, declared, available, Map.of(), Map.of());
+  }
+
+  /// Exclude both written assignments and fields already supplied by a nested spelling.
+  private static void unknownField(
+      Explainer explainer,
+      Draft draft,
+      Located at,
+      Explainer.RecordContext record,
+      String owner,
+      String name,
+      Map<String, String> declared) {
+    var available = new LinkedHashMap<>(declared);
+    var members =
+        record.row().map(row -> row.block().members()).orElseGet(() -> explainer.nestedMembers(at));
+    EditorQueries.assigned(members, List.of()).forEach(available::remove);
+    var nearest = Near.single(name, available.keySet());
+    if (nearest.isPresent()) {
+      String field = nearest.orElseThrow();
+      draft.summary(owner + " has no field `" + name + "`. Did you mean `" + field + "`?");
+      var words = record.field(field).map(EditorResult.Field::choices).orElse(List.of());
+      var value =
+          members.stream()
+              .filter(member -> member.name().spelling().equals(name))
+              .findFirst()
+              .map(Member::value)
+              .orElse(List.of());
+      writeField(draft, field, words, value);
+    } else {
+      unknownSpelling(draft, owner, name, "field", declared, available);
+    }
+  }
+
+  /// Give a spelling correction alone only when the value already fits the choice declaration.
+  private static boolean writeField(
+      Draft draft, String fixed, List<String> words, List<Token> value) {
+    String written = value.isEmpty() ? "" : value.getFirst().spelling();
+    if (!words.isEmpty() && !words.contains(written)) {
+      draft.step("Write `" + fixed + "` and choose " + FieldAdvice.values(written, words) + ".");
+      return false;
+    }
+    draft.step("Write `" + fixed + "`.");
+    return true;
+  }
+
+  /// Keep declared fields in the facts, but suggest only the ones still available to write.
+  private static void unknownSpelling(
+      Draft draft,
+      String owner,
+      String name,
+      String word,
+      Map<String, String> declared,
+      Map<String, String> available) {
+    String missing = owner + " has no " + word + " `" + name + "`";
+    if (available.isEmpty()) {
+      String reason =
+          declared.isEmpty() ? "it takes no " + word + "s" : "all its " + word + "s are supplied";
+      draft.summary(missing + "; " + reason + ".").step("Remove `" + name + "`.");
+      return;
+    }
+    draft
+        .summary(missing + "; the available " + word + "s are " + describe(available) + ".")
+        .step("Remove `" + name + "`, or rename it to one of the available " + word + "s.");
+  }
+
   /// A member the block's type does not declare.
   private static void unknownMember(
       Draft draft,
@@ -828,16 +977,24 @@ final class SourceExplanations {
       String owner,
       String name,
       Map<String, String> declared,
-      Map<String, EditorResult.LocalNames> names) {
-    Optional<String> near = Near.single(name, declared.keySet());
-    String takes = declared.isEmpty() ? "no members" : "only " + describe(declared);
-    draft.summary(owner + " has no member `" + name + "`; it takes " + takes + ".");
+      Map<String, String> available,
+      Map<String, EditorResult.LocalNames> names,
+      Map<String, List<String>> choices) {
+    Optional<String> near = Near.single(name, available.keySet());
     draft.detail(
         "An unknown member is refused rather than ignored, so a misspelled name cannot silently"
             + " leave out part of a design.");
     if (near.isPresent() && at.token().isPresent()) {
       Token token = at.token().orElseThrow();
       String fixed = near.orElseThrow();
+      var words = choices.getOrDefault(fixed, List.of());
+      var value = at.member().map(Member::value).orElse(List.of());
+      draft.summary(owner + " has no member `" + name + "`. Did you mean `" + fixed + "`?");
+      if (words.isEmpty()) {
+        draft.step("Rename `" + name + "` to `" + fixed + "`.");
+      } else if (!writeField(draft, fixed, words, value)) {
+        return;
+      }
       draft
           .summary(
               owner
@@ -858,7 +1015,7 @@ final class SourceExplanations {
                   true));
       return;
     }
-    draft.step("Remove `" + name + "`, or rename it to one of the members the block takes.");
+    unknownSpelling(draft, owner, name, "member", declared, available);
   }
 
   /// A required member the block leaves out.
@@ -879,8 +1036,17 @@ final class SourceExplanations {
     Optional<Member> misspelled =
         block.members().stream()
             .filter(m -> !declared.containsKey(m.name().spelling()))
-            .filter(
-                m -> Near.single(m.name().spelling(), declared.keySet()).equals(Optional.of(name)))
+            .filter(m ->
+                Near.single(
+                        m.name().spelling(),
+                        explainer.remaining(at.path(), block, declared).keySet())
+                    .equals(Optional.of(name)))
+            .filter(m -> {
+              var choices =
+                  explainer.queries().choices(at.path(), block).getOrDefault(name, List.of());
+              return choices.isEmpty()
+                  || (!m.value().isEmpty() && choices.contains(m.value().getFirst().spelling()));
+            })
             .findFirst();
     if (misspelled.isPresent()) {
       misspelledMember(explainer, draft, at, owner, name, misspelled.orElseThrow());

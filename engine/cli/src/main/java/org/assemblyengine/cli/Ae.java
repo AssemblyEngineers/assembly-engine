@@ -51,6 +51,7 @@ import picocli.CommandLine.Option;
       RollbackCommand.class,
       IndexCommand.class,
       PruneCommand.class,
+      UpdateCommand.class,
       BatchCommand.class,
       LspCommand.class,
       ServeCommand.class,

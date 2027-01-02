@@ -129,9 +129,10 @@ record RollbackSite(Path site) {
 
   void write(String path, String content) throws IOException {
     Path file = site.resolve(path);
+    String folder = JsonPaths.inString(site.toString());
     Files.createDirectories(file.getParent());
 
-    Files.writeString(file, content.replace("{site}", site.toString()), StandardCharsets.UTF_8);
+    Files.writeString(file, content.replace("{site}", folder), StandardCharsets.UTF_8);
   }
 
   RollbackOutcome rollBack(String id) throws IOException {

@@ -57,6 +57,8 @@ class LibraryFindingsTest {
           Code.CHOICE,
           Code.SETTINGS_BLOCK,
           Code.LOCAL_NAME,
+          Code.ELEMENT_REFERENCE,
+          Code.OPEN_NAME,
           Code.OUTSIDE_BOUNDS,
           Code.VIEW_OUTSIDE_BOUNDS,
           Code.OVERLAPPING_PROTECTIONS,
@@ -176,7 +178,8 @@ class LibraryFindingsTest {
           Code.MISPLACED_SOLVER_STORE,
           Code.ORPHAN_SOLVER_STORE,
           Code.STALE_SOLVE,
-          Code.COMPONENT_REMOVAL);
+          Code.COMPONENT_REMOVAL,
+          Code.TOOL_UPDATE);
 
   @Test
   void everyCodeIsSaidToBeOrNotToBeInALibrarysFile() {

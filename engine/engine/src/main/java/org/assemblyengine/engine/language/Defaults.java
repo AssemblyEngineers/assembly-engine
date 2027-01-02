@@ -22,17 +22,25 @@ final class Defaults {
   private final Kinds kinds;
   private final Predicate<String> dataFile;
   private final List<Finding> findings;
+  private final FieldNames names;
 
   /// Takes what binding knows of the site once every file is bound.
   ///
   /// @param elements the names of the elements of the design files
   /// @param dataFile says whether a path relative to the site is a regular file of the site
   /// @param findings takes a finding for each default the site does not have
-  Defaults(Set<String> elements, Kinds kinds, Predicate<String> dataFile, List<Finding> findings) {
+  /// @param names the resolved element kinds, including ambiguous names
+  Defaults(
+      Set<String> elements,
+      Kinds kinds,
+      Predicate<String> dataFile,
+      List<Finding> findings,
+      FieldNames names) {
     this.elements = elements;
     this.kinds = kinds;
     this.dataFile = dataFile;
     this.findings = findings;
+    this.names = names;
   }
 
   /// The defaults of the extension elements, by element name and then by member.
@@ -67,8 +75,15 @@ final class Defaults {
           if (written.contains(member) || declared.byDefault().isEmpty()) return;
           String named = declared.byDefault().orElseThrow();
           switch (find(declared.type(), named, place)) {
-            case Outcome.Done<Site.MemberValue>(var value) ->
-                found.put(member, new Site.Default(named, value));
+            case Outcome.Done<Site.MemberValue>(var value) -> {
+              found.put(member, new Site.Default(named, value));
+              if (!names.ambiguous(block.block().name().text())) {
+                names
+                    .refusal(declared.rule(), named)
+                    .ifPresent(cause ->
+                        findings.add(Finding.Named.defaultReference(place, named, member)));
+              }
+            }
             case Outcome.Refused<Site.MemberValue>(var refusals) ->
                 missing.add(finding(refusals.getFirst().cause(), place, named));
           }

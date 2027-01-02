@@ -47,7 +47,7 @@ record HelpExample(String line, Optional<Next> next) {
               " hall --assembly bay --dimension minecraft:overworld"
                   + BREAK
                   + "--min 0,-64,0 --max 31,63,31"),
-          alone("ae world inspect", " --json"),
+          alone("ae world inspect", ""),
           alone("ae world settle", " --servers ../servers.json"),
           alone("ae world convert", " --assembly bay --preview"),
           alone("ae world undo-conversion", " --preview"),
@@ -84,6 +84,7 @@ record HelpExample(String line, Optional<Next> next) {
           alone("ae index accept-drift", " --snapshot 7d01c2aa"),
           alone("ae prune snapshots", " --dry-run"),
           alone("ae prune scene", " --dry-run"),
+          alone("ae update", ""),
           alone("ae batch", ""),
           alone("ae lsp", ""),
           alone("ae serve", ""),

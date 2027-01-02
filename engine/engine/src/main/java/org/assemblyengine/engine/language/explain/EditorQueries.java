@@ -19,6 +19,7 @@ import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.Binder;
 import org.assemblyengine.engine.language.BuiltIn;
 import org.assemblyengine.engine.language.CanonicalText;
+import org.assemblyengine.engine.language.FieldNames;
 import org.assemblyengine.engine.language.Formatter;
 import org.assemblyengine.engine.language.Language;
 import org.assemblyengine.engine.language.LibraryPath;
@@ -35,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 /// Answers editor requests only from a compile's captured inputs and metadata.
 public final class EditorQueries {
   private final EditorResult result;
+  private volatile @Nullable FieldNames names;
   private final Map<String, Document> documents;
   private final List<String> siteUses;
   private final String assembly;
@@ -183,12 +185,19 @@ public final class EditorQueries {
         completeBody(path, enclosing.get(), cursor, items);
       }
     }
-    if (items.values().stream().anyMatch(item -> item.info().isPresent())) {
+    if (items.values().stream().anyMatch(EditorQueries::keepsOrder)) {
       return List.copyOf(items.values());
     }
     return items.values().stream()
         .sorted(Comparator.comparing(EditorQuery.Completion::label, CodePointOrder.INSTANCE))
         .toList();
+  }
+
+  /// Field and choice declarations have an order, as do the elements visible to a reference.
+  private static boolean keepsOrder(EditorQuery.Completion item) {
+    return item.info().isPresent()
+        || item.kind() == EditorQuery.CompletionKind.ELEMENT
+        || item.kind() == EditorQuery.CompletionKind.LOCAL_NAME;
   }
 
   /// A cursor may sit just past a token or an incomplete block while its value is being typed.
@@ -231,7 +240,8 @@ public final class EditorQueries {
         return offset < end || (offset == end && end == block.end());
       }
       return offset <= member.value().getLast().end()
-          || (("RECORDS".equals(type) || "PROPERTIES".equals(type)) && unclosed(member));
+          || (("RECORDS".equals(type) || "PROPERTIES".equals(type) || "ELEMENTS".equals(type))
+              && unclosed(member));
     }
   }
 
@@ -263,10 +273,8 @@ public final class EditorQueries {
       }
     }
     Map<String, String> fields = members(path, block);
-    var assigned = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (int i = 0; i < block.members().size(); i++) {
       Member member = block.members().get(i);
-      assigned.add(member.name().spelling());
       String type = fields.get(member.name().spelling());
       if (cursor.inValue(block, i, type)) {
         if (type != null) completeValue(path, block, member, type, cursor, items);
@@ -277,8 +285,8 @@ public final class EditorQueries {
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
     var presentation = presentation(path, block);
     var optional = optional(path, block);
+    var assigned = assigned(block.members(), rows);
     kind.ifPresent(found -> {
-      rows.forEach(row -> assigned.add(row.word().member().text()));
       for (var word : found.nestedBlocks()) {
         if (word.root()
             && block.members().stream()
@@ -310,6 +318,14 @@ public final class EditorQueries {
     });
   }
 
+  /// A field supplied by a nested spelling is already assigned in the enclosing element.
+  static Set<String> assigned(List<Member> members, List<NestedQueries.Row> rows) {
+    var assigned = new TreeSet<String>(CodePointOrder.INSTANCE);
+    members.forEach(member -> assigned.add(member.name().spelling()));
+    rows.forEach(row -> assigned.add(row.word().member().text()));
+    return assigned;
+  }
+
   /// A nested body uses its records member's own fields and presentation. The parent and name
   /// supplied by this header cannot be written again.
   private void completeRow(
@@ -329,10 +345,11 @@ public final class EditorQueries {
       var field = fields.stream().filter(candidate -> candidate.name().equals(name)).findFirst();
       if (!cursor.inValue(block, index, field.map(EditorResult.Field::type).orElse(""))) continue;
       field.ifPresent(found -> {
-        if (found.type().equals("ELEMENT")
-            || found.type().equals("ELEMENTS")
-            || found.type().equals("RESOURCE_ID")) {
+        if (found.type().equals("RESOURCE_ID")) {
           completeValue(path, root, member, found.type(), cursor, items);
+        } else if (found.type().equals("ELEMENT")) {
+          offerElements(
+              root, name, found.rule(), valuePrefix(cursor.document(), cursor.offset()), items);
         } else {
           offerChoices(items, found.choices(), facts.field(name));
           found
@@ -349,11 +366,10 @@ public final class EditorQueries {
     }
     if (!cursor.acceptsName()) return;
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
+    var assigned = assigned(block.members(), List.of());
     for (var field : fields) {
       String name = field.name();
-      if (row.inferred(name)
-          || !name.startsWith(prefix)
-          || block.members().stream().anyMatch(member -> member.name().spelling().equals(name))) {
+      if (row.inferred(name) || !name.startsWith(prefix) || assigned.contains(name)) {
         continue;
       }
       var info = facts.field(name);
@@ -407,7 +423,7 @@ public final class EditorQueries {
               Optional.ofNullable(values.get("minimum")),
               Optional.ofNullable(values.get("maximum")),
               Optional.ofNullable(values.get("default")),
-              MemberHelp.valueHelp(facts, type, null).guidance());
+              MemberHelp.memberHelp(name, facts, type, null).guidance());
       return new EditorQuery.Completion(
           name, EditorQuery.CompletionKind.MEMBER, type, Optional.of(info));
     }
@@ -456,15 +472,13 @@ public final class EditorQueries {
                           id,
                           EditorQuery.CompletionKind.RESOURCE_ID,
                           "RESOURCE_ID")));
-    } else if ("ELEMENT".equals(type) || ("ELEMENTS".equals(type) && inName(member, offset))) {
-      elementHeaders()
-          .forEach(declaration ->
-              add(
-                  items,
-                  prefix,
-                  declaration.block().name().spelling(),
-                  EditorQuery.CompletionKind.ELEMENT,
-                  declaration.block().kind().spelling()));
+    } else if ("ELEMENT".equals(type) || ("ELEMENTS".equals(type) && inList(member, offset))) {
+      String field = member.name().spelling();
+      var rule =
+          registered(path, block)
+              .map(kind -> kind.rules().getOrDefault(field, EditorResult.NameRule.NONE))
+              .orElse(EditorResult.NameRule.NONE);
+      offerElements(block, field, rule, prefix, items);
     } else if ("CHOICE".equals(type)) {
       offerChoices(
           items,
@@ -476,6 +490,7 @@ public final class EditorQueries {
           .ifPresent(names -> offerNames(names, localNames(path, block), prefix, items));
     } else if ("RECORDS".equals(type)) {
       recordCompletion(
+          block,
           document,
           member,
           offset,
@@ -550,6 +565,16 @@ public final class EditorQueries {
     return open.getLast();
   }
 
+  /// A list also accepts a name in the gaps between its items.
+  private static boolean inList(Member member, int offset) {
+    if (inName(member, offset)) return true;
+    var tokens = member.value();
+    if (tokens.isEmpty() || !tokens.getFirst().spelling().equals("[")) return false;
+    if (tokens.stream().anyMatch(token -> token.kind() == Tokens.Kind.STRING)) return false;
+    return offset >= tokens.getFirst().end()
+        && (!tokens.getLast().spelling().equals("]") || offset <= tokens.getLast().start());
+  }
+
   /// Whether the cursor is inside a string of the member's value, after its opening quote and not
   /// after its closing one, or in a word of it, from its first character to the one after its last.
   private static boolean inName(Member member, int offset) {
@@ -620,23 +645,83 @@ public final class EditorQueries {
     return depth > 0;
   }
 
-  /// Offers a reference the names its element defines in the scope. A value that defines a name or
-  /// is never looked up is the author's to choose, so it is offered none.
-  private static void offerNames(
+  /// A reference sees its own element's definitions. An open field sees the assembly and its kits.
+  private void offerNames(
       EditorResult.LocalNames names,
       List<LocalNameQueries.Written> element,
       String prefix,
       Map<String, EditorQuery.Completion> items) {
-    if (names.use() != EditorResult.NameUse.REFERS) return;
-    LocalNameQueries.defined(element, names.scope())
+    candidates(names, element)
         .forEach(
             word -> add(items, prefix, word, EditorQuery.CompletionKind.LOCAL_NAME, names.scope()));
   }
 
+  /// Definitions belong to their author. Reference candidates depend on the declared use.
+  List<String> candidates(EditorResult.LocalNames scope, List<LocalNameQueries.Written> element) {
+    return switch (scope.use()) {
+      case DEFINES -> List.of();
+      case REFERS -> LocalNameQueries.defined(element, scope.scope());
+      case OPEN -> names().open(scope.scope());
+    };
+  }
+
+  /// The declarations in the recovered assembly, in source order. Only a successfully parsed
+  /// effective kit contributes names, even if another kit failed.
+  FieldNames names() {
+    var cached = names;
+    if (cached != null) return cached;
+    var found = new FieldNames();
+    for (var declaration : designHeaders()) {
+      Block block = declaration.block();
+      var local = designName(block);
+      String kind = block.kind().spelling();
+      if (kind.equals("view") || kind.equals("protection")) {
+        found.uncertain(local);
+        continue;
+      }
+      if (element(declaration.path(), block).isEmpty()) {
+        // As in binding, an unresolved type can hide a second declaration of this name.
+        if (!kernelKinds(declaration.path()).contains(kind)) found.uncertain(local);
+        continue;
+      }
+      found.element(local, kind);
+      for (var word : localNames(declaration.path(), block)) {
+        if (word.names().use() == EditorResult.NameUse.DEFINES) {
+          found.define(word.names().scope(), word.text());
+        }
+      }
+    }
+    result
+        .metadata()
+        .ifPresent(metadata ->
+            metadata
+                .kitNames()
+                .forEach((scope, words) -> words.forEach(word -> found.define(scope, word))));
+    names = found;
+    return found;
+  }
+
+  /// Match the prefix against local spellings only after ordering all permitted elements.
+  private void offerElements(
+      Block block,
+      String field,
+      EditorResult.NameRule rule,
+      String prefix,
+      Map<String, EditorQuery.Completion> items) {
+    String local =
+        prefix.startsWith(elementPrefix()) ? prefix.substring(elementPrefix().length()) : prefix;
+    if (local.contains(".")) return;
+    var lookup = names();
+    for (String name : lookup.targets(rule, block.kind().spelling(), field)) {
+      add(items, local, name, EditorQuery.CompletionKind.ELEMENT, lookup.kind(name));
+    }
+  }
+
   /// Offers, inside a record of a member of type `RECORDS`, the fields the record does not hold
-  /// yet, or the words of a field of type `CHOICE` or `NAME` whose value the cursor is in. A cursor
+  /// yet, or the words of a field of type `CHOICE`, `ELEMENT` or `NAME` at the cursor. A cursor
   /// anywhere else in the value, such as between two records or inside a box field, offers nothing.
-  private static void recordCompletion(
+  private void recordCompletion(
+      Block block,
       Document document,
       Member member,
       int offset,
@@ -654,6 +739,9 @@ public final class EditorQueries {
       declared.stream()
           .filter(candidate -> candidate.name().equals(field))
           .forEach(candidate -> {
+            if (candidate.type().equals("ELEMENT")) {
+              offerElements(block, field, candidate.rule(), valuePrefix(document, offset), items);
+            }
             offerChoices(items, candidate.choices(), facts.field(field));
             candidate
                 .names()
@@ -696,7 +784,7 @@ public final class EditorQueries {
   }
 
   /// Count assignments at this depth up to the closing brace, including those after the cursor.
-  private static Set<String> assignedFields(List<Token> tokens, int start) {
+  static Set<String> assignedFields(List<Token> tokens, int start) {
     var held = new TreeSet<String>(CodePointOrder.INSTANCE);
     int depth = 0;
     for (int i = start + 1; i < tokens.size(); i++) {
@@ -716,7 +804,7 @@ public final class EditorQueries {
   }
 
   /// A partial word or quoted string after an equals sign still belongs to the same field.
-  private static Optional<String> activeField(List<Token> before, int start, int offset) {
+  static Optional<String> activeField(List<Token> before, int start, int offset) {
     int last = before.size() - 1;
     boolean partial =
         before.get(last).kind() == Tokens.Kind.STRING
@@ -970,10 +1058,20 @@ public final class EditorQueries {
 
   /// Lists recovered element headers, including a block still being written.
   List<Declaration> elementHeaders() {
+    return designHeaders().stream()
+        .filter(header -> element(header.path(), header.block()).isPresent())
+        .toList();
+  }
+
+  /// Views and protections share the declaration namespace without supplying element targets.
+  private List<Declaration> designHeaders() {
+    var libraries =
+        result.metadata().map(metadata -> metadata.libraries().keySet()).orElse(Set.of());
     return documents.entrySet().stream()
+        .filter(entry -> Language.editorDesign(assembly, libraries, entry.getKey()))
         .flatMap(entry ->
             entry.getValue().blocks().stream()
-                .filter(block -> element(entry.getKey(), block).isPresent())
+                .filter(block -> !designName(block).contains("."))
                 .map(block -> new Declaration(entry.getKey(), block)))
         .toList();
   }

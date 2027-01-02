@@ -3,6 +3,7 @@ package org.assemblyengine.extension.api;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /// The declaration of a writable member, record field, assembly setting or published feature.
 ///
@@ -28,6 +29,9 @@ import java.util.Optional;
 /// @param peerArea whether a box marks an area visible to peer solvers
 /// @param names the scope and use of a member of type [Type#NAME], and empty for a member of
 ///   another type
+/// @param elementKinds absent for an unrestricted target, present and empty for any existing
+///   element, or present with the accepted design kind names in declaration order
+/// @param warnOnUnmatchedName whether an unmatched open word should give a warning
 public record Member(
     Name name,
     Type type,
@@ -36,12 +40,14 @@ public record Member(
     List<Member> fields,
     DataFileKind dataFileKind,
     boolean peerArea,
-    Optional<LocalNames> names) {
+    Optional<LocalNames> names,
+    Optional<List<Name>> elementKinds,
+    boolean warnOnUnmatchedName) {
   /// How a member of type [Type#NAME] takes part in its element's names. Names are local to one
   /// element, and each scope of that element holds its own.
   ///
   /// @param scope the group of names the value belongs to
-  /// @param use whether the value defines a name of the scope, refers to one or is never looked up
+  /// @param use whether the value defines a name, refers to a local one or uses an open scope
   public record LocalNames(Name scope, Use use) {
     /// What an element does with the name a value holds.
     public enum Use {
@@ -49,7 +55,7 @@ public record Member(
       DEFINES,
       /// The value refers to a name the same element defines in the scope.
       REFERS,
-      /// The value is in the scope and nothing looks it up.
+      /// The value can match definitions in other elements and their kits.
       OPEN
     }
 
@@ -136,6 +142,12 @@ public record Member(
     if ((type == Type.NAME) != names.isPresent()) {
       throw new IllegalArgumentException("exactly a member of type NAME has local names");
     }
+    elementKinds = elementKinds.map(List::copyOf);
+    elementKinds.ifPresent(accepted -> checkKinds(type, accepted));
+    if (warnOnUnmatchedName
+        && names.filter(local -> local.use() == LocalNames.Use.OPEN).isEmpty()) {
+      throw new IllegalArgumentException("only an open name can warn about a missing match");
+    }
     choices = List.copyOf(Objects.requireNonNull(choices, "a member needs its choices"));
     fields = List.copyOf(Objects.requireNonNull(fields, "a member needs its fields"));
     if (type != Type.CHOICE && !choices.isEmpty()) {
@@ -144,6 +156,14 @@ public record Member(
     if (type != Type.RECORDS && !fields.isEmpty()) {
       throw new IllegalArgumentException("only a member of type RECORDS has fields");
     }
+    checkDataFile(type, presence, dataFileKind);
+    if (peerArea && type != Type.BOX) {
+      throw new IllegalArgumentException("only a member of type BOX can declare a peer area");
+    }
+  }
+
+  /// A kit needs a file and solved data needs an optional file.
+  private static void checkDataFile(Type type, Presence presence, DataFileKind dataFileKind) {
     if (dataFileKind == DataFileKind.SOLVED
         && (type != Type.DATA_FILE || presence != Presence.OPTIONAL)) {
       throw new IllegalArgumentException("solved data must be an optional DATA_FILE member");
@@ -151,9 +171,96 @@ public record Member(
     if (dataFileKind == DataFileKind.KIT && type != Type.DATA_FILE) {
       throw new IllegalArgumentException("a kit must be a DATA_FILE member");
     }
-    if (peerArea && type != Type.BOX) {
-      throw new IllegalArgumentException("only a member of type BOX can declare a peer area");
+  }
+
+  /// An empty list requires existence alone. A nonempty list names each accepted kind once.
+  private static void checkKinds(Type type, List<Name> accepted) {
+    if (type != Type.ELEMENT && type != Type.ELEMENTS) {
+      throw new IllegalArgumentException("only element references can require a target");
     }
+    if (Set.copyOf(accepted).size() != accepted.size()) {
+      throw new IllegalArgumentException("accepted kinds must be distinct");
+    }
+  }
+
+  /// Creates a member with the given local names and no lookup requirement or warning request.
+  ///
+  /// @param name the member name in the enclosing declaration
+  /// @param type the value or feature type
+  /// @param presence whether the value can be omitted
+  /// @param choices the declared words for a choice, otherwise empty
+  /// @param fields the record fields in declaration order, otherwise empty
+  /// @param dataFileKind how to read a data file
+  /// @param peerArea whether a box is visible to peer solvers
+  /// @param names the scope and use of a name, otherwise empty
+  public Member(
+      Name name,
+      Type type,
+      Presence presence,
+      List<String> choices,
+      List<Member> fields,
+      DataFileKind dataFileKind,
+      boolean peerArea,
+      Optional<LocalNames> names) {
+    this(
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        names,
+        Optional.empty(),
+        false);
+  }
+
+  /// Require each supplied reference to name an existing element. Requires extension API 0.5.33.
+  ///
+  /// @return a copy with the existence requirement
+  /// @throws IllegalArgumentException for a non-reference or a second requirement
+  public Member requiringElement() {
+    return withKinds(List.of());
+  }
+
+  /// Require each supplied reference to name an element of one of these kinds. Requires extension
+  /// API 0.5.33. A kind need not be installed when the component registers.
+  ///
+  /// @param kinds the accepted design words in declaration order
+  /// @return a copy with the kind requirement
+  /// @throws IllegalArgumentException for a non-reference, a second requirement, no kinds or
+  ///   repeats
+  /// @throws NullPointerException for a null array or entry
+  public Member acceptingKinds(Name... kinds) {
+    if (kinds.length == 0) throw new IllegalArgumentException("give at least one kind");
+    return withKinds(List.of(kinds));
+  }
+
+  /// A second request must never replace the first.
+  private Member withKinds(List<Name> kinds) {
+    if (elementKinds.isPresent()) throw new IllegalArgumentException("already requires a target");
+    return new Member(
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        names,
+        Optional.of(kinds),
+        false);
+  }
+
+  /// Warn when no definition in the assembly or its effective kits matches the word in its scope.
+  /// Requires extension API 0.5.33.
+  ///
+  /// @return a copy with the warning request
+  /// @throws IllegalArgumentException for anything but an open name or a second request
+  public Member warningOnUnmatchedName() {
+    if (warnOnUnmatchedName) throw new IllegalArgumentException("already warns on unmatched names");
+    return new Member(
+        name, type, presence, choices, fields, dataFileKind, peerArea, names, elementKinds, true);
   }
 
   /// Prepares presentation for this member to register with its owner.
@@ -185,7 +292,17 @@ public record Member(
       List<Member> fields,
       DataFileKind dataFileKind,
       boolean peerArea) {
-    this(name, type, presence, choices, fields, dataFileKind, peerArea, Optional.empty());
+    this(
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        Optional.empty(),
+        Optional.empty(),
+        false);
   }
 
   /// Creates a member with no peer-area role.
@@ -285,7 +402,9 @@ public record Member(
         member.fields,
         member.dataFileKind,
         member.peerArea,
-        member.names);
+        member.names,
+        member.elementKinds,
+        member.warnOnUnmatchedName);
   }
 
   /// A required member of type [Type#NAME] whose value defines a name in a scope.
@@ -309,7 +428,7 @@ public record Member(
     return localName(name, new LocalNames(scope, LocalNames.Use.REFERS));
   }
 
-  /// A required member of type [Type#NAME] whose value is in a scope and is never looked up.
+  /// A required member of type [Type#NAME] whose value can match names across the assembly.
   ///
   /// @param name the member's name
   /// @param scope the scope the name belongs to

@@ -129,6 +129,74 @@ class ForbiddenApiTest {
         .doTest();
   }
 
+  /// A named place is one method of one class, and only the clock is allowed there.
+  @Test
+  void acceptsTheClockOnlyInItsNamedPlaces() {
+    helper
+        .addSourceLines(
+            "org/assemblyengine/cli/RunLog.java",
+            """
+            package org.assemblyengine.cli;
+
+            import java.time.Instant;
+            import java.time.InstantSource;
+            import java.util.UUID;
+            import java.util.function.Supplier;
+
+            class RunLog {
+              // BUG: Diagnostic contains: wall clock
+              static final Instant LOADED = Instant.now();
+
+              private static InstantSource systemClock() {
+                // BUG: Diagnostic contains: unseeded randomness
+                UUID id = UUID.randomUUID();
+                Object inner = new Object() {
+                  // BUG: Diagnostic contains: wall clock
+                  final Instant field = Instant.now();
+
+                  InstantSource systemClock() {
+                    // BUG: Diagnostic contains: wall clock
+                    return InstantSource.system();
+                  }
+                };
+                return InstantSource.system();
+              }
+
+              static InstantSource systemClock(String parameter) {
+                // BUG: Diagnostic contains: wall clock
+                return InstantSource.system();
+              }
+
+              static InstantSource another() {
+                // BUG: Diagnostic contains: wall clock
+                return InstantSource.system();
+              }
+
+              static class Nested {
+                static InstantSource systemClock() {
+                  // BUG: Diagnostic contains: wall clock
+                  return InstantSource.system();
+                }
+              }
+            }
+            """)
+        .addSourceLines(
+            "org/assemblyengine/engine/RunLog.java",
+            """
+            package org.assemblyengine.engine;
+
+            import java.time.InstantSource;
+
+            class RunLog {
+              static InstantSource systemClock() {
+                // BUG: Diagnostic contains: wall clock
+                return InstantSource.system();
+              }
+            }
+            """)
+        .doTest();
+  }
+
   @Test
   void refusesDefaultLocaleDefaultCharsetAndUtf16Order() {
     helper

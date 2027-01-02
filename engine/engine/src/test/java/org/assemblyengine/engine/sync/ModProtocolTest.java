@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.core.Cause;
@@ -240,7 +241,7 @@ class ModProtocolTest {
         + "\", \"port\": "
         + mod.port()
         + ", \"sandbox\": false, \"sites\": [\""
-        + site
+        + JsonPaths.inString(site.toString())
         + "\"]}}";
   }
 }

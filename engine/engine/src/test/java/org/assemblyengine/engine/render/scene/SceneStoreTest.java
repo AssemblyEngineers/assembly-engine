@@ -22,6 +22,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins the scene store: a file is written whole under its own name or kept when it is there, no
@@ -37,7 +39,8 @@ class SceneStoreTest {
     return text.getBytes(StandardCharsets.UTF_8);
   }
 
-  /// The names of the files and folders under `.ae/scene`, not following a link.
+  /// The names of the files and folders under `.ae/scene`, written with slashes, not following a
+  /// link.
   private List<String> listing() throws IOException {
     Path scene = site.resolve(".ae/scene");
     if (!Files.exists(scene, LinkOption.NOFOLLOW_LINKS)) {
@@ -45,7 +48,10 @@ class SceneStoreTest {
     }
 
     try (Stream<Path> walk = Files.walk(scene)) {
-      return walk.skip(1).map(path -> scene.relativize(path).toString()).sorted().toList();
+      return walk.skip(1)
+          .map(path -> scene.relativize(path).toString().replace('\\', '/'))
+          .sorted()
+          .toList();
     }
   }
 
@@ -130,6 +136,9 @@ class SceneStoreTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The test keeps new files out of the folder with Unix permissions.")
   void theScratchFileIsMadeInTheSceneFolderAndNotInTheFolderTheFileIsMovedTo() throws Exception {
     Path scene = site.resolve(".ae/scene");
     Files.createDirectories(scene.resolve("cells"));

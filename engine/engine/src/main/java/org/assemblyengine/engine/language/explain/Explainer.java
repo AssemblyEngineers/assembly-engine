@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
 public final class Explainer {
   private final EditorResult result;
   private final EditorQueries queries;
+  private final FieldAdvice fieldAdvice = new FieldAdvice();
+  private final Map<EditorQuery.Range, Map<String, String>> remaining = new LinkedHashMap<>();
   // The code points of each captured file a handler has quoted, decoded on its first quote.
   private final Map<String, int[]> texts = new LinkedHashMap<>();
   private final Map<String, Document> kits = new LinkedHashMap<>();
@@ -170,7 +172,8 @@ public final class Explainer {
       case KIT_ENTRY, KIT_BLOCK, KIT_NAME, KIT_SECTION, KIT_PART, KIT_SURFACE -> {}
       case CONFLICT -> conflict(draft);
       case OVERLAPPING_PROTECTIONS, TAKEN_FROM_SOLVED -> {}
-      case VIEW_OUTSIDE_BOUNDS, LOCAL_NAME -> {}
+      case LOCAL_NAME, ELEMENT_REFERENCE, OPEN_NAME -> fieldAdvice.name(this, draft, at);
+      case VIEW_OUTSIDE_BOUNDS -> {}
       case PHYSICAL_COMPONENT, PHYSICAL_FLOATING_BUILD -> {}
       case PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
       case PHYSICAL_SEAM, PHYSICAL_SUPPORT, PHYSICAL_MISSING_SEAM -> {}
@@ -191,6 +194,23 @@ public final class Explainer {
       case SOLVE, STALE_SOLVE -> solve(draft);
       case MISPLACED_SOLVER_STORE, ORPHAN_SOLVER_STORE -> {}
       case DISTRIBUTION_INDEX, DISTRIBUTION_COMPONENT, COMPONENT_REMOVAL -> {}
+      case TOOL_UPDATE -> update(draft);
+    }
+  }
+
+  /// How a copy of `ae` was installed decides how it is updated.
+  private static void update(Draft draft) {
+    var cause = draft.finding().cause();
+    if (cause == Cause.HOMEBREW) {
+      draft.step("Run `brew upgrade ae`.");
+    } else if (cause == Cause.OTHER_COPY) {
+      draft.step("Update it the way it was installed, or use the version that replaced it.");
+    } else if (cause == Cause.NO_ANSWER) {
+      draft.step("Check the connection and try again.");
+    } else if (cause == Cause.NO_TERMINAL) {
+      draft.step("Run `ae update --yes`.");
+    } else if (cause == Cause.NOT_INSTALLED) {
+      draft.step("The old version is still in use.");
     }
   }
 
@@ -295,13 +315,16 @@ public final class Explainer {
   /// @param fields the fields the author can write here, in declaration order
   /// @param row the block that supplies this record, when it uses the nested spelling
   record RecordContext(
-      String member, List<EditorResult.Field> fields, Optional<NestedQueries.Row> row) {
+      String member,
+      List<EditorResult.Field> fields,
+      Optional<NestedQueries.Row> row,
+      String phrase) {
     /// What the finding is about, inside a sentence.
     String owner(Block block) {
       if (row.isPresent()) {
         return "the block " + label(row.orElseThrow().block()) + " of " + label(block);
       }
-      return "a record of `" + member + "` of " + label(block);
+      return phrase + " of " + label(block);
     }
 
     /// What the finding is about, as the subject that starts a sentence.
@@ -339,8 +362,19 @@ public final class Explainer {
         queries.recordFields(at.path(), at.block().orElseThrow()).get(member.name().spelling());
     if (fields == null || at.offset() < member.name().end()) return Optional.empty();
 
+    String name = member.name().spelling();
+    var facts =
+        queries
+            .presentation(at.path(), block)
+            .map(p -> p.member(name))
+            .orElse(EditorResult.MemberPresentation.EMPTY);
     return opening(at, member).shape().equals(around)
-        ? Optional.of(new RecordContext(member.name().spelling(), fields, Optional.empty()))
+        ? Optional.of(
+            new RecordContext(
+                name,
+                fields,
+                Optional.empty(),
+                org.assemblyengine.engine.language.FieldNames.row(name, facts)))
         : Optional.empty();
   }
 
@@ -360,7 +394,7 @@ public final class Explainer {
         row.fields(kind(at.path(), block).orElseThrow()).stream()
             .filter(field -> !row.inferred(field.name()))
             .toList();
-    return Optional.of(new RecordContext(row.word().member().text(), fields, at.row()));
+    return Optional.of(new RecordContext(row.word().member().text(), fields, at.row(), ""));
   }
 
   /// The nearest open delimiter identifies the particular record, even among identical siblings.
@@ -376,6 +410,11 @@ public final class Explainer {
     return open.get(before);
   }
 
+  /// The index of the current record's opening brace, once the caller has identified the row.
+  int rowStart(Located at, Member member) {
+    return opening(at, member).index();
+  }
+
   /// The field that holds a box, at its name for a missing corner or inside its braces for a
   /// written one. The latter has a name and equals sign immediately before the opening brace.
   Optional<String> recordBox(Located at, Cause cause) {
@@ -389,6 +428,19 @@ public final class Explainer {
     Opening open = opening(at, member);
     if (!open.shape().equals(List.of("[", "{", "{")) || open.index() < 2) return Optional.empty();
     return Optional.of(member.value().get(open.index() - 2).spelling());
+  }
+
+  /// The same remaining members apply to every unknown member of this block.
+  Map<String, String> remaining(String path, Block block, Map<String, String> declared) {
+    return remaining.computeIfAbsent(
+        range(path, block.kind().start(), block.end()),
+        _ -> {
+          var available = new LinkedHashMap<>(declared);
+          var rows =
+              kind(path, block).map(found -> NestedQueries.rows(found, block)).orElse(List.of());
+          EditorQueries.assigned(block.members(), rows).forEach(available::remove);
+          return available;
+        });
   }
 
   /// Read only the members of the braces immediately enclosing the finding.
@@ -710,8 +762,8 @@ public final class Explainer {
                 .findFirst());
   }
 
-  /// What a value of a name member or field is called. An open name is never looked up and may name
-  /// a thing no element holds, so only a name is asked for there.
+  /// What a value of a name member or field is called. An open name may name a thing no element
+  /// holds, so only a name is asked for there.
   static String nameText(EditorResult.@Nullable LocalNames names) {
     boolean open = names != null && names.use() == EditorResult.NameUse.OPEN;
     return open ? "a name" : "a name of this element";

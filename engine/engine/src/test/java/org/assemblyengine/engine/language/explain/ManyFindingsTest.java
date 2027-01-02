@@ -110,6 +110,62 @@ class ManyFindingsTest {
         result("cells c {\n" + "m = 1\n".repeat(MANY) + "}\n", Collections.nCopies(MANY, late)));
   }
 
+  /// A warning needs only its own block. Every typo uses the same two candidate indexes.
+  @Test
+  void repeatedOpenAndTargetTyposReuseTheSpellingIndexes() {
+    var board =
+        new EditorResult.Kind(
+            "example.seams",
+            "board",
+            Map.of("from", "NAME", "source", "ELEMENT"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of(),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of("from", new EditorResult.LocalNames("role", EditorResult.NameUse.OPEN)),
+            Set.of(),
+            Optional.empty(),
+            Optional.empty(),
+            List.of(),
+            Map.of(
+                "from",
+                new EditorResult.NameRule(Optional.empty(), true),
+                "source",
+                new EditorResult.NameRule(Optional.of(List.of("bell")), false)));
+    var metadata =
+        new EditorResult.Metadata(
+                List.of(board, kind("bell", Map.of(), List.of())), Map.of(), List.of())
+            .withKitNames(Map.of("role", List.of("amber")));
+    var design = new StringBuilder();
+    var findings = new ArrayList<Finding>();
+    for (int i = 0; i < MANY / 20; i++) {
+      String line = "board b" + i + " { from = ambr source = pealx }\n";
+      design.append(line);
+      findings.add(
+          new Finding.Named(
+              Code.OPEN_NAME,
+              Cause.UNDEFINED_NAME,
+              new Place.Position("a.ae", i + 1, line.indexOf("ambr") + 1),
+              "ambr"));
+      findings.add(
+          new Finding.Named(
+              Code.ELEMENT_REFERENCE,
+              Cause.UNKNOWN_ELEMENT,
+              new Place.Position("a.ae", i + 1, line.indexOf("pealx") + 1),
+              "pealx"));
+    }
+    design.append("bell peal {}\n");
+    for (int i = 0; i < MANY / 20; i++) design.append("bell c").append(i).append(" {}\n");
+    var explained = explainsInTime(result(design.toString(), findings, metadata));
+    assertEquals("Write `amber`.", explained.getFirst().steps().getFirst().text());
+    assertEquals("Write `peal`.", explained.getLast().steps().getFirst().text());
+  }
+
   /// Every pair of blocks here shares a name, and each block has a finding that says where the
   /// other one is. Reading every declaration again for each takes minutes.
   @Test
@@ -523,7 +579,7 @@ class ManyFindingsTest {
                 new EditorResult.Source(file.getValue().getBytes(StandardCharsets.UTF_8))));
     return new EditorResult(
         findings.stream()
-            .map(found -> new EditorResult.Diagnostic(found, Finding.Standing.ERROR))
+            .map(found -> new EditorResult.Diagnostic(found, Finding.Standing.of(found, Set.of())))
             .toList(),
         sources,
         List.of(),

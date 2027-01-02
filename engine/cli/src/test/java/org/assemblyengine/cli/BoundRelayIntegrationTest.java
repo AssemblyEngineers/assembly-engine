@@ -620,9 +620,7 @@ class BoundRelayIntegrationTest {
                         } else {
                           child = launcher.start(role);
                           if (role == Launcher.Role.COMPILE && seedChange != SeedChange.NONE) {
-                            ProcessHandle.Info info = child.info();
-                            compileCommand.add(info.command().orElseThrow());
-                            compileCommand.addAll(List.of(info.arguments().orElseThrow()));
+                            compileCommand.addAll(ProcessCommandLine.of(child.toHandle()));
                           }
                         }
                         return role == Launcher.Role.COMPILE ? gate.wrap(child) : child;

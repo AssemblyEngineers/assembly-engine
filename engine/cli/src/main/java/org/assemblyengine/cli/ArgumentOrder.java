@@ -239,11 +239,6 @@ final class ArgumentOrder {
     @Override
     public boolean preprocess(
         Stack<String> arguments, CommandSpec command, ArgSpec argument, Map<String, Object> info) {
-      // World inspection requires JSON. Let picocli bind the root selection as its sole flag.
-      OptionSpec json = command.findOption(Ae.JSON);
-      if (arguments.isEmpty() && json != null && json.required() && chosenJson(command)) {
-        arguments.push(Ae.JSON);
-      }
       return check(arguments, command, info);
     }
   }

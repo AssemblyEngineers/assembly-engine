@@ -129,7 +129,7 @@ final class Jar {
     }
   }
 
-  /// A component's `component.json`. The API level is checked and not kept.
+  /// A component's `component.json`. Keep the declared patch for registration checks.
   ///
   /// @param requires the ids of the components it requires
   /// @param exports the packages it exports
@@ -141,7 +141,18 @@ final class Jar {
       List<String> exports,
       String entry,
       Optional<Authoring> authoring,
-      Optional<Studio> studio) {}
+      Optional<Studio> studio,
+      long patch) {
+    /// A descriptor with no declared patch.
+    Descriptor(
+        List<String> requires,
+        List<String> exports,
+        String entry,
+        Optional<Authoring> authoring,
+        Optional<Studio> studio) {
+      this(requires, exports, entry, authoring, studio, 0);
+    }
+  }
 
   /// The `authoring` member of `component.json`. Its API level is the worker's to judge, so the
   /// text is kept as written.
@@ -423,7 +434,8 @@ final class Jar {
             unique(root.member("exports"), JAVA_NAME, "must be a package name"),
             root.member("entry").string(JAVA_NAME, "must be a binary name"),
             root.optional("authoring").map(Jar::authoring),
-            root.optional("studio").map(Jar::studio));
+            root.optional("studio").map(Jar::studio),
+            level.patch());
 
     Compatibility compatibility = Compatibility.read(root, descriptor.requires(), archive);
     if (!named.equals(id)) {
@@ -543,6 +555,10 @@ final class Jar {
 
   /// An API level that matched its pattern, read as its three numbers.
   private record Level(String text) {
+    long patch() {
+      return Long.parseLong(text.substring(text.lastIndexOf('.') + 1));
+    }
+
     /// Whether the engine accepts the level.
     boolean accepted() {
       String[] parts = text.split("\\.", -1);

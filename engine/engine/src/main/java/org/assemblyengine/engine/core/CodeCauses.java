@@ -34,6 +34,7 @@ final class CodeCauses {
     registration(definitions);
     distribution(definitions);
     solves(definitions);
+    tool(definitions);
     for (Code code : Code.values()) {
       if (!definitions.containsKey(code)) {
         throw new EngineFault(
@@ -147,6 +148,8 @@ final class CodeCauses {
         Cause.SEVERAL,
         Cause.UNKNOWN_GROUP);
     define(definitions, Code.LOCAL_NAME, Cause.DUPLICATE_NAME, Cause.UNDEFINED_NAME);
+    define(definitions, Code.ELEMENT_REFERENCE, Cause.UNKNOWN_ELEMENT, Cause.WRONG_KIND);
+    define(definitions, Code.OPEN_NAME, Cause.UNDEFINED_NAME);
   }
 
   /// Reading a kit file checks its entries, blocks, names and grids.
@@ -775,5 +778,17 @@ final class CodeCauses {
     define(definitions, Code.MISPLACED_SOLVER_STORE, Cause.NOT_ACCEPTED);
     define(definitions, Code.ORPHAN_SOLVER_STORE, Cause.NOT_ACCEPTED);
     define(definitions, Code.STALE_SOLVE, Cause.AMBIGUOUS_SOLVER, Cause.CYCLE, Cause.NO_SOLVER);
+  }
+
+  /// Findings about the installed tool itself, which no world has a part in.
+  private static void tool(Map<Code, List<Cause>> definitions) {
+    define(
+        definitions,
+        Code.TOOL_UPDATE,
+        Cause.HOMEBREW,
+        Cause.NO_ANSWER,
+        Cause.NO_TERMINAL,
+        Cause.NOT_INSTALLED,
+        Cause.OTHER_COPY);
   }
 }
