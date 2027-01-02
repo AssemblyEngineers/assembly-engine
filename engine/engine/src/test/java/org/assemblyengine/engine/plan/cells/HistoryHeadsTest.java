@@ -36,10 +36,13 @@ import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Position;
+import org.assemblyengine.sync.protocol.Progress;
+import org.assemblyengine.sync.protocol.TransactionState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -197,6 +200,7 @@ class HistoryHeadsTest {
     assertFalse(Files.exists(index.resolve(head)));
     Files.writeString(marker, fixture.get(4));
     recover();
+    recover();
     assertEquals(fixture.get(3), Files.readString(index.resolve("manifest.json")));
     assertEquals(List.of(FIRST), inventory().stream().map(HistoryHead::id).toList());
   }
@@ -249,9 +253,98 @@ class HistoryHeadsTest {
     assertEquals(decision, Files.readString(marker));
     Files.writeString(earlier, fixture.get(2));
     recover();
+    recover();
     assertFalse(Files.exists(marker));
     assertFalse(Files.exists(retained));
     assertEquals(2, inventory().size());
+  }
+
+  /// Staging left before a decision is disposable only after checking the installed projections.
+  @Test
+  void checksInstalledHeadsBeforeDiscardingUncommittedStaging() throws IOException {
+    var index = accepted();
+    var staged = Files.createDirectories(index.resolve("staged")).resolve("0".repeat(64));
+    Files.writeString(staged, "{}");
+    var head = index.resolve("heads/" + FIRST + ".json");
+    Files.writeString(head, "{}");
+    assertThrows(IOException.class, this::recover);
+    assertTrue(Files.exists(staged));
+    Files.writeString(head, fixture.get(2));
+    recover();
+    assertFalse(Files.exists(staged));
+    recover();
+  }
+
+  /// Prepare a checked inverse of the fixture's single request and append its projected head.
+  private IndexFiles.SharedChange inverse() throws IOException {
+    live();
+    var inventory =
+        ((Reading.Accepted<IndexReader.Inventory>) IndexReader.inventory(world)).value();
+    var target = inventory.receipts().getFirst();
+    var identity = new ClaimFiles.Identity(world.world(), DIMENSION, world.features());
+    var claims =
+        ClaimFiles.readForRecovery(
+            identity,
+            "amber",
+            ROLES,
+            Files.readAllBytes(entries.resolve(FIRST).resolve("claims.json")));
+    var inverse = claims.inverse(Set.of());
+    var bytes = ClaimFiles.writeReceipt(identity, "amber", inverse.roles(), inverse.rows());
+    var prepared =
+        store
+            .rollbackWithin(
+                target,
+                target.server(),
+                10,
+                Map.of(),
+                Map.of(),
+                RequestMasks.Form.WITHOUT_PREDICTED,
+                new ReceiptStore.RollbackExtras(
+                    List.of(), new ReceiptStore.Review(Optional.empty())),
+                Integer.MAX_VALUE,
+                bytes)
+            .orElseThrow()
+            .publish();
+    var result =
+        new TransactionState(
+            prepared.sentRequest().key(),
+            new TransactionState.Request.Recorded(prepared.requestFingerprint()),
+            1,
+            1,
+            new Progress.Done(1));
+    var done = store.complete(prepared, new StoredReceipt.Status.Done(result));
+    var change = SharedRollback.write(world, inventory.index(), checked(), done);
+    var transition = new HistoryHeads.Transition(Optional.of(target), Optional.empty());
+    var head = heads.receipt(done.withIndexAfter(PRINT), transition).orElseThrow();
+    var files = new TreeMap<>(change.chunks());
+    files.put(head.path(), head.bytes());
+    var manifest = change.manifest().withHeads(List.of(apply().pair(), head.pair()));
+    return new IndexFiles.SharedChange(done, manifest, files, change.removed());
+  }
+
+  /// The target's status can already be durable while the inverse still lacks its index.
+  @Test
+  void recoversTheHeadedInverseAfterMarkingItsTarget() throws IOException {
+    var change = inverse();
+    var marker = world.store().resolve("ownership/pending.json");
+    var target = entries.resolve(FIRST).resolve("receipt.json");
+    FileDurability stop =
+        (path, channel) -> {
+          if (Files.exists(marker) && Files.readString(target).contains("\"rolled_back\""))
+            throw new IOException("Interrupted publication");
+          FileDurability.SYSTEM.force(path, channel);
+        };
+    try (var lock = IndexFiles.sharedLock(world, stop)) {
+      assertThrows(IOException.class, () -> lock.commit(change, new SharedRefresh()));
+    }
+    assertTrue(Files.exists(marker));
+    assertInstanceOf(StoredReceipt.Status.RolledBack.class, checked().getFirst().status());
+    assertTrue(checked().getLast().indexAfter().isEmpty());
+    recover();
+    recover();
+    assertFalse(Files.exists(marker));
+    assertTrue(checked().getLast().indexAfter().isPresent());
+    assertEquals(List.of(FIRST, SECOND), inventory().stream().map(HistoryHead::id).toList());
   }
 
   private void refused() {
@@ -534,8 +627,8 @@ class HistoryHeadsTest {
     assertEquals(Fingerprint.of(original.getBytes(UTF_8)), head.body());
   }
 
-  @Test
-  void earlierInverseUsesItsCheckedSelectionAndLeavesTheApplyStable() throws IOException {
+  /// An earlier inverse skipped its entire request. The target's release can visit a second chunk.
+  private List<StoredReceipt> earlierReceipts(String release) throws IOException {
     first();
     var first = entries.resolve(FIRST);
     Files.delete(first.resolve("claims.json"));
@@ -543,7 +636,7 @@ class HistoryHeadsTest {
         fixture
             .get(1)
             .replaceFirst("\"claims\":\"[^\"]+\",\"features\":\\[\"shared_claims\"\\],", "")
-            .replaceFirst("\"request\":", "\"release_chunks\":[[4,0]],\"request\":");
+            .replaceFirst("\"request\":", "\"release_chunks\":[[" + release + "]],\"request\":");
     var file = first.resolve("receipt.json");
     Files.writeString(file, body);
     var before = apply();
@@ -567,6 +660,22 @@ class HistoryHeadsTest {
             + "\"server\":\"test\",\"state\":\"done\",\"world\":\"hall\"}");
     var receipts = checked();
     assertEquals(before, apply());
+    return receipts;
+  }
+
+  @Test
+  void allPossibleOrdinaryInverseChunksAreAlreadyNamedByTheSkippedUnit() throws IOException {
+    var receipts = earlierReceipts("0,0");
+    var transition =
+        new HistoryHeads.Transition(Optional.of(receipts.getFirst()), Optional.empty());
+    var head = heads.receipt(receipts.getLast(), transition).orElseThrow();
+    assertTrue(head.complete());
+    assertEquals(List.of("minecraft/overworld/r.0.0/c.0.0.own"), head.chunks());
+  }
+
+  @Test
+  void earlierInverseUsesItsCheckedSelectionAndLeavesTheApplyStable() throws IOException {
+    var receipts = earlierReceipts("4,0");
     var target = Optional.of(receipts.getFirst());
     var rollback = receipts.getLast();
     var unresolved = new HistoryHeads.Transition(target, Optional.empty());
@@ -634,6 +743,7 @@ class HistoryHeadsTest {
         List.of(FIRST, IndexAcceptance.id(1), IndexAcceptance.id(2), SECOND),
         history.stream().map(HistoryHead::id).toList());
     assertEquals(unknown, history.getLast());
+    checkUnresolvedPrefix(index, receipts, history, selected);
     var selection = Map.of(SECOND, Set.of(new Chunk(DIMENSION, 4, 0)));
     assertEquals(selected, HistoryInventory.derive(world, index, receipts, selection).getLast());
     var reversed =
@@ -653,5 +763,29 @@ class HistoryHeadsTest {
     assertThrows(
         ClaimDesign.Refusal.class,
         () -> HistoryInventory.derive(world, reversed, receipts, selection));
+  }
+
+  /// The ordinary inverse's erased spans cannot be recovered from the surviving index. Even a
+  /// self-consistent forged projection cannot replace the unknown selection.
+  private void checkUnresolvedPrefix(
+      IndexView index,
+      List<StoredReceipt> receipts,
+      List<HistoryHead> history,
+      HistoryHead selected)
+      throws IOException {
+    var directory = world.store().resolve("ownership");
+    Files.createDirectories(directory.resolve("heads"));
+    for (var head : history) Files.write(directory.resolve(head.path()), head.bytes());
+    var pairs = new ArrayList<>(history.stream().map(HistoryHead::pair).toList());
+    var checked =
+        new IndexView(true, index.manifest().withHeads(pairs), index.chunks(), index.acceptances());
+    HistoryInventory.verifyChecked(world, checked, receipts, null);
+    pairs.set(pairs.size() - 1, selected.pair());
+    Files.write(directory.resolve(selected.path()), selected.bytes());
+    var forged =
+        new IndexView(true, index.manifest().withHeads(pairs), index.chunks(), index.acceptances());
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> HistoryInventory.verifyChecked(world, forged, receipts, null));
   }
 }

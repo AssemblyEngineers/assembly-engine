@@ -62,16 +62,18 @@ final class HistoryHeads {
     if (claims.isPresent()) {
       paths.rows(dimension, rows(receipt, dimension, path, claims.orElseThrow()));
     }
-    HistoryHead.Kind kind =
+    boolean complete =
         switch (receipt.kind()) {
           case StoredReceipt.Kind.Apply apply -> {
             paths.apply(dimension, apply);
-            yield HistoryHead.Kind.APPLY;
+            yield true;
           }
           case StoredReceipt.Kind.Rollback inverse -> {
-            checkTarget(path, receipt, inverse, transition, dimension);
             paths.left(dimension, inverse);
-            yield HistoryHead.Kind.ROLLBACK;
+            var possible = targetChunks(path, receipt, inverse, transition, dimension);
+            yield claims.isPresent()
+                || transition.spans().isPresent()
+                || paths.chunks.containsAll(possible);
           }
         };
     for (var chunk : transition.spans().orElseGet(Set::of)) {
@@ -83,8 +85,10 @@ final class HistoryHeads {
     projection.remove("index");
     // An offline decision can commit while the physical receipt still says prepared.
     projection.put("state", RecipeJson.string("done"));
-    boolean complete =
-        kind == HistoryHead.Kind.APPLY || claims.isPresent() || transition.spans().isPresent();
+    var kind =
+        receipt.kind() instanceof StoredReceipt.Kind.Apply
+            ? HistoryHead.Kind.APPLY
+            : HistoryHead.Kind.ROLLBACK;
     return Optional.of(
         new HistoryHead(
             world.world(),
@@ -101,9 +105,10 @@ final class HistoryHeads {
                 : Optional.of(new Fingerprint(receipt.requestFingerprint()))));
   }
 
-  /// ReceiptStore has checked that every left position belongs to the named target and that skipped
-  /// units are whole. Their recorded positions therefore cover every skipped member.
-  private void checkTarget(
+  /// Ordinary unmerge visits only the target's request, confirmation and release chunks. If the
+  /// inverse already names them all, an unknown span selection cannot add any paths. Otherwise the
+  /// target gives only an upper bound, not evidence of changes in the uncovered chunks.
+  private Set<String> targetChunks(
       String path,
       StoredReceipt receipt,
       StoredReceipt.Kind.Rollback inverse,
@@ -113,12 +118,17 @@ final class HistoryHeads {
     var applied =
         transition.target().orElseThrow(() -> ClaimHistory.refusal(path, "missing inverse target"));
     if (!applied.id().equals(inverse.rollsBack())
-        || !(applied.kind() instanceof StoredReceipt.Kind.Apply)
+        || !(applied.kind() instanceof StoredReceipt.Kind.Apply apply)
         || applied.indexAfter().isEmpty()
-        || applied.number() >= receipt.number()
-        || !store.walk(applied, _ -> {}).dimension().equals(dimension)) {
+        || applied.number() >= receipt.number()) {
       throw ClaimHistory.refusal(path, "wrong inverse target");
     }
+    var possible = new Paths();
+    if (!store.walk(applied, cell -> possible.request(cell.at())).dimension().equals(dimension))
+      throw ClaimHistory.refusal(path, "wrong inverse target");
+    possible.requestPaths(dimension);
+    possible.apply(dimension, apply);
+    return possible.chunks;
   }
 
   /// Resolve packed unit references and role declarations only after checking the file digest.

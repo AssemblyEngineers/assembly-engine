@@ -36,6 +36,7 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
+import org.jspecify.annotations.Nullable;
 
 /// Publish a checked change of contributions. Only a change of visible ownership starts or retires
 /// a numerical span.
@@ -234,9 +235,9 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
 
   @Override
   public void verifyHeads(
-      OpenedWorld world, IndexView index, List<StoredReceipt> history, byte[] appended)
+      OpenedWorld world, IndexView index, List<StoredReceipt> history, byte @Nullable [] appended)
       throws IOException {
-    HistoryInventory.verifyPending(world, index, history, appended);
+    HistoryInventory.verifyChecked(world, index, history, appended);
   }
 
   /// A discarded proposal must still have a valid companion and leave the earlier chain intact.

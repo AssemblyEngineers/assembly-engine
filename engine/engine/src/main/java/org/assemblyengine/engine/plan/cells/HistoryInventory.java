@@ -35,12 +35,12 @@ final class HistoryInventory {
     return history;
   }
 
-  /// A pending change has already replayed the whole history with staged companions. Only its final
-  /// projection may come from staging. Every preceding projection must still be on disk.
-  static void verifyPending(
-      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, byte[] appended)
+  /// Settlement has already replayed the whole history. Only a pending change can supply a staged
+  /// projection, and only for the last record.
+  static void verifyChecked(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, byte @Nullable [] appended)
       throws IOException {
-    verify(world, index, project(world, index, receipts, Map.of()), appended);
+    verify(world, index, project(world, index, receipts), appended);
   }
 
   /// Check the ordered pairs before matching each file against its canonical projection.
@@ -82,7 +82,17 @@ final class HistoryInventory {
     } else {
       ClaimHistory.activation(world, index, receipts);
     }
-    return project(world, index, receipts, checkedInverseSpans);
+    return checkedInverseSpans.isEmpty()
+        ? project(world, index, receipts)
+        : project(world, index, receipts, checkedInverseSpans);
+  }
+
+  /// Activation and settlement have the same surviving evidence. An ordinary unmerge erases starts
+  /// and reopens retirements, so its target and skipped units alone do not establish the affected
+  /// spans. No head can supply that missing selection.
+  private static List<HistoryHead> project(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts) throws IOException {
+    return project(world, index, receipts, Map.of());
   }
 
   /// Project the validated sequence without rereading companions that are still staged.
