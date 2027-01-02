@@ -642,7 +642,8 @@ public final class Engine {
         .filter(envelope ->
             envelope.builders().isEmpty()
                 && envelope.firstBlocks().isEmpty()
-                && envelope.originalBlocks().isEmpty())
+                && envelope.originalBlocks().isEmpty()
+                && envelope.wholeOwnership().isEmpty())
         .filter(envelope -> SolvedContext.matches(binding, target, member, envelope))
         .isPresent();
   }

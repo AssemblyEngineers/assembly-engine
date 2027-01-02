@@ -136,6 +136,13 @@ final class PlanFiles {
       return site;
     }
 
+    /// The same model proves a later write came from the exact solution being checked.
+    String model() {
+      var files = new ArrayList<>(site.files());
+      files.addAll(bindingFiles);
+      return ModelHash.of(files, data);
+    }
+
     @Nullable WorldView layout() {
       return layout;
     }
@@ -242,9 +249,7 @@ final class PlanFiles {
     identity.put("dimension", new JsonString(site.dimension()));
     identity.put("elements", elements(source));
     identity.put("files", new JsonObject(prints));
-    var model = new ArrayList<>(site.files());
-    model.addAll(source.bindingFiles);
-    identity.put("model", new JsonString(ModelHash.of(model, data)));
+    identity.put("model", new JsonString(source.model()));
     identity.put("roles", roles(cells));
 
     if (!data.isEmpty()) {

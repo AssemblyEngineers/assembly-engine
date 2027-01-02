@@ -13,6 +13,11 @@ import org.assemblyengine.extension.api.space.Position;
 
 /// The read-only world and registry of one retained planning selection.
 public interface CapturedWorld {
+  /// Available without indexing the snapshot or opening the ownership store.
+  default Optional<String> snapshotDimension() {
+    return Optional.empty();
+  }
+
   /// A known block and an exact assignment of its properties.
   record State(String block, Map<String, String> properties) {
     /// Keeps the captured state independent of the map supplied by the caller.
@@ -104,6 +109,24 @@ public interface CapturedWorld {
   /// What the store of a site says of the cells of the snapshot: which element wrote the block that
   /// each still holds, and what each held before the design built there.
   interface BuiltCells {
+    default WholeOwnership whole(String target) {
+      return WholeOwnership.withoutSnapshot(target);
+    }
+
+    /// A refusal before the store opens still names the target in its assembly.
+    default WholeOwnership whole(String target, String identity) {
+      var answer = whole(target);
+      if (answer.saved() instanceof WholeOwnership.Unavailable unavailable
+          && unavailable.reason() == WholeOwnership.Reason.NO_SNAPSHOT)
+        return WholeOwnership.withoutSnapshot(identity);
+      return answer;
+    }
+
+    /// Planning can distinguish an addition by the saved solution from other gains.
+    default boolean matchesWhole(String target, WholeOwnership.Saved saved) {
+      return saved.equals(whole(target).saved());
+    }
+
     /// The history shared by saved solves in a planning pass.
     default OriginalBlocks.History originalHistory() {
       throw new IllegalStateException("no original block history in this compile");
