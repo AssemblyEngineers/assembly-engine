@@ -267,7 +267,8 @@ public final class ReceiptStore {
         read.add(readOne(receipts.resolve(name), name));
       } catch (Abort abort) {
         var problem = abort.refusal();
-        if (reportAt == ReportAt.STORE || !problem.file().equals(Optional.of(RECEIPTS))) throw abort;
+        if (reportAt == ReportAt.STORE || !problem.file().equals(Optional.of(RECEIPTS)))
+          throw abort;
         var path = entriesPath + "/" + name + "/" + ReceiptFiles.RECEIPT;
         throw new Abort(new Refusal(problem.cause(), problem.reason(), Optional.of(path)), abort);
       }
