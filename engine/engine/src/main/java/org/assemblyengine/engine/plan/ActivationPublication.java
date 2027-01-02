@@ -156,6 +156,7 @@ final class ActivationPublication {
     if (!opened.root().equals(root) || !absent(root.resolve(added.name())))
       throw invalid(root.resolve(added.name()));
     var current = OpenedWorld.readAssembly(root, opened.assembly());
+    SharedPublication.requireSameWorld(opened, current);
     var checked = Planner.checkedActivation(current);
     var server = root.resolve(SERVER);
     var previous = absent(server) ? Optional.<byte[]>empty() : Optional.of(bytes(server));

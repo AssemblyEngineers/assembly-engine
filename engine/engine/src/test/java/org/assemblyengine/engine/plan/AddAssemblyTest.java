@@ -152,6 +152,35 @@ class AddAssemblyTest {
   }
 
   @Test
+  void refusesRetainedViewAfterWorldRename() throws IOException {
+    var print = fingerprint(AddAssembly.preview(world, LOFT));
+    for (var path : List.of(OpenedWorld.WORLD, ActivationDecision.FORMAT)) {
+      var file = root.resolve(path);
+      Files.writeString(file, Files.readString(file).replace("hall", "shed"));
+    }
+    assertEquals("shed", OpenedWorld.open(root).world());
+    refusesStaleView(print);
+  }
+
+  @Test
+  void refusesRetainedViewAfterFeatureChange() throws IOException {
+    var print = fingerprint(AddAssembly.preview(world, LOFT));
+    Files.writeString(
+        root.resolve(ActivationDecision.FORMAT),
+        "{\"features\":[\"published_values\"],\"format\":2,\"world\":\"hall\"}");
+    assertEquals(List.of("published_values"), OpenedWorld.open(root).features());
+    refusesStaleView(print);
+  }
+
+  /// A stale view must not offer a command or create a writer lock.
+  private void refusesStaleView(Fingerprint print) throws IOException {
+    var before = inventory();
+    refused(AddAssembly.preview(world, LOFT));
+    refused(AddAssembly.confirm(world, LOFT, print));
+    assertEquals(before, inventory());
+  }
+
+  @Test
   void furtherAdditionPreservesEveryExistingFileAndRejectsChangedEvidence() throws IOException {
     activate();
     var before = inventory();

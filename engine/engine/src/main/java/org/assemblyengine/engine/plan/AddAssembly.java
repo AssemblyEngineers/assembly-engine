@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -66,7 +67,8 @@ final class AddAssembly {
   /// The first addition commits a durable decision. A later addition only publishes a directory.
   private Report run(@Nullable Fingerprint confirmation) throws IOException {
     try {
-      OpenedWorld.checkFence(world.root());
+      // Reject stale declarations before the writer locks check their own access rules.
+      SharedPublication.reopen(world);
       if (world.features().contains(WorldFormat.SHARED_CLAIMS)) {
         var shared = new SharedPublication(world, FileDurability.SYSTEM);
         var mode = confirmation == null ? Mode.PREVIEW : Mode.CONFIRM;
@@ -85,7 +87,21 @@ final class AddAssembly {
       return refused(invalid.path() + " " + invalid.getMessage());
     } catch (PendingOperation.InvalidReceipt invalid) {
       return refused(invalid.reason());
+    } catch (EngineIoException failure) {
+      return declarationFailure(failure);
     }
+  }
+
+  /// A declaration can change between the preflight and the writer's access check. Only that check
+  /// wraps an invalid declaration in an IOException before reporting a file error.
+  private Report declarationFailure(EngineIoException failure) throws EngineIoException {
+    if (ActivationDecision.FORMAT.equals(failure.path())
+        && failure.getCause() instanceof IOException access
+        && (access.getCause() instanceof WorldView.Invalid
+            || access.getCause() instanceof IllegalArgumentException)) {
+      return refused("The world declaration changed. Reopen the world and preview again.");
+    }
+    throw failure;
   }
 
   /// A missing assembly can still have a published share. Never take over that identity.

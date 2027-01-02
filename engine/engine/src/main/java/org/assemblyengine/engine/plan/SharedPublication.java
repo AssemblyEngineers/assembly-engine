@@ -78,13 +78,17 @@ public final class SharedPublication {
   }
 
   /// Revalidate the world identity and feature declaration after waiting for the lock.
-  private static List<OpenedWorld> reopen(OpenedWorld opened) throws IOException {
+  static List<OpenedWorld> reopen(OpenedWorld opened) throws IOException {
     var views = OpenedWorld.readAll(opened.root());
-    var world = views.getFirst();
-    if (!world.world().equals(opened.world()) || !world.features().equals(opened.features())) {
+    requireSameWorld(opened, views.getFirst());
+    return views;
+  }
+
+  /// A retained view identifies the world and the operation its feature list permits.
+  static void requireSameWorld(OpenedWorld opened, OpenedWorld current) throws Refusal {
+    if (!current.world().equals(opened.world()) || !current.features().equals(opened.features())) {
       throw new Refusal(OpenedWorld.WORLD, "The world changed. Reopen it before publication.");
     }
-    return views;
   }
 
   /// Preview and confirmation share the same checked inputs. Neither trusts an inventory from
