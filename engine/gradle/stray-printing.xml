@@ -5,7 +5,7 @@
 <module name="Checker">
     <module name="TreeWalker">
         <module name="RegexpSinglelineJava">
-            <property name="format" value="\bSystem\s*\.\s*(out|err)\b|\bIO\s*\.\s*print(ln)?\b|\bprintStackTrace\s*\(\s*\)|::\s*printStackTrace\b|\bdumpStack\s*\("/>
+            <property name="format" value="\bSystem\s*\.\s*(out|err)\b|\bIO\s*(\.|::)\s*print(ln)?\b|\bprintStackTrace\s*\(\s*\)|::\s*printStackTrace\b|\bdumpStack\s*\(|::\s*dumpStack\b"/>
             <property name="ignoreComments" value="true"/>
             <property name="message" value="Programs read what ae prints, and a line on standard error is easily lost. Write the output of a command to the stream it is given, and log the rest through SLF4J."/>
         </module>

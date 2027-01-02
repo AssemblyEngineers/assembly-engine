@@ -99,10 +99,11 @@ will look up. Use commas, periods or parentheses in place of em and en dashes.
 
 ## Printing and logging
 
-Product code never uses `System.out`, `System.err`, `IO.println` or `printStackTrace()`. The
-`strayPrinting` check refuses them everywhere but in `ProcessStreams`, the only class that reads
-`System.out` and `System.err`. A command writes its output to the stream it is given. Log everything
-else through SLF4J. Logging never changes what a command prints, its status or any file it writes.
+Product code never uses `System.out`, `System.err`, `IO.println`, `printStackTrace()` or
+`Thread.dumpStack()`. The `strayPrinting` check refuses them everywhere but in `ProcessStreams`, the
+only class that reads `System.out` and `System.err`. A command writes its output to the stream it is
+given. Log everything else through SLF4J. Logging never changes what a command prints, its status or
+any file it writes.
 
 | Level | What to log |
 |---|---|
