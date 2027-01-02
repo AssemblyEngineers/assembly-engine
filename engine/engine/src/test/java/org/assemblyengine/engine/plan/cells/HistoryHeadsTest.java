@@ -225,6 +225,19 @@ class HistoryHeadsTest {
   }
 
   @Test
+  void reportsTheFirstIrregularReceiptFileInCodePointOrder() throws IOException {
+    accepted();
+    var entry = entries.resolve(FIRST);
+    for (var name : List.of("request.json", "claims.json")) {
+      var file = entry.resolve(name);
+      Files.delete(file);
+      Files.createDirectory(file);
+    }
+    var error = assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+    assertTrue(error.getMessage().contains(FIRST + "/claims.json is not a regular file"));
+  }
+
+  @Test
   void requiresTheConversionInventoryEvenForAnEmptyImportedSequence() throws IOException {
     Files.writeString(
         root.resolve(".ae-world/format.json"),
