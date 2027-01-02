@@ -237,7 +237,7 @@ final class LocalNameQueries {
               definitions.isEmpty()
                   ? "This element does not define it in the scope `" + scope + "`."
                   : "Refers to a name of the scope `" + scope + "` of this element.";
-          case OPEN -> "A name of the scope `" + scope + "`, which the design files do not define.";
+          case OPEN -> "An open name in the scope `" + scope + "` of this assembly.";
         };
     List<HoverSection> sections =
         selected.value().names().use() == EditorResult.NameUse.OPEN || definitions.isEmpty()

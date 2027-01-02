@@ -66,7 +66,8 @@ final class CompiledPlan {
   CompiledPlan withWarnings(List<Finding> warnings) {
     var all = new ArrayList<>(findings);
     all.addAll(warnings);
-    return new CompiledPlan(source, planning, downgrades, engineBuild, SiteCheck.orderedByMessage(all));
+    return new CompiledPlan(
+        source, planning, downgrades, engineBuild, SiteCheck.orderedByMessage(all));
   }
 
   /// The compiled site, whose protections the plan is published with.

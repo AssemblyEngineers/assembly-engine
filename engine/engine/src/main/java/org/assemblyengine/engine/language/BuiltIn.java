@@ -95,7 +95,14 @@ public enum BuiltIn {
         List<String> choices,
         List<Field> fields,
         Optional<LocalNames> names) {
-      this(name, kind, optional, choices, fields, names, org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
+      this(
+          name,
+          kind,
+          optional,
+          choices,
+          fields,
+          names,
+          org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     Field(String name, Kind kind) {

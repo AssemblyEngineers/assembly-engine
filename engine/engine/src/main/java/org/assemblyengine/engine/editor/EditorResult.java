@@ -377,7 +377,8 @@ public record EditorResult(
 
     /// Names contributed by the successfully parsed kits of this assembly.
     public Metadata withKitNames(Map<String, List<String>> names) {
-      return new Metadata(kinds, libraries, blockIds, groups, blockStates, libraryIds, aspects, names);
+      return new Metadata(
+          kinds, libraries, blockIds, groups, blockStates, libraryIds, aspects, names);
     }
 
     /// Copies the captured metadata, including each library's uses.
@@ -631,8 +632,24 @@ public record EditorResult(
         Optional<ReferenceDeclaration> referencePlace,
         List<NestedBlock> nestedBlocks) {
       this(
-          component, name, members, features, reads, docs, optional, choices, fields, solved,
-          peerAreas, presentation, names, kits, peerPlace, referencePlace, nestedBlocks, Map.of());
+          component,
+          name,
+          members,
+          features,
+          reads,
+          docs,
+          optional,
+          choices,
+          fields,
+          solved,
+          peerAreas,
+          presentation,
+          names,
+          kits,
+          peerPlace,
+          referencePlace,
+          nestedBlocks,
+          Map.of());
     }
 
     /// A kind without alternate record spellings.
@@ -1052,7 +1069,11 @@ public record EditorResult(
 
     /// A field without an additional name requirement.
     public Field(
-        String name, String type, boolean optional, List<String> choices, Optional<LocalNames> names) {
+        String name,
+        String type,
+        boolean optional,
+        List<String> choices,
+        Optional<LocalNames> names) {
       this(name, type, optional, choices, names, NameRule.NONE);
     }
 

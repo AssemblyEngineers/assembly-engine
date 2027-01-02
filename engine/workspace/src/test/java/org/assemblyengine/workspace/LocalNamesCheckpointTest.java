@@ -69,6 +69,42 @@ class LocalNamesCheckpointTest {
   }
 
   @Test
+  void preservesElementRequirementsAndOpenWarningsAcrossRestart() {
+    var accepted = new EditorResult.NameRule(Optional.of(List.of("bell", "chime")), false);
+    var existing = new EditorResult.NameRule(Optional.of(List.of()), false);
+    var warning = new EditorResult.NameRule(Optional.empty(), true);
+    var fields =
+        List.of(
+            new EditorResult.Field(
+                "source", "ELEMENT", true, List.of(), Optional.empty(), existing),
+            new EditorResult.Field("role", "NAME", false, List.of(), Optional.of(OPEN), warning));
+    var kind =
+        new EditorResult.Kind(
+            "fixture.sounds",
+            "song",
+            Map.of("voices", "ELEMENTS", "from", "NAME", "steps", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of("steps", fields),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of("from", OPEN),
+            Set.of(),
+            Optional.empty(),
+            Optional.empty(),
+            List.of(),
+            Map.of("voices", accepted, "from", warning));
+    var metadata =
+        new EditorResult.Metadata(List.of(kind), Map.of(), List.of())
+            .withKitNames(Map.of("role", List.of("soft", "loud")));
+    assertEquals(metadata, RestartMetadata.read(RestartMetadata.write(metadata)));
+  }
+
+  @Test
   void membersAndFieldsKeepTheirScopeAndUse() {
     var metadata = metadata();
 
