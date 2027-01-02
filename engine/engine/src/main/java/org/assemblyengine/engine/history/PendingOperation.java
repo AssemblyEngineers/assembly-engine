@@ -175,7 +175,13 @@ public record PendingOperation(String operation, String path) {
     return new InvalidReceipt(path, Cause.WRONG_FILES, reason);
   }
 
-  /// An interrupted publication or index change can affect the receipt sequence itself.
+  /// An interrupted publication or index change can affect the receipt sequence itself. Shared
+  /// planning checks receipt settlement with the declarations reader under the same lock.
+  public static Optional<PendingOperation> planningJournal(WorldView world) throws IOException {
+    return pendingJournal(world, Purpose.INSPECT);
+  }
+
+  /// A pending publication or index change takes precedence over the receipt sequence.
   private static Optional<PendingOperation> pendingJournal(WorldView layout, Purpose purpose)
       throws IOException {
     var publication = sharedPublication(layout, purpose);

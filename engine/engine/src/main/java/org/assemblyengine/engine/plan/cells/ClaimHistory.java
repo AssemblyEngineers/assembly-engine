@@ -22,6 +22,8 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimFiles.Identity;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.receipt.ReceiptIdentity;
+import org.assemblyengine.engine.receipt.ReceiptMetadata;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.space.Position;
@@ -46,7 +48,7 @@ public final class ClaimHistory {
   record Verified(Map<Position, State> current, List<Commit> commits, List<Commit> proposals) {}
 
   /// The numerical role table supplies declarations even for hidden contributions.
-  private ClaimHistory(OpenedWorld world, IndexView index, @Nullable SharedRollback scan) {
+  ClaimHistory(OpenedWorld world, IndexView index, @Nullable SharedRollback scan) {
     this.world = world;
     this.index = index;
     this.scan = scan;
@@ -205,6 +207,11 @@ public final class ClaimHistory {
   /// Only the initial single-assembly history can predate the feature. A missing declaration inside
   /// the shared sequence cannot turn a recorded contribution into an earlier gap.
   private List<StoredReceipt> earlier(List<StoredReceipt> receipts) throws Refusal {
+    return receipts.subList(0, prefix(receipts));
+  }
+
+  /// Count only the initial records from before shared claims were enabled.
+  int prefix(List<? extends ReceiptIdentity> receipts) throws Refusal {
     String assembly = "";
     int limit = 0;
     for (var receipt : receipts) {
@@ -231,18 +238,18 @@ public final class ClaimHistory {
     if (!index.exists() && receipts.stream().anyMatch(r -> r.indexAfter().isPresent())) {
       throw refusal(IndexReader.directory(world) + "/manifest.json", "missing ownership manifest");
     }
-    return receipts.subList(0, limit);
+    return limit;
   }
 
   /// Ordinary receipts were checked against the sole assembly before activation.
-  private StoredReceipt.ClaimEntry entry(StoredReceipt receipt, String path) throws Refusal {
+  private StoredReceipt.ClaimEntry entry(ReceiptIdentity receipt, String path) throws Refusal {
     if (!world.features().contains(WorldFormat.SHARED_CLAIMS))
       return new StoredReceipt.ClaimEntry(world.assembly(), Optional.empty());
     return receipt.claimEntry().orElseThrow(() -> refusal(path, "missing checked receipt"));
   }
 
   /// Each companion must identify the dimension and contain only cells in its named chunk.
-  private void readChunks(Map<String, byte[]> staged) throws Refusal {
+  void readChunks(Map<String, byte[]> staged) throws Refusal {
     if (!index.exists()) return;
     String directory = IndexReader.directory(world) + "/";
     var files =
@@ -277,6 +284,26 @@ public final class ClaimHistory {
   }
 
   /// A failed proposal may introduce a role that never reached the index.
+  void failed(ReceiptMetadata record) throws IOException {
+    var receipt = store.readFailed(record);
+    var entry = receipt.claimEntry().orElseThrow();
+    if (entry.fingerprint().isEmpty()) return;
+    var path = store.directory() + "/" + receipt.id() + "/claims.json";
+    var bytes = checked(world, path, entry.fingerprint().orElseThrow(), Use.HEAD);
+    var writes = new LinkedHashMap<Position, Cell>();
+    var dimension =
+        store.walk(receipt, cell -> writes.put(Coordinates.fromSync(cell.at()), cell)).dimension();
+    if (writes.size() != receipt.request().cellCount())
+      throw refusal(path, "repeated position in request");
+    try {
+      var claims = ClaimFiles.readForRecovery(identity(dimension), entry.assembly(), roles, bytes);
+      ClaimReplay.checkProposal(path, receipt, claims.rows(), writes);
+    } catch (Abort | IllegalArgumentException e) {
+      throw refusal(path, String.valueOf(e.getMessage()));
+    }
+  }
+
+  /// Check the complete receipt evidence and advance replay only for an indexed change.
   private ClaimFiles.Receipt readReceipt(ClaimReplay replay, StoredReceipt receipt)
       throws IOException {
     var entry = receipt.claimEntry().orElseThrow();

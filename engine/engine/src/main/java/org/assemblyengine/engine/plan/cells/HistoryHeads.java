@@ -21,6 +21,7 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
 import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.receipt.ReceiptMetadata;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Position;
@@ -43,6 +44,40 @@ final class HistoryHeads {
   /// unknown. Request cells, confirmations and releases already cover an ordinary apply.
   record Transition(Optional<StoredReceipt> target, Optional<Set<Chunk>> spans) {
     static final Transition APPLY = new Transition(Optional.empty(), Optional.empty());
+  }
+
+  /// A sent request's dimension and unit members still need the selected body. Check every
+  /// independently available declaration, including the paths named directly by the receipt.
+  void check(HistoryHead head, ReceiptMetadata receipt, Map<String, HistoryHead> earlier)
+      throws IOException {
+    var dimension = head.dimension();
+    var claims =
+        receipt.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).map(Fingerprint::new);
+    if (!head.claims().equals(claims)
+        || !head.request().equals(receipt.request())
+        || !head.body().equals(receipt.body())
+        || !dimension.equals(receipt.offlineDimension().orElse(dimension))
+        || (claims.isPresent() && !head.complete()))
+      throw ClaimHistory.refusal(head.path(), "history head differs from receipt declarations");
+    var paths = new Paths();
+    store.supports(receipt, at -> paths.dependency(Chunk.of(dimension, at)));
+    switch (receipt.kind()) {
+      case StoredReceipt.Kind.Apply apply -> {
+        if (!head.complete()) throw ClaimHistory.refusal(head.path(), "incomplete apply");
+        paths.apply(dimension, apply);
+      }
+      case StoredReceipt.Kind.Rollback inverse -> {
+        paths.left(dimension, inverse);
+        var target = earlier.get(inverse.rollsBack());
+        if (target == null
+            || !target.dimension().equals(dimension)
+            || (claims.isEmpty() && head.complete() && !head.chunks().containsAll(target.chunks())))
+          throw ClaimHistory.refusal(head.path(), "inconsistent inverse head");
+      }
+    }
+    if (!head.chunks().containsAll(paths.chunks)
+        || !head.dependencies().containsAll(paths.dependencies))
+      throw ClaimHistory.refusal(head.path(), "missing declared history paths");
   }
 
   /// Only indexed changes have heads, including an apply later marked rolled back.

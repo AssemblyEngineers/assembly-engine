@@ -257,6 +257,58 @@ public final class ReceiptStore {
     return List.copyOf(read);
   }
 
+  /// The shared planner checks both trees before calling this reader.
+  public List<ReceiptMetadata> planningMetadata() throws EngineIoException {
+    var world = layout;
+    if (world == null || !world.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected shared_claims.");
+    Path receipts = site.resolve(entriesPath);
+    var names = names(receipts);
+    var sequence = new ArrayList<ReceiptMetadata>();
+    for (int i = 0; i < names.size(); i++) {
+      var id = names.get(i);
+      checkDirectory(receipts, id, i + 1);
+      var present = receiptEntries(receipts.resolve(id), id);
+      var record =
+          ReceiptFiles.declarations(
+              scopedReceiptBytes(id),
+              present.contains(ReceiptFiles.REQUEST)
+                  ? ReceiptFiles.RequestPresence.SENT
+                  : ReceiptFiles.RequestPresence.UNSENT,
+              new ReceiptReading.Context(entriesPath + "/" + id + ": ", world, id));
+      checkClaims(id, present, record);
+      if (record.status() instanceof StoredReceipt.Status.Prepared
+          || (record.indexAfter().isEmpty()
+              && !(record.status() instanceof StoredReceipt.Status.Failed
+                  || record.status() instanceof StoredReceipt.Status.FailedUnanswered)))
+        throw new Abort(
+            ReceiptReading.refusal(Cause.PENDING, entriesPath + "/" + id + ": unsettled receipt"));
+      sequence.add(record);
+    }
+    var imported = world.historyPrefix().map(WorldView.LegacyHistory::receipts).orElse(0L);
+    CrossReceiptRules.metadata(sequence, imported)
+        .ifPresent(reason -> {
+          throw new Abort(reason);
+        });
+    return List.copyOf(sequence);
+  }
+
+  /// Failed proposals have no heads. A failed inverse also needs the request it tried to undo.
+  public StoredReceipt readFailed(ReceiptMetadata record) throws EngineIoException {
+    if (record.indexAfter().isPresent() || !isReceiptId(record.id()))
+      throw new IllegalArgumentException("Expected failed proposal.");
+    var receipts = site.resolve(entriesPath);
+    var failed = readOne(receipts.resolve(record.id()), record.id());
+    if (failed.kind() instanceof StoredReceipt.Kind.Rollback inverse) {
+      var target = readOne(receipts.resolve(inverse.rollsBack()), inverse.rollsBack());
+      CrossReceiptRules.against(failed, target, this::cells, this::rollbackOrder)
+          .ifPresent(reason -> {
+            throw new Abort(reason);
+          });
+    }
+    return failed;
+  }
+
   /// A completed reversal is the only evidence allowed to change an imported apply's status.
   private static void projectReversals(WorldView layout, List<StoredReceipt> receipts) {
     for (StoredReceipt reversal : receipts) {
@@ -502,13 +554,19 @@ public final class ReceiptStore {
             receipt,
             new ReceiptFiles.RequestBytes(request),
             new ReceiptReading.Context(shown + ": ", layout, name));
-    if (present.contains("claims.json")
+    checkClaims(name, present, checked);
+    return checked;
+  }
+
+  /// A claim file requires a matching declaration, including for failed proposals.
+  private void checkClaims(String name, Set<String> present, ReceiptIdentity checked) {
+    if (present.contains(CLAIMS)
         != checked.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()) {
       throw new Abort(
           ReceiptReading.refusal(
-              Cause.WRONG_FILES, shown + "/claims.json must match the receipt declaration"));
+              Cause.WRONG_FILES,
+              entriesPath + "/" + name + "/claims.json must match the receipt declaration"));
     }
-    return checked;
   }
 
   /// Checks for `review.json` by name. A live apply keeps its inspection record here so rollback
@@ -1275,6 +1333,12 @@ public final class ReceiptStore {
     ReceiptFiles.supports(receiptBytes(receipt), visitor);
   }
 
+  /// The metadata reader has checked the support list independently of the request.
+  public void supports(ReceiptMetadata receipt, Consumer<Position> visitor)
+      throws EngineIoException {
+    ReceiptFiles.supports(receiptBytes(receipt), visitor);
+  }
+
   /// Durably records a prepared receipt as `done` or `failed`. Local completion and unanswered
   /// failures may have no server result. Index completion is recorded separately.
   public StoredReceipt complete(StoredReceipt prepared, StoredReceipt.Status ended)
@@ -1366,7 +1430,7 @@ public final class ReceiptStore {
   }
 
   /// The bytes of the receipt's `receipt.json` as it is on disk.
-  private byte[] receiptBytes(StoredReceipt receipt) throws EngineIoException {
+  private byte[] receiptBytes(ReceiptIdentity receipt) throws EngineIoException {
     String shown = entriesPath + "/" + receipt.id() + "/" + ReceiptFiles.RECEIPT;
     return readFile(
         site.resolve(entriesPath).resolve(receipt.id()).resolve(ReceiptFiles.RECEIPT), shown);
