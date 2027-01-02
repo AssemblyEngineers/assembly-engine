@@ -61,6 +61,7 @@ final class EventJson {
       case Event.ScenePruneStarted _ -> started("prune scene");
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.PlanStarted started -> planning(started);
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Planned planned -> planned(planned);
       case Event.ApplyStarted started -> applying(started);
       case Event.Warned warned -> findingEvent("warned", warned.findings());
@@ -224,6 +225,15 @@ final class EventJson {
             "event", text("started"),
             "registry", text(started.registry().digits()),
             "snapshot", text(started.snapshot().digits())));
+  }
+
+  /// Ordinary findings retain the same encoding and explanation pass as a single-assembly plan.
+  private static JsonValue sharedPlan(Event.SharedPlan shared) {
+    var report = shared.report();
+    var members = new LinkedHashMap<>(report.details().members());
+    members.put("event", text(report.refused() ? "refused" : "finished"));
+    members.put("findings", findings(report.findings()));
+    return object(members);
   }
 
   /// A finished plan includes its findings even when the compile produced no blocking finding.

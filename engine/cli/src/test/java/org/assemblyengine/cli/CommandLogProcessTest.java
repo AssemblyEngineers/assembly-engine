@@ -76,6 +76,24 @@ class CommandLogProcessTest {
   }
 
   @Test
+  void recordsTheSharedPlanOutcomeWithoutQuotingReviewData() throws IOException, InterruptedException {
+    var site = temp.resolve("site");
+    SharedPlanCommandTest.sharedWorld(site);
+    var design = site.resolve("loft/cells.ae");
+    Files.writeString(design, Files.readString(design).replace("tile", PRIVATE));
+    var planned = runIn(site, logs(), EARLY, PLAN.split(" ", -1));
+    assertEquals(0, planned.status(), planned.err());
+    assertTrue(planned.out().contains(PRIVATE), planned.out());
+    Files.writeString(design, "cells " + PRIVATE + " {");
+    var refused = runIn(site, logs(), EARLY, PLAN.split(" ", -1));
+    assertEquals(1, refused.status(), refused.err());
+    var log = log(Path.of(logs()));
+    assertTrue(log.contains("assembly plan published"), log);
+    assertTrue(log.contains("the assembly plan was refused"), log);
+    assertFalse(log.contains(PRIVATE), log);
+  }
+
+  @Test
   void recordsTheVersionTheCommandTheTimeAndTheEnd() throws IOException, InterruptedException {
     Outcome outcome = run("site", logs(), EARLY, PLAN.split(" ", -1));
 
