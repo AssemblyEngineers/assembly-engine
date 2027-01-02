@@ -27,10 +27,12 @@ import org.jspecify.annotations.Nullable;
 public record WholeOwnership(Saved saved, List<Position> positions) {
   public static final String KEY = "wholeOwnership";
 
+  /// Keep the result independent of the store's working buffers.
   public WholeOwnership {
     positions = List.copyOf(positions);
   }
 
+  /// Why a complete answer cannot be established.
   public enum Reason {
     NO_SNAPSHOT,
     STORE,
@@ -38,8 +40,9 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
     EVIDENCE
   }
 
-  /// The snapshot selection matters even when the editor has no ownership store.
+  /// The two exclusive shapes of the observation.
   public sealed interface Saved permits Complete, Unavailable {
+    /// The snapshot selection matters even when the editor has no ownership store.
     default boolean matchesDimension(CapturedWorld world) {
       var dimension =
           switch (this) {
@@ -49,6 +52,7 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
       return dimension.equals(world.snapshotDimension());
     }
 
+    /// Encode the observation for both the solved context and the guarded review.
     JsonObject json();
   }
 
@@ -95,6 +99,7 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
     }
   }
 
+  /// Without a capture even the dimension of the question is unknown.
   public static WholeOwnership withoutSnapshot(String target) {
     return new WholeOwnership(
         new Unavailable(target, Optional.empty(), Reason.NO_SNAPSHOT, Optional.empty()), List.of());
@@ -128,6 +133,7 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
         needsCell ? Optional.of(BuilderQueries.position(at)) : Optional.empty());
   }
 
+  /// Reject inconsistent counts, digests and receipt boundaries.
   private static Complete complete(String target, String dimension, Map<String, JsonValue> fields) {
     int count = Math.toIntExact(((JsonInteger) Objects.requireNonNull(fields.get("count"))).value());
     long through = ((JsonInteger) Objects.requireNonNull(fields.get("through"))).value();
@@ -148,6 +154,7 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
     private byte[] state = new byte[0];
     private int count;
 
+    /// Open the canonical array.
     public Digest() {
       try {
         hash = MessageDigest.getInstance("SHA-256");
@@ -157,6 +164,7 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
       hash.update((byte) '[');
     }
 
+    /// Add one position and its exact observed state in answer order.
     public void add(Position at, CapturedWorld.State found) {
       if (count++ > 0) hash.update((byte) ',');
       if (!found.equals(previous)) {
@@ -170,6 +178,7 @@ public record WholeOwnership(Saved saved, List<Position> positions) {
       hash.update((byte) ']');
     }
 
+    /// Close the array and record its size and fingerprint.
     public Complete finish(String target, String dimension, long through) {
       hash.update((byte) ']');
       return new Complete(
