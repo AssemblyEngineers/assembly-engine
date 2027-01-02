@@ -76,6 +76,20 @@ class CommandLogProcessTest {
   }
 
   @Test
+  void keepsUnknownAssemblyNamesOutOfTheSharedWorldLog()
+      throws IOException, InterruptedException {
+    var site = temp.resolve("site");
+    SharedPlanCommandTest.sharedWorld(site);
+    var command = "--json plan --assembly " + PRIVATE + INPUTS;
+    var refusal = runIn(site, logs(), EARLY, command.split(" ", -1));
+    assertEquals(1, refusal.status(), refusal.err());
+    assertTrue(refusal.out().contains(PRIVATE), refusal.out());
+    var log = log(Path.of(logs()));
+    assertTrue(log.contains("the world has no assembly of the name that was given"), log);
+    assertFalse(log.contains(PRIVATE), log);
+  }
+
+  @Test
   void recordsTheSharedPlanOutcomeWithoutQuotingReviewData()
       throws IOException, InterruptedException {
     var site = temp.resolve("site");

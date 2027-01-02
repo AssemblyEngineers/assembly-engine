@@ -99,6 +99,10 @@ final class CommandLog {
 
   /// The world could not be opened. Its reason is fixed text unless a finding gave it.
   static void refused(WorldView.Invalid invalid) {
+    if (invalid instanceof WorldView.UnknownAssembly) {
+      refused("the world has no assembly of the name that was given");
+      return;
+    }
     invalid
         .finding()
         .ifPresentOrElse(

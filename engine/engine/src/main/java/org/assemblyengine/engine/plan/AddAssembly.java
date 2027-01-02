@@ -20,7 +20,9 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.AssemblyConfirmation;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.language.AssemblyCommands;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -132,7 +134,7 @@ public final class AddAssembly {
         && check.getCause() instanceof IOException access
         && (access.getCause() instanceof WorldView.Invalid
             || access.getCause() instanceof IllegalArgumentException)) {
-      return refused("The world declaration changed. Reopen the world and preview again.");
+      return refused("The world declaration changed. Run " + command() + " --preview again.");
     }
     throw failure;
   }
@@ -142,10 +144,12 @@ public final class AddAssembly {
       ProtectionShares record, List<OpenedWorld> views, @Nullable Fingerprint confirmation)
       throws IOException {
     if (!Files.notExists(world.root().resolve(added.name()), LinkOption.NOFOLLOW_LINKS)) {
-      return refused(added.name() + " already exists or cannot be checked.");
+      return refused(added.name() + " already exists or cannot be checked. Run ae world inspect.");
     }
     if (record.shares().containsKey(added.name())) {
-      return refused("Assembly " + added.name() + " still has published protections.");
+      return refused(
+          "Assembly " + added.name() + " still has published protections. Run ae world drop-protections"
+              + " --assembly " + added.name() + " --preview.");
     }
     var history = SharedHistory.read(views.getFirst());
     history.verify();
@@ -192,8 +196,9 @@ public final class AddAssembly {
         new JsonObject(changes),
         List.of(
             preview.deletionNotice(),
-            "Apply " + decision.existing() + " again before sharing its earlier cells.",
-            "Later work will depend on shared_claims. Undoing a conversion will be refused once it is enabled.",
+            "Apply " + decision.existing() + " again before sharing its earlier cells. "
+                + AssemblyCommands.planAndApply(decision.existing()),
+            "Later work will depend on shared cells. Undoing a conversion will be refused once sharing is enabled.",
             "Earlier boxes stay protected until "
                 + decision.existing()
                 + " publishes its next plan. The server keeps its list until the next apply."));
@@ -242,7 +247,7 @@ public final class AddAssembly {
         + " in world "
         + world.world()
         + " at "
-        + world.root()
+        + ScalarText.printable(world.root().toString())
         + " for assembly "
         + added.name();
   }
@@ -255,11 +260,17 @@ public final class AddAssembly {
     fields.put("warnings", strings(List.of()));
     fields.put("refusals", strings(List.of(reason)));
     return new Report(
-        new JsonObject(Map.of("preview", new JsonObject(fields))), heading() + "\n" + reason);
+        new JsonObject(Map.of("preview", new JsonObject(fields))),
+        heading() + "\n" + ScalarText.printable(reason));
   }
 
   /// Preserve the requested dimension and both inclusive corners.
   private String command() {
+    return command(added);
+  }
+
+  /// Reuse the same arguments when a checked preview has changed under the lock.
+  static String command(Headers.Assembly added) {
     return "ae world "
         + OPERATION
         + " --assembly "
@@ -295,7 +306,7 @@ public final class AddAssembly {
     lines.add(new String(header, StandardCharsets.UTF_8).stripTrailing());
     lines.add("File changes");
     var files = (JsonObject) member(changes, "files");
-    files.members().forEach((file, change) -> lines.add(file + " " + json(change)));
+    files.members().forEach((file, change) -> lines.add(ScalarText.printable(file) + " " + json(change)));
     if (changes.members().containsKey("protections")) {
       lines.add("Features " + json(member(changes, "features")));
       var boxes = (JsonObject) member(changes, "protections");
@@ -304,7 +315,7 @@ public final class AddAssembly {
       lines.add("Earlier boxes still protected " + json(member(boxes, "retained")));
     }
     var warnings = (JsonArray) member(preview, "warnings");
-    for (var warning : warnings.elements()) lines.add(((JsonString) warning).value());
+    for (var warning : warnings.elements()) lines.add(ScalarText.printable(((JsonString) warning).value()));
     if (!confirmed) {
       var next = command() + " --confirm " + fingerprint.text();
       fields.put("next", new JsonString(next));
@@ -318,6 +329,6 @@ public final class AddAssembly {
   }
 
   private static String json(JsonValue value) {
-    return new String(CanonicalJson.write(value), StandardCharsets.UTF_8);
+    return ScalarText.printable(new String(CanonicalJson.write(value), StandardCharsets.UTF_8));
   }
 }

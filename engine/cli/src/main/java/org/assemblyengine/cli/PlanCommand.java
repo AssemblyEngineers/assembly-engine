@@ -164,7 +164,8 @@ final class PlanCommand implements SiteCommand {
             registry,
             stage.cells(),
             SharedPlanReport.Mode.PUBLISH,
-            started::emit);
+            started::emit,
+            events::capture);
     started.emit();
     events.emit(new Event.SharedPlan(report));
     return report.refused() ? ExitCode.REFUSED : ExitCode.FINISHED;

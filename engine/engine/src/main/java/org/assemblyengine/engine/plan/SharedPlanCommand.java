@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -19,6 +20,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.ScalarText;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
@@ -46,7 +48,8 @@ public final class SharedPlanCommand {
       DigestPrefix registry,
       OptionalInt stage,
       SharedPlanReport.Mode mode,
-      Runnable beforeWrite)
+      Runnable beforeWrite,
+      Consumer<EditorResult> capture)
       throws EngineIoException {
     if (!(selected instanceof OpenedWorld opened)
         || !opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
@@ -54,7 +57,7 @@ public final class SharedPlanCommand {
     }
     var planner =
         new Planner(
-            opened, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache());
+            opened, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache(), capture);
     try {
       var response =
           mode == SharedPlanReport.Mode.PREVIEW

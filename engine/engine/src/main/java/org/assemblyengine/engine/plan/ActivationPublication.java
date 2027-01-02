@@ -159,7 +159,7 @@ final class ActivationPublication {
         var _ = StoreLocks.publish(opened)) {
       var prepared = prepare(opened, addition, steps::advance);
       if (!matches.test(prepared.preview())) {
-        throw new Refusal("The preview changed. Run ae world add-assembly with --preview again.");
+        throw new Refusal("The preview changed. Run " + AddAssembly.command(addition) + " --preview again.");
       }
       steps.advance();
       stage(prepared);

@@ -107,7 +107,7 @@ public abstract class WorldView {
   public record LegacyPlan(Optional<String> manifest) {}
 
   /// Refuses with the offending world-relative path before a caller opens any store for writing.
-  public static sealed class Invalid extends IOException permits NoWorld {
+  public static sealed class Invalid extends IOException permits NoWorld, UnknownAssembly {
     private static final long serialVersionUID = 1L;
     private final String path;
     private final transient @Nullable Finding finding;
@@ -150,6 +150,16 @@ public abstract class WorldView {
     /// The path that refused the open.
     public String path() {
       return path;
+    }
+  }
+
+  /// The requested name belongs in the diagnostic for the person, but not in the log.
+  public static final class UnknownAssembly extends Invalid {
+    private static final long serialVersionUID = 1L;
+
+    /// Identify the missing assembly in the world header.
+    public UnknownAssembly(String assembly) {
+      super("world.ae", "The world has no assembly named " + assembly + ". Run ae world inspect.");
     }
   }
 
