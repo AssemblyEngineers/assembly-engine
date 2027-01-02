@@ -401,6 +401,13 @@ class CodeCatalogTest {
   }
 
   @Test
+  void onlyTheDimensionMismatchCanReplaceTheSyncAnswerMessage() {
+    assertThrows(
+        EngineFault.class,
+        () -> new Finding.Plain(Code.SYNC_ANSWER, Cause.INVALID_MEMBERS, Place.NONE, "Check."));
+  }
+
+  @Test
   void aFindingNamesAPartExactlyWhenItsMessageDoes() {
     var place = new Place.WholeFile("floor.ae");
 

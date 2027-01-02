@@ -68,6 +68,9 @@ Every case that reaches the fake mod uses the server `main` of the `servers.json
 |---|---|
 | `snapshot-text` | A snapshot is requested with the key and the box, and its answer is stored under its digest, in a store made with its three lock files |
 | `snapshot-json` | The same fetch as a JSON event stream |
+| `wrong-dimension-box` | A box outside the assembly's dimension is refused before any request |
+| `wrong-dimension-region` | The same check for a tiled fetch |
+| `answer-dimension` | A snapshot of another dimension is refused after the request and never stored |
 | `registry-json` | A registry dump is stored under its digest |
 | `refused-unauthorized` | A 401 refusal is the finding `AE6001` with cause `unauthorized`, and nothing is stored |
 | `refused-info-unauthorized` | A 401 refusal of the info is mapped as one of any other request, and nothing else is asked for |

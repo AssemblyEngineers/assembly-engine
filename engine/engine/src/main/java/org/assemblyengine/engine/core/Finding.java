@@ -83,7 +83,7 @@ public sealed interface Finding {
     PENDING_SOLVE
   }
 
-  /// The finding's message: a specific grammar expectation or the filled catalog template.
+  /// The finding's message: a specific expectation or the filled catalog template.
   default String message() {
     return switch (this) {
       case Plain plain -> plain.expectation().isEmpty() ? messageWithCause() : plain.expectation();
@@ -109,7 +109,7 @@ public sealed interface Finding {
     return code().template().replace("{cause}", cause().text());
   }
 
-  /// A finding that does not name a catalog part, and may specify a grammar expectation.
+  /// A finding that does not name a catalog part, and may specify an expectation.
   ///
   /// @param expectation the message that replaces the catalog's, empty for the catalog's own
   /// @param detail what exactly is wrong in a refused `servers.json`, for a person to read below
@@ -124,9 +124,9 @@ public sealed interface Finding {
       List<Origin> marks,
       String advice)
       implements Finding {
-    /// Checks that the code takes the cause, that only a file that cannot be read and a command
-    /// line that leaves something out have an expectation, and that only `servers.json` has a
-    /// detail.
+    /// Checks that the code takes the cause, that only a grammar error, missing option, template
+    /// finding or snapshot dimension mismatch has an expectation, and that only `servers.json` has
+    /// a detail.
     public Plain {
       marks = List.copyOf(marks);
       if (code.named() || !code.causes().contains(cause)) {
@@ -140,7 +140,8 @@ public sealed interface Finding {
                   || cause == Cause.UNEXPECTED_CHARACTER
                   || cause == Cause.UNEXPECTED_END);
       boolean missing = code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION;
-      if (!expectation.isEmpty() && !grammar && !missing && !code.templateFinding()) {
+      boolean dimension = code == Code.SYNC_ANSWER && cause == Cause.OTHER_DIMENSION;
+      if (!expectation.isEmpty() && !grammar && !missing && !dimension && !code.templateFinding()) {
         throw new EngineFault(
             "finding-expectation-matches-grammar", code.text() + " with cause " + cause.text());
       }

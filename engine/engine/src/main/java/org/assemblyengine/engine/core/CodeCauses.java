@@ -370,7 +370,8 @@ final class CodeCauses {
         Code.SYNC_ANSWER,
         Cause.INVALID_CHUNKS,
         Cause.INVALID_MEMBERS,
-        Cause.NOT_CANONICAL);
+        Cause.NOT_CANONICAL,
+        Cause.OTHER_DIMENSION);
     define(
         definitions,
         Code.SYNC_STREAM,
