@@ -782,9 +782,12 @@ checked history. Keep the old record bytes. An ordinary apply can establish
 its paths through the request, recorded supports, confirmations, releases
 and numerical spans. An ordinary acceptance lists its retired records.
 For an earlier inverse check the target, the whole skipped units and the
-spans the inverse actually changed. A target's confirmation and release
-chunks alone cannot identify which spans an inverse reopened after a
-partial selection. If the checked transition leaves affected paths unknown,
+spans the inverse actually changed. An ordinary inverse can change spans
+only in the target's request, confirmation and release chunks. When the
+inverse's request and skipped positions already cover all those chunks,
+the path list is complete even without the exact span selection. Otherwise
+the target's chunks alone cannot identify which spans an inverse reopened.
+If the checked transition leaves affected paths unknown,
 set `complete` to false and include all known paths. Preserve existing
 refusals for gaps. A missing shared record cannot become incomplete.
 An unwritten index has no manifest or heads. A first indexed change starts

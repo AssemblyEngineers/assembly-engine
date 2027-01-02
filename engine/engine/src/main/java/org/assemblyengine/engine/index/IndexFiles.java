@@ -191,9 +191,10 @@ public final class IndexFiles {
   /// The index owns durability. The claim reader supplies its evidence checks without introducing a
   /// dependency from ownership on plan compilation.
   public interface SharedHistory {
-    /// Compare all projections against the checked proposed history, including the new head.
+    /// Compare all projections against the checked history. Only a pending change can supply the
+    /// last head from staging.
     void verifyHeads(
-        OpenedWorld world, IndexView index, List<StoredReceipt> history, byte[] appended)
+        OpenedWorld world, IndexView index, List<StoredReceipt> history, byte @Nullable [] appended)
         throws IOException;
 
     /// Prove the whole sequence including a possible failed proposal.
@@ -695,12 +696,23 @@ public final class IndexFiles {
       }
       history.add(receipt.withStatus(new StoredReceipt.Status.FailedUnanswered()));
     }
-    var index = checkedIndex(IndexReader.whole(world, history));
+    var index = checkedIndex(IndexReader.settlement(world, history));
     if (unfinished && !receipts.getLast().indexOnly()) {
       checks.verifyProposal(world, index, history);
     } else {
       checks.verifyHistory(world, index, history);
     }
+    if (index.manifest().heads().isPresent()) checks.verifyHeads(world, index, history, null);
+    discardStaging(world);
+    if (!unfinished) return Optional.empty();
+    var receipt = receipts.getLast();
+    if (!receipt.indexOnly()) return Optional.of(receipt);
+    store.complete(receipt, history.getLast().status());
+    return Optional.empty();
+  }
+
+  /// Without a durable marker no staged digest can authorize publication.
+  private void discardStaging(OpenedWorld world) throws IOException {
     var staged = world.root().resolve(stagedPath);
     WorldView.checkManagedParent(world.root(), staged);
     if (Files.exists(staged, LinkOption.NOFOLLOW_LINKS)) {
@@ -715,11 +727,6 @@ public final class IndexFiles {
       }
       sync(staged, stagedPath);
     }
-    if (!unfinished) return Optional.empty();
-    var receipt = receipts.getLast();
-    if (!receipt.indexOnly()) return Optional.of(receipt);
-    store.complete(receipt, history.getLast().status());
-    return Optional.empty();
   }
 
   /// Preserve the exact ownership refusal during recovery.

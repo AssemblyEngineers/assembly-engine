@@ -101,6 +101,7 @@ public final class IndexReader {
   /// Readers without full replay must refuse a manifest carrying heads.
   private enum Heads {
     ABSENT,
+    SETTLEMENT,
     REQUIRED
   }
 
@@ -209,6 +210,13 @@ public final class IndexReader {
     return new IndexReader(layout.root(), layout).whole(receipts);
   }
 
+  /// Settlement may have replaced the last proposal with a temporary failure. Keep that sequence
+  /// for the full read and allow heads only where the caller also verifies their projections.
+  static Reading<IndexView> settlement(WorldView layout, List<StoredReceipt> receipts)
+      throws EngineIoException {
+    return new IndexReader(layout.root(), layout, Heads.SETTLEMENT).whole(receipts);
+  }
+
   /// The checked inputs to a shared history replay, before comparison with the head projections.
   public record Inventory(List<StoredReceipt> receipts, IndexView index) {}
 
@@ -297,10 +305,7 @@ public final class IndexReader {
       throws EngineIoException {
     try {
       if (proposed == null) pending();
-      else if (headsMode == Heads.REQUIRED) {
-        checkTree(indexPath);
-        checkTree(new ReceiptStore(java.util.Objects.requireNonNull(layout)).directory());
-      }
+      checkSettlementPaths(proposed);
 
       Listing listing = listing(proposed);
       List<IndexAcceptance> acceptances =
@@ -344,6 +349,15 @@ public final class IndexReader {
               acceptances));
     } catch (Abort abort) {
       return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// Inventory already checked both trees before reading the receipt sequence. Settlement supplies
+  /// that sequence separately and must check its paths before accepting the evidence.
+  private void checkSettlementPaths(@Nullable Proposed proposed) throws EngineIoException {
+    if (headsMode == Heads.SETTLEMENT || (proposed != null && headsMode == Heads.REQUIRED)) {
+      checkTree(indexPath);
+      checkTree(new ReceiptStore(java.util.Objects.requireNonNull(layout)).directory());
     }
   }
 
@@ -622,7 +636,7 @@ public final class IndexReader {
 
     for (String file : files) {
       if (proposed != null && file.equals("pending.json")) continue;
-      if (headsMode == Heads.REQUIRED && isHead(file)) {
+      if (headsMode != Heads.ABSENT && isHead(file)) {
         heads.add(file);
         continue;
       }
@@ -817,7 +831,8 @@ public final class IndexReader {
     var tree = Tree.of(value, Cause.INVALID_MEMBERS, manifestPath, manifestPath);
     var scope = new IndexScope(layout, imported);
     IndexManifest manifest = IndexManifest.parse(tree, scope);
-    if ((headsMode == Heads.REQUIRED) != manifest.heads().isPresent())
+    if (headsMode != Heads.SETTLEMENT
+        && (headsMode == Heads.REQUIRED) != manifest.heads().isPresent())
       throw breaks(
           Cause.INVALID_MEMBERS,
           manifestPath,
