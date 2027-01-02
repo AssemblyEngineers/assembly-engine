@@ -338,11 +338,12 @@ public final class Planner {
 
   /// Preview checks existing locks without creating a publication or ownership store.
   static Activation prepareActivation(OpenedWorld opened) throws IOException {
-    return ActivationPublication.previewRead(opened, () -> checkedActivation(opened));
+    return ActivationPublication.previewRead(opened, () -> checkedActivation(opened, () -> {}));
   }
 
   /// Both preview and confirmation use the same check while holding the writer locks.
-  static Activation checkedActivation(OpenedWorld opened) throws IOException {
+  static Activation checkedActivation(OpenedWorld opened, Runnable historyChecked)
+      throws IOException {
     var views = OpenedWorld.readAll(opened.root());
     if (views.size() != 1 || !views.getFirst().assembly().equals(opened.assembly())) {
       throw new ClaimDesign.Refusal("AE4407 Expected one existing assembly for activation.");
@@ -367,6 +368,7 @@ public final class Planner {
           var history = checkedHistory(acting, reads);
           var index = checkedIndex(acting, reads, history);
           var ownership = SharedRefresh.prepareActivation(acting, index, history);
+          historyChecked.run();
           return checkedActivationDesign(acting, ownership);
         });
   }
