@@ -1,7 +1,6 @@
 package org.assemblyengine.engine.language;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,7 +13,6 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
-import org.assemblyengine.engine.kit.Kit;
 
 /// The names visible in one assembly. Both binding and recovery feed this lookup local spellings,
 /// after resolving the component and stripping the selected assembly's qualifier.
@@ -47,24 +45,11 @@ public final class FieldNames {
     return List.copyOf(definitions.getOrDefault(scope, Set.of()));
   }
 
-  /// Only names from successfully read, effective kits can extend an open scope.
-  public static Map<String, List<String>> kitNames(Collection<Kit> kits) {
-    var names = fromKits(kits);
+  /// A snapshot of the words in each scope for editor recovery.
+  public Map<String, List<String>> definitions() {
     var result = new LinkedHashMap<String, List<String>>();
-    names.definitions.forEach((scope, words) -> result.put(scope, List.copyOf(words)));
+    definitions.forEach((scope, words) -> result.put(scope, List.copyOf(words)));
     return result;
-  }
-
-  /// Each kit category contributes only to its own scope.
-  private static FieldNames fromKits(Collection<Kit> kits) {
-    var names = new FieldNames();
-    for (Kit kit : kits) {
-      kit.roles().forEach(role -> names.define("role", role.name()));
-      kit.braces().forEach(brace -> names.define("brace", brace.name()));
-      kit.sections().forEach(section -> names.define("section", section.name()));
-      kit.parts().forEach(part -> names.define("part", part.name()));
-    }
-    return names;
   }
 
   /// A written open name waits for the kits. Its position is the original word, including when the
@@ -80,11 +65,9 @@ public final class FieldNames {
   }
 
   /// A remaining unmatched request is a warning at the original word.
-  public static List<Finding> warnings(List<Open> requests, Collection<Kit> kits) {
-    if (requests.isEmpty()) return List.of();
-    var kitWords = fromKits(kits);
+  public List<Finding> warnings(List<Open> requests) {
     var warnings = new ArrayList<Finding>();
-    for (Open request : kitWords.unmatched(requests)) {
+    for (Open request : unmatched(requests)) {
       warnings.add(
           new Finding.Named(Code.OPEN_NAME, Cause.UNDEFINED_NAME, request.place(), request.word()));
     }

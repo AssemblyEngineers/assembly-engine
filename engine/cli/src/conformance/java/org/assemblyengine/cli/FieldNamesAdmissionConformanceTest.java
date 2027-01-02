@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.assemblyengine.cli.FieldNamesCompatibilityConformanceTest.COMPONENT;
 import static org.assemblyengine.cli.FieldNamesCompatibilityConformanceTest.CURRENT;
+import static org.assemblyengine.cli.FieldNamesCompatibilityConformanceTest.FIXTURES;
 import static org.assemblyengine.cli.FieldNamesCompatibilityConformanceTest.accept;
 import static org.assemblyengine.cli.FieldNamesCompatibilityConformanceTest.component;
 import static org.assemblyengine.cli.FieldNamesCompatibilityConformanceTest.install;
@@ -12,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorQueries;
@@ -165,7 +168,7 @@ class FieldNamesAdmissionConformanceTest {
   }
 
   private static String check(
-      EditorResult editor, String code, String word, Finding.Standing standing) {
+      EditorResult editor, String code, String word, Finding.Standing standing) throws IOException {
     var matches =
         editor.diagnostics().stream()
             .filter(item -> item.finding().code().text().equals(code))
@@ -173,6 +176,13 @@ class FieldNamesAdmissionConformanceTest {
     assertEquals(1, matches.size(), editor::toString);
     var match = matches.getFirst();
     assertEquals(standing, match.standing());
+    var finding = match.finding();
+    var place = (Place.Position) finding.place();
+    var position = place.line() + ":" + place.column();
+    var actual = String.join(" ", code, finding.cause().text(), place.path(), position);
+    var expected = CaseFiles.lines(FIXTURES.resolve("findings.txt"));
+    assertEquals(
+        List.of(actual), expected.stream().filter(line -> line.startsWith(code + " ")).toList());
     var explanation = new Explainer(editor).explain(match);
     int offset = offset(editor, word);
     assertEquals(

@@ -41,7 +41,6 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.kit.Kit;
-import org.assemblyengine.engine.language.FieldNames;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
@@ -712,6 +711,7 @@ public final class Planner {
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
     FamilyDeclarations families = declarationsOf(components.families());
     var kits = SiteKits.read(site, binding, data, registry, families, layout);
+    var names = SiteKits.names(kits.kits().values());
     SiteCheck.Inspection inspection = kits.inspection();
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
@@ -732,13 +732,13 @@ public final class Planner {
                 .map(finding -> Downgrades.qualify(finding, this::elementIdentity))
                 .toList();
         findings.addAll(unknownReads);
-        findings.addAll(FieldNames.warnings(inspection.open(), kits.kits().values()));
+        findings.addAll(names.warnings(inspection.open()));
       }
     }
 
     var metadata =
         EditorProjection.metadata(components, before.blockIds(), before.blockStates())
-            .withKitNames(FieldNames.kitNames(kits.kits().values()));
+            .withKitNames(names.definitions());
     var world = CapturedPhysics.planningWorld(selection, components);
     var captured =
         new Captured(
@@ -985,7 +985,7 @@ public final class Planner {
             declarationsOf(compiling.components().families()),
             layout);
     if (!kits.kits().isEmpty()) {
-      metadata = metadata.withKitNames(FieldNames.kitNames(kits.kits().values()));
+      metadata = metadata.withKitNames(SiteKits.names(kits.kits().values()).definitions());
     }
     return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);
   }
@@ -1061,7 +1061,8 @@ public final class Planner {
   /// to the command's diagnostics, outside the placement and downgrade checks.
   private static Outcome<CompiledPlan> withWarnings(
       Outcome<CompiledPlan> outcome, InspectedSources source, CompileMode mode) {
-    var warnings = FieldNames.warnings(source.inspection().open(), source.kits().values());
+    if (source.inspection().open().isEmpty()) return outcome;
+    var warnings = SiteKits.names(source.kits().values()).warnings(source.inspection().open());
     if (warnings.isEmpty()) return outcome;
     if (outcome instanceof Outcome.Done<CompiledPlan> done) {
       return new Outcome.Done<>(done.value().withWarnings(warnings));
