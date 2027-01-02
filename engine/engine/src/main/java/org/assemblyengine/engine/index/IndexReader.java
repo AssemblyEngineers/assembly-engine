@@ -260,7 +260,11 @@ public final class IndexReader {
   }
 
   /// Only the locked journal can supply the proposed files in place of the installed bytes.
-  private record Proposed(Map<String, byte[]> files, Set<String> removed) {
+  private record Proposed(Map<String, byte[]> files, Set<String> removed, Optional<byte[]> before) {
+    Optional<String> head() {
+      return files.keySet().stream().filter(IndexReader::isHead).findFirst();
+    }
+
     Optional<String> acceptance() {
       return files.keySet().stream()
           .filter(path -> IndexAcceptance.number(path).isPresent())
@@ -278,11 +282,14 @@ public final class IndexReader {
       List<StoredReceipt> receipts,
       byte[] manifest,
       Map<String, byte[]> files,
-      Set<String> removed)
+      Set<String> removed,
+      byte @Nullable [] before)
       throws EngineIoException {
     var entries = new TreeMap<>(files);
     entries.put(IndexManifest.NAME, manifest);
-    return new IndexReader(layout.root(), layout).whole(receipts, new Proposed(entries, removed));
+    var change = new Proposed(entries, removed, Optional.ofNullable(before));
+    var mode = change.head().isPresent() ? Heads.REQUIRED : Heads.ABSENT;
+    return new IndexReader(layout.root(), layout, mode).whole(receipts, change);
   }
 
   /// Recovery uses the same ownership checks with the journal's proposed files in view.
@@ -290,6 +297,10 @@ public final class IndexReader {
       throws EngineIoException {
     try {
       if (proposed == null) pending();
+      else if (headsMode == Heads.REQUIRED) {
+        checkTree(indexPath);
+        checkTree(new ReceiptStore(java.util.Objects.requireNonNull(layout)).directory());
+      }
 
       Listing listing = listing(proposed);
       List<IndexAcceptance> acceptances =
@@ -302,7 +313,7 @@ public final class IndexReader {
               : listing.hasManifest() ? manifest(receipts, acceptances) : emptyManifest(receipts);
 
       if (proposed != null) checkPrevious(receipts, acceptances, manifest, proposed);
-      checkHeads(manifest, listing.heads());
+      checkHeads(manifest, listing.heads(), proposed);
       Known known = Known.of(manifest, receipts);
       SortedMap<String, List<IndexRecord>> read = new TreeMap<>(CodePointOrder.INSTANCE);
       var numerical = new TreeSet<String>(CodePointOrder.INSTANCE);
@@ -312,7 +323,7 @@ public final class IndexReader {
         numerical.removeAll(proposed.removed());
         present.removeAll(proposed.removed());
         for (var path : proposed.files().keySet()) {
-          if (path.equals(IndexManifest.NAME) || IndexAcceptance.number(path).isPresent()) continue;
+          if (!isChunk(path)) continue;
           if (Chunk.parseClaims(path).isPresent()) present.add(path);
           else numerical.add(path);
         }
@@ -368,13 +379,11 @@ public final class IndexReader {
       IndexManifest proposed,
       Proposed change)
       throws EngineIoException {
-    var path = site.resolve(manifestPath);
     boolean accepting = change.acceptance().isPresent();
     var prior = accepting ? receipts : receipts.subList(0, receipts.size() - 1);
     var earlier = accepting ? acceptances.subList(0, acceptances.size() - 1) : acceptances;
-    var before = emptyOrPrevious(path, prior, earlier, change);
-    if (before.isEmpty()) return;
-    var previous = before.orElseThrow();
+    var previous = previousManifest(prior, earlier, change);
+    if (headsMode == Heads.REQUIRED) checkAppend(previous, proposed, change);
     if ((accepting || receipts.getLast().kind() instanceof StoredReceipt.Kind.Rollback)
         && (!proposed.elements().equals(previous.elements())
             || !proposed.roles().equals(previous.roles()))) {
@@ -397,6 +406,7 @@ public final class IndexReader {
     change.files().forEach((name, bytes) -> expected.put(name, Fingerprint.of(bytes).text()));
     expected.remove(IndexManifest.NAME);
     change.acceptance().ifPresent(expected::remove);
+    change.head().ifPresent(expected::remove);
     var actual = new TreeMap<>(proposed.files());
     actual.putAll(proposed.claims().orElseThrow());
     if (!expected.equals(actual)) {
@@ -404,15 +414,23 @@ public final class IndexReader {
     }
   }
 
-  /// A first claim may create the manifest. A replay after its installation must still prove every
-  /// journal entry against its final destination.
-  private Optional<IndexManifest> emptyOrPrevious(
-      Path path, List<StoredReceipt> prior, List<IndexAcceptance> acceptances, Proposed change)
+  /// Even after installation the retained bytes must match the preceding history. An installed
+  /// proposal also proves that every named destination has reached its final state.
+  private IndexManifest previousManifest(
+      List<StoredReceipt> prior, List<IndexAcceptance> acceptances, Proposed change)
       throws EngineIoException {
-    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return Optional.of(emptyManifest(prior));
+    var path = site.resolve(manifestPath);
+    var before = change.before().orElse(null);
+    var previous = before == null ? emptyManifest(prior) : manifest(prior, acceptances, before);
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+      if (before != null)
+        throw breaks(Cause.INCONSISTENT, manifestPath, "missing preceding manifest");
+      return previous;
+    }
     var installed = read(path, manifestPath);
+    if (java.util.Arrays.equals(installed, before)) return previous;
     if (!java.util.Arrays.equals(installed, change.manifest()))
-      return Optional.of(manifest(prior, acceptances, installed));
+      throw breaks(Cause.INCONSISTENT, manifestPath, "unexpected installed manifest");
     for (var entry : change.files().entrySet()) {
       var shown = indexPath + "/" + entry.getKey();
       if (!java.util.Arrays.equals(read(site.resolve(shown), shown), entry.getValue()))
@@ -422,7 +440,29 @@ public final class IndexReader {
       if (!Files.notExists(site.resolve(indexPath).resolve(removed), LinkOption.NOFOLLOW_LINKS))
         throw breaks(Cause.INCONSISTENT, removed, "removed chunk is still present");
     }
-    return Optional.empty();
+    return previous;
+  }
+
+  /// Only the proposed record can extend the ordered history. An already installed head must have
+  /// the decision's exact bytes even if the manifest rename has yet to happen.
+  private void checkAppend(IndexManifest previous, IndexManifest proposed, Proposed change)
+      throws EngineIoException {
+    var prefix = previous.heads().orElseGet(List::of);
+    var history = proposed.heads().orElseThrow();
+    if (history.size() != prefix.size() + 1 || !history.subList(0, prefix.size()).equals(prefix))
+      throw breaks(Cause.INCONSISTENT, manifestPath, "expected one appended history head");
+    var last = history.getLast();
+    var path = "heads/" + last.id() + ".json";
+    var bytes = change.files().get(path);
+    if (bytes == null
+        || !Fingerprint.of(bytes).equals(last.fingerprint())
+        || change.files().keySet().stream().filter(IndexReader::isHead).count() != 1)
+      throw breaks(Cause.INCONSISTENT, path, "expected one matching head put");
+    var shown = indexPath + "/" + path;
+    var target = site.resolve(shown);
+    if (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
+        && !java.util.Arrays.equals(bytes, read(target, shown)))
+      throw breaks(Cause.INCONSISTENT, shown, "installed head differs from the journal");
   }
 
   /// Reads the manifest, every acceptance file and the chunk files of the chunks given, with the
@@ -582,7 +622,7 @@ public final class IndexReader {
 
     for (String file : files) {
       if (proposed != null && file.equals("pending.json")) continue;
-      if (headsMode == Heads.REQUIRED && file.matches("heads/[ra]-[0-9]{12}\\.json")) {
+      if (headsMode == Heads.REQUIRED && isHead(file)) {
         heads.add(file);
         continue;
       }
@@ -605,10 +645,21 @@ public final class IndexReader {
     return new Listing(hasManifest, acceptancePaths, chunks, claims, heads);
   }
 
+  /// Both file kinds use the same numerical chunk coordinates.
+  private static boolean isChunk(String path) {
+    return Chunk.parse(path).isPresent() || Chunk.parseClaims(path).isPresent();
+  }
+
+  /// A head must name a receipt or acceptance in the dedicated directory.
+  static boolean isHead(String path) {
+    return path.matches("heads/[ra]-[0-9]{12}\\.json");
+  }
+
   /// Head paths share a namespace with dimension directories. Only exact head filenames can satisfy
   /// the inventory.
-  private void checkHeads(IndexManifest manifest, List<String> files) {
+  private void checkHeads(IndexManifest manifest, List<String> files, @Nullable Proposed proposed) {
     var remaining = new TreeSet<>(files);
+    if (proposed != null) proposed.head().ifPresent(remaining::add);
     for (var head : manifest.heads().orElseGet(List::of)) {
       String path = "heads/" + head.id() + ".json";
       String shown = indexPath + "/" + path;

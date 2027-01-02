@@ -16,6 +16,7 @@ import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.jspecify.annotations.Nullable;
 
 /// Under the world lock, compare an installed inventory with the full independently checked
 /// history. The head files never supply receipt identities, selection or replay inputs.
@@ -30,6 +31,23 @@ final class HistoryInventory {
     var inventory = checked(IndexReader.inventory(world), directory);
     var index = inventory.index();
     var history = derive(world, index, inventory.receipts(), checkedInverseSpans);
+    verify(world, index, history, null);
+    return history;
+  }
+
+  /// A pending change has already replayed the whole history with staged companions. Only its final
+  /// projection may come from staging. Every preceding projection must still be on disk.
+  static void verifyPending(
+      OpenedWorld world, IndexView index, List<StoredReceipt> receipts, byte[] appended)
+      throws IOException {
+    verify(world, index, project(world, index, receipts, Map.of()), appended);
+  }
+
+  /// Check the ordered pairs before matching each file against its canonical projection.
+  private static void verify(
+      OpenedWorld world, IndexView index, List<HistoryHead> history, byte @Nullable [] appended)
+      throws IOException {
+    String directory = IndexReader.directory(world);
     var listed = index.manifest().heads().orElseGet(List::of);
     if (!listed.equals(history.stream().map(HistoryHead::pair).toList())) {
       throw ClaimHistory.refusal(directory + "/manifest.json", "history heads differ from replay");
@@ -37,9 +55,9 @@ final class HistoryInventory {
     for (int i = 0; i < history.size(); i++) {
       var head = history.get(i);
       var file = world.root().resolve(directory).resolve(head.path());
-      head.verify(HistoryReads.read(file), listed.get(i).fingerprint());
+      var bytes = i == history.size() - 1 && appended != null ? appended : HistoryReads.read(file);
+      head.verify(bytes, listed.get(i).fingerprint());
     }
-    return history;
   }
 
   /// Keep the reader's diagnosis and its path in the shared history refusal.
@@ -64,6 +82,16 @@ final class HistoryInventory {
     } else {
       ClaimHistory.activation(world, index, receipts);
     }
+    return project(world, index, receipts, checkedInverseSpans);
+  }
+
+  /// Project the validated sequence without rereading companions that are still staged.
+  private static List<HistoryHead> project(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> receipts,
+      Map<String, Set<Chunk>> checkedInverseSpans)
+      throws IOException {
     var codec = new HistoryHeads(world, ClaimHistory.roles(index));
     var history = new ArrayList<HistoryHead>();
     var earlier = new LinkedHashMap<String, StoredReceipt>();

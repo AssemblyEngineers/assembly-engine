@@ -232,6 +232,13 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     return chunks;
   }
 
+  @Override
+  public void verifyHeads(
+      OpenedWorld world, IndexView index, List<StoredReceipt> history, byte[] appended)
+      throws IOException {
+    HistoryInventory.verifyPending(world, index, history, appended);
+  }
+
   /// A discarded proposal must still have a valid companion and leave the earlier chain intact.
   @Override
   public void verifyHistory(OpenedWorld world, IndexView index, List<StoredReceipt> history)

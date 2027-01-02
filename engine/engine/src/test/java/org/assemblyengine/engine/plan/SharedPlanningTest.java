@@ -4597,9 +4597,16 @@ class SharedPlanningTest {
     assertEquals(!boundary.equals("staged"), committed);
     var staging = marker.resolveSibling("staged");
     if (boundary.equals("indexed")) {
+      // Only the retained predecessor is still mandatory after the manifest is installed.
+      var before = (JsonString) fields(marker).get("before");
+      var retained = staging.resolve(before.value().substring(7));
+      var bytes = Files.readAllBytes(retained);
       try (var files = Files.list(staging)) {
         for (var file : files.toList()) Files.delete(file);
       }
+      assertThrows(IOException.class, () -> Planner.recoverSharedRefresh(acting));
+      assertTrue(Files.exists(marker));
+      Files.write(retained, bytes);
     }
     Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
     Planner.recoverSharedRefresh(acting);
