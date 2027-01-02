@@ -209,8 +209,8 @@ final class EventSink {
     out.print("\n");
   }
 
-  private void settled(boolean changed) {
-    out.print(changed ? "World settled.\n" : "Nothing to do.\n");
+  private void settled(Event.Settled settled) {
+    out.print(settled.changed() ? "World settled.\n" : "Nothing to do.\n");
   }
 
   /// Draws the human-readable outcome. Starts, progress and staged transaction totals are
@@ -259,7 +259,7 @@ final class EventSink {
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
       case Event.SharedPlan shared -> sharedPlan(shared);
-      case Event.Settled(var changed) -> settled(changed);
+      case Event.Settled settled -> settled(settled);
       case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
       case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");
