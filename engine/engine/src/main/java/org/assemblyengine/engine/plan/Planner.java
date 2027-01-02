@@ -156,6 +156,7 @@ public final class Planner {
   private final String engineBuild;
   private final ComponentRegistry.Session editorComponents;
   private final SnapshotCache editorSnapshots;
+  private final @Nullable Consumer<EditorResult> sharedFindings;
   private Map<String, byte[]> proposed = Map.of();
   private boolean fullHistory;
 
@@ -179,6 +180,7 @@ public final class Planner {
       SnapshotCache editorSnapshots) {
     this.site = site;
     this.layout = null;
+    this.sharedFindings = null;
     this.engineBuild = engineBuild;
     this.editorComponents = editorComponents;
     this.editorSnapshots = editorSnapshots;
@@ -190,6 +192,17 @@ public final class Planner {
       String engineBuild,
       ComponentRegistry.Session editorComponents,
       SnapshotCache editorSnapshots) {
+    this(layout, engineBuild, editorComponents, editorSnapshots, null);
+  }
+
+  /// Only a shared command needs diagnostic evidence from the original comparison.
+  Planner(
+      WorldView layout,
+      String engineBuild,
+      ComponentRegistry.Session editorComponents,
+      SnapshotCache editorSnapshots,
+      @Nullable Consumer<EditorResult> sharedFindings) {
+    this.sharedFindings = sharedFindings;
     this.site = layout.root();
     this.layout = layout;
     this.engineBuild = engineBuild;
@@ -288,7 +301,8 @@ public final class Planner {
   }
 
   /// The checked site and the complete inventory from which it was bound.
-  private record ClaimCapture(Site site, InspectedSources source, ClaimDesign.Inputs inputs) {}
+  private record ClaimCapture(
+      Site site, InspectedSources source, ClaimDesign.Inputs inputs, SiteDirectory.Capture designs) {}
 
   /// Fingerprint the same design and data inventory that supplied the checked headers, kits and
   /// bindings. A missing binding table is evidence too, even when no solver needs it today.
@@ -309,6 +323,13 @@ public final class Planner {
     }
     var inspection = source.inspection();
     if (inspection.outcome() instanceof Outcome.Refused<Site> refused) {
+      if (sharedFindings != null) {
+        var result =
+            new SiteCompilation(
+                refused.refusedAs(), Map.of(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty());
+        sharedFindings.accept(EditorProjection.of(compilation(compiling, designs, source, result), view));
+      }
       for (var finding : refused.findings()) {
         if (finding.code() == Code.DATA_FILE
             && finding instanceof Finding.Named named
@@ -329,7 +350,7 @@ public final class Planner {
           java.util.Comparator.comparing(EditorResult.Input::kind, CodePointOrder.INSTANCE)
               .thenComparing(EditorResult.Input::path, CodePointOrder.INSTANCE));
     }
-    return new ClaimCapture(compiled, source, new ClaimDesign.Inputs(inputs, files.solved()));
+    return new ClaimCapture(compiled, source, new ClaimDesign.Inputs(inputs, files.solved()), designs);
   }
 
   /// The protection share comes from today's design. Only history can establish earlier ownership.
@@ -848,7 +869,7 @@ public final class Planner {
               view -> {
                 var candidate =
                     new Planner(
-                            view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache())
+                            view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache(), sharedFindings)
                         .readClaimDesign(view, compiling, reads);
                 candidates.put(
                     view.assembly(),
@@ -865,6 +886,7 @@ public final class Planner {
       var placement = placeDesign(compiling, compiled, prepared, design, claims.restored());
       HistoryReads.finishPlanning();
       var result = planOutcome(compiling, prepared.source(), placement);
+      captureSharedFindings(acting, compiling, capture, placement, result);
       if (result instanceof Outcome.Refused<CompiledPlan> refused) throw unproved(acting, refused);
       var units = sharedOrder(stored, families, claims);
       if (stage.isPresent()) {
@@ -887,6 +909,20 @@ public final class Planner {
     } catch (UncheckedIOException failure) {
       throw failure.getCause();
     }
+  }
+
+  /// Retain the actual placement diagnostics, including downgrades, without lowering again.
+  private void captureSharedFindings(
+      OpenedWorld acting, Compiling compiling, ClaimCapture capture, Placement placement,
+      Outcome<CompiledPlan> result) {
+    if (sharedFindings == null) return;
+    if (result instanceof Outcome.Done<CompiledPlan> done && done.value().findings().isEmpty()) return;
+    var evidence =
+        new SiteCompilation(
+            result, placement.solved(), Optional.of(capture.site()), placement.lowered(),
+            Optional.empty(), Optional.empty());
+    var compiled = compilation(compiling, capture.designs(), capture.source(), evidence);
+    sharedFindings.accept(EditorProjection.of(compiled, acting));
   }
 
   /// Preserve the failing companion path when ownership and history disagree.
@@ -1680,6 +1716,13 @@ public final class Planner {
           case Outcome.Done<Site> done ->
               compileBoundSite(compiling, source, capturedData, done.value());
         };
+    return compilation(compiling, designs, source, result);
+  }
+
+  /// Project the inspection and placement already performed, including effective downgrades.
+  private static Compilation compilation(
+      Compiling compiling, SiteDirectory.Capture designs, InspectedSources source, SiteCompilation result) {
+    var inspection = source.inspection();
     return new Compilation(
         result.outcome(),
         inspection.elements(),
@@ -1689,7 +1732,7 @@ public final class Planner {
         result.lowered(),
         Optional.of(designs),
         Optional.of(compiling.stored()),
-        Optional.of(capturedData),
+        Optional.of(source.data()),
         result.cells(),
         result.design(),
         source.inputs(),

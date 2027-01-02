@@ -3,10 +3,12 @@ package org.assemblyengine.engine.world;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.SharedPlanReport;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
@@ -25,8 +27,7 @@ public final class WorldPlanning {
     for (var view : views) {
       if (view.assembly().equals(assembly)) return view;
     }
-    throw new WorldView.Invalid(
-        "world.ae", "The world has no assembly named " + assembly + ". Run ae world inspect.");
+    throw new WorldView.UnknownAssembly(assembly);
   }
 
   /// Preview without a writer, or publish the comparison and its coverage and protections.
@@ -36,8 +37,9 @@ public final class WorldPlanning {
       DigestPrefix registry,
       OptionalInt stage,
       SharedPlanReport.Mode mode,
-      Runnable beforeWrite)
+      Runnable beforeWrite,
+      Consumer<EditorResult> capture)
       throws EngineIoException {
-    return SharedPlanCommand.run(selected, snapshot, registry, stage, mode, beforeWrite);
+    return SharedPlanCommand.run(selected, snapshot, registry, stage, mode, beforeWrite, capture);
   }
 }

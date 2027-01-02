@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.AssemblyConfirmation;
+import org.assemblyengine.engine.core.ScalarText;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -194,7 +195,7 @@ public final class DropProtections {
         + " in world "
         + world.world()
         + " at "
-        + world.root()
+        + ScalarText.printable(world.root().toString())
         + " for assembly "
         + assembly;
   }
@@ -207,7 +208,8 @@ public final class DropProtections {
     fields.put("warnings", new JsonArray(List.of()));
     fields.put("refusals", new JsonArray(List.of(new JsonString(reason))));
     return new Report(
-        new JsonObject(Map.of("preview", new JsonObject(fields))), heading() + "\n" + reason);
+        new JsonObject(Map.of("preview", new JsonObject(fields))),
+        heading() + "\n" + ScalarText.printable(reason));
   }
 
   /// Use the same checked preview for both forms, with the next action outside its fingerprint.
@@ -218,13 +220,13 @@ public final class DropProtections {
     lines.add(heading());
     lines.add(confirmed ? "Removed protections." : "Preview");
     lines.add("Checked files");
-    preview.inputs().forEach((path, print) -> lines.add(path + " " + print.text()));
+    preview.inputs().forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
     lines.add("Resulting files");
-    new TreeMap<>(preview.changes()).forEach((path, print) -> lines.add(path + " " + print.text()));
+    new TreeMap<>(preview.changes()).forEach((path, print) -> lines.add(ScalarText.printable(path) + " " + print.text()));
     boxes(lines, "Planning", preview.removal().lostPlanning());
     boxes(lines, "Server", preview.removal().lostServer());
     lines.add("Built blocks owned by " + assembly + " including shared blocks " + preview.built());
-    lines.addAll(preview.warnings());
+    preview.warnings().forEach(warning -> lines.add(ScalarText.printable(warning)));
     if (!confirmed) lines.add(APPLY);
     lines.add(next);
     return new Report(

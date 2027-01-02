@@ -82,7 +82,8 @@ class SharedPlanCommandTest {
             SharedPlanReport.Mode.PREVIEW,
             () -> {
               throw new AssertionError("A preview cannot publish.");
-            });
+            },
+            _ -> {});
     assertFalse(preview.refused(), preview.text());
     assertFalse(Files.exists(root.resolve(".ae-world/plans")));
     assertFalse(Files.exists(root.resolve(".ae-world/ownership")));
@@ -150,6 +151,47 @@ class SharedPlanCommandTest {
     assertTrue(text.contains("warning[AE4402]"), text);
     assertTrue(
         text.contains("Design loft.tile minecraft:dirt, proposed bay.floor minecraft:stone"), text);
+  }
+
+  @Test
+  void showsTheActualSourceOfARefusedDesign() throws IOException {
+    sharedWorld(root);
+    Files.writeString(root.resolve("loft/cells.ae"), "cells tile {\n  box = [1, 2, }\n");
+    var text = run("bay", false, 1);
+    assertTrue(text.contains("loft/cells.ae:2:"), text);
+    assertTrue(text.contains("box = [1, 2, }"), text);
+    assertTrue(text.contains("^"), text);
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+
+  @Test
+  void keepsTheEffectiveStandingOfADowngradedPlanFinding() throws IOException {
+    sharedWorld(root);
+    Files.delete(root.resolve("bay/floor.ae"));
+    Files.delete(root.resolve("loft/cells.ae"));
+    var fixtures = Path.of(System.getProperty("assembly.fixtureRoot"));
+    var base = fixtures.resolve("plan-directory/door-and-floor-removed/.ae");
+    for (var kind : List.of("snapshots", "registry")) {
+      try (var files = Files.list(base.resolve(kind))) {
+        var file = files.toList().getFirst();
+        Files.copy(file, root.resolve(".ae-world").resolve(kind).resolve(file.getFileName()));
+      }
+    }
+    var header = root.resolve("bay/assembly.ae");
+    Files.writeString(header, Files.readString(header).replace("[0,0,0]", "[0,-1,0]"));
+    Files.copy(
+        fixtures.resolve("plan/downgrade-floating-cut/site/doorway.ae"),
+        root.resolve("bay/doorway.ae"));
+    var bytes = new ByteArrayOutputStream();
+    var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+    var status = Ae.run(
+        List.of("plan", "--assembly", "bay", "--snapshot", "7bdb", "--registry", "f72c"),
+        root, output, output);
+    var text = bytes.toString(StandardCharsets.UTF_8);
+    assertEquals(0, status, text);
+    assertTrue(text.contains("warning[AE4090]"), text);
+    assertTrue(text.contains("cells hollow {"), text);
+    assertFalse(text.contains("This plan blocks apply."), text);
   }
 
   @Test

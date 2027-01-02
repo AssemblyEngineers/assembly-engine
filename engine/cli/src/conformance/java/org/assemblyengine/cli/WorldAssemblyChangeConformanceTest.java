@@ -130,6 +130,8 @@ class WorldAssemblyChangeConformanceTest {
     CaseFiles.assertSameFiles(before, CaseFiles.read(root));
     assertTrue(text.out().contains("Deleting an element used to leave its blocks standing"));
     assertTrue(text.out().contains("Undoing a conversion will be refused"));
+    assertTrue(text.out().contains("ae plan --assembly bay --snapshot <hash> --registry <hash>"));
+    assertTrue(text.out().contains(APPLY));
     assertTrue(text.out().endsWith(next(first) + "\n"));
     assertEquals(JsonBoolean.FALSE, first.members().get("confirmed"));
     assertEquals("ae " + ADD + " --confirm " + fingerprint(first), next(first));
@@ -199,8 +201,28 @@ class WorldAssemblyChangeConformanceTest {
     CaseFiles.assertSameFiles(before, CaseFiles.read(root));
     Files.writeString(
         root.resolve("bay/guard.ae"), "protection guard { box = { min = [5,1,1] max = [5,1,1] } }");
-    report(next(preview).substring(3) + " --json", 1);
+    var changed = run(root, next(preview).substring(3), 1);
+    assertTrue(changed.out().contains("ae " + ADD + " --preview"), changed::printed);
     assertFalse(Files.exists(root.resolve("loft")));
+  }
+
+  @Test
+  void escapesTheRootAndRefusalInTextWhileRetainingTheExactJson() throws IOException {
+    var directory = root.resolve("line\tbreak");
+    Files.createDirectory(directory);
+    for (var name : List.of("world.ae", "bay", ".ae-world")) {
+      Files.move(root.resolve(name), directory.resolve(name));
+    }
+    var text = run(directory, ADD + " --preview", 0);
+    assertTrue(text.out().contains("line\\tbreak"), text::printed);
+    assertFalse(text.out().contains("line\tbreak"), text::printed);
+    var data = json.readTree(run(directory, ADD + " --preview --json", 0).out());
+    assertEquals(directory.toString(), data.path("preview").path("root").asText());
+    var confirmation = data.path("next").asText().substring(3);
+    run(directory, confirmation, 0);
+    var refusal = run(directory, DROP + " --preview", 1);
+    assertTrue(refusal.out().contains("line\\tbreak"), refusal::printed);
+    assertFalse(refusal.out().contains("line\tbreak"), refusal::printed);
   }
 
   @Test

@@ -46,6 +46,11 @@ final class EditorProjection {
 
   /// Projects a compile made with both stored files, judging its status from the compile alone.
   static EditorResult of(Planner.Compilation compilation) {
+    return of(compilation, null);
+  }
+
+  /// Shared planning retains the selected assembly's paths and local names.
+  static EditorResult of(Planner.Compilation compilation, @Nullable WorldView layout) {
     var selection =
         new StoredInputs.Selection(
             compilation
@@ -62,7 +67,7 @@ final class EditorProjection {
                         new Outcome.Done<>(
                             new StoredInputs.RegistryInput(
                                 stored.registryFile(), stored.registry())))));
-    return of(compilation, EditorStatus.planned(selection, compilation), selection, null);
+    return of(compilation, EditorStatus.planned(selection, compilation), selection, layout);
   }
 
   /// Projects a source-only compile: its findings, sources, bound elements and metadata, with no
