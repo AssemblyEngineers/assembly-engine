@@ -56,6 +56,8 @@ import org.assemblyengine.serve.ServeServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine.Help.Ansi;
 
@@ -1134,13 +1136,17 @@ class ServeCommandTest {
     return assertInstanceOf(JsonObject.class, message.members().get("result"), response);
   }
 
-  /// Fingerprints every site file so tool tests detect any workspace write.
+  /// Fingerprints every site file so tool tests detect any workspace write. A session's ledger is
+  /// recorded by its length, because Windows refuses to read it while the session holds its lock.
   private Map<String, String> siteContents() throws IOException {
     var contents = new TreeMap<String, String>();
     try (var paths = Files.walk(site)) {
       for (Path path : paths.filter(Files::isRegularFile).toList()) {
+        boolean ledger =
+            path.getParent().endsWith("jobs") && path.getFileName().toString().startsWith("serve-");
         contents.put(
-            site.relativize(path).toString(), Fingerprint.of(Files.readAllBytes(path)).text());
+            site.relativize(path).toString(),
+            ledger ? Files.size(path) + " bytes" : Fingerprint.of(Files.readAllBytes(path)).text());
       }
     }
     return contents;
@@ -1288,6 +1294,9 @@ class ServeCommandTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The test makes the jar unreadable with Unix file permissions.")
   void anUnreadableCapturedJarLeavesTheWorkerRunningWithNoRegistrations() throws Exception {
     var mapping = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.SOLVE);
     installHeaders("\"fixture.transport\"");
@@ -1766,6 +1775,7 @@ class ServeCommandTest {
 
   /// Starts the packaged CLI so each session owns its children and uses the real launch options.
   private Process startServeProcess(ProcessBuilder.Redirect error) throws IOException {
+    SourceLauncher.assumeRunnable();
     Path engine = Path.of(System.getProperty("assembly.fixtureRoot")).getParent().getParent();
     String modules =
         Stream.concat(

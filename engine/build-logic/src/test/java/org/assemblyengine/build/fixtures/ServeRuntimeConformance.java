@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DynamicTest;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -84,17 +85,27 @@ public final class ServeRuntimeConformance {
         Stream.of(
             DynamicTest.dynamicTest(
                 "engine event control",
-                () ->
-                    inTemporary(temporary ->
-                        SessionEffects.verifyEngineEvent(
-                            engine, temporary.resolve("site"), LspRuntimeConformance.TIMEOUT))),
+                () -> {
+                  assumeObservableEffects();
+                  inTemporary(temporary ->
+                      SessionEffects.verifyEngineEvent(
+                          engine, temporary.resolve("site"), LspRuntimeConformance.TIMEOUT));
+                }),
             DynamicTest.dynamicTest(
                 "child engine event control",
-                () ->
-                    inTemporary(temporary ->
-                        SessionEffects.verifyChildEngineEvent(
-                            engine, temporary.resolve("site"), LspRuntimeConformance.TIMEOUT))));
+                () -> {
+                  assumeObservableEffects();
+                  inTemporary(temporary ->
+                      SessionEffects.verifyChildEngineEvent(
+                          engine, temporary.resolve("site"), LspRuntimeConformance.TIMEOUT));
+                }));
     return Stream.of(lsp, sessions, help, effects).flatMap(tests -> tests);
+  }
+
+  private static void assumeObservableEffects() {
+    Assumptions.assumeTrue(
+        SessionEffects.observable(),
+        "The test observes file effects in the JDK's Unix file system.");
   }
 
   /// Exercises coordinated cleanup of a real child under the selected shutdown mode.

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.assemblyengine.canonical.json.CanonicalJson;
@@ -24,7 +23,7 @@ import org.junit.jupiter.api.Test;
 class InitializeTest {
   @Test
   void selectsTheSingleFolderAndPrefersUtf32() {
-    var folder = new JsonObject(Map.of("uri", new JsonString("file:///site/folder")));
+    var folder = new JsonObject(Map.of("uri", new JsonString(SiteFolder.URI + "/folder")));
     var general =
         new JsonObject(
             Map.of(
@@ -42,7 +41,7 @@ class InitializeTest {
 
     assertEquals(
         new Initialize.Selection(
-            Path.of("/site/folder"), Encoding.UTF32, EditorWorkspaceTest.PLAIN_CLIENT),
+            SiteFolder.PATH.resolve("folder"), Encoding.UTF32, EditorWorkspaceTest.PLAIN_CLIENT),
         Initialize.read(params).orElseThrow());
     assertEquals(
         new JsonString("utf-32"),
@@ -82,7 +81,7 @@ class InitializeTest {
         new JsonObject(Map.of("textDocument", new JsonObject(Map.of(capability, value))));
     var params =
         new JsonObject(
-            Map.of("rootUri", new JsonString("file:///site"), "capabilities", capabilities));
+            Map.of("rootUri", new JsonString(SiteFolder.URI), "capabilities", capabilities));
     return Initialize.read(params).orElseThrow().client().rename();
   }
 
@@ -92,17 +91,16 @@ class InitializeTest {
         new JsonObject(
             Map.of(
                 "rootUri",
-                new JsonString("file:///site"),
+                new JsonString(SiteFolder.URI),
                 "workspaceFolders",
                 new JsonArray(List.of())));
     var nonFile = new JsonObject(Map.of("rootUri", new JsonString("https://example.com/site")));
-    var root = new JsonObject(Map.of("rootUri", new JsonString("file:///site")));
+    var root = new JsonObject(Map.of("rootUri", new JsonString(SiteFolder.URI)));
 
     assertTrue(Initialize.read(empty).isEmpty());
     assertTrue(Initialize.read(nonFile).isEmpty());
     assertEquals(
-        new Initialize.Selection(
-            Path.of("/site"), Encoding.UTF16, EditorWorkspaceTest.PLAIN_CLIENT),
+        new Initialize.Selection(SiteFolder.PATH, Encoding.UTF16, EditorWorkspaceTest.PLAIN_CLIENT),
         Initialize.read(root).orElseThrow());
   }
 
@@ -128,7 +126,7 @@ class InitializeTest {
         new JsonObject(
             Map.of(
                 "rootUri",
-                new JsonString("file:///site"),
+                new JsonString(SiteFolder.URI),
                 "initializationOptions",
                 options,
                 "capabilities",
@@ -155,14 +153,14 @@ class InitializeTest {
         new JsonObject(
             Map.of(
                 "rootUri",
-                new JsonString("file:///site"),
+                new JsonString(SiteFolder.URI),
                 "capabilities",
                 new JsonObject(Map.of("textDocument", new JsonObject(Map.of("hover", hover))))));
     var badSelector =
         new JsonObject(
             Map.of(
                 "rootUri",
-                new JsonString("file:///site"),
+                new JsonString(SiteFolder.URI),
                 "initializationOptions",
                 new JsonObject(
                     Map.of(
@@ -180,9 +178,10 @@ class InitializeTest {
 
   @Test
   void retainsDotSegmentsThatMayFollowASymbolicLink() {
-    var root = new JsonObject(Map.of("rootUri", new JsonString("file:///site/link/../other")));
+    var root = new JsonObject(Map.of("rootUri", new JsonString(SiteFolder.URI + "/link/../other")));
 
-    assertEquals(Path.of("/site/link/../other"), Initialize.read(root).orElseThrow().site());
+    assertEquals(
+        SiteFolder.PATH.resolve("link/../other"), Initialize.read(root).orElseThrow().site());
   }
 
   @Test

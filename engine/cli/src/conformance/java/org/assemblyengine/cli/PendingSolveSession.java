@@ -122,6 +122,7 @@ final class PendingSolveSession implements AutoCloseable {
   /// Starts one of the packaged servers, `serve` or `lsp`, on a site.
   static PendingSolveSession start(String server, Path root, List<String> stored, Path error)
       throws Exception {
+    SourceLauncher.assumeRunnable();
     root = root.toRealPath();
     String modules =
         Stream.concat(

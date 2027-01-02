@@ -88,6 +88,7 @@ final class StopSubjectProcess implements AutoCloseable {
 
   /// Uses the packaged modules, excluding the test fixtures beside the production jars.
   private static ProcessBuilder command(Path root, List<String> arguments) {
+    SourceLauncher.assumeRunnable();
     String modules =
         Stream.concat(
                 MODULES.stream().map(name -> ENGINE.resolve(name + "/build/libs/" + name + ".jar")),
