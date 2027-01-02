@@ -3,6 +3,8 @@ package org.assemblyengine.engine.language;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
@@ -12,9 +14,21 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.jspecify.annotations.Nullable;
 
-/// Carry only the unresolved sums through calls. Defaults are checked separately so an explicit
+/// Carry only unresolved axes through calls. Defaults are checked separately so an explicit
 /// argument can still replace one when the definition is used.
 final class BoxConstraints {
+  /// An instance checks sized boxes during expansion, where the full origin chain is available.
+  enum Use {
+    DEFINITION,
+    INSTANCE
+  }
+
+  /// Each spelling has a different operation on its two operands.
+  private enum Form {
+    CORNERS,
+    SIZE
+  }
+
   /// A whole position input selects one coordinate when its value becomes available.
   private record Operand(
       SourceText source, Value value, int axis, boolean defaulted, @Nullable Origin call) {
@@ -42,6 +56,10 @@ final class BoxConstraints {
       }
       return resolve(call.definition(), call.defaults(), null);
     }
+
+    Origin mark(TemplateSources sources, String label) {
+      return new Origin(label, sources.range(source, value.offset()));
+    }
   }
 
   /// Keep written suppliers separate across a call, even when both scopes use the same name.
@@ -52,25 +70,31 @@ final class BoxConstraints {
       SourceText definition,
       Map<String, Value> defaults) {}
 
-  /// A low corner and a length on one axis, with each operand's supplying file.
-  private record Sum(Operand low, Operand length, int axis) {
-    Sum resolve(SourceText caller, Map<String, Value> arguments) {
-      return new Sum(
-          low.resolve(caller, arguments, null), length.resolve(caller, arguments, null), axis);
+  /// Each operand keeps its own file as a position or scalar passes through calls.
+  private record Axis(Operand low, Operand high, int axis) {
+    Axis resolve(SourceText caller, Map<String, Value> arguments) {
+      return new Axis(
+          low.resolve(caller, arguments, null), high.resolve(caller, arguments, null), axis);
+    }
+
+    Axis bind(Arguments call) {
+      return new Axis(low.bind(call), high.bind(call), axis);
     }
 
     boolean pending() {
-      return low.value() instanceof Placeholder || length.value() instanceof Placeholder;
+      return low.value() instanceof Placeholder || high.value() instanceof Placeholder;
+    }
+
+    /// A supplied argument takes precedence over a default, and a default over a literal.
+    boolean suppliedLow() {
+      return high.call() == null && (low.call() != null || (low.defaulted() && !high.defaulted()));
     }
 
     /// Type and positivity errors have already been diagnosed by the input checks.
-    void check(TemplateSources sources) {
-      if (low.value() instanceof IntegerValue start
-          && length.value() instanceof IntegerValue count) {
-        boolean at =
-            length.call() == null
-                && (low.call() != null || (low.defaulted() && !length.defaulted()));
-        var supplier = at ? low : length;
+    void checkSize(TemplateSources sources) {
+      if (low.value() instanceof IntegerValue start && high.value() instanceof IntegerValue count) {
+        boolean at = suppliedLow();
+        var supplier = at ? low : high;
         SizedBox.checkSum(
             start,
             count,
@@ -81,31 +105,73 @@ final class BoxConstraints {
             sources);
       }
     }
+
+    /// Link the coordinate that makes the box inverted to its call and the other corner.
+    boolean inverted(Axis before, String member, TemplateSources sources) {
+      if (!(low.value() instanceof IntegerValue min)
+          || !(high.value() instanceof IntegerValue max)
+          || !SizedBox.inverted(min, max)) return false;
+      // If one operand was already known, the other is the one that closed the comparison.
+      boolean minSupplied =
+          !(before.high().value() instanceof Placeholder)
+              || (before.low().value() instanceof Placeholder && suppliedLow());
+      var supplier = minSupplied ? low : high;
+      var marks = new ArrayList<Origin>();
+      marks.add(supplier.mark(sources, minSupplied ? "Box min" : "Box max"));
+      if (supplier.call() != null) marks.add(supplier.call());
+      marks.add(minSupplied ? high.mark(sources, "Box max") : low.mark(sources, "Box min"));
+      sources.named(Code.VALUE, Cause.INVERTED_BOX, member, marks);
+      return true;
+    }
   }
 
-  private final List<Sum> sums = new ArrayList<>();
+  /// Keep axes together so an inverted box has one finding even when several axes are reversed.
+  private record Constraint(String member, Form form, List<Axis> axes) {
+    void check(List<Axis> resolved, TemplateSources sources) {
+      for (int i = 0; i < resolved.size(); i++) {
+        var axis = resolved.get(i);
+        if (form == Form.SIZE) axis.checkSize(sources);
+        else if (axis.inverted(axes.get(i), member, sources)) return;
+      }
+    }
+  }
+
+  private final List<Constraint> constraints = new ArrayList<>();
+
+  boolean isEmpty() {
+    return constraints.isEmpty();
+  }
 
   /// Literal axes were already checked while reading the record.
-  void add(SourceText source, RecordValue record) {
-    var at = Shapes.only(record, "at").orElseThrow().value();
-    var size = Shapes.only(record, "size").orElseThrow().value();
+  void add(SourceText source, String member, RecordValue record) {
+    boolean sized = SizedBox.used(record);
+    var low = Shapes.only(record, sized ? "at" : "min").orElseThrow().value();
+    var high = Shapes.only(record, sized ? "size" : "max").orElseThrow().value();
+    var pending = new ArrayList<Axis>();
     for (int axis = 0; axis < SizedBox.AXES.size(); axis++) {
-      var sum = new Sum(Operand.of(source, at, axis), Operand.of(source, size, axis), axis);
-      if (sum.pending()) sums.add(sum);
+      var pair = new Axis(Operand.of(source, low, axis), Operand.of(source, high, axis), axis);
+      if (pair.pending()) pending.add(pair);
+    }
+    if (!pending.isEmpty()) {
+      constraints.add(new Constraint(member, sized ? Form.SIZE : Form.CORNERS, pending));
     }
   }
 
   /// Check the callee's supplied arguments and carry remaining constraints into the caller.
-  void inherit(BoxConstraints target, Arguments call, TemplateSources sources) {
-    for (var sum : target.sums) {
-      var resolved = new Sum(sum.low().bind(call), sum.length().bind(call), sum.axis());
-      if (resolved.pending()) sums.add(resolved);
-      else resolved.check(sources);
+  void inherit(BoxConstraints target, Arguments call, TemplateSources sources, Use use) {
+    for (var box : target.constraints) {
+      if (use == Use.INSTANCE && box.form() == Form.SIZE) continue;
+      var resolved = box.axes().stream().map(axis -> axis.bind(call)).toList();
+      box.check(resolved, sources);
+      var pending = resolved.stream().filter(Axis::pending).toList();
+      if (!pending.isEmpty()) constraints.add(new Constraint(box.member(), box.form(), pending));
     }
   }
 
   /// Check a definition's own defaults without replacing its reusable input references.
   void checkDefaults(SourceText source, Map<String, Value> defaults, TemplateSources sources) {
-    for (var sum : sums) sum.resolve(source, defaults).check(sources);
+    for (var box : constraints) {
+      box.check(box.axes().stream().map(axis -> axis.resolve(source, defaults)).toList(), sources);
+    }
   }
 }

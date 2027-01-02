@@ -7,3 +7,9 @@ template cells repeated { box = { max = [1, 1, 1] min = [0, 0, 0] max = [2, 2, 2
 template cells partial(x) { box = { min = [$x, 2, 0] max = [0, 1, 0] } }
 template pulse note {}
 template chime quiet { pulse low = note }
+template cells base(p) { box = { min = $p max = [0, 0, 0] } block = "minecraft:stone" }
+template cells bad = base(p = [1, 0, 0])
+template cells raised(p = [1, 2, 0]) { box = { min = $p max = [0, 0, 0] } block = "minecraft:stone" }
+template cells top(y) { box = { min = [0, 2, 0] max = [0, $y, 0] } block = "minecraft:stone" }
+template cells middle(n) = top(y = $n)
+template cells short(z = 1) = middle(n = $z)

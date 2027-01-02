@@ -255,8 +255,8 @@ final class TemplateInputs {
     }
   }
 
-  void box(RecordValue record) {
-    if (owner.definition()) boxes.add(owner.source(), record);
+  void box(String member, RecordValue record) {
+    if (owner.definition()) boxes.add(owner.source(), member, record);
   }
 
   /// Check defaults only after collecting all direct and forwarded requirements.
@@ -357,7 +357,7 @@ final class TemplateInputs {
             target.declaration(input.declaration));
       }
     }
-    if (owner.definition()) {
+    if (!target.boxes.isEmpty()) {
       var arguments =
           new BoxConstraints.Arguments(
               owner.source(),
@@ -365,7 +365,8 @@ final class TemplateInputs {
               values,
               target.owner.source(),
               target.defaults);
-      boxes.inherit(target.boxes, arguments, sources);
+      var use = owner.definition() ? BoxConstraints.Use.DEFINITION : BoxConstraints.Use.INSTANCE;
+      boxes.inherit(target.boxes, arguments, sources, use);
     }
   }
 

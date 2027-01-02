@@ -62,12 +62,17 @@ final class SizedBox {
     for (int i = 0; i < AXES.size(); i++) {
       if (pair.low().get(i) instanceof IntegerValue min
           && pair.high().get(i) instanceof IntegerValue max
-          && Long.parseLong(min.text()) > Long.parseLong(max.text())) {
+          && inverted(min, max)) {
         sources.named(
             Code.VALUE, Cause.INVERTED_BOX, box.text(), List.of(sources.mark(source, box, "Box")));
         return;
       }
     }
+  }
+
+  /// Compare inclusive corners directly, including opposite ends of the integer range.
+  static boolean inverted(IntegerValue min, IntegerValue max) {
+    return Long.parseLong(min.text()) > Long.parseLong(max.text());
   }
 
   /// Ordinary fields have a local range. Expanded fields carry the range from their supplier.
