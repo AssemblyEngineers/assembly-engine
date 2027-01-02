@@ -103,6 +103,7 @@ final class BoxEdits {
     return Math.incrementExact(Math.subtractExact(high, low));
   }
 
+  /// Write the coordinates in the language's x, y, z order.
   private static ListValue position(Position point) {
     return new ListValue(
         0,

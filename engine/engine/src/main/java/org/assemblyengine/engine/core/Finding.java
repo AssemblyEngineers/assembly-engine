@@ -238,7 +238,12 @@ public sealed interface Finding {
           || code == Code.COMPONENT_REMOVAL
           || (code == Code.LOCK_COMPONENT && componentCause(cause))
           || (code == Code.REGISTRATION && ASPECT_CAUSES.contains(cause))
-          || code == Code.PHYSICAL_UNCARRIED_SPAN
+          || carriesCellReason(code);
+    }
+
+    /// These findings identify a span or the elements involved in a cell claim.
+    private static boolean carriesCellReason(Code code) {
+      return code == Code.PHYSICAL_UNCARRIED_SPAN
           || code == Code.PHYSICAL_EMPTY_SPAN
           || code == Code.PHYSICAL_SHARED_STRETCH
           || code == Code.TAKEN_FROM_SOLVED
