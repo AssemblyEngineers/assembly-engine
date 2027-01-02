@@ -47,7 +47,10 @@ import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.conversion.Conversion;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.conversion.evidence.SiteInventory;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorInputs;
@@ -212,10 +215,15 @@ class SharedPlanningTest {
     var snapshotPrefix = new DigestPrefix(snapshot.digits().substring(0, 12));
     var registryPrefix = new DigestPrefix(registry.digits().substring(0, 12));
     var stage = OptionalInt.of(1);
+    var before = SiteInventory.converted(acting).entries();
     var preview =
         assertInstanceOf(
             SharedPlanning.Preview.class,
             SharedPlanning.preview(planner, snapshotPrefix, registryPrefix, stage));
+    assertEquals(before, SiteInventory.converted(acting).entries());
+    assertEquals(
+        "ae plan --assembly amber --snapshot <hash> --registry <hash> --stage 1",
+        preview.review().next());
     var original = planner.planShared(snapshot, registry, 1).files();
     assertEquals(original.planId(), preview.planId());
     assertFalse(Files.exists(root.resolve(".ae-world/plans")));
@@ -264,6 +272,12 @@ class SharedPlanningTest {
   @Test
   void reportsTheOriginalRefusalBeforePublication() throws IOException {
     write("amber/dabs.ae", "cells amber.b {");
+    var before = SiteInventory.converted(acting).entries();
+    var preview =
+        assertInstanceOf(
+            SharedPlanning.Refused.class,
+            SharedPlanning.preview(planner, snapshot, registry, OptionalInt.empty()));
+    assertEquals(before, SiteInventory.converted(acting).entries());
     var refusal =
         assertInstanceOf(
             SharedPlanning.Refused.class,
@@ -276,8 +290,35 @@ class SharedPlanningTest {
                   throw new AssertionError("A refused design cannot publish.");
                 }));
     assertFalse(refusal.findings().isEmpty());
+    assertEquals(preview.findings(), refusal.findings());
     assertTrue(refusal.message().contains("amber"));
     assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+
+  /// The same header diagnostic must survive each command's locked reopen.
+  @Test
+  void reportsInvalidHeadersAndReceiptEntries() throws IOException {
+    var id = publish();
+    var stage = OptionalInt.empty();
+    write("amber/assembly.ae", "assembly amber {");
+    var invalid = assertThrows(WorldView.Invalid.class, () -> OpenedWorld.readAll(root));
+    var preview =
+        assertInstanceOf(
+            SharedPlanning.Refused.class,
+            SharedPlanning.preview(planner, snapshot, registry, stage));
+    assertEquals(List.of(invalid.finding().orElseThrow()), preview.findings());
+    assertTrue(preview.message().contains("amber/assembly.ae"));
+    assertEquals(preview, SharedPlanning.publish(planner, snapshot, registry, stage, () -> {}));
+    assertEquals(preview, SharedPlanning.check(acting, id, stage));
+    header("amber", 0, 0);
+    write(".ae-world/history/entries/notes.txt", "notes");
+    var history =
+        assertInstanceOf(
+            SharedPlanning.Refused.class,
+            SharedPlanning.preview(planner, snapshot, registry, stage));
+    assertTrue(history.message().contains(".ae-world/history/entries/notes.txt"));
+    assertEquals(history, SharedPlanning.publish(planner, snapshot, registry, stage, () -> {}));
+    assertEquals(history, SharedPlanning.check(acting, id, stage));
   }
 
   /// A finished foreign design can win without supplying the block to place.
@@ -3375,6 +3416,14 @@ class SharedPlanningTest {
             ClaimDesign.Refusal.class,
             () -> planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM));
     assertTrue(refusal.getMessage().contains("AE5260"), refusal.getMessage());
+    var reported =
+        assertInstanceOf(
+            SharedPlanning.Refused.class,
+            SharedPlanning.publish(planner, snapshot, registry, OptionalInt.of(1), () -> {}));
+    var finding = assertInstanceOf(Finding.Named.class, reported.findings().getFirst());
+    assertEquals(Code.PLAN_STAGE, finding.code());
+    assertEquals(Cause.UNIT_CELLS, finding.cause());
+    assertEquals("1", finding.name());
     assertFalse(Files.exists(root.resolve(".ae-world/plans")));
   }
 
@@ -5176,6 +5225,15 @@ class SharedPlanningTest {
     Files.delete(root.resolve("blue/data/solved/front.solved"));
     var missing = assertThrows(ClaimDesign.Refusal.class, this::plan);
     assertTrue(missing.getMessage().contains("AE4403 blue"), missing.getMessage());
+    // A named file in the reserved directory fails during binding, before lowering.
+    var design = Files.readString(root.resolve("blue/pane.ae"));
+    write("blue/pane.ae", design.replace("pane.txt", "solved/missing.txt"));
+    var reported =
+        assertInstanceOf(
+            SharedPlanning.Refused.class,
+            SharedPlanning.preview(planner, snapshot, registry, OptionalInt.empty()));
+    assertTrue(reported.message().contains("AE4403 blue"), reported.message());
+    assertTrue(reported.findings().stream().anyMatch(f -> f.code() == Code.DATA_FILE));
   }
 
   /// The comparison can run only in a settled world and has no publication authority.

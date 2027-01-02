@@ -112,7 +112,7 @@ final class ActivationPublication {
             StoreLocks.publicationLockAbsent(opened) ? null : StoreLocks.readPublication(opened)) {
       var result = read.call();
       for (var path : missing) {
-        if (!absent(path)) throw new Refusal("AE4407 A writer started during activation preview.");
+        if (!absent(path)) throw new Refusal("AE4407 A writer started during preview.");
       }
       return result;
     }

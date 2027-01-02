@@ -146,6 +146,12 @@ public record ClaimDesign(
 
   /// Keep the exact element or file that needs solving alongside its assembly.
   public static Refusal missingSolution(OpenedWorld view, String instruction) {
+    return missingSolution(view, instruction, List.of());
+  }
+
+  /// Retain the underlying data findings when a reserved solution file is missing.
+  public static Refusal missingSolution(
+      OpenedWorld view, String instruction, List<Finding> findings) {
     var code = "AE4403";
     return new Refusal(
         code
@@ -155,6 +161,7 @@ public record ClaimDesign(
             + instruction
             + " Run ae solve --assembly "
             + view.assembly()
-            + " --stale.");
+            + " --stale.",
+        findings);
   }
 }

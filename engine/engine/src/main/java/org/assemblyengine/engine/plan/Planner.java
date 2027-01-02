@@ -309,8 +309,10 @@ public final class Planner {
       for (var finding : refused.findings()) {
         if (finding.code() == Code.DATA_FILE
             && finding instanceof Finding.Named named
-            && SolvedFiles.reserved(named.name())) {
-          throw ClaimDesign.missingSolution(view, "Solve the elements using " + named.name() + ".");
+            && (SolvedFiles.reserved(named.name())
+                || SolvedFiles.reserved("data/" + named.name()))) {
+          throw ClaimDesign.missingSolution(
+              view, "Solve the elements using " + named.name() + ".", refused.findings());
         }
       }
       throw unproved(view, refused);
@@ -503,25 +505,45 @@ public final class Planner {
     T finish(SharedPlan comparison) throws IOException;
   }
 
-  /// Keep publication outside the history cache so reuse always sees the stored files.
-  private <T> T lockedShared(
-      DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage, ComparisonWork<T> work)
+  /// A preview must not create first locks. Recheck their absence after the comparison.
+  SharedPlan previewShared(DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage)
       throws IOException {
+    var opened = sharedAssembly();
+    requireShared(opened);
+    return ActivationPublication.previewRead(
+        opened,
+        () ->
+            reopenShared(
+                opened, comparisonWork(snapshot, registry, stage, comparison -> comparison)));
+  }
+
+  /// Only a shared world can supply the assembly selected by the caller.
+  private OpenedWorld sharedAssembly() throws ClaimDesign.Refusal {
     if (!(layout instanceof OpenedWorld opened)) {
       throw new ClaimDesign.Refusal(
           "AE4407 Expected an assembly in a world with multiple assemblies.");
     }
-    return withSharedLocks(
-        opened,
-        (views, acting) -> {
-          var planner =
-              new Planner(
-                  acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
-          var comparison =
-              HistoryReads.planning(
-                  acting, () -> planner.compileShared(views, acting, snapshot, registry, stage));
-          return work.finish(comparison);
-        });
+    return opened;
+  }
+
+  /// Keep publication outside the history cache so reuse always sees the stored files.
+  private <T> T lockedShared(
+      DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage, ComparisonWork<T> work)
+      throws IOException {
+    return withSharedLocks(sharedAssembly(), comparisonWork(snapshot, registry, stage, work));
+  }
+
+  /// Preview and publication compile the same inputs under their respective locks.
+  private <T> SharedWork<T> comparisonWork(
+      DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage, ComparisonWork<T> work) {
+    return (views, acting) -> {
+      var planner =
+          new Planner(acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
+      var comparison =
+          HistoryReads.planning(
+              acting, () -> planner.compileShared(views, acting, snapshot, registry, stage));
+      return work.finish(comparison);
+    };
   }
 
   /// Recheck the directory before trusting its sibling. Only the checked rows select candidates.
@@ -685,10 +707,7 @@ public final class Planner {
 
   /// Reopen all headers under the world lock before pinning this assembly's inputs.
   private static <T> T withSharedLocks(OpenedWorld opened, SharedWork<T> work) throws IOException {
-    if (!opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
-      throw new ClaimDesign.Refusal(
-          "AE4407 Expected an assembly in a world with multiple assemblies.");
-    }
+    requireShared(opened);
     try (var _ = IndexFiles.planningLock(opened)) {
       return withSharedWorld(opened, work);
     }
@@ -696,6 +715,25 @@ public final class Planner {
 
   /// Select a fresh view under the caller's exclusive world lock.
   private static <T> T withSharedWorld(OpenedWorld opened, SharedWork<T> work) throws IOException {
+    return reopenShared(
+        opened,
+        (views, acting) -> {
+          try (var _ = StoreLocks.sharedPlan(acting)) {
+            return work.run(views, acting);
+          }
+        });
+  }
+
+  /// Refuse the wrong format before acquiring a writer lock.
+  private static void requireShared(OpenedWorld opened) throws ClaimDesign.Refusal {
+    if (!opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new ClaimDesign.Refusal(
+          "AE4407 Expected an assembly in a world with multiple assemblies.");
+    }
+  }
+
+  /// Reopen the inventory inside the caller's lock interval before using the selected assembly.
+  private static <T> T reopenShared(OpenedWorld opened, SharedWork<T> work) throws IOException {
     var views = OpenedWorld.readAll(opened.root());
     var acting =
         views.stream()
@@ -708,9 +746,7 @@ public final class Planner {
         || !acting.dimension().equals(opened.dimension())) {
       throw new ClaimDesign.Refusal("AE4407 The world changed. Reopen " + acting.assembly() + ".");
     }
-    try (var _ = StoreLocks.sharedPlan(acting)) {
-      return work.run(views, acting);
-    }
+    return work.run(views, acting);
   }
 
   /// A plan check and a new comparison both need a settled world. During compilation the receipt
@@ -806,7 +842,7 @@ public final class Planner {
         var split = Staging.split(stage.getAsInt(), units);
         if (split instanceof Outcome.Refused<Staging> refused) {
           var finding = refused.findings().getFirst();
-          throw new ClaimDesign.Refusal("AE5260 " + finding.message());
+          throw new ClaimDesign.Refusal("AE5260 " + finding.message(), refused.findings());
         }
         claims = claims.staged(((Outcome.Done<Staging>) split).value(), units, stored.registry());
       }

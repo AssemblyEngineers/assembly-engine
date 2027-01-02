@@ -9,8 +9,10 @@ import java.util.SortedMap;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.AssemblyCommands;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Result;
@@ -61,17 +63,12 @@ final class SharedPlanning {
   static Response preview(
       Planner planner, DigestPrefix snapshot, DigestPrefix registry, OptionalInt stage)
       throws IOException {
-    try {
-      var comparison =
-          stage.isPresent()
-              ? planner.planShared(snapshot, registry, stage.getAsInt())
-              : planner.planShared(snapshot, registry);
+    return respond(() -> {
+      var comparison = planner.previewShared(snapshot, registry, stage);
       var files = comparison.files();
-      var next = AssemblyCommands.plan(comparison.claims().acting().assembly());
+      var next = planCommand(comparison, stage);
       return new Preview(files.planId(), files.findings(), review(comparison, next));
-    } catch (ClaimDesign.Refusal refusal) {
-      return refused(refusal);
-    }
+    });
   }
 
   /// Use the published ID only after the checked comparison has been installed or renewed.
@@ -82,24 +79,19 @@ final class SharedPlanning {
       OptionalInt stage,
       Runnable beforeWrite)
       throws IOException {
-    try {
+    return respond(() -> {
       var published =
           planner.publishShared(snapshot, registry, stage, beforeWrite, FileDurability.SYSTEM);
       var plan = published.plan();
       var comparison = published.comparison();
-      var next =
-          comparison.blocking()
-              ? AssemblyCommands.plan(comparison.claims().acting().assembly())
-              : apply(plan.planId());
+      var next = comparison.blocking() ? planCommand(comparison, stage) : apply(plan.planId());
       return new Published(plan, review(comparison, next));
-    } catch (ClaimDesign.Refusal refusal) {
-      return refused(refusal);
-    }
+    });
   }
 
   /// Check the directory and coverage, or also check the selected request against current history.
   static Response check(OpenedWorld world, String id, OptionalInt stage) throws IOException {
-    try {
+    return respond(() -> {
       var checked =
           stage.isPresent()
               ? Planner.preflightShared(world, id, stage.getAsInt())
@@ -107,13 +99,28 @@ final class SharedPlanning {
       var plan = checked.plan();
       var next = plan.blocking() ? AssemblyCommands.plan(world.assembly()) : apply(plan.planId());
       return new Checked(plan, next);
+    });
+  }
+
+  /// A failed header or receipt check is a refusal. Unrelated I/O errors still propagate.
+  private static Response respond(ScopedValue.CallableOp<Response, IOException> operation)
+      throws IOException {
+    try {
+      return operation.call();
     } catch (ClaimDesign.Refusal refusal) {
-      return refused(refusal);
+      return new Refused(Objects.requireNonNull(refusal.getMessage()), refusal.findings());
+    } catch (WorldView.Invalid invalid) {
+      return new Refused(
+          invalid.path() + " " + invalid.getMessage(), invalid.finding().stream().toList());
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      return new Refused(invalid.reason(), List.of());
     }
   }
 
-  private static Refused refused(ClaimDesign.Refusal refusal) {
-    return new Refused(Objects.requireNonNull(refusal.getMessage()), refusal.findings());
+  /// The stage limit affects the prospective plan ID.
+  private static String planCommand(Planner.SharedPlan comparison, OptionalInt stage) {
+    var command = AssemblyCommands.plan(comparison.claims().acting().assembly());
+    return stage.isPresent() ? command + " --stage " + stage.getAsInt() : command;
   }
 
   /// A support read repeated in a later stage must not duplicate a proposed change.
