@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -152,6 +153,73 @@ class ActivationHeadsTest {
 
   private Path source(String path) {
     return stage.resolve(Fingerprint.of(new JsonString(path)).digits());
+  }
+
+  @Test
+  void reportsCompletionOnlyAfterTheMarkerRemovalIsDurable() throws IOException {
+    var preview = publication.preview(world, addition);
+    var stopped =
+        new ActivationPublication(
+            root,
+            (path, channel) -> {
+              if (path.equals(world.store()) && Files.exists(marker)) {
+                throw new IOException("Interrupted");
+              }
+              FileDurability.SYSTEM.force(path, channel);
+            });
+    var events = new ArrayList<Integer>();
+    assertThrows(
+        IOException.class,
+        () ->
+            stopped.confirm(
+                world,
+                addition,
+                preview::equals,
+                (done, total) -> {
+                  assertTrue(done < total);
+                  events.add(done);
+                }));
+    assertEquals(9, events.size());
+    assertTrue(Files.exists(marker));
+    events.clear();
+    assertTrue(
+        publication.recover((done, total) -> {
+          assertEquals(5, total);
+          assertEquals(done < total, Files.exists(marker));
+          events.add(done);
+        }));
+    assertEquals(List.of(1, 2, 3, 4, 5), events);
+    assertFalse(publication.recover((done, _) -> events.add(done)));
+    assertEquals(5, events.size());
+  }
+
+  @Test
+  void refusesToReportCompletionWhenTheLastDirectoryForceFails() throws IOException {
+    var preview = publication.preview(world, addition);
+    var stopped =
+        new ActivationPublication(
+            root,
+            (path, channel) -> {
+              if (path.equals(world.store())
+                  && Files.exists(root.resolve("loft/assembly.ae"))
+                  && !Files.exists(marker)) {
+                throw new IOException("Interrupted");
+              }
+              FileDurability.SYSTEM.force(path, channel);
+            });
+    var events = new ArrayList<Integer>();
+    assertThrows(
+        IOException.class,
+        () ->
+            stopped.confirm(
+                world,
+                addition,
+                preview::equals,
+                (done, total) -> {
+                  assertTrue(done < total);
+                  events.add(done);
+                }));
+    assertEquals(11, events.size());
   }
 
   @Test

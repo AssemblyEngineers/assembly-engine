@@ -17,6 +17,7 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.language.Headers;
@@ -56,16 +57,24 @@ final class AddAssembly {
   }
 
   static Report preview(OpenedWorld world, Headers.Assembly added) throws IOException {
-    return new AddAssembly(world, added).run(null);
+    return new AddAssembly(world, added).run(null, (_, _) -> {});
   }
 
   static Report confirm(OpenedWorld world, Headers.Assembly added, Fingerprint fingerprint)
       throws IOException {
-    return new AddAssembly(world, added).run(Objects.requireNonNull(fingerprint));
+    return confirm(world, added, fingerprint, (_, _) -> {});
+  }
+
+  /// Only the first addition has an activation to report.
+  static Report confirm(
+      OpenedWorld world, Headers.Assembly added, Fingerprint fingerprint, Progress progress)
+      throws IOException {
+    return new AddAssembly(world, added)
+        .run(Objects.requireNonNull(fingerprint), Objects.requireNonNull(progress));
   }
 
   /// The first addition commits a durable decision. A later addition only publishes a directory.
-  private Report run(@Nullable Fingerprint confirmation) throws IOException {
+  private Report run(@Nullable Fingerprint confirmation, Progress progress) throws IOException {
     try {
       // Reject stale declarations before the writer locks check their own access rules.
       SharedPublication.reopen(world);
@@ -79,7 +88,10 @@ final class AddAssembly {
           confirmation == null
               ? publication.preview(world, added)
               : publication.confirm(
-                  world, added, preview -> Fingerprint.of(first(preview)).equals(confirmation));
+                  world,
+                  added,
+                  preview -> Fingerprint.of(first(preview)).equals(confirmation),
+                  progress);
       return report(first(checked), confirmation == null ? Mode.PREVIEW : Mode.CONFIRM);
     } catch (Refusal invalid) {
       return refused(Objects.requireNonNull(invalid.getMessage()));
