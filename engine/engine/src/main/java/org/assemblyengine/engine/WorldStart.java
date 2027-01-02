@@ -29,7 +29,7 @@ public sealed interface WorldStart {
   /// Looks at the world that encloses the folder.
   static WorldStart of(Path directory) {
     try {
-      if (!OpenedWorld.isEnclosed(directory)) return new None();
+      if (OpenedWorld.enclosingRoot(directory).isEmpty()) return new None();
       OpenedWorld world = OpenedWorld.discover(directory);
       return new Opened(
           world.world(),
