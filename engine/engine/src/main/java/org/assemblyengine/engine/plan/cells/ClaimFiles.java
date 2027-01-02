@@ -39,7 +39,7 @@ final class ClaimFiles {
   private static final List<String> PLAN =
       List.of("format", "features", "world", "assembly", "dimension", "rows");
   private static final List<String> RECEIPT =
-      List.of("format", "features", "world", "assembly", "dimension", "roles", "rows");
+      List.of("format", "features", "world", "assembly", "dimension", "roles", "rows", "states");
   private static final List<String> CHUNK =
       List.of("format", "features", "world", "dimension", "rows");
   private static final List<String> CLASSES =
@@ -100,7 +100,7 @@ final class ClaimFiles {
     var fields = identity.fields();
     fields.put("assembly", string(ElementScope.of(assembly).assembly()));
     var json = new ClaimJson(roles);
-    fields.put("rows", array(checkHistory(rows), json::history));
+    PackedReceiptRows.write(fields, json, checkHistory(rows));
     var declarations = new LinkedHashMap<String, JsonValue>();
     json.usedRoles().forEach((name, role) -> declarations.put(name, declaration(role)));
     fields.put("roles", new JsonObject(declarations));
@@ -193,9 +193,7 @@ final class ClaimFiles {
       local.put(name, role);
     });
     var json = new ClaimJson(local);
-    var rows =
-        root.build(() ->
-            checkHistory(root.member("rows").array().stream().map(json::readHistory).toList()));
+    var rows = root.build(() -> checkHistory(PackedReceiptRows.read(root, json)));
     if (!local.equals(json.usedRoles()))
       throw root.member("roles").mismatch("must contain only referenced roles");
     return new Receipt(local, rows);
@@ -373,7 +371,7 @@ final class ClaimFiles {
     return ordered(rows, HistoryRow::at);
   }
 
-  /// Acceptance rows use the same recorded states as receipts, with roles supplied by the index.
+  /// Acceptance rows keep the full logical states, with roles supplied by the index.
   static JsonArray acceptance(Map<String, Role> roles, List<HistoryRow> rows) {
     return array(checkHistory(rows), new ClaimJson(roles)::history);
   }

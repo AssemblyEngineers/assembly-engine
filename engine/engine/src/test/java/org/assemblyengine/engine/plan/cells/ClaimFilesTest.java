@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.ChunkRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
@@ -62,6 +63,94 @@ class ClaimFilesTest {
     assertArrayEquals(bytes(0), ClaimFiles.writePlan(WORLD, "amber", ROLES, plan));
     assertArrayEquals(bytes(1), ClaimFiles.writeReceipt(WORLD, "amber", ROLES, receipt));
     assertArrayEquals(bytes(2), ClaimFiles.writeChunk(WORLD, ROLES, chunk));
+  }
+
+  /// The same state can occur on opposite sides of different rows with a different self position.
+  @Test
+  void assignsReceiptLocalIdsInFirstUseOrderAndExpandsEachSingletonAtItsOwnCell() {
+    var first = files.get(1);
+    var next =
+        first.replace(FIRST, "r-000000000002").replace("minecraft:dirt", "minecraft:grass_block");
+    var before = receipt(first).getFirst().after();
+    var after = receipt(next).getFirst().after();
+    var other = receipt(first.replace("[1,1,1,0,1]", "[2,1,1,0,1]")).getFirst();
+    var rows = List.of(new HistoryRow(P, before, after), other);
+    var encoded = ClaimFiles.writeReceipt(WORLD, "amber", ROLES, rows);
+    var state = firstState(first);
+    var expected =
+        first
+            .replace("[1,1,1,0,1]", "[1,1,1,1,2],[2,1,1,0,1]")
+            .replace(state, state + "," + firstState(next));
+    assertArrayEquals(expected.getBytes(UTF_8), encoded);
+    assertEquals(rows, receipt(expected));
+    assertArrayEquals(encoded, ClaimFiles.writeReceipt(WORLD, "amber", ROLES, rows));
+    var inverse = ClaimFiles.readForRecovery(WORLD, "amber", ROLES, encoded).inverse(Set.of());
+    var reversed = ClaimFiles.writeReceipt(WORLD, "amber", inverse.roles(), inverse.rows());
+    assertEquals(
+        List.of(rows.getFirst().reversed(), other.reversed()),
+        receipt(new String(reversed, UTF_8)));
+    var empty =
+        first
+            .replace("[1,1,1,0,1]", "")
+            .replace(state, "")
+            .replace("\"test:soil\":{\"class\":\"earth\",\"scoped\":false}", "");
+    assertArrayEquals(
+        empty.getBytes(UTF_8), ClaimFiles.writeReceipt(WORLD, "amber", ROLES, List.of()));
+    assertEquals(List.of(), receipt(empty));
+  }
+
+  /// Sharing a table entry cannot extend a multi-cell unit beyond its listed positions.
+  @Test
+  void keepsAbsoluteUnitsAndChecksMembershipAtEveryUse() {
+    var text =
+        files
+            .get(1)
+            .replace("[1,1,1,0,1]", "[1,1,1,0,1],[2,1,1,0,1]")
+            .replace("\"unit\":null", "\"unit\":[[1,1,1],[2,1,1]]");
+    var rows = receipt(text);
+    assertArrayEquals(text.getBytes(UTF_8), ClaimFiles.writeReceipt(WORLD, "amber", ROLES, rows));
+    assertEquals(rows.getFirst().after(), rows.getLast().after());
+    refuses(() -> receipt(text.replace("[2,1,1,0,1]", "[3,1,1,0,1]")));
+    refuses(() -> receipt(text.replace("[[1,1,1],[2,1,1]]", "[[2,1,1],[1,1,1]]")));
+  }
+
+  /// Each mutation leaves the surrounding evidence intact to exercise the packed reader.
+  @Test
+  void rejectsMalformedPackedRowsAndNoncanonicalTables() {
+    var text = files.get(1);
+    var tuple = "[1,1,1,0,1]";
+    for (var bad :
+        List.of(
+            "[1,1,1,0]",
+            "[1,1,1,0,1,0]",
+            "[1,1,null,0,1]",
+            "[1,1,1,0,true]",
+            "[1,1,1,-1,1]",
+            "[1,1,1,0,2]",
+            "[1,1,1,0,4294967297]",
+            "[1,1,1,0,0]",
+            "[1,1,1,1,1]",
+            "[1,1,1,0,1],[1,1,1,1,0]",
+            "[1,1,1,0,1],[0,1,1,0,1]",
+            "{\"after\":null,\"at\":[1,1,1],\"before\":null}")) {
+      refuses(() -> receipt(text.replace(tuple, bad)));
+    }
+    var state = firstState(text);
+    var two = text.replace(state, state + "," + state.replace(FIRST, "r-000000000002"));
+    refuses(() -> receipt(two));
+    refuses(() -> receipt(two.replace(tuple, "[1,1,1,2,1]")));
+    refuses(() -> receipt(text.replace(state, state + "," + state).replace(tuple, "[1,1,1,1,2]")));
+    refuses(() -> receipt(text.replace("\"unit\":null", "\"unit\":[[1,1,1]]")));
+    refuses(() -> receipt(text.replace("\"unit\":null", "\"unit\":[]")));
+    refuses(() -> receipt(text.replace("\"states\":[" + state + "],", "")));
+    refuses(() -> receipt(text.replace(state, "null")));
+    refuses(() -> receipt(text.replace("\"source\":\"" + FIRST + "\"", "\"source\":null")));
+    refuses(() -> chunk(files.get(2).replace("\"unit\":[[1,1,1]]", "\"unit\":null")));
+    refuses(() -> plan(files.get(0).replace("\"unit\":[[1,1,1]]", "\"unit\":null")));
+  }
+
+  private static String firstState(String receipt) {
+    return receipt.substring(receipt.indexOf("{\"claims\""), receipt.indexOf("],\"world\""));
   }
 
   /// A rule can refer to the same support as a physical requirement.

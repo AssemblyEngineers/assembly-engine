@@ -30,6 +30,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
@@ -2740,8 +2741,9 @@ class SharedPlanningTest {
     var claims = fields(directory.resolve("claims.json"));
     var rows = ((JsonArray) claims.get("rows")).elements();
     assertEquals(1, rows.size());
-    var row = ((JsonObject) rows.getFirst()).members();
-    var after = ((JsonObject) row.get("after")).members();
+    var tuple = ((JsonArray) rows.getFirst()).elements();
+    assertEquals(List.of(JsonInteger.of(0), JsonInteger.of(1)), tuple.subList(3, 5));
+    var after = ((JsonObject) ((JsonArray) claims.get("states")).elements().getFirst()).members();
     var claim = ((JsonArray) after.get("claims")).elements().getFirst();
     assertEquals(new JsonString(receipt.id()), ((JsonObject) claim).members().get("source"));
     assertEquals(1, ((JsonObject) claims.get("roles")).members().size());
@@ -2839,6 +2841,7 @@ class SharedPlanningTest {
     var evidence =
         fields(root.resolve(store.directory()).resolve(receipt.id()).resolve("claims.json"));
     var rows = ((JsonArray) evidence.remove("rows")).elements();
+    var states = (JsonArray) evidence.remove("states");
     evidence.remove("assembly");
     evidence.remove("roles");
     var manifest = directory.resolve("manifest.json");
@@ -2850,19 +2853,16 @@ class SharedPlanningTest {
       companions.putAll(previous.manifest().claims().orElseThrow());
     }
     for (var value : rows) {
-      var row = ((JsonObject) value).members();
-      var at = ((JsonArray) row.get("at")).elements();
-      var position = Coordinates.toSync(new Position(((JsonInteger) at.getFirst()).value(), 1, 1));
+      var tuple = ((JsonArray) value).elements();
+      var position =
+          Coordinates.toSync(new Position(((JsonInteger) tuple.getFirst()).value(), 1, 1));
       var chunk = Chunk.of(acting.dimension(), position);
       var file = directory.resolve(chunk.path());
       var companion = directory.resolve(chunk.claimsPath());
       Files.createDirectories(file.getParent());
       var live = IndexRecord.live(position, 1, 1, 1);
       if (receipt.number() == 1) {
-        evidence.put(
-            "rows",
-            new JsonArray(
-                List.of(new JsonObject(Map.of("at", row.get("at"), "state", row.get("after"))))));
+        evidence.put("rows", firstApplyChunkRow(tuple, states));
         Files.write(companion, CanonicalJson.write(new JsonObject(evidence)));
         companions.put(chunk.claimsPath(), fingerprint(companion).value());
       } else {
@@ -3046,19 +3046,11 @@ class SharedPlanningTest {
     var first = "r-000000000001";
     var inverse = "r-000000000002";
     var evidence = firstStageEvidence(comparison, first);
-    var row = ((JsonObject) ((JsonArray) evidence.get("rows")).elements().getFirst()).members();
-    evidence.put(
-        "rows",
-        new JsonArray(
-            List.of(
-                new JsonObject(
-                    Map.of(
-                        "at",
-                        row.get("at"),
-                        "before",
-                        row.get("after"),
-                        "after",
-                        row.get("before"))))));
+    var row = (JsonArray) ((JsonArray) evidence.get("rows")).elements().getFirst();
+    var reversed = new ArrayList<>(row.elements().subList(0, 3));
+    reversed.add(JsonInteger.of(1));
+    reversed.add(JsonInteger.of(0));
+    evidence.put("rows", new JsonArray(List.of(new JsonArray(reversed))));
     var metadata = new TreeMap<String, JsonValue>();
     metadata.put("kind", new JsonString("rollback"));
     metadata.put("rolls_back", new JsonString(first));
@@ -3141,17 +3133,13 @@ class SharedPlanningTest {
     var claims = (JsonArray) after.get("claims");
     var claim = new TreeMap<>(((JsonObject) claims.elements().getFirst()).members());
     claim.put("source", new JsonString(id));
+    claim.put("unit", JsonNull.NULL);
     after.put("claims", new JsonArray(List.of(new JsonObject(claim))));
-    var changed =
-        new JsonObject(
-            Map.of(
-                "at",
-                first.get("at"),
-                "before",
-                first.get("before"),
-                "after",
-                new JsonObject(after)));
-    evidence.put("rows", new JsonArray(List.of(changed)));
+    var tuple = new ArrayList<>(((JsonArray) first.get("at")).elements());
+    tuple.add(JsonInteger.of(0));
+    tuple.add(JsonInteger.of(1));
+    evidence.put("rows", new JsonArray(List.of(new JsonArray(tuple))));
+    evidence.put("states", new JsonArray(List.of(new JsonObject(after))));
     var manifest = PlanFiles.withoutInfo(files.get("manifest.json")).orElseThrow();
     evidence.put("roles", manifest.members().get("roles"));
     return evidence;
@@ -3180,16 +3168,25 @@ class SharedPlanningTest {
     var body = new TreeMap<>(evidence);
     body.remove("roles");
     body.remove("assembly");
-    var row = ((JsonObject) ((JsonArray) body.get("rows")).elements().getFirst()).members();
-    body.put(
-        "rows",
-        new JsonArray(
-            List.of(new JsonObject(Map.of("at", row.get("at"), "state", row.get("after"))))));
+    var row = (JsonArray) ((JsonArray) body.get("rows")).elements().getFirst();
+    body.put("rows", firstApplyChunkRow(row.elements(), (JsonArray) body.remove("states")));
     Files.write(companion, CanonicalJson.write(new JsonObject(body)));
     fields.put("features", body.get("features"));
     fields.put("claims", new JsonObject(Map.of(chunk.claimsPath(), fingerprint(companion))));
     Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
     return manifest;
+  }
+
+  /// These first applies each install a single claim. Chunk companions use its full unit.
+  private static JsonArray firstApplyChunkRow(List<JsonValue> tuple, JsonArray states) {
+    var at = new JsonArray(tuple.subList(0, 3));
+    int id = Math.toIntExact(((JsonInteger) tuple.get(4)).value());
+    var state = new TreeMap<>(((JsonObject) states.elements().get(id - 1)).members());
+    var claims = (JsonArray) state.get("claims");
+    var claim = new TreeMap<>(((JsonObject) claims.elements().getFirst()).members());
+    if (claim.get("unit") == JsonNull.NULL) claim.put("unit", new JsonArray(List.of(at)));
+    state.put("claims", new JsonArray(List.of(new JsonObject(claim))));
+    return new JsonArray(List.of(new JsonObject(Map.of("at", at, "state", new JsonObject(state)))));
   }
 
   @Test

@@ -45,6 +45,7 @@ final class ClaimJson {
   /// Only the proposed side of a plan can await a refresh marker.
   private enum Side {
     RECORDED,
+    PACKED,
     PROPOSED
   }
 
@@ -147,13 +148,18 @@ final class ClaimJson {
     return state(state, Side.RECORDED);
   }
 
+  /// HistoryRow has already checked that every singleton contains exactly its own position.
+  JsonValue packedState(State state) {
+    return state(state, Side.PACKED);
+  }
+
   /// A proposed refresh can have an empty state before its receipt supplies the marker.
   private JsonValue state(State state, Side side) {
     checkState(state, side);
     return new JsonObject(
         Map.of(
             "original", Contents.write(state.original()),
-            "claims", array(state.claims(), this::contribution),
+            "claims", array(state.claims(), claim -> contribution(claim, side)),
             "result", result(state.result()),
             "legacy", state.legacy().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL),
             "refresh", state.refresh().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL)));
@@ -166,12 +172,22 @@ final class ClaimJson {
 
   /// The enclosing plan row must prove any pending refresh from its earlier state.
   private State readState(Tree node, Side side) {
+    return readState(node, side, ClaimJson::positions);
+  }
+
+  /// A shared table entry can describe different singleton units at different positions.
+  State readPackedState(Tree node, Position at) {
+    return readState(node, Side.PACKED, unit -> packedUnit(unit, at));
+  }
+
+  /// Decode units in their enclosing file's form before checking the recorded result.
+  private State readState(Tree node, Side side, Function<Tree, List<Position>> readUnit) {
     node.object(List.of("original", "claims", "result", "legacy", "refresh"), List.of());
     return node.build(() ->
         checkState(
             new State(
                 Contents.read(node.member("original")),
-                readContributions(node.member("claims")),
+                readContributions(node.member("claims"), readUnit),
                 readResult(node.member("result")),
                 readOptional(node.member("legacy"), Tree::string),
                 readOptional(node.member("refresh"), Tree::string)),
@@ -185,7 +201,7 @@ final class ClaimJson {
         throw new IllegalArgumentException("Invalid state receipt.");
       }
     }
-    if (side == Side.RECORDED
+    if (side != Side.PROPOSED
         && state.claims().isEmpty()
         && state.legacy().isEmpty()
         && state.refresh().isEmpty()) {
@@ -319,6 +335,11 @@ final class ClaimJson {
 
   /// An ownerless clear retains its element name and a null role.
   private JsonValue contribution(Contribution claim) {
+    return contribution(claim, Side.PROPOSED);
+  }
+
+  /// Preserve absolute supports and all other evidence when normalizing a singleton unit.
+  private JsonValue contribution(Contribution claim, Side side) {
     var setter = claim.setter();
     var fields =
         new LinkedHashMap<String, JsonValue>(
@@ -327,7 +348,10 @@ final class ClaimJson {
                 "role", setter.owner().map(this::roleName).orElse(JsonNull.NULL),
                 "standing", string(setter.standing().name().toLowerCase(Locale.ROOT)),
                 "content", Contents.write(setter.content()),
-                "unit", array(claim.unit(), PositionJson::write),
+                "unit",
+                    side == Side.PACKED && claim.unit().size() == 1
+                        ? JsonNull.NULL
+                        : array(claim.unit(), PositionJson::write),
                 "supports", array(claim.supports(), PositionJson::write),
                 "source", claim.source().<JsonValue>map(RecipeJson::string).orElse(JsonNull.NULL),
                 "place",
@@ -368,11 +392,15 @@ final class ClaimJson {
   }
 
   private List<Contribution> readContributions(Tree node) {
-    return node.array().stream().map(this::readContribution).toList();
+    return readContributions(node, ClaimJson::positions);
+  }
+
+  private List<Contribution> readContributions(Tree node, Function<Tree, List<Position>> readUnit) {
+    return node.array().stream().map(claim -> readContribution(claim, readUnit)).toList();
   }
 
   /// Reconstruct the setter from the declaration and keep the historical source position.
-  private Contribution readContribution(Tree node) {
+  private Contribution readContribution(Tree node, Function<Tree, List<Position>> readUnit) {
     node.object(
         List.of("element", "role", "standing", "content", "unit", "supports", "source", "place"),
         List.of("conditions"));
@@ -395,11 +423,17 @@ final class ClaimJson {
     return node.build(() ->
         new Contribution(
             setter,
-            positions(node.member("unit")),
+            readUnit.apply(node.member("unit")),
             positions(node.member("supports")),
             readOptional(node.member("source"), Tree::string),
             readOptional(node.member("place"), place -> readPlace(element, place)),
             conditions));
+  }
+
+  /// Only packed receipts use null for the current cell. An explicit list must be a larger unit.
+  private static List<Position> packedUnit(Tree node, Position at) {
+    if (node.value() == JsonNull.NULL) return List.of(at);
+    return node.array(2).stream().map(RecipeJson::readPosition).toList();
   }
 
   private static List<Position> positions(Tree node) {

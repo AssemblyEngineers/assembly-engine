@@ -1580,7 +1580,8 @@ class ClaimHistoryTest {
     for (var bad :
         List.of(
             original.replace("\"assembly\":\"amber\"", "\"assembly\":\"blue\""),
-            original.replace("\"class\":\"body\"", "\"class\":\"earth\""))) {
+            original.replace("\"class\":\"body\"", "\"class\":\"earth\""),
+            original.replace("\"unit\":null", "\"unit\":[[1,1,1]]"))) {
       Files.writeString(companion, bad);
       var metadata = fields(Files.readAllBytes(receipt));
       metadata.put("claims", new JsonString(Fingerprint.of(Files.readAllBytes(companion)).text()));

@@ -23,8 +23,11 @@
       "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/PlanRow"}}}
     },
     {
-      "required": ["assembly", "roles"],
-      "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/HistoryRow"}}}
+      "required": ["assembly", "roles", "states"],
+      "properties": {
+        "rows": {"type": "array", "items": {"$ref": "#/$defs/PackedRow"}, "uniqueItems": true},
+        "states": {"type": "array", "items": {"$ref": "#/$defs/PackedState"}, "uniqueItems": true}
+      }
     },
     {
       "not": {"anyOf": [{"required": ["assembly"]}, {"required": ["roles"]}]},
@@ -36,7 +39,7 @@
     "Receipt": {
       "oneOf": [{"type": "null"}, {"$ref": "receipt.schema.json#/$defs/ReceiptId"}]
     },
-    "Contribution": {
+    "ContributionFields": {
       "type": "object",
       "required": ["element", "role", "standing", "content", "unit", "supports", "source", "place"],
       "additionalProperties": false,
@@ -45,8 +48,14 @@
         "role": {"oneOf": [{"type": "null"}, {"$ref": "plan-cells.schema.json#/$defs/ResourceId"}]},
         "standing": {"enum": ["yielding_earth", "air", "firm_earth", "envelope", "structure"]},
         "content": {"$ref": "plan-cells.schema.json#/$defs/Content"},
-        "unit": {"$ref": "#/$defs/Positions", "minItems": 1},
+        "unit": {},
         "supports": {"$ref": "#/$defs/Positions"},
+        "conditions": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/SupportCondition"},
+          "minItems": 1,
+          "uniqueItems": true
+        },
         "source": {"$ref": "#/$defs/Receipt"},
         "place": {
           "type": ["array", "null"],
@@ -65,6 +74,32 @@
           "standing": {"const": "air"},
           "content": {"$ref": "plan-cells.schema.json#/$defs/Air"}
         }
+      }
+    },
+    "SupportCondition": {
+      "type": "object",
+      "required": ["side", "non_free", "blocks", "sturdy", "same_owner"],
+      "additionalProperties": false,
+      "properties": {
+        "side": {"enum": ["down", "up", "north", "south", "west", "east"]},
+        "non_free": {"type": "boolean"},
+        "blocks": {"type": "array", "items": {"$ref": "plan-cells.schema.json#/$defs/ResourceId"}, "uniqueItems": true},
+        "sturdy": {"type": "boolean"},
+        "same_owner": {"type": "boolean"}
+      },
+      "if": {"properties": {"non_free": {"const": true}}},
+      "then": {"properties": {"blocks": {"maxItems": 0}, "sturdy": {"const": false}, "same_owner": {"const": false}}},
+      "else": {"anyOf": [{"properties": {"blocks": {"minItems": 1}}}, {"properties": {"sturdy": {"const": true}}}]}
+    },
+    "Contribution": {
+      "$ref": "#/$defs/ContributionFields",
+      "properties": {"unit": {"$ref": "#/$defs/Positions", "minItems": 1}}
+    },
+    "PackedContribution": {
+      "$ref": "#/$defs/ContributionFields",
+      "properties": {
+        "unit": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Positions", "minItems": 2}]},
+        "source": {"$ref": "receipt.schema.json#/$defs/ReceiptId"}
       }
     },
     "Positions": {
@@ -99,19 +134,27 @@
         }
       }
     },
-    "State": {
+    "StateFields": {
       "type": "object",
       "required": ["original", "claims", "result", "legacy", "refresh"],
       "additionalProperties": false,
       "properties": {
         "original": {"$ref": "plan-cells.schema.json#/$defs/Content"},
-        "claims": {"$ref": "#/$defs/Contributions"},
+        "claims": {"type": "array", "uniqueItems": true},
         "result": {"$ref": "#/$defs/Result"},
         "legacy": {"$ref": "#/$defs/Receipt"},
         "refresh": {"$ref": "#/$defs/Receipt"}
       },
       "if": {"properties": {"legacy": {"type": "string"}}},
       "then": {"properties": {"claims": {"maxItems": 0}, "refresh": {"type": "null"}}}
+    },
+    "State": {
+      "$ref": "#/$defs/StateFields",
+      "properties": {"claims": {"items": {"$ref": "#/$defs/Contribution"}}}
+    },
+    "PackedState": {
+      "$ref": "#/$defs/StateFields",
+      "properties": {"claims": {"items": {"$ref": "#/$defs/PackedContribution"}}}
     },
     "OptionalState": {
       "oneOf": [{"type": "null"}, {"$ref": "#/$defs/State"}]
@@ -154,15 +197,18 @@
         "after": {"$ref": "#/$defs/OptionalState"}
       }
     },
-    "HistoryRow": {
-      "type": "object",
-      "required": ["at", "before", "after"],
-      "additionalProperties": false,
-      "properties": {
-        "at": {"$ref": "plan-cells.schema.json#/$defs/Position"},
-        "before": {"$ref": "#/$defs/OptionalRecordedState"},
-        "after": {"$ref": "#/$defs/OptionalRecordedState"}
-      }
+    "PackedRow": {
+      "description": "x, y, z, before ID, after ID. Zero means absent. Positive IDs index states from one, in first-use order.",
+      "type": "array",
+      "prefixItems": [
+        {"type": "integer"},
+        {"type": "integer"},
+        {"type": "integer"},
+        {"type": "integer", "minimum": 0},
+        {"type": "integer", "minimum": 0}
+      ],
+      "minItems": 5,
+      "maxItems": 5
     },
     "ChunkRow": {
       "type": "object",

@@ -31,6 +31,30 @@ class SharedClaimsConformanceTest {
     var rows = Files.readAllLines(path);
     assertEquals(3, rows.size());
     var json = new ObjectMapper();
+    var receipt = rows.get(1);
+    for (var invalid :
+        List.of(
+            receipt.replace("\"states\":", "\"unused\":"),
+            receipt.replace("[1,1,1,0,1]", "[1,1,1,0]"),
+            receipt.replace("[1,1,1,0,1]", "[1,1,1,0,1,0]"),
+            receipt.replace("[1,1,1,0,1]", "[1,1,1,-1,1]"),
+            receipt.replace("[1,1,1,0,1]", "{\"after\":null,\"at\":[1,1,1],\"before\":null}"),
+            receipt.replace("\"unit\":null", "\"unit\":[[1,1,1]]"),
+            rows.getFirst().replace("\"unit\":[[1,1,1]]", "\"unit\":null"),
+            rows.getLast().replace("\"unit\":[[1,1,1]]", "\"unit\":null"))) {
+      assertFalse(schema.validate(json.readTree(invalid)).isEmpty(), invalid);
+    }
+    var paired = receipt.replace("\"unit\":null", "\"unit\":[[1,1,1],[2,1,1]]");
+    assertTrue(schema.validate(json.readTree(paired)).isEmpty());
+    var supported =
+        receipt
+            .replace("\"supports\":[]", "\"supports\":[[1,0,1]]")
+            .replace(
+                "\"claims\":[{",
+                "\"claims\":[{\"conditions\":[{\"blocks\":[],\"non_free\":true,\"same_owner\":false,\"side\":\"down\",\"sturdy\":false}],");
+    assertTrue(schema.validate(json.readTree(supported)).isEmpty());
+    var badCondition = supported.replace("\"sturdy\":false", "\"sturdy\":true");
+    assertFalse(schema.validate(json.readTree(badCondition)).isEmpty());
     for (String row : rows.subList(1, 3)) {
       var missing = row.replace("\"source\":\"r-000000000001\"", "\"source\":null");
       assertFalse(schema.validate(json.readTree(missing)).isEmpty());
