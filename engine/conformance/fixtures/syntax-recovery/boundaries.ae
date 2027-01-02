@@ -1,0 +1,10 @@
+bell first {
+  pitch : 2
+  # bell false_header { pitch : 9 }
+  shade = "🔔 \" } bell ghost { pitch : 1 }"
+  pitch : 3
+}
+bell second { shade = "🔔" pitch = }
+bell third { pitch = 4
+bell fourth { pitch = 5 }
+bell fifth { pitch = 6

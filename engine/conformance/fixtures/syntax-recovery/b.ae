@@ -1,0 +1,13 @@
+bell dim {
+  pitch =
+  shade = "sample:clear"
+}
+bell first = middle
+template bell middle = tone(n = 4)
+template bell tone(n) {
+  pitch : $n
+}
+bell main.after { pitch = 1/0 }
+bell amber { pitch : 8 }
+bell last { pitch = 9223372036854775808 }
+bell high { pitch = 9223372036854775808.5 }

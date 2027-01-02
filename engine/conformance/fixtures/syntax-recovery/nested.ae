@@ -1,0 +1,11 @@
+template bell tone { pitch = 1 }
+bell line = tone {
+  each west { pitch : 1 }
+  each east { pitch : 2 }
+}
+chime dawn {
+  pulse high { count : 1 }
+  pulse low { count : 2 }
+}
+template ordinary { pitch : 3 }
+bell end { pitch : 4 }
