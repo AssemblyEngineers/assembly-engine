@@ -19,6 +19,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 
 /// Validate literal axes while checking definitions and finish the calculation after substitution.
 final class SizedBox {
@@ -122,8 +123,8 @@ final class SizedBox {
       Name name = member.name();
       String field = name.text();
       if (first == null) first = name;
+      if (!sized(first.text()) && (field.equals("min") || field.equals("max"))) continue;
       if (!sized(field) || !sized(first.text())) {
-        if (!sized(first.text()) && (field.equals("min") || field.equals("max"))) continue;
         report.accept(Problem.field(name, "Unexpected box field `" + field + "`."));
         return Optional.empty();
       }
@@ -134,6 +135,12 @@ final class SizedBox {
       if (field.equals("at")) at = member.value();
       else size = member.value();
     }
+    return complete(first, at, size, report);
+  }
+
+  /// A missing field has no token of its own, so point to the field that requires it.
+  private static Optional<Box> complete(
+      @Nullable Name first, @Nullable Value at, @Nullable Value size, Consumer<Problem> report) {
     if (at == null || size == null) {
       if (first != null) {
         report.accept(
