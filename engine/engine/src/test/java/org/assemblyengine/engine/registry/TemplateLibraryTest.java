@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class TemplateLibraryTest {
   private static final String PREFIX = "META-INF/assembly/library/";
   private static final String DEFINITION = "template chime tune(note) { tone = $note }";
+  private static final String ROWS = "chime song = tune { each first(note = 2) {} }";
 
   @TempDir Path site;
 
@@ -116,6 +117,52 @@ class TemplateLibraryTest {
   }
 
   @Test
+  void namedRowsRequireTheirOwnLevelBeforeInstallationOrRegistration() throws IOException {
+    byte[] jar = archive("0.5.36", "notes/song.ae", ROWS);
+    var fingerprint = Fingerprint.of(jar);
+    byte[] lock =
+        """
+        {"components":{"sample.music":"%s"},"libraries":{}}
+        """
+            .formatted(fingerprint.text())
+            .getBytes(UTF_8);
+    var candidate = new ComponentRegistry.Candidate(lock, Map.of(fingerprint, jar));
+    assertRowRefusal(ComponentRegistry.read(site, candidate));
+    assertRowRefusal(add(jar));
+    assertFalse(Files.exists(site.resolve("ae.lock")));
+    assertFalse(Files.exists(site.resolve(Jar.path(fingerprint))));
+    assertFalse(Files.exists(site.resolve(".ae/libraries")));
+
+    Path installed = site.resolve(Jar.path(fingerprint));
+    Files.createDirectories(installed.getParent());
+    Files.write(installed, jar);
+    Files.write(site.resolve("ae.lock"), lock);
+    assertRowRefusal(ComponentRegistry.load(site));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"0.5.35", "0.5.36"})
+  void repairCannotHideTheLevelForNestedRows(String api) throws IOException {
+    String nested = "chime song { pulse high = tune { each west {} } }";
+    byte[] jar = archive(api, "notes/song.ae", nested);
+    byte[] before = pinWithSharedSegment(jar);
+    assertRowRefusal(add(jar));
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
+    assertFalse(Files.exists(site.resolve(".ae/libraries")));
+  }
+
+  @Test
+  void acceptsTheFirstLevelThatReadsNamedRows() throws IOException {
+    assertInstanceOf(Outcome.Done.class, add(archive("0.5.37", "notes/song.ae", ROWS)));
+  }
+
+  @Test
+  void anOrdinaryEachMemberDoesNotRaiseTheTemplateLevel() throws IOException {
+    String design = "template template ink { each = 2 } template pale = ink";
+    assertInstanceOf(Outcome.Done.class, add(archive("0.5.36", "notes/tint.ae", design)));
+  }
+
+  @Test
   void acceptsAnOlderLibraryWithOrdinaryNamesAndData() throws IOException {
     String design =
         """
@@ -135,13 +182,21 @@ class TemplateLibraryTest {
   }
 
   private static void assertTemplateRefusal(Outcome<?> result) {
+    assertLevelRefusal(result, "0.5.36");
+  }
+
+  private static void assertRowRefusal(Outcome<?> result) {
+    assertLevelRefusal(result, "0.5.37");
+  }
+
+  private static void assertLevelRefusal(Outcome<?> result, String required) {
     Outcome.Refused<?> refused = assertInstanceOf(Outcome.Refused.class, result);
     assertEquals(1, refused.findings().size());
     var finding = refused.findings().getFirst();
     assertEquals("AE8006", finding.code().text());
     String message = finding.message();
     assertTrue(message.contains("sample.music"), message);
-    assertTrue(message.contains("0.5.36"), message);
+    assertTrue(message.contains(required), message);
     assertTrue(message.contains("component.json"), message);
     assertTrue(message.contains("rebuild"), message);
   }
@@ -162,7 +217,7 @@ class TemplateLibraryTest {
       }
       zip.closeEntry();
       write(zip, PREFIX + "library.json", "{\"uses\":[]}");
-      write(zip, PREFIX + "data/sample.ae", DEFINITION);
+      write(zip, PREFIX + "data/sample.ae", ROWS);
       write(zip, PREFIX + "sample.txt", DEFINITION);
       write(zip, PREFIX + path, design);
     }

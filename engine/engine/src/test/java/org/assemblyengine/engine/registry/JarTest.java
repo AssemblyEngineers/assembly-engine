@@ -290,16 +290,17 @@ class JarTest {
   }
 
   @Test
-  void acceptsTheTemplateLevelAndRefusesTheNextPatch() throws IOException {
+  void acceptsTheNamedRowLevelAndRefusesTheNextPatch() throws IOException {
     for (String api :
-        List.of("0.5.30", "0.5.31", "0.5.32", "0.5.33", "0.5.34", "0.5.35", "0.5.36")) {
+        List.of(
+            "0.5.30", "0.5.31", "0.5.32", "0.5.33", "0.5.34", "0.5.35", "0.5.36", "0.5.37")) {
       assertInstanceOf(
           Reading.Accepted.class,
           inspect(
               descriptor("example.part", api, "[]", "[]", "a.Entry"),
               entry("a/Entry.class", "class")));
     }
-    assertCause(Cause.UNSUPPORTED_API, descriptor("example.part", "0.5.37", "[]", "[]", "a.Entry"));
+    assertCause(Cause.UNSUPPORTED_API, descriptor("example.part", "0.5.38", "[]", "[]", "a.Entry"));
   }
 
   @Test
