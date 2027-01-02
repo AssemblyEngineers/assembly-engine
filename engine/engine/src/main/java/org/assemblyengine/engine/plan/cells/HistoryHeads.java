@@ -96,6 +96,16 @@ final class HistoryHeads {
     return Optional.of(proposed(receipt, transition));
   }
 
+  /// Refuse damaged evidence at the request path before walking the checked receipt. The locked
+  /// readers share the original bytes, and the walk still validates the complete request.
+  HistoryHead selected(StoredReceipt receipt, Transition transition) throws IOException {
+    if (!receipt.indexOnly()) {
+      var path = store.directory() + "/" + receipt.id() + "/request.json";
+      ClaimHistory.checked(world, path, receipt.requestFingerprint(), ClaimHistory.Use.HEAD);
+    }
+    return proposed(receipt, transition);
+  }
+
   /// A proposal is projected before its manifest exists. The checked physical receipt supplies the
   /// result, while an offline decision commits the prepared body with state done.
   HistoryHead proposed(StoredReceipt receipt, Transition transition) throws IOException {
@@ -184,6 +194,14 @@ final class HistoryHeads {
     byte[] bytes = ClaimHistory.checked(world, file, expected, ClaimHistory.Use.HEAD);
     var identity = new ClaimFiles.Identity(world.world(), dimension, world.features());
     try {
+      // A failed proposal has no head and may declare a role that never reached the index.
+      // Its paths still constrain the history needed to check its before states.
+      if (receipt.status() instanceof StoredReceipt.Status.Failed
+          || receipt.status() instanceof StoredReceipt.Status.FailedUnanswered) {
+        return ClaimFiles.readForRecovery(
+                identity, receipt.claimEntry().orElseThrow().assembly(), roles, bytes)
+            .rows();
+      }
       return ClaimFiles.readReceipt(
           identity, receipt.claimEntry().orElseThrow().assembly(), roles, bytes);
     } catch (Abort | IllegalArgumentException e) {
