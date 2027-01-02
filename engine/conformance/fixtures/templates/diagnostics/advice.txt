@@ -1,0 +1,22 @@
+AE2700 | Declare `missing` or use a declared input.
+AE2700 | Use `$n` in the template or remove the input.
+AE2700 | Use `$n` in the template or remove the input.
+AE2700 | Keep one declaration.
+AE2701 | Give the two uses separate inputs.
+AE2701 | Supply a whole number or remove the default.
+AE2702 | Replace one of the linked calls with a block that ends the cycle.
+AE2704 | Give `n` a whole number in this call.
+AE2704 | Keep one argument.
+AE2704 | Use a declared input name or remove this argument.
+AE2705 | Write a whole number.
+AE2706 | Remove this assignment or make the value an input.
+AE2706 | Remove this assignment or make the value an input.
+AE2703 | Use a template that makes `chime`.
+AE2703 | Choose a visible template of the required kind.
+AE2703 | Choose a visible template of the required kind.
+AE2703 | Choose a visible template of the required kind.
+AE2705 | Write three integers in brackets.
+AE2705 | Write three integers in brackets.
+AE2705 | Write one of soft, sharp.
+AE2706 | Remove this assignment or make the value an input.
+AE2706 | Remove this assignment or make the value an input.
