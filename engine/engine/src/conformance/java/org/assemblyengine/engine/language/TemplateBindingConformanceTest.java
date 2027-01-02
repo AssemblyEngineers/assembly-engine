@@ -597,7 +597,9 @@ class TemplateBindingConformanceTest {
     for (int i = 0; i < rows.size(); i++) {
       check("\n".repeat(i) + rows.get(i), List.of(expected.get(i)));
     }
-    check(read("named/repeatable/written"), read("named/repeatable/findings").lines().toList());
+    // Until the repeatable declaration exists, tap has a unique path like any other nested word.
+    var unique = bound(fixtures.bind(read("named/repeatable/written")));
+    assertTrue(unique.expansion().generated().containsKey("dawn_rim_west"));
   }
 
   @Test
@@ -615,6 +617,9 @@ class TemplateBindingConformanceTest {
         List.of("tint_west", "tint_east", "tint_north"),
         index.names(TemplateSources.block(file.source(), block)));
     assertTrue(index.origins("tint").isEmpty());
+    assertEquals(
+        List.of("tint_west", "tint_east", "tint_north"),
+        index.names(index.origins("tint_west").get("").origins().get(1).range()));
     assertEquals(range(4, 8, 12), index.origins("tint_west").get("").origins().getFirst().range());
     assertEquals(range(5, 8, 12), index.origins("tint_east").get("").origins().getFirst().range());
   }
@@ -623,7 +628,9 @@ class TemplateBindingConformanceTest {
   void reversingTheRowsReversesTheElementsWithoutChangingTheirValues() throws IOException {
     var first = bound(fixtures.bind(read("named-rows/written")));
     var second = bound(fixtures.bind(read("named-rows/reversed")));
-    assertEquals(inputs(first).reversed(), inputs(second));
+    assertEquals(inputs(first), inputs(second));
+    assertEquals(List.of("band_west", "band_east"), bindingOrder(first));
+    assertEquals(bindingOrder(first).reversed(), bindingOrder(second));
     assertEquals(
         inputs(bound(fixtures.bind(read("named-rows/reversed-ordinary")))), inputs(second));
     var west = first.expansion().origins("band_west");
@@ -634,6 +641,15 @@ class TemplateBindingConformanceTest {
     assertEquals(12, east.get("box").token().start().line());
     assertEquals(8, west.get("weight").origins().getFirst().range().start().line());
     assertEquals(11, east.get("weight").origins().getFirst().range().start().line());
+  }
+
+  /// Site extensions are sorted by name. Binding order belongs to the classified file.
+  private static List<String> bindingOrder(BoundSite site) {
+    return site.files().stream()
+        .flatMap(file -> file.blocks().stream())
+        .filter(BoundFile.Classified.Extension.class::isInstance)
+        .map(block -> block.block().name().text())
+        .toList();
   }
 
   @Test

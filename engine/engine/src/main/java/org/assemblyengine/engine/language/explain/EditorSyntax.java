@@ -29,6 +29,7 @@ final class EditorSyntax {
       List<Member> members,
       List<Block> children,
       Optional<Block> row) {
+    /// An ordinary written block has no selected row.
     Block(
         Header header,
         int open,
@@ -69,6 +70,7 @@ final class EditorSyntax {
           Optional.of(child));
     }
 
+    /// Only a call can contribute separate instances.
     boolean hasRows() {
       return row.isEmpty()
           && !header.definition()
@@ -81,6 +83,7 @@ final class EditorSyntax {
       return children.stream().filter(child -> child.header().row()).map(this::instance).toList();
     }
 
+    /// Select the row under the cursor, or the common block between rows.
     Block at(int offset) {
       if (!hasRows()) return this;
       return children.stream()

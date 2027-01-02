@@ -15,12 +15,14 @@ record TemplateRows(List<Entry> common, List<Each> rows) {
   record Instance(Block block, @Nullable Each row, String path) {
     /// Keep the qualifier on the written name until scoping.
     String name() {
-      return row == null ? block.name().text() : block.name().text() + "_" + row.name().text();
+      var named = row;
+      return named == null ? block.name().text() : block.name().text() + "_" + named.name().text();
     }
 
     /// Name the written source as well as the generated identity.
     String description() {
-      if (row == null) return "`" + block.name().text() + "`";
+      var named = row;
+      if (named == null) return "`" + block.name().text() + "`";
       return "`"
           + path
           + "` is made from `"
@@ -28,16 +30,17 @@ record TemplateRows(List<Entry> common, List<Each> rows) {
           + " "
           + block.name().text()
           + "`, row `"
-          + row.name().text()
+          + named.name().text()
           + "`";
     }
 
     /// Common arguments come before those specific to this row.
     List<Parameter> arguments() {
       var common = block.call().orElseThrow().parameters().map(Parameters::items).orElse(List.of());
-      if (row == null || row.parameters().isEmpty()) return common;
+      var named = row;
+      if (named == null || named.parameters().isEmpty()) return common;
       var all = new ArrayList<>(common);
-      all.addAll(row.parameters().orElseThrow().items());
+      all.addAll(named.parameters().orElseThrow().items());
       return all;
     }
   }
