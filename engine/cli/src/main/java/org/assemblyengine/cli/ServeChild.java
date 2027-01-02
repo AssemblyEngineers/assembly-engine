@@ -28,6 +28,12 @@ public final class ServeChild {
 
   /// Runs the child the arguments name and exits with its status.
   public static void main(String[] arguments) {
+    RunLog.start(System.getenv());
+    serve(arguments);
+  }
+
+  /// Runs the child as [#main] does, in a process whose log has been started or is off.
+  static void serve(String[] arguments) {
     // The pipe to the front is standard output alone. Whatever the code a child runs prints on
     // `System.out`, a component's or a tool's, goes to standard error instead, so it can never
     // break a frame of the pipe.

@@ -34,6 +34,17 @@ class RunLogTest {
   }
 
   @Test
+  void aHomeFolderThatCannotBeAPathLeavesTheFileOut() {
+    String home = System.getProperty("user.home");
+    System.setProperty("user.home", "/home/a\0b");
+    try {
+      assertTrue(RunLog.settings(Map.of(), CLOCK).isEmpty());
+    } finally {
+      System.setProperty("user.home", home);
+    }
+  }
+
+  @Test
   void theStatusOfTheWorkIsReturned() {
     assertEquals(4, RunLog.record(CLOCK, () -> 4));
   }

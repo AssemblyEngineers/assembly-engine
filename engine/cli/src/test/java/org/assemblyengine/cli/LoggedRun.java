@@ -63,7 +63,7 @@ final class LoggedRun {
       throw new StackOverflowError();
     }
     if (line.getFirst().equals(CHILD)) {
-      ServeChild.main(line.subList(1, line.size()).toArray(String[]::new));
+      ServeChild.serve(line.subList(1, line.size()).toArray(String[]::new));
       return;
     }
     int status =
@@ -110,11 +110,15 @@ final class LoggedRun {
 
   /// The command line that starts this class with the options of the JVM, without its arguments.
   static List<String> command(String... options) {
+    return command(LoggedRun.class, options);
+  }
+
+  /// The command line that starts the program with the options of the JVM, without its arguments.
+  static List<String> command(Class<?> program, String... options) {
     var command = new ArrayList<String>();
     command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
     command.addAll(List.of(options));
-    command.addAll(
-        List.of("-cp", System.getProperty("java.class.path"), LoggedRun.class.getName()));
+    command.addAll(List.of("-cp", System.getProperty("java.class.path"), program.getName()));
     return command;
   }
 }
