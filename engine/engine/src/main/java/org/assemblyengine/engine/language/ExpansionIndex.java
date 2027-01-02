@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.core.SourceRange;
 
@@ -15,15 +16,27 @@ public final class ExpansionIndex {
   private final Map<String, Map<String, SourceChain>> elements;
   private final Map<SourceRange, List<String>> instances;
   private final Map<SourceRange, Map<String, SourceChain>> blocks;
+  private final Map<String, SourceChain> generated;
 
   /// The builder freezes the individual paths and names before publishing the index.
   ExpansionIndex(
       Map<String, Map<String, SourceChain>> elements,
       Map<SourceRange, List<String>> instances,
-      Map<SourceRange, Map<String, SourceChain>> blocks) {
+      Map<SourceRange, Map<String, SourceChain>> blocks,
+      Map<String, SourceChain> generated) {
     this.elements = Map.copyOf(elements);
     this.instances = Map.copyOf(instances);
     this.blocks = Map.copyOf(blocks);
+    this.generated = Map.copyOf(generated);
+  }
+
+  /// Names of instances and paths of generated rows, each with its own written call chain.
+  public Map<String, SourceChain> generated() {
+    return generated;
+  }
+
+  static boolean generated(SourceChain chain) {
+    return chain.origins().stream().map(Origin::label).anyMatch("Definition"::equals);
   }
 
   /// The empty path identifies the block, and a path such as beats[1].pitch its value.
@@ -47,6 +60,7 @@ public final class ExpansionIndex {
     private final Map<String, Map<String, SourceChain>> elements = new LinkedHashMap<>();
     private final Map<SourceRange, List<String>> instances = new LinkedHashMap<>();
     private final Map<SourceRange, Map<String, SourceChain>> blocks = new LinkedHashMap<>();
+    private final Map<String, SourceChain> generated = new LinkedHashMap<>();
 
     /// Only elements own a unique name. Every block has a written range.
     void add(String element, Map<String, SourceChain> paths, Namespace namespace) {
@@ -55,14 +69,15 @@ public final class ExpansionIndex {
       if (namespace == Namespace.ELEMENT) elements.put(element, immutable);
     }
 
-    void name(SourceRange written, String name) {
-      instances.computeIfAbsent(written, _ -> new ArrayList<>()).add(name);
+    void name(SourceChain written, String name) {
+      instances.computeIfAbsent(written.token(), _ -> new ArrayList<>()).add(name);
+      if (ExpansionIndex.generated(written)) generated.putIfAbsent(name, written);
     }
 
     ExpansionIndex build() {
       if (blocks.isEmpty()) return EMPTY;
       instances.replaceAll((_, names) -> List.copyOf(names));
-      return new ExpansionIndex(elements, instances, blocks);
+      return new ExpansionIndex(elements, instances, blocks, generated);
     }
   }
 

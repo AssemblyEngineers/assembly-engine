@@ -1,0 +1,6 @@
+template pulse note { count = 2 }
+template chime band { pulse high = note }
+chime first = band
+chime second = band
+chime mixed { pulse low = note }
+chime plain { pulse low { count = 3 } }

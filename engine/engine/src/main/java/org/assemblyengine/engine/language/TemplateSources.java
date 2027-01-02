@@ -129,8 +129,8 @@ final class TemplateSources {
     var paths = new LinkedHashMap<String, SourceChain>();
     paths.put("", root);
     String name = block.name().text();
-    index.name(root.token(), name);
-    index.name(Objects.requireNonNull(chain(block.name())).token(), name);
+    index.name(root, name);
+    index.name(Objects.requireNonNull(chain(block.name())), name);
     collect(paths, "", block.body());
     index.add(name, paths, namespace);
   }
@@ -150,7 +150,7 @@ final class TemplateSources {
     }
   }
 
-  void name(SourceRange written, String name) {
+  void name(SourceChain written, String name) {
     index.name(written, name);
   }
 

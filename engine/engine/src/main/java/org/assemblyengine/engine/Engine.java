@@ -457,7 +457,7 @@ public final class Engine {
         bound.settings(),
         name -> Objects.requireNonNull(authoring.own().get(name), name).bytes(),
         DesignLinks.requirements(generation.parts()),
-        blockNames(result.sources()),
+        reservations(blockNames(result.sources()), metadata, bound.elements()),
         name -> Objects.requireNonNull(authoring.named().get(name), name).bytes(),
         generation.loaded().referencePlaces());
   }
@@ -561,6 +561,18 @@ public final class Engine {
   public static Set<String> blockNames(
       WorldLayout layout, Set<String> libraries, Map<String, EditorResult.Source> sources) {
     return DesignPrinter.names(sources, layout, List.copyOf(libraries));
+  }
+
+  /// Add generated paths retained with the binding to the written declaration namespace.
+  public static Set<String> reservations(
+      Set<String> written, EditorResult.Metadata metadata, List<EditorResult.Element> elements) {
+    return DesignPrinter.reservations(written, metadata, elements);
+  }
+
+  /// Why a name in the retained binding is unavailable to a scratch tool.
+  public static Optional<MemberEdit.Template> refusedName(
+      EditorResult.Metadata metadata, List<EditorResult.Element> elements, String name) {
+    return DesignPrinter.refusedName(metadata, elements, name);
   }
 
   /// Why new blocks cannot go to a design file, or nothing: it has to be a captured design file
@@ -723,6 +735,12 @@ public final class Engine {
   /// The editor exposes world-relative paths. Member declarations refer to assembly-local data.
   private List<EditorResult.Input> printerInputs(List<EditorResult.Input> inputs) {
     return layout == null ? inputs : DesignPrinter.localInputs(inputs, layout.assembly() + "/");
+  }
+
+  /// Check a target before an interactive tool opens a session over it.
+  public static Optional<MemberEdit.Template> refusedMember(
+      EditorResult.Source source, Place.Position start) {
+    return MemberPrinter.refusal(source.bytes(), start);
   }
 
   /// Gives a canonical block edit using declarations and data captured by an editor compile.

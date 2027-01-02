@@ -16,9 +16,13 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.editor.DesignChange;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.MemberEdit;
@@ -151,7 +155,7 @@ public final class DesignPrinter {
       var bytes = Objects.requireNonNull(sources.get(path)).bytes();
       boolean world = layout != null || sources.containsKey("world.ae");
       if (world ? isWorldHeader(path) : path.equals(Language.SITE_FILE)) continue;
-      var read = world ? SourceReader.readDesign(path, bytes) : SourceReader.read(path, bytes);
+      var read = SourceReader.readDesign(path, bytes);
       if (!(read instanceof Outcome.Done<Parsed> done)) continue;
       for (Syntax.Block block : done.value().blocks()) {
         if (!UNNAMED.contains(block.type().text())) {
@@ -207,6 +211,72 @@ public final class DesignPrinter {
     return Collections.unmodifiableSet(index(sources, layout, libraries).keySet());
   }
 
+  /// The binding also owns names with no top-level spelling, such as generated nested paths.
+  public static Set<String> names(
+      Map<String, EditorResult.Source> sources,
+      @Nullable WorldView layout,
+      List<String> libraries,
+      ExpansionIndex expansion) {
+    var names = new TreeSet<>(CodePointOrder.INSTANCE);
+    names.addAll(names(sources, layout, libraries));
+    names.addAll(expansion.generated().keySet());
+    return Collections.unmodifiableSet(names);
+  }
+
+  /// A retained tool binding carries the same paths by member. Only inferred names from generated
+  /// rows reserve paths, including when an ordinary parent contains a nested instance.
+  public static Set<String> reservations(
+      Set<String> written, EditorResult.Metadata metadata, List<EditorResult.Element> elements) {
+    var names = new TreeSet<>(CodePointOrder.INSTANCE);
+    names.addAll(written);
+    names.addAll(generated(metadata, elements).keySet());
+    return Collections.unmodifiableSet(names);
+  }
+
+  /// Recover only names with written origins, using the declaration of the inferred name field.
+  private static Map<String, SourceChain> generated(
+      EditorResult.Metadata metadata, List<EditorResult.Element> elements) {
+    var names = new LinkedHashMap<String, SourceChain>();
+    for (var element : elements) {
+      if (element.origin().isEmpty()) continue;
+      var chain = element.origin().orElseThrow();
+      if (ExpansionIndex.generated(chain)) {
+        String name = element.name();
+        names.put(name.substring(name.indexOf('.') + 1), chain);
+      }
+      for (var kind : metadata.kinds()) {
+        if (!kind.component().equals(element.component()) || !kind.name().equals(element.kind()))
+          continue;
+        for (var nested : kind.nestedBlocks()) {
+          var value = element.members().get(nested.member().text());
+          if (value != null) reserveRows(names, value, nested.nameField().text());
+        }
+      }
+    }
+    return names;
+  }
+
+  private static void reserveRows(
+      Map<String, SourceChain> names, EditorResult.Value member, String field) {
+    if (!(member.value() instanceof JsonArray rows)) return;
+    for (int index = 0; index < rows.elements().size(); index++) {
+      var chain = member.origins().get("[" + index + "]");
+      if (chain != null
+          && ExpansionIndex.generated(chain)
+          && rows.elements().get(index) instanceof JsonObject row
+          && row.members().get(field) instanceof JsonString name) {
+        names.putIfAbsent(name.value(), chain);
+      }
+    }
+  }
+
+  /// A scratch tool must refuse a generated name before asking the tool to create a proposal.
+  public static Optional<MemberEdit.Template> refusedName(
+      EditorResult.Metadata metadata, List<EditorResult.Element> elements, String name) {
+    return Optional.ofNullable(generated(metadata, elements).get(name))
+        .map(chain -> new MemberEdit.Template(TemplateWrites.reason(name, chain)));
+  }
+
   /// Why a new block cannot go to a file, or nothing. A file that the capture has takes it, unless
   /// it is `site.ae` or a library's, and any other file has to be one to create.
   ///
@@ -245,7 +315,23 @@ public final class DesignPrinter {
   public static DesignRewrite print(
       Path site, DesignRewrite.Request request, @Nullable WorldView layout)
       throws EngineIoException {
+    return print(site, request, layout, Map.of());
+  }
+
+  /// Validate all targets against the same capture before any proposal enters nested editing.
+  public static DesignRewrite print(
+      Path site,
+      DesignRewrite.Request request,
+      @Nullable WorldView layout,
+      Map<String, SourceChain> generated)
+      throws EngineIoException {
     var printer = new DesignPrinter(site, request, layout);
+    for (DesignChange change : request.changes()) {
+      String refusal = printer.templateRefusal(change, generated);
+      if (!refusal.isEmpty()) {
+        return new DesignRewrite.Refused(change.label(printer.subject()) + ": " + refusal);
+      }
+    }
     for (DesignChange change : request.changes()) {
       String refusal = printer.apply(change);
       if (!refusal.isEmpty()) {
@@ -253,6 +339,22 @@ public final class DesignPrinter {
       }
     }
     return printer.written();
+  }
+
+  /// A generated path has no top-level block. A written owner can also contain a nested instance,
+  /// so check the enclosing list even when the capture cannot be bound.
+  private String templateRefusal(DesignChange change, Map<String, SourceChain> generated) {
+    String name = change.block(subject());
+    if (layout != null && name.startsWith(layout.assembly() + ".")) {
+      name = layout.scope().local(name);
+    }
+    var chain = generated.get(name);
+    if (chain != null) return TemplateWrites.reason(name, chain);
+    var held = named.get(name);
+    if (held == null) return "";
+    return TemplateWrites.refusal(held.file(), held.block())
+        .map(MemberEdit.Template::reason)
+        .orElse("");
   }
 
   /// The member texts that the digest of an element covers once member values are written in its
@@ -673,6 +775,7 @@ public final class DesignPrinter {
     return switch (refused) {
       case MemberEdit.UnknownMember _ -> "the kind declares no such member";
       case MemberEdit.InvalidValue _ -> "a value does not fit the declaration of its member";
+      case MemberEdit.Template template -> template.reason();
       case MemberEdit.InvalidSettingValue _,
           MemberEdit.RequiredMember _,
           MemberEdit.UnknownBlock _,

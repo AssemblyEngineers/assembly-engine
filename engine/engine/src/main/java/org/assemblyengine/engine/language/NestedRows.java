@@ -187,8 +187,8 @@ final class NestedRows {
       return new Row(
           value, new RowSource(position(child.type().offset()), position(child.end()), origins));
     }
-    sources.name(chain.token(), path);
-    sources.name(java.util.Objects.requireNonNull(sources.chain(child.name())).token(), path);
+    sources.name(chain, path);
+    sources.name(java.util.Objects.requireNonNull(sources.chain(child.name())), path);
     return new Row(value, new RowSource(chain.token().start(), chain.token().end(), origins));
   }
 

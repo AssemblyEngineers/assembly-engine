@@ -297,6 +297,12 @@ final class WorkerTools implements Worker.Tools {
       return;
     }
     EditorResult.Element element = selected.orElseThrow();
+    var refused =
+        Engine.refusedMember(binding.sources().get(element.start().path()), element.start());
+    if (refused.isPresent()) {
+      error(channel, message, -32803, refused.orElseThrow().reason(), Map.of());
+      return;
+    }
     OfferedTool tool = offered.orElseThrow();
     if (!accepts(tool, element.kind())) {
       error(channel, message, -32602, "Wrong kind", Map.of("kind", new JsonString(element.kind())));
@@ -365,6 +371,13 @@ final class WorkerTools implements Worker.Tools {
             .findFirst();
     if (selected.isEmpty() || !accepts(tool, request.kind())) {
       error(channel, message, -32602, "Wrong kind", Map.of("kind", new JsonString(request.kind())));
+      return;
+    }
+    var refused =
+        Engine.refusedName(
+            binding.metadata().orElseThrow(), binding.facts().elements(), request.name());
+    if (refused.isPresent()) {
+      error(channel, message, -32803, refused.orElseThrow().reason(), Map.of());
       return;
     }
     if (binding.facts().elements().stream()

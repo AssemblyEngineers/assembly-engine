@@ -655,6 +655,7 @@ class IntegerListsConformanceTest {
               .findFirst()
               .orElse("no line in " + edited.block());
       case MemberEdit.UnknownMember _,
+          MemberEdit.Template _,
           MemberEdit.InvalidSettingValue _,
           MemberEdit.UnknownBlock _ ->
           edit.toString();
