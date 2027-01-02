@@ -9,7 +9,7 @@ are available from GitHub Packages. Keep the API dependencies on the compile cla
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
 that carries extension API 0.5.34 accepts components declaring 0.5.34 and earlier 0.5
-patches. The version of `ae` is counted on its own. `ae` 0.6.0 carries extension API 0.5.30.
+patches. The version of `ae` is counted on its own. `ae` 0.7.0 carries extension API 0.5.34.
 
 For [field aspects](../contracts/field-aspects.md), declare `"api": "0.5.34"`
 in `component.json`. Use `Member.needing(Aspect.Id... alternatives)` on an
@@ -64,7 +64,7 @@ If your extension must still load in `ae` 0.6.0, leave both `minimumVersions`
 and `compatibleSince` out of `component.json`. That release refuses either
 member with `AE8006 invalid_members`, even if it supports the declared API level.
 Update `ae` before installing a component that uses either field. These fields
-first ship in Assembly Engine `{releaseVersion}`. They do not require a higher
+first ship in Assembly Engine 0.7.0. They do not require a higher
 extension API level.
 
 Write the component's release in the main `Implementation-Version` attribute
