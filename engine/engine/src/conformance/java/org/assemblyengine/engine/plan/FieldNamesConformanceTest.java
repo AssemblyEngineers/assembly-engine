@@ -168,6 +168,7 @@ class FieldNamesConformanceTest {
             phrases(),
             kind(
                 "scale",
+                Member.optional(Member.number(new Name("mote"))),
                 Member.optional(Member.choice(new Name("mode"), CHOICES.toArray(String[]::new))),
                 Member.optional(
                     Member.choice(
@@ -500,6 +501,31 @@ class FieldNamesConformanceTest {
     assertTrue(design.at("scale test { ").contains("mode"));
     assertTrue(advice.contains("Did you mean `mode`"), advice);
     assertTrue(advice.contains("`bright`"), advice);
+  }
+
+  @Test
+  void tiedFieldSpellingsCannotChooseBetweenTwoAvailableFields() {
+    var design = new Design("scale test { mope = dark }");
+    var advice = design.advice(design.findings().getFirst(), design.text.indexOf("mope"), "mope");
+    assertTrue(design.at("scale test { ").containsAll(List.of("mode", "mote")));
+    assertFalse(advice.contains("Did you mean"), advice);
+  }
+
+  @Test
+  void manyTargetsKeepTheirFullCompletionListAndOnlyShowCloseWordsInAdvice() {
+    var names = List.of("peal", "peak", "peat", "pear", "pearl", "echo", "dawn", "dusk", "light");
+    var design =
+        new Design(
+            "song noon { voices = [pealx] }\n"
+                + names.stream()
+                    .map(name -> "bell " + name + " {}\n")
+                    .collect(java.util.stream.Collectors.joining()));
+    var advice = design.advice(design.findings().getFirst(), design.text.indexOf("pealx"), "pealx");
+    assertEquals(names, design.at("voices = ["));
+    assertTrue(advice.contains("`peal`"), advice);
+    assertFalse(advice.contains("`light`"), advice);
+    assertTrue(
+        names.stream().filter(name -> advice.contains("`" + name + "`")).count() <= 3, advice);
   }
 
   @Test
