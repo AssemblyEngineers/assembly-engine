@@ -9,6 +9,7 @@ import org.assemblyengine.engine.language.TemplateGraph.Edge;
 import org.assemblyengine.engine.language.TemplateGraph.Written;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Entry;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
@@ -28,8 +29,15 @@ final class TemplateBudget {
   private @Nullable Edge first;
   private boolean failed;
 
-  /// A negative entry index means the block itself has yet to be charged.
-  private record Step(Block block, int depth, @Nullable Edge call, boolean emitted, int next) {}
+  private sealed interface Step permits Visit, Entries {}
+
+  /// Resume at the next named row without allocating a copy of the common body.
+  private record Visit(Block block, int depth, @Nullable Edge inherited, boolean emitted, int row)
+      implements Step {}
+
+  /// Visit one contribution at a time, so a long chain never uses the Java stack.
+  private record Entries(List<Entry> entries, int depth, @Nullable Edge call, int next)
+      implements Step {}
 
   /// Rows and expansion units have independent limits within an element.
   private record Charge(boolean row, boolean expanded) {}
@@ -47,8 +55,13 @@ final class TemplateBudget {
       current = root;
       first = firstCall(root.block());
       var stack = new ArrayDeque<Step>();
-      stack.push(new Step(root.block(), 1, graph.call(root.block()), !root.definition(), -1));
-      while (!stack.isEmpty() && !failed) visit(stack.pop(), stack);
+      stack.push(new Visit(root.block(), 1, null, !root.definition(), 0));
+      while (!stack.isEmpty() && !failed) {
+        switch (stack.pop()) {
+          case Visit visit -> visit(visit, stack);
+          case Entries entries -> entries(entries, stack);
+        }
+      }
       if (failed) break;
     }
     return total;
@@ -67,36 +80,37 @@ final class TemplateBudget {
     return null;
   }
 
-  /// Charge the block before descending through its call and then its own body.
-  private void visit(Step step, ArrayDeque<Step> stack) {
-    Block block = step.block();
-    var edge = step.call() == null ? graph.call(block) : step.call();
-    int next = step.next();
-    if (next < 0) {
-      if (!charge(
-          edge,
-          step.depth(),
-          new Charge(step.emitted() && step.depth() > 1, !step.emitted() || edge != null))) return;
-      stack.push(new Step(block, step.depth(), edge, step.emitted(), 0));
-      if (block.call().isPresent() && edge != null) {
-        stack.push(
-            new Step(
-                Objects.requireNonNull(graph.call(block)).target().block(),
-                step.depth(),
-                edge,
-                false,
-                -1));
+  /// Each named row is a separate visit to the same call. Only a top-level row starts a new
+  /// element. The work limit still covers the whole written instance.
+  private void visit(Visit step, ArrayDeque<Step> stack) {
+    var call = graph.call(step.block());
+    var edge = call == null ? step.inherited() : call;
+    int depth = step.depth();
+    if (depth == 1 && step.emitted()) rows = 0;
+    var cost = new Charge(step.emitted() && depth > 1, !step.emitted() || edge != null);
+    if (!charge(edge, depth, cost)) return;
+
+    var body = graph.rows(step.block());
+    if (!body.rows().isEmpty()) {
+      int next = step.row() + 1;
+      if (next < body.rows().size()) {
+        stack.push(new Visit(step.block(), depth, step.inherited(), step.emitted(), next));
       }
-      return;
+      stack.push(new Entries(body.rows().get(step.row()).body().entries(), depth, edge, 0));
     }
-    List<?> entries = block.body().entries();
-    if (next >= entries.size()) return;
-    stack.push(new Step(block, step.depth(), edge, step.emitted(), next + 1));
-    if (entries.get(next) instanceof Block child) {
-      var childCall = graph.call(child);
-      stack.push(new Step(child, step.depth() + 1, childCall == null ? edge : childCall, true, -1));
-    } else if (entries.get(next) instanceof Member member) {
-      value(member.value(), step.depth(), edge);
+    stack.push(new Entries(body.common(), depth, edge, 0));
+    if (call != null) stack.push(new Visit(call.target().block(), depth, call, false, 0));
+  }
+
+  /// The stack visits the definition, the common entries and finally this row's additions.
+  private void entries(Entries step, ArrayDeque<Step> stack) {
+    int next = step.next();
+    if (next >= step.entries().size()) return;
+    stack.push(new Entries(step.entries(), step.depth(), step.call(), next + 1));
+    if (step.entries().get(next) instanceof Block child) {
+      stack.push(new Visit(child, step.depth() + 1, step.call(), true, 0));
+    } else if (step.entries().get(next) instanceof Member member) {
+      value(member.value(), step.depth(), step.call());
     }
   }
 
