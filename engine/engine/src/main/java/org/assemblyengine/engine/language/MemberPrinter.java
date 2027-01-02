@@ -41,10 +41,7 @@ public final class MemberPrinter {
     Parsed file = done.value();
     var refused = TemplateWrites.refusal(file, start);
     if (refused.isPresent()) return refused.orElseThrow();
-    var found =
-        file.blocks().stream()
-            .filter(block -> Positions.at(file.source(), block.type().offset()).equals(start))
-            .findFirst();
+    var found = blockAt(file, start);
     if (found.isEmpty()) return new MemberEdit.UnknownBlock();
     Syntax.Block original = found.orElseThrow();
     Place.Position end = Positions.at(file.source(), original.end());
@@ -69,12 +66,8 @@ public final class MemberPrinter {
       Parsed fragment = accepted.value();
       if (fragment.blocks().size() != 1) return new MemberEdit.InvalidValue();
       var body = fragment.blocks().getFirst().body();
-      if (body.entries().stream().anyMatch(Syntax.Block.class::isInstance)) {
-        return new MemberEdit.InvalidValue();
-      }
       List<Syntax.Member> fields = Shapes.members(body);
-      if (fields.size() != 1
-          || !fields.getFirst().name().text().equals("member")
+      if (!singleMember(body, fields)
           || !PrintValues.accepts(
               declared(declaration), fragment, fields.getFirst(), kinds, data::contains)) {
         return new MemberEdit.InvalidValue();
@@ -99,6 +92,13 @@ public final class MemberPrinter {
       block = BlockEdit.edit(target, edit.getKey(), List.of(edit.getValue())).block();
     }
     return new MemberEdit.Edited(start, end, block, Optional.empty());
+  }
+
+  /// A proposed value must fill just the synthetic member, without adding nested blocks.
+  private static boolean singleMember(Syntax.RecordValue body, List<Syntax.Member> fields) {
+    return fields.size() == 1
+        && fields.getFirst().name().text().equals("member")
+        && body.entries().stream().noneMatch(Syntax.Block.class::isInstance);
   }
 
   /// Validates a proposal for a new block and inserts its canonical form at the file's end.
@@ -206,11 +206,7 @@ public final class MemberPrinter {
     Parsed file = done.value();
     var refused = TemplateWrites.refusal(file, start);
     if (refused.isPresent()) return refused.orElseThrow();
-    var block =
-        file.blocks().stream()
-            .filter(
-                candidate -> Positions.at(file.source(), candidate.type().offset()).equals(start))
-            .findFirst();
+    var block = blockAt(file, start);
     if (block.isEmpty()) {
       return new MemberEdit.UnknownBlock();
     }
@@ -262,6 +258,13 @@ public final class MemberPrinter {
     var result = BlockEdit.edit(target, name, replacement.stream().toList());
     return new MemberEdit.Edited(
         start, Positions.at(file.source(), target.end()), result.block(), result.value());
+  }
+
+  /// An edit must identify the start of the block's kind token.
+  private static Optional<Syntax.Block> blockAt(Parsed file, Place.Position start) {
+    return file.blocks().stream()
+        .filter(block -> Positions.at(file.source(), block.type().offset()).equals(start))
+        .findFirst();
   }
 
   /// Compare accepted members as objects, keeping list order and distinguishing omitted fields.

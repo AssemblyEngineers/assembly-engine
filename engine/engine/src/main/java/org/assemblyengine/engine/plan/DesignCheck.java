@@ -190,6 +190,7 @@ public final class DesignCheck {
   /// A refusal can be established from written syntax alone, even without a retained registration.
   private record Prepared(Optional<DesignCheck> check, DesignRewrite printed) {}
 
+  /// Use the original expansion to reserve generated names before printing any changes.
   private static Prepared prepare(
       Path site, DesignRewrite.Request request, @Nullable WorldView layout)
       throws EngineIoException {

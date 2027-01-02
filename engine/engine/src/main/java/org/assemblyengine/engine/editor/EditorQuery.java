@@ -27,7 +27,9 @@ public final class EditorQuery {
       var chain = origin();
       if (chain.isPresent()) return chain.orElseThrow().token().start().path();
       if (row.isPresent() && row.getAsInt() >= 0 && row.getAsInt() < member.rowSources().size()) {
-        return member.rowSources().get(row.getAsInt()).start(field).orElse(member.start()).path();
+        var source = member.rowSources().get(row.getAsInt());
+        if (field.isEmpty()) return source.block().path();
+        return source.start(field.orElseThrow()).orElse(member.start()).path();
       }
       return member.start().path();
     }
