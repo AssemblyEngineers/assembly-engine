@@ -95,6 +95,8 @@ import org.assemblyengine.engine.editor.SceneReply;
 import org.assemblyengine.engine.editor.StoredResolution;
 import org.assemblyengine.engine.editor.TokenRanges;
 import org.assemblyengine.engine.editor.WatchedInput;
+import org.assemblyengine.engine.history.PendingOperation;
+import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.kit.KitGrids;
 import org.assemblyengine.engine.kit.KitSections;
 import org.assemblyengine.engine.language.CanonicalText;
@@ -962,6 +964,63 @@ public final class Engine {
       throws EngineIoException {
     if (layout != null) OpenedWorld.requireWritable(layout);
     return snapshots().fetchSnapshot(servers, server, box);
+  }
+
+  /// Fetch a registry once for the entire world, independent of the invoking assembly.
+  public static Outcome<String> fetchRegistry(WorldView world, String servers, String server)
+      throws EngineIoException {
+    return fetch(world, null, store -> store.fetchRegistry(servers, server));
+  }
+
+  /// Fetch a box in a dimension declared by any assembly of the world.
+  public static Outcome<FetchedSnapshot> fetchSnapshot(
+      WorldView world, String servers, String server, SnapshotBox box) throws EngineIoException {
+    return fetch(world, box.dimension(), store -> store.fetchSnapshot(servers, server, box));
+  }
+
+  /// Fetch or resume tiles in the same world store as individual boxes.
+  public static Outcome<FetchedSnapshot> fetchTiles(
+      WorldView world, String servers, String server, TileFetch request, TileListener listener)
+      throws EngineIoException {
+    return fetch(
+        world, request.dimension(), store -> store.fetchTiles(servers, server, request, listener));
+  }
+
+  @FunctionalInterface
+  private interface Fetch<T> {
+    /// Run the request against the store while its world remains selected.
+    Outcome<T> run(SnapshotStore store) throws EngineIoException;
+  }
+
+  /// Keep the world lock through the final write, including every tile and its journal. The store
+  /// takes its usual snapshot lock inside this boundary and still checks the answer's dimension.
+  private static <T> Outcome<T> fetch(WorldView world, @Nullable String dimension, Fetch<T> work)
+      throws EngineIoException {
+    if (world instanceof WorldLayout ordinary) {
+      OpenedWorld.requireWritable(ordinary);
+      return work.run(new SnapshotStore(ordinary));
+    }
+    if (!(world instanceof OpenedWorld shared)) {
+      throw new IllegalArgumentException("Expected a validated world.");
+    }
+    OpenedWorld.requireSharedPublication(shared);
+    try (var _ = IndexFiles.planningLock(shared)) {
+      OpenedWorld.requireSharedPublication(shared);
+      var views = OpenedWorld.readAll(shared.root());
+      var first = views.getFirst();
+      if (!first.world().equals(shared.world()) || !first.features().equals(shared.features())) {
+        throw new WorldView.Invalid(OpenedWorld.WORLD, "The world changed. Reopen the world.");
+      }
+      var pending = PendingOperation.preflight(first);
+      if (pending.isPresent()) return new Outcome.Refused<>(List.of(pending.orElseThrow()));
+      var selected = views.stream().filter(view -> view.dimension().equals(dimension)).findFirst();
+      // An unmatched dimension reaches the store's existing refusal before contacting a server.
+      return work.run(new SnapshotStore(selected.orElse(first)));
+    } catch (EngineIoException failure) {
+      throw failure;
+    } catch (IOException failure) {
+      throw new EngineIoException(OpenedWorld.WORLD, "reopening the world for fetch", failure);
+    }
   }
 
   /// Asks the server `server` of the `servers` file for its info and gives its game, mod, protocol

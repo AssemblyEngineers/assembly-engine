@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
@@ -14,7 +15,9 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.apply.JsonPaths;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
 
 /// Runs every case of `engine/conformance/fixtures/fetch` through the `ae` command against a fake
 /// sync mod: standard output, standard error, the exit status, the requests the mod received, the
@@ -34,10 +37,48 @@ class FetchConformanceTest {
 
     assertFalse(cases.isEmpty(), "the fetch fixtures hold no case");
     return cases.stream()
-        .map(directory -> dynamicTest(directory.getFileName().toString(), () -> run(directory)));
+        .map(
+            directory ->
+                dynamicTest(directory.getFileName().toString(), () -> run(directory, false)));
   }
 
-  private void run(Path directory) throws IOException {
+  @Test
+  void sharedFetchesUseTheWorldStoreFromAnotherDimension() throws IOException {
+    run(CASES.resolve("snapshot-json"), true);
+    run(CASES.resolve("registry-json"), true);
+  }
+
+  @Test
+  void pendingPublicationBlocksFetchBeforeServerAccess(@TempDir Path root) throws IOException {
+    CaseFiles.world(root, "minecraft:overworld");
+    addSibling(root);
+    var marker = ".ae-world/.protection-shares-pending";
+    Files.writeString(root.resolve(marker), "pending");
+    for (var name : List.of("snapshot-json", "registry-json")) {
+      var arguments = CaseFiles.lines(CASES.resolve(name).resolve("command.txt"));
+      var run = CaseFiles.run(arguments, root);
+      assertEquals(ExitCode.REFUSED.status(), run.status(), run::printed);
+      assertTrue(run.printed().contains(marker), run::printed);
+      assertEquals("pending", Files.readString(root.resolve(marker)));
+      assertFalse(Files.exists(root.resolve(".ae-world/snapshots")));
+      assertFalse(Files.exists(root.resolve(".ae-world/registry")));
+    }
+  }
+
+  /// Sort the sibling first and invoke fetch from its directory. Only the other assembly
+  /// declares the requested dimension.
+  static void addSibling(Path root) throws IOException {
+    var sibling = Files.createDirectory(root.resolve("amber"));
+    Files.writeString(
+        sibling.resolve("assembly.ae"),
+        "assembly amber { dimension = \"minecraft:the_nether\" "
+            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
+    Files.writeString(
+        root.resolve(".ae-world/format.json"),
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+  }
+
+  private void run(Path directory, boolean shared) throws IOException {
     Path work = Files.createTempDirectory("fetch-case");
     byte[] answer = answerBody(directory);
     try (var server =
@@ -56,6 +97,11 @@ class FetchConformanceTest {
               ToolVersion.current());
       Map<String, byte[]> expectedFiles =
           new TreeMap<>(CaseFiles.world(work, "minecraft:overworld"));
+      if (shared) {
+        addSibling(work);
+        expectedFiles.putAll(CaseFiles.read(work));
+        expectedFiles.put(".ae-world/ownership/lock", new byte[0]);
+      }
       if (Files.isDirectory(directory.resolve("site"))) {
         for (Map.Entry<String, byte[]> file :
             CaseFiles.read(directory.resolve("site")).entrySet()) {
@@ -76,7 +122,7 @@ class FetchConformanceTest {
       }
       List<String> arguments = CaseFiles.lines(directory.resolve("command.txt"));
 
-      CaseFiles.Run run = CaseFiles.run(arguments, work);
+      CaseFiles.Run run = CaseFiles.run(arguments, shared ? work.resolve("amber") : work);
 
       CaseFiles.assertOutputs(
           directory, arguments, run, text -> store(substitute(text, placeholders)));
