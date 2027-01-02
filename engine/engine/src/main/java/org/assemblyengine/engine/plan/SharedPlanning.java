@@ -71,7 +71,10 @@ final class SharedPlanning {
       var files = comparison.files();
       var next = planCommand(comparison, stage);
       return new Preview(
-          files.planId(), files.findings(), review(comparison, next), comparison.local().unchanged());
+          files.planId(),
+          files.findings(),
+          review(comparison, next),
+          comparison.local().unchanged());
     });
   }
 

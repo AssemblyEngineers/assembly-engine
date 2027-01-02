@@ -9,7 +9,11 @@ import org.assemblyengine.engine.core.Finding;
 
 /// The review of a single shared comparison. Ordinary findings keep their command rendering.
 public record SharedPlanReport(
-    boolean refused, List<Finding> findings, JsonObject details, String text, Set<Finding> unchanged) {
+    boolean refused,
+    List<Finding> findings,
+    JsonObject details,
+    String text,
+    Set<Finding> unchanged) {
   /// A preview computes the same comparison without installing files.
   public enum Mode {
     PREVIEW,

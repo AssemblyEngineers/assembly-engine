@@ -106,8 +106,7 @@ class SharedSubmissionCommandTest {
     var header = root.resolve("loft/assembly.ae");
     Files.writeString(header, Files.readString(header).replace("[0,0,0]", "[0,-1,0]"));
     var cells = root.resolve("loft/cells.ae");
-    var tile =
-        "cells tile { box = { min = [1,-1,1] max = [1,-1,1] } block = \"minecraft:stone\" }";
+    var tile = "cells tile { box = { min = [1,-1,1] max = [1,-1,1] } block = \"minecraft:stone\" }";
     Files.writeString(cells, tile);
     var id = plan();
     try (var mod = new ScriptedMod()) {

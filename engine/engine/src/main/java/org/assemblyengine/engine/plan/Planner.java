@@ -2581,15 +2581,9 @@ public final class Planner {
                           snapshot,
                           names,
                           releases);
-              // PlanFiles qualifies the compiler's local names at the serialization boundary.
-              var world = layout;
-              var localReleases =
-                  world == null
-                      ? List.copyOf(releases)
-                      : releases.stream().map(world.scope()::local).toList();
               yield new Outcome.Done<>(
                   new Cells(
-                      new Releases(localReleases, through),
+                      new Releases(localReleases(releases), through),
                       claimed,
                       built,
                       stillBuilt,
@@ -2597,6 +2591,14 @@ public final class Planner {
             }
           };
     };
+  }
+
+  /// PlanFiles qualifies the compiler's local names at the serialization boundary.
+  private List<String> localReleases(Set<String> releases) {
+    var world = layout;
+    return world == null
+        ? List.copyOf(releases)
+        : releases.stream().map(world.scope()::local).toList();
   }
 
   /// Find existing claims on planned scoped roles after accounting for releases.

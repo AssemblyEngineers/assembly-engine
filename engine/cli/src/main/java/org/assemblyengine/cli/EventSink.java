@@ -214,11 +214,11 @@ final class EventSink {
   }
 
   private static Event counted(Event event) {
-    return switch (event) {
-      case Event.Planned planned -> planned.counted();
-      case Event.SharedPlan shared -> new Event.SharedPlan(shared.report().counted());
-      default -> event;
-    };
+    if (event instanceof Event.Planned planned) return planned.counted();
+    if (event instanceof Event.SharedPlan shared) {
+      return new Event.SharedPlan(shared.report().counted());
+    }
+    return event;
   }
 
   private void settled(Event.Settled settled) {
