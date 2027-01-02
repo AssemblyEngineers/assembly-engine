@@ -5,6 +5,9 @@ import static org.assemblyengine.cli.ScalingWork.Work.BLOCKS_EMITTED;
 import static org.assemblyengine.cli.ScalingWork.Work.BLOCKS_READ;
 import static org.assemblyengine.cli.ScalingWork.Work.CHUNKS_LOADED;
 import static org.assemblyengine.cli.ScalingWork.Work.NODES_LOWERED;
+import static org.assemblyengine.cli.ScalingWork.Work.RECEIPT_READS;
+import static org.assemblyengine.cli.ScalingWork.Work.SORTED_MERGES;
+import static org.assemblyengine.cli.ScalingWork.Work.SORTED_STEPS;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,6 +66,8 @@ class ScalingTargetTest {
         new Size("200 elements", write("large", new ScalingWorld(256, 200, 0, 0))));
   }
 
+  /// The made-up solver answers at once, so this row times the engine's work on one large solved
+  /// element and says nothing about the time of a real solver.
   @Test
   void solveOneHillside() throws Exception {
     compare(
@@ -84,6 +89,8 @@ class ScalingTargetTest {
         ANSWERS_CHECKED,
         BLOCKS_READ,
         BLOCKS_EMITTED,
+        SORTED_MERGES,
+        SORTED_STEPS,
         NODES_LOWERED);
   }
 
@@ -100,7 +107,24 @@ class ScalingTargetTest {
         ANSWERS_CHECKED,
         BLOCKS_READ,
         BLOCKS_EMITTED,
+        SORTED_MERGES,
+        SORTED_STEPS,
         NODES_LOWERED);
+  }
+
+  /// The small world has some history too, because a count of nothing has no multiple.
+  @Test
+  void planningReadsNoMoreHistoryWhereMoreIsBuilt() throws IOException {
+    var small = write("small", new ScalingWorld(64, 0, 100_000, 0));
+    var large = write("large", new ScalingWorld(64, 0, 1_000_000, 0));
+
+    assertGrows(
+        1.2,
+        ScalingWork.count(() -> ScalingRun.plan(small)),
+        ScalingWork.count(() -> ScalingRun.plan(large)),
+        "planning one block",
+        RECEIPT_READS,
+        SORTED_STEPS);
   }
 
   @Test
@@ -113,7 +137,8 @@ class ScalingTargetTest {
         ScalingWork.count(() -> ScalingRun.plan(small)),
         ScalingWork.count(() -> ScalingRun.plan(large)),
         "planning one block",
-        CHUNKS_LOADED);
+        CHUNKS_LOADED,
+        SORTED_STEPS);
   }
 
   /// A row of the timed tests, with the most the larger case may take as a multiple of the smaller
