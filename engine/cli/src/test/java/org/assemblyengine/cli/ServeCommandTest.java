@@ -1028,6 +1028,10 @@ class ServeCommandTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason =
+          "Windows does not move the jobs folder while the session has a file in it open.")
   void realWorkerExitsOnAsynchronousJobDirectoryFailure() throws Exception {
     installRouteSolverSite();
     Path error = site.resolve("worker-stderr");

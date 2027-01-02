@@ -9,6 +9,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assemblyengine.engine.core.EngineFault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 /// How the pipe to a worker ends when the worker closes its output without a reply.
 class WorkerPipeTest {
@@ -18,6 +20,9 @@ class WorkerPipeTest {
   /// A worker that closes its output without a reply and then takes a while to exit: interruptions
   /// that land while the take waits for that exit must not lose the end of the output.
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The worker that closes its output is a Unix shell.")
   void anInterruptedWaitForTheExitStillEndsTheTake() throws Exception {
     var worker = new ProcessBuilder("/bin/sh", "-c", "exec 1>&-; sleep 2").start();
     var interrupted = new AtomicBoolean();

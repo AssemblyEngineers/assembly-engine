@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins when `ae` says that a newer version is out, and above all when it stays silent.
@@ -184,6 +186,9 @@ class UpdateNoticeTest {
   }
 
   @Test
+  @DisabledOnOs(
+      value = OS.WINDOWS,
+      disabledReason = "The home folders of macOS and Linux are no absolute paths on Windows.")
   void theFoldersAreTheOnesOfTheSystem() {
     Path home = Path.of("/home/sam");
     assertEquals(
