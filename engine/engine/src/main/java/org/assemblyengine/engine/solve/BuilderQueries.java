@@ -313,7 +313,8 @@ public final class BuilderQueries {
       replay = new JsonObject(answers);
     }
     if (!replay.equals(evidence)) {
-      throw new IllegalArgumentException("an ownership answer changed");
+      throw new IllegalArgumentException(
+          "a builder, own-block, first-block, original-block or whole-ownership answer changed");
     }
   }
 
