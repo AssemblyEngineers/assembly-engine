@@ -20,13 +20,14 @@ public final class Main {
     var out = new PrintStream(System.out, false, StandardCharsets.UTF_8);
     var err = new PrintStream(System.err, false, StandardCharsets.UTF_8);
     Thread.setDefaultUncaughtExceptionHandler(new UncaughtFaults(err));
+    RunLog.start(System.getenv());
     Path site = Path.of(System.getProperty("user.dir"));
     // `ae serve` writes its client from a thread of its own, which a client that reads nothing
     // leaves blocked inside a write. It writes to this stream, which nothing else locks, so the
     // flush of `out` below never waits on that write and the process ends when the session does.
     var protocol = new FileOutputStream(FileDescriptor.out);
     var output = new Ae.Output(out, err, helpColor(), protocol);
-    int status = Ae.run(List.of(arguments), site, System.in, output);
+    int status = RunLog.record(() -> Ae.run(List.of(arguments), site, System.in, output));
     out.flush();
     err.flush();
     System.exit(status);

@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.ByteArrayOutputStream;
@@ -134,6 +135,34 @@ class ApplyConformanceTest {
 
   private static byte[] canonicalBody(Path source) throws IOException {
     return CaseFiles.text(source).stripTrailing().getBytes(StandardCharsets.UTF_8);
+  }
+
+  /// The real entry point has the system's clock for its log. The expected receipt, request and
+  /// output are fixed bytes, so none of them can hold the time of the run.
+  @Test
+  void theClockOfTheLogReachesNoReceipt(@TempDir Path temp)
+      throws IOException, InterruptedException {
+    Path directory = CASES.resolve("applied-json");
+    // The process sees its directory without symbolic links, and the settings name that path.
+    Path work = Files.createDirectory(temp.resolve("site")).toRealPath();
+    try (var sandbox = new ScriptedMod(ReplyPolicy.LITERAL);
+        var live = new ScriptedMod(ReplyPolicy.LITERAL)) {
+      var test = start(directory, work, ports(work, sandbox, live.port()), Map.of());
+      var plan = test.plan();
+      script(directory, sandbox, live, plan);
+      StartedRun run = StartedRun.of(work, temp.resolve("home"), "", test.arguments());
+
+      assertTrue(run.log().contains("command: ae apply\n"), run.log());
+      assertTrue(run.log().contains("ended with status 0 (FINISHED)"), run.log());
+      CaseFiles.assertOutputs(
+          directory,
+          test.arguments(),
+          new CaseFiles.Run(run.status(), run.out(), run.err()),
+          plan::output);
+      assertEquals(requests(directory, "sandbox", plan), sandbox.requests());
+      assertTrue(test.end().keySet().stream().anyMatch(path -> path.endsWith("/receipt.json")));
+      CaseFiles.assertSameFiles(test.expected(test.end()), CaseFiles.read(work));
+    }
   }
 
   @Test

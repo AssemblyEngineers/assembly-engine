@@ -389,6 +389,8 @@ public final class AssemblyJavaPlugin implements Plugin<Project> {
         .withType(Test.class)
         .configureEach(test -> {
           test.useJUnitPlatform();
+          // A test that starts `ae` must not write into the log folder of whoever runs the build.
+          test.environment("AE_LOG", "off");
           // A failure on another machine may have only the console to explain it.
           test.testLogging(logging -> {
             logging.setExceptionFormat(TestExceptionFormat.FULL);

@@ -29,7 +29,9 @@ Before changing module boundaries, review `engine/module-table.txt` and the modu
    unseeded randomness, no hash-order iteration into output, no locale-dependent
    formatting, no floating point across a stage boundary. The forbidden-API check fails
    the build on each, and the plan hash test compiles twice under different locales and
-   seeds.
+   seeds. Only the methods that the check names, each with its reason, may read the clock,
+   because the log file says when each line was written, and a test proves for each that
+   the time never reaches a plan, receipt, finding or other result.
 5. The kernel knows no domain. Roads, buildings, districts and machines live in
    extensions; mod-specific block behavior lives in block packs.
 6. Applying, checking and rolling back never load extension code.

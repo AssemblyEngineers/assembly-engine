@@ -608,7 +608,7 @@ class CommandLogProcessTest {
   }
 
   /// The content of every file below the folder, by path.
-  private static Map<String, String> files(Path folder) throws IOException {
+  static Map<String, String> files(Path folder) throws IOException {
     var files = new TreeMap<String, String>();
     try (var walk = Files.walk(folder)) {
       for (Path file : walk.filter(Files::isRegularFile).toList()) {
