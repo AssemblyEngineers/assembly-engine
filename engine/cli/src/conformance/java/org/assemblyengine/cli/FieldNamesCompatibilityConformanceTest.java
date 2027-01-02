@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.io.IOException;
@@ -28,12 +29,11 @@ import tools.jackson.databind.ObjectMapper;
 /// Copy the first run's report to the sibling `base` directory to replay the actual old jar and
 /// saved answer. Hold the build identity fixed because the manifest records it separately.
 class FieldNamesCompatibilityConformanceTest {
-  private static final Path FIXTURES =
-      Path.of(System.getProperty("assembly.fixtureRoot"), "field-names");
+  static final Path FIXTURES = Path.of(System.getProperty("assembly.fixtureRoot"), "field-names");
   private static final Path REPORT = Path.of("build/reports/field-names");
   private static final Path BASE = REPORT.resolve("base");
-  private static final Path CURRENT = REPORT.resolve("current");
-  private static final String COMPONENT = "fixture.presence";
+  static final Path CURRENT = REPORT.resolve("current");
+  static final String COMPONENT = "fixture.presence";
   private static final String ANSWER = "bay/data/solved/ring.answer";
 
   @TempDir Path temporary;
@@ -52,9 +52,45 @@ class FieldNamesCompatibilityConformanceTest {
     var root = temporary.toRealPath();
     var report = Files.createDirectories(CURRENT.resolve(fixture));
     var base = BASE.resolve(fixture);
-    var store = PendingSolveSite.installWorld(root, "\"" + COMPONENT + "\"");
-    var jar = Files.exists(BASE) ? Files.readAllBytes(base.resolve("component.jar")) : component();
+    var jar =
+        Files.exists(BASE)
+            ? Files.readAllBytes(base.resolve("component.jar"))
+            : component("Entry", "0.5.32");
     Files.write(report.resolve("component.jar"), jar);
+    install(root, jar, fixture);
+    var run = solve(root);
+    assertEquals(0, run.status(), run::printed);
+    assertFalse(run.printed().contains("AE2540"), run::printed);
+    accept(root, run);
+    var answer = Files.readAllBytes(root.resolve(ANSWER));
+    assertArrayEquals(new byte[] {expected}, SolvedData.read(answer).orElseThrow().payload());
+    Files.write(report.resolve("answer"), answer);
+    if (Files.exists(BASE)) {
+      var old = Files.readAllBytes(base.resolve("answer"));
+      assertArrayEquals(old, answer);
+      Files.write(root.resolve(ANSWER), old);
+    }
+
+    var inputs = StaleRun.inputs(root);
+    var planner = planner(root);
+    var editor = planner.editor(inputs, Map.of());
+    var ring =
+        editor.bound().orElseThrow().elements().stream()
+            .filter(element -> element.name().equals("bay.ring"))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(SolveState.CURRENT, ring.solved().get("answer"), editor::toString);
+    var outcome = planner.plan(inputs.snapshot().orElseThrow(), inputs.registry().orElseThrow());
+    var planned =
+        (Planned) assertInstanceOf(Outcome.Done.class, outcome, outcome::toString).value();
+    assertEquals(List.of(), planned.findings());
+    var hashes = hashes(root, planned, Fingerprint.of(jar), answer);
+    Files.write(report.resolve("hashes.txt"), hashes);
+    if (Files.exists(BASE)) assertEquals(Files.readAllLines(base.resolve("hashes.txt")), hashes);
+  }
+
+  static void install(Path root, byte[] jar, String fixture) throws IOException {
+    var store = PendingSolveSite.installWorld(root, "\"" + COMPONENT + "\"");
     var fingerprint = Fingerprint.of(jar);
     Files.write(
         Files.createDirectories(store.resolve("components")).resolve(fingerprint.digits() + ".jar"),
@@ -63,6 +99,9 @@ class FieldNamesCompatibilityConformanceTest {
         root.resolve("world.lock"),
         "{\"components\":{\"" + COMPONENT + "\":\"" + fingerprint.text() + "\"},\"libraries\":{}}");
     Files.copy(FIXTURES.resolve(fixture + ".ae"), root.resolve("bay/sound.ae"));
+  }
+
+  static CaseFiles.Run solve(Path root) throws IOException {
     var inputs = StaleRun.inputs(root);
     var snapshot = inputs.snapshot().orElseThrow();
     var commands = new BuilderSite(root);
@@ -76,37 +115,18 @@ class FieldNamesCompatibilityConformanceTest {
             COMPONENT,
             "--solver",
             "sound");
-    var run = CaseFiles.run(args, root);
-    assertEquals(0, run.status(), run::printed);
+    return CaseFiles.run(args, root);
+  }
+
+  static void accept(Path root, CaseFiles.Run run) throws IOException {
     var result = new ObjectMapper().readTree(run.out().lines().toList().getLast()).path("result");
     assertEquals("done", result.path("outcome").asString(), run::printed);
     WorldSolverFixture.accept(root, result);
-    var answer = Files.readAllBytes(root.resolve(ANSWER));
-    assertArrayEquals(new byte[] {expected}, SolvedData.read(answer).orElseThrow().payload());
-    Files.write(report.resolve("answer"), answer);
-    if (Files.exists(BASE)) {
-      var old = Files.readAllBytes(base.resolve("answer"));
-      assertArrayEquals(old, answer);
-      Files.write(root.resolve(ANSWER), old);
-    }
+  }
 
-    var planner =
-        new Planner(
-            WorldLayout.open(root), "test", new ComponentRegistry.Session(), new SnapshotCache());
-    var editor = planner.editor(inputs, Map.of());
-    var ring =
-        editor.bound().orElseThrow().elements().stream()
-            .filter(element -> element.name().equals("bay.ring"))
-            .findFirst()
-            .orElseThrow();
-    assertEquals(SolveState.CURRENT, ring.solved().get("answer"), editor::toString);
-    var outcome = planner.plan(snapshot, inputs.registry().orElseThrow());
-    var planned =
-        (Planned) assertInstanceOf(Outcome.Done.class, outcome, outcome::toString).value();
-    assertEquals(List.of(), planned.findings());
-    var hashes = hashes(root, planned, fingerprint, answer);
-    Files.write(report.resolve("hashes.txt"), hashes);
-    if (Files.exists(BASE)) assertEquals(Files.readAllLines(base.resolve("hashes.txt")), hashes);
+  static Planner planner(Path root) throws IOException {
+    return new Planner(
+        WorldLayout.open(root), "test", new ComponentRegistry.Session(), new SnapshotCache());
   }
 
   private static List<String> hashes(Path root, Planned plan, Fingerprint jar, byte[] answer)
@@ -121,26 +141,29 @@ class FieldNamesCompatibilityConformanceTest {
     return lines;
   }
 
-  private static byte[] component() throws IOException {
+  static byte[] component(String entry, String api) throws IOException {
     var descriptor =
         """
-        {"id":"fixture.presence","api":"0.5.32","requires":[],"exports":[],
-         "entry":"fixture.presence.engine.Entry","authoring":{"api":"0.2.1",
+        {"id":"fixture.presence","api":"%s","requires":[],"exports":[],
+         "entry":"fixture.presence.engine.%s","authoring":{"api":"0.2.1",
          "entry":"fixture.presence.authoring.Entry","exports":[]}}
-        """;
-    var authoring = FixtureZip.write(List.of(compiled("authoring")));
-    return FixtureZip.write(
-        List.of(
-            compiled("engine"),
-            new FixtureZip.Entry(
-                "META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring)),
-            new FixtureZip.Entry(
-                "component.json",
-                new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8)))));
+        """
+            .formatted(api, entry);
+    var authoring = FixtureZip.write(List.of(compiled("authoring/Entry")));
+    var classes = new ArrayList<FixtureZip.Entry>();
+    classes.add(compiled("engine/Entry"));
+    classes.add(compiled("engine/Entry$Writer"));
+    if (!entry.equals("Entry")) classes.add(compiled("engine/" + entry));
+    classes.add(
+        new FixtureZip.Entry("META-INF/assembly/authoring.jar", new FixtureZip.Bytes(authoring)));
+    classes.add(
+        new FixtureZip.Entry(
+            "component.json", new FixtureZip.Bytes(descriptor.getBytes(StandardCharsets.UTF_8))));
+    return FixtureZip.write(classes);
   }
 
   private static FixtureZip.Entry compiled(String part) throws IOException {
-    String path = "fixture/presence/" + part + "/Entry.class";
+    String path = "fixture/presence/" + part + ".class";
     try (var input =
         Objects.requireNonNull(
             FieldNamesCompatibilityConformanceTest.class.getResourceAsStream("/" + path), path)) {
