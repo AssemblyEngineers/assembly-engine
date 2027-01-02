@@ -2050,12 +2050,7 @@ public final class Planner {
       return cells ->
           new StoreCells(
               new ElementWrites(
-                  layout,
-                  reads,
-                  dimension,
-                  CapturedPhysics.contents(world),
-                  names,
-                  cells),
+                  layout, reads, dimension, CapturedPhysics.contents(world), names, cells),
               () ->
                   OriginalHistory.open(
                       layout, reads, dimension, snapshot.tick(), CapturedPhysics.contents(world)),

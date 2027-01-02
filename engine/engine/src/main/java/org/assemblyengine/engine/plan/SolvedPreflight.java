@@ -444,7 +444,10 @@ final class SolvedPreflight {
               .map(saved -> saved.storeMatches(built::firstBlocks, built::stillFirst))
               .orElse(true)
           && envelope.originalBlocks().map(saved -> saved.matches(originals())).orElse(true)
-          && envelope.wholeOwnership().map(saved -> built.matchesWhole(element, saved)).orElse(true);
+          && envelope
+              .wholeOwnership()
+              .map(saved -> built.matchesWhole(element, saved))
+              .orElse(true);
     }
   }
 
