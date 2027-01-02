@@ -358,6 +358,14 @@ final class TemplateChecks {
     return true;
   }
 
+  /// The nested header supplies the row name and, when declared, its parent link.
+  private static boolean inferredField(
+      @Nullable NestedBlock parent, @Nullable String inferredParent, Member member) {
+    return parent != null
+        && (parent.nameField().text().equals(member.name().text())
+            || member.name().text().equals(inferredParent));
+  }
+
   /// A failed call can still establish the identities of written children. Only those names are
   /// inherited, since no field or input can be inferred from a missing body.
   private void unavailablePaths(
@@ -456,6 +464,7 @@ final class TemplateChecks {
     inheritPaths(call, prefix);
   }
 
+  /// Check inherited paths for collisions in the caller's scope after adding its prefix.
   private void inheritPaths(TemplateGraph.Edge call, String prefix) {
     for (var entry : inheritedPaths.getOrDefault(call.target(), Map.of()).entrySet()) {
       String path = prefix + entry.getKey();

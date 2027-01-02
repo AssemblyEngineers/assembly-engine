@@ -4,8 +4,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -104,7 +104,7 @@ final class SiteFixer {
         layout == null
             ? SiteDirectory.list(site, libraries)
             : SiteDirectory.list(layout, libraries);
-    if (!designs.keySet().equals(new HashSet<>(paths))) {
+    if (!designs.keySet().equals(new LinkedHashSet<>(paths))) {
       throw new EngineIoException(".", "checking the captured files", new IOException());
     }
     for (var file : designs.entrySet()) {

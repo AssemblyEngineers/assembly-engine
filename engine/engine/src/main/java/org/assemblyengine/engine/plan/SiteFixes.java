@@ -2,8 +2,8 @@ package org.assemblyengine.engine.plan;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -197,6 +197,7 @@ public final class SiteFixes {
     return combined(layout, own, edits);
   }
 
+  /// Accept only a certain replacement of the exact colon reported by the parser.
   private static Optional<Explanation.Edit> separator(
       Explanation explanation, Place.Position point, SourceText source) {
     var fixes = explanation.fixes();
@@ -228,7 +229,7 @@ public final class SiteFixes {
         if (format(layout, file.getKey(), file.getValue()) instanceof Outcome.Refused<?>) return 0;
         continue;
       }
-      var offsets = new HashSet<Integer>();
+      var offsets = new LinkedHashSet<Integer>();
       for (var edit : changes) {
         if (!offsets.add(edit.range().start())) return 0;
       }
@@ -295,6 +296,7 @@ public final class SiteFixes {
     return edits;
   }
 
+  /// Give the explainer the current pass's bytes so its ranges match the text being edited.
   private static Explainer explainer(Map<String, byte[]> files, EditorResult.Metadata metadata) {
     var sources = new LinkedHashMap<String, EditorResult.Source>();
     files.forEach((path, bytes) -> sources.put(path, new EditorResult.Source(bytes)));
@@ -336,6 +338,7 @@ public final class SiteFixes {
     };
   }
 
+  /// Keep the general formatter unless the layout identifies the file as a design.
   private static Outcome<CanonicalText> format(
       @Nullable WorldView layout, String path, byte[] bytes) {
     if (layout == null

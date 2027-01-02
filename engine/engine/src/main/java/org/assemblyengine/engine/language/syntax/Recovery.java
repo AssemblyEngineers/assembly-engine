@@ -118,6 +118,7 @@ public final class Recovery {
   private final List<Unread> unavailable = new ArrayList<>();
   private final List<Slip> slips = new ArrayList<>();
 
+  /// Pair delimiters across the whole file before testing any restart candidate.
   private Recovery(SourceText source, BiPredicate<String, String> legalChild) {
     this.source = source;
     this.legalChild = legalChild;
@@ -266,6 +267,7 @@ public final class Recovery {
     };
   }
 
+  /// Any closing delimiter can interrupt a search for the end of an unfinished group.
   private static boolean closes(Token token) {
     return switch (token.spelling()) {
       case "}", "]", ")" -> true;
@@ -371,6 +373,7 @@ public final class Recovery {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
   }
 
+  /// Count calls as well as lists and records when tracking the depth of a candidate header.
   private static boolean opens(Token token) {
     return switch (token.spelling()) {
       case "{", "[", "(" -> true;

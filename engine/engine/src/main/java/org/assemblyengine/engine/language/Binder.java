@@ -262,6 +262,7 @@ public final class Binder {
     return unavailable;
   }
 
+  /// Establish the selected assembly's scope and check its headers before binding the designs.
   private List<Parsed> worldDesigns(WorldView layout, List<Parsed> files) {
     world = layout;
     scope = layout.scope();

@@ -157,6 +157,7 @@ final class TemplateGraph {
     }
   }
 
+  /// Only a call can expand a written element name into one name per row.
   private static boolean isCall(SourceText source, Name name) {
     int start = name.offset() + name.text().length();
     for (int i = start; i < source.length(); i++) {
@@ -303,6 +304,7 @@ final class TemplateGraph {
     }
   }
 
+  /// An unread ancillary block competes for a name only when a definition claims that name.
   private boolean hasUnavailableDeclaration(String name) {
     return unavailable.getOrDefault(name, List.of()).stream()
         .anyMatch(header ->
