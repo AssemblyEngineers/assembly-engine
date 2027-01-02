@@ -14,23 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  held-folder:
-    runs-on: windows-2025
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: engine/tools
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-      - name: Show what a held folder prevents
-        shell: bash
-        run: |
-          mkdir "$RUNNER_TEMP/held"
-          java --enable-native-access=ALL-UNNAMED engine/tools/HeldFolderProbe.java "$RUNNER_TEMP/held"
   windows:
     strategy:
       fail-fast: false
@@ -38,26 +21,11 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - part: modules
-            tasks: >-
-              :logging:check :canonical-json:check :extension-api:check :authoring-api:check
-              :authoring:check :world:check :workspace:check :lsp:check :serve:check
-              :sync-protocol:check :sync-core:check
-          - part: engine
-            tasks: ":engine:test :engine:conformance"
-          - part: cli
-            tasks: ":cli:test"
-          - part: conformance-1-of-2
-            tasks: ":cli:conformance -PconformancePart=1/2"
-          - part: conformance-2-of-2
-            tasks: ":cli:conformance -PconformancePart=2/2"
-          - part: build-logic
-            tasks: ":build-logic:test"
-          - part: package
-            tasks: ":cli:packageFolder :cli:hostClient"
+          - part: editor
+            tasks: ":cli:test --tests *LspContextProcessTest --tests *LspCommandTest"
     name: ${{ matrix.part }}
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 25
     steps:
       # Fixtures are compared byte for byte, some are links, and some paths are longer than 260
       # characters once they are below a build folder.

@@ -258,7 +258,28 @@ class LspContextProcessTest {
         if (test.test(next)) return next;
         received.add(next);
       }
-      throw new AssertionError("no matching message; received " + received);
+      throw new AssertionError("no matching message; received " + received + state());
+    }
+
+    /// What the silent server is doing and what it wrote to standard error.
+    private String state() throws Exception {
+      boolean alive = process.isAlive();
+      String threads = "";
+      if (alive) {
+        var dump =
+            new ProcessBuilder(
+                    Path.of(System.getProperty("java.home"), "bin", "jcmd").toString(),
+                    Long.toString(process.pid()),
+                    "Thread.print")
+                .redirectErrorStream(true)
+                .start();
+        threads = new String(dump.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        process.destroyForcibly();
+      }
+      process.waitFor(5, TimeUnit.SECONDS);
+      String errors = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+      return "; alive " + alive + "; errors " + errors + "; reader " + reader.getState() + "; "
+          + threads;
     }
 
     private void read() {
