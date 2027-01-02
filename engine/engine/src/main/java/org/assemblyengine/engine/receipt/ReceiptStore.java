@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -363,7 +364,7 @@ public final class ReceiptStore {
           || !(reversal.status() instanceof StoredReceipt.Status.Done)
           || reversal.indexAfter().isEmpty()
           || !imported(layout, rollback.rollsBack())) continue;
-      int index = positions.get(rollback.rollsBack());
+      int index = Objects.requireNonNull(positions.get(rollback.rollsBack()));
       StoredReceipt target = receipts.get(index);
       if (target.status() instanceof StoredReceipt.Status.Done done) {
         receipts.set(index, target.withStatus(new StoredReceipt.Status.RolledBack(done.result())));
@@ -382,6 +383,7 @@ public final class ReceiptStore {
     return names;
   }
 
+  /// Both readers require the entire imported prefix before checking its file declarations.
   private List<String> sequenceNames(Path receipts) throws EngineIoException {
     var world = layout;
     if (world != null
@@ -431,8 +433,8 @@ public final class ReceiptStore {
     }
   }
 
-  /// The sealed receipt binds the imported request to the conversion inventory. Only planning
-  /// can defer checking its bytes until the request is selected.
+  /// The sealed receipt binds the imported request to the conversion inventory. Only planning can
+  /// defer checking its bytes until the request is selected.
   private static String importedFingerprint(
       Path entry, String name, String path, List<ReceiptMetadata> declarations, int number)
       throws EngineIoException {
