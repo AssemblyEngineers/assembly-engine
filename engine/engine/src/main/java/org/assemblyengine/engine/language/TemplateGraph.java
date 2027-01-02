@@ -130,7 +130,6 @@ final class TemplateGraph {
     unavailable.forEach((name, headers) -> reserveUnavailable(binder, name, headers));
     for (Written root : roots) collect(root, root.block());
     reserveRows(binder);
-    registerTargets(binder);
     edges.replaceAll((_, calls) -> List.copyOf(calls));
     for (Written root : roots) if (!finished.contains(root)) order(root);
     for (Written root : ordered) if (failedDependency(root)) invalid.add(root);
@@ -256,7 +255,8 @@ final class TemplateGraph {
         continue;
       }
       var written = group.getFirst();
-      if (element(written) && rows(written.block()).rows().isEmpty()) register(binder, name, written);
+      if (element(written) && rows(written.block()).rows().isEmpty())
+        register(binder, name, written);
     }
     generated.forEach((name, written) -> register(binder, name, written));
   }
@@ -339,7 +339,9 @@ final class TemplateGraph {
     var body = rows(block);
     collectEntries(root, body.common());
     if (body.rows().isEmpty()) return;
-    if (block.call().isEmpty() || block.declaration().isPresent() || ancillary(block.type().text())) {
+    if (block.call().isEmpty()
+        || block.declaration().isPresent()
+        || ancillary(block.type().text())) {
       reject(root, body.rows().getFirst());
       return;
     }

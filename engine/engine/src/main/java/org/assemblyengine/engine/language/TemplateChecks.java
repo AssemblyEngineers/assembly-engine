@@ -236,7 +236,7 @@ final class TemplateChecks {
     } else if (block.call().isPresent()) {
       inputs(root).unresolved(block);
       if (!binder.unavailable().isEmpty()) {
-        unavailablePaths(block, shape, parent, prefix);
+        unavailablePaths(block, shape, parent, prefix, generator);
       }
     }
     entries(
@@ -358,21 +358,17 @@ final class TemplateChecks {
     return true;
   }
 
-  /// The nested header supplies the row name and, when declared, its parent link.
-  private static boolean inferredField(
-      @Nullable NestedBlock parent, @Nullable String inferredParent, Member member) {
-    return parent != null
-        && (parent.nameField().text().equals(member.name().text())
-            || member.name().text().equals(inferredParent));
-  }
-
   /// A failed call can still establish the identities of written children. Only those names are
   /// inherited, since no field or input can be inferred from a missing body.
   private void unavailablePaths(
-      Block block, Shape shape, @Nullable NestedBlock parent, String prefix) {
+      Block block,
+      Shape shape,
+      @Nullable NestedBlock parent,
+      String prefix,
+      @Nullable Generator generator) {
     var call = graph.call(block);
     if (call != null) {
-      inheritPaths(call, prefix);
+      inheritPaths(call, prefix, generator);
       return;
     }
     var header = graph.unreadCall(block);
@@ -383,7 +379,9 @@ final class TemplateChecks {
       if (match.isEmpty() || !NestedRows.permitted(match.orElseThrow(), parent)) continue;
       var word = match.orElseThrow();
       var mark = sources.mark(header.source(), row.name(), "Nested name");
-      paths.putIfAbsent(prefix + row.name().text(), new RowName(mark, rowNames(shape.row(word), word), null));
+      paths.putIfAbsent(
+          prefix + row.name().text(),
+          new RowName(mark, rowNames(shape.row(word), word), generator));
     }
   }
 
@@ -461,11 +459,11 @@ final class TemplateChecks {
           List.of(call.mark(sources), assignments.get(inferredParent).site()));
     }
     if (call.caller().definition()) inheritNames(call, overridden);
-    inheritPaths(call, prefix);
+    inheritPaths(call, prefix, generator);
   }
 
   /// Check inherited paths for collisions in the caller's scope after adding its prefix.
-  private void inheritPaths(TemplateGraph.Edge call, String prefix) {
+  private void inheritPaths(TemplateGraph.Edge call, String prefix, @Nullable Generator generator) {
     for (var entry : inheritedPaths.getOrDefault(call.target(), Map.of()).entrySet()) {
       String path = prefix + entry.getKey();
       var value = entry.getValue();
@@ -525,7 +523,7 @@ final class TemplateChecks {
           (shared ? "The block" : "`" + earlier.owner().name() + "`")
               + " already sets `"
               + name
-              + "` for "
+              + (instance.row() == null ? "` for " : "`. ")
               + instance.description()
               + ".",
           site,

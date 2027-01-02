@@ -191,7 +191,6 @@ class SyntaxMessagesConformanceTest {
       strings = {
         "cells grade { area = [1, , 2] }",
         "cells grade { area = [1, , 2\n  max = 4 }",
-        "cells grade { area = [1 2] }",
         "cells grade { rows = [max = 4] }",
         "cells grade { rows = [\n  max = 4\n] }",
         "cells grade { rows = [{ area = 1 }, area = 2 }, { area = 3 }] }",
@@ -214,6 +213,18 @@ class SyntaxMessagesConformanceTest {
     assertTrue(explanation.related().isEmpty());
   }
 
+  @Test
+  void twoAdjacentListItemsNeedACommaInsteadOfAClosingBracket() {
+    byte[] bytes = "cells grade { area = [1 2] }".getBytes(StandardCharsets.UTF_8);
+    var explanation = explain(bytes, parse(bytes));
+    assertEquals("List items need a comma between them.", explanation.summary());
+    var edit = explanation.fixes().getFirst().edits().getFirst();
+    assertEquals(",", edit.text());
+    assertEquals(23, edit.range().start());
+    assertEquals(edit.range().start(), edit.range().end());
+    assertTrue(explanation.related().isEmpty());
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -225,7 +236,10 @@ class SyntaxMessagesConformanceTest {
     Explanation explanation = explain(bytes, parse(bytes));
 
     assertEquals("Expected `]` to close the list.", explanation.summary());
-    assertTrue(explanation.steps().stream().noneMatch(step -> step.text().contains("`]`")));
+    var edit = explanation.fixes().getFirst().edits().getFirst();
+    assertEquals("]", edit.text());
+    assertEquals(source.lastIndexOf('}', source.lastIndexOf('}') - 1), edit.range().start());
+    assertEquals(edit.range().start() + 1, edit.range().end());
     assertTrue(explanation.related().isEmpty());
   }
 
