@@ -2032,7 +2032,7 @@ public final class Planner {
       Map<String, Kit> kits,
       SolvedBinding binding)
       throws EngineIoException {
-    var reads = layout == null ? new StoreReads(site) : new StoreReads(layout);
+    var reads = layout == null ? new StoreReads(site) : StoreReads.editor(layout);
     var prepared = prepareCells(compiling, compiled, capturedData, kits, binding, reads);
     Placement placement = place(compiling, compiled, prepared);
     var solved = placement.solved();

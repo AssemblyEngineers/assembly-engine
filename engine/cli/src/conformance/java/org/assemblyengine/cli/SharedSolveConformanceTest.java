@@ -2,6 +2,7 @@ package org.assemblyengine.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -14,6 +15,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import org.assemblyengine.engine.index.IndexSites;
+import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.solve.WholeOwnership;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,18 +32,56 @@ class SharedSolveConformanceTest {
   @BeforeEach
   void install() throws IOException {
     LinkSite.layWorld(root, "line main {}\n", "");
+    installHistory(root);
+    var sibling = root.resolve("amber");
+    Files.copy(root.resolve("bay/lines.ae"), sibling.resolve("lines.ae"));
+    Files.createDirectories(sibling.resolve("data/solved"));
+    Files.writeString(sibling.resolve("data/solved/main.answer"), "invalid");
+  }
+
+  private static void installHistory(Path root) throws IOException {
+    var header = root.resolve("world.ae");
+    Files.writeString(header, Files.readString(header).replace("town", "hall"));
     Files.writeString(
         root.resolve(".ae-world/format.json"),
-        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"town\"}");
-    var sibling = root.resolve("amber");
-    Files.createDirectories(sibling.resolve("data/solved"));
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    var sibling = Files.createDirectories(root.resolve("amber"));
     Files.writeString(
         sibling.resolve("assembly.ae"),
-        Files.readString(root.resolve("bay/assembly.ae")).replace("bay", "amber"));
-    Files.copy(root.resolve("bay/lines.ae"), sibling.resolve("lines.ae"));
-    Files.writeString(sibling.resolve("data/solved/main.answer"), "invalid");
+        "assembly amber { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
     Files.writeString(
         root.resolve("world.ae"), "\nyields amber { to = [bay] }\n", StandardOpenOption.APPEND);
+    IndexSites.installSharedApply(root);
+  }
+
+  @Test
+  void workerAndReviewUseTheCheckedSharedReceiptBoundary(@TempDir Path world) throws IOException {
+    var site = BuilderSite.installWorld(world);
+    installHistory(world);
+    Files.createFile(world.resolve(".ae-world/ownership/lock"));
+    site.design("stamp a { box = { min = [0,64,0] max = [7,64,0] } }");
+    var run =
+        CaseFiles.run(
+            LinkSite.command(
+                world,
+                "--json",
+                "solve",
+                "bay.a",
+                "--component",
+                BuilderSite.COMPONENT,
+                "--solver",
+                "whole"),
+            world);
+    assertEquals(0, run.status(), run::printed);
+    var result = new ObjectMapper().readTree(run.out().lines().toList().getLast()).path("result");
+    var staged = world.resolve(".ae-world/jobs").resolve(result.path("job").asString());
+    var solution = SolvedData.read(Files.readAllBytes(staged.resolve("solution"))).orElseThrow();
+    var proof =
+        assertInstanceOf(WholeOwnership.Complete.class, solution.wholeOwnership().orElseThrow());
+    assertEquals(1, proof.through());
+    assertEquals("", new String(solution.payload(), StandardCharsets.UTF_8));
+    checkReview(world, world, result);
   }
 
   @Test
@@ -65,7 +107,8 @@ class SharedSolveConformanceTest {
           solved.path("newUri").asString());
       assertTrue(result.toString().contains("/bindings/bay.json"), run::printed);
       assertFalse(run.out().contains("amber"), run::printed);
-      checkReview(sibling, result);
+      checkReview(root, sibling, result);
+      assertFalse(Files.exists(root.resolve(".ae-world/ownership/lock")));
       assertFalse(Files.exists(root.resolve("bay/data/solved/main.answer")));
       CaseFiles.assertSameFiles(before, CaseFiles.read(sibling));
     }
@@ -88,7 +131,7 @@ class SharedSolveConformanceTest {
   }
 
   /// The job selects the assembly even if check-solve starts in a sibling's directory.
-  private void checkReview(Path directory, JsonNode result) throws IOException {
+  private static void checkReview(Path root, Path directory, JsonNode result) throws IOException {
     var json = new ObjectMapper();
     var request = json.createObjectNode();
     request.putObject("open");

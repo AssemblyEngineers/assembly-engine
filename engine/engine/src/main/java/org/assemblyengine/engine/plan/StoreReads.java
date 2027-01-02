@@ -2,18 +2,24 @@ package org.assemblyengine.engine.plan;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
 import org.assemblyengine.engine.plan.cells.ClaimCoverage;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.plan.cells.HistoryInventory;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptIdentity;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -38,6 +44,7 @@ final class StoreReads implements ElementWrites.Reads {
   /// A shared comparison always needs every dimension. Other plans can restrict their reads.
   enum IndexMode {
     SCOPED,
+    SHARED_SOLVE,
     WHOLE
   }
 
@@ -51,6 +58,14 @@ final class StoreReads implements ElementWrites.Reads {
 
   StoreReads(WorldView layout) {
     this(layout, IndexMode.SCOPED);
+  }
+
+  /// Only standalone editor and solver reads need their own history interval. Publication already
+  /// holds the world lock and supplies its checked index to the comparison.
+  static StoreReads editor(WorldView layout) {
+    return layout.features().contains(WorldFormat.SHARED_CLAIMS)
+        ? new StoreReads(layout, IndexMode.SHARED_SOLVE)
+        : new StoreReads(layout);
   }
 
   /// A shared comparison needs the entire index even when a solver asks for one dimension.
@@ -82,6 +97,11 @@ final class StoreReads implements ElementWrites.Reads {
   Outcome<List<StoredReceipt>> checked() throws EngineIoException {
     var read = checked;
     if (read == null) {
+      if (mode == IndexMode.SHARED_SOLVE && layout != null) {
+        read = checkedSolve(layout);
+        checked = read;
+        return read;
+      }
       read =
           planning == null
               ? (layout == null ? new ReceiptStore(site) : new ReceiptStore(layout)).checked()
@@ -89,6 +109,36 @@ final class StoreReads implements ElementWrites.Reads {
       checked = read;
     }
     return read;
+  }
+
+  /// Read the complete history under the existing lock. A pristine world has no lock yet, so
+  /// refuse a writer crossing the read instead of creating a file during review.
+  private Outcome<List<StoredReceipt>> checkedSolve(WorldView world) throws EngineIoException {
+    OpenedWorld.requireValidated(world);
+    String directory = IndexReader.directory(world);
+    Path lock = site.resolve(directory).resolve("lock");
+    boolean absent = Files.notExists(lock, LinkOption.NOFOLLOW_LINKS);
+    try {
+      var selected = OpenedWorld.readAssembly(site, world.assembly());
+      try (var _ = IndexFiles.previewActivation(selected)) {
+        var opened = OpenedWorld.readAssembly(site, world.assembly());
+        if (!opened.world().equals(world.world()) || !opened.features().equals(world.features())) {
+          throw new ClaimDesign.Refusal(directory, "The world declaration changed.");
+        }
+        var history = SharedHistory.read(opened);
+        history.verify();
+        if (absent && !Files.notExists(lock, LinkOption.NOFOLLOW_LINKS)) {
+          throw new ClaimDesign.Refusal(directory, "The ownership history changed during review.");
+        }
+        whole = history.index();
+        return new Outcome.Done<>(history.receipts());
+      }
+    } catch (ClaimDesign.Refusal invalid) {
+      return new Outcome.Refused<>(
+          List.of(HistoryInventory.finding(invalid.path().orElse(directory), invalid.reason())));
+    } catch (IOException failure) {
+      throw new EngineIoException(directory, "checking shared ownership", failure);
+    }
   }
 
   /// A saved solve can ask by name or history prefix. Keep its checked exception through the
