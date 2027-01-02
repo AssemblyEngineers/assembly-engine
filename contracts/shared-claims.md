@@ -820,6 +820,13 @@ maps P's chunk to null. The second maps it to the first head's pair, and
 `last` maps it to the second. A write in another dimension starts its own
 chain. The links contain only paths, change IDs and fingerprints.
 
+Given the checked heads in order, rebuild `last` from those heads alone.
+For each key of each `previous` object, replace the current value with
+that head's pair. No receipt or chunk file is needed to derive this map.
+This rule does not permit repairing a missing or incorrect map during
+verification. A future ownership format can store the same entries by
+region without changing any head or receipt.
+
 Derive the links in checked history order, starting with an empty map.
 For each change take the previous values before replacing them with its
 own pair. Include every indexed inverse, without erasing the apply it
