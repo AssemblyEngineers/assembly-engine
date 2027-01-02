@@ -79,8 +79,12 @@ biome `String biome(int x, int y, int z)`
 | `ElementAreaPath` | record | `ElementArea area`, `String memberPath` |
 
 ### Builders
-| `Problem` | interface | `Map<Position, Builder> builders(List<Position> positions)`, `Set<Position> ownBlocks(List<Position> positions)`, `Map<Position, BlockState> firstBlocks(List<Position> positions)`, `Map<Position, BlockState> originalBlocks(List<Position> positions)` |
+| `Problem` | interface | `Map<Position, Builder> builders(List<Position> positions)`, `Set<Position> ownBlocks(List<Position> positions)`, `OwnBlocks ownBlocks()`, `Map<Position, BlockState> firstBlocks(List<Position> positions)`, `Map<Position, BlockState> originalBlocks(List<Position> positions)` |
 | `Builder` | record | `Name element`, `boolean followsTarget` |
+| `OwnBlocks` | sealed interface | permits `OwnBlocksComplete`, `OwnBlocksUnavailable` |
+| `OwnBlocksComplete` | record | implements `OwnBlocks`: `List<Position> positions` |
+| `OwnBlocksUnavailable` | record | implements `OwnBlocks`: `OwnBlocksReason reason`, `Optional<Position> cell` |
+| `OwnBlocksReason` | enum | `NO_SNAPSHOT`, `STORE`, `OUTSIDE_CAPTURE`, `EVIDENCE` |
 
 ### Peers
 | `Problem` | interface | `List<Element> peers(Name kind)`, `List<Element> peersNear(Name kind, List<Box> boxes)`, `List<Element> peersNear(Element subject, Name kind)`, `List<Element> peersAtEnds(Name member)`, `List<Element> peersAtEnds(Element subject, Name member)`, `List<Name> peerNames(Name kind)`, `Optional<Element> peer(Name kind, Name name)`, `List<Name> namedBy(Name member)`, `List<DesignRow> incoming(DesignLink link)`, `List<DesignRow> outgoing(DesignLink link)`, `void requireOutgoing(DesignLink link)`, `void predictLinks(DesignLink link, List<Name> additions)`, `void requireUnlinked(DesignLink link, List<Name> additions)`, `void requireUnlinked(DesignLink link, DesignKey key, Name addition)`, `void requireUnused(Name name)`, `void requireUnusedOrExact(Name name)`, `void reportPrevious(DesignLink link, Name oldName)`, `void reportPrevious(DesignLink link, Name oldName, DesignKey key)`, `Name firstUnused(List<Name> candidates)` |
