@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language.syntax;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.engine.language.syntax.Recovery.Trace;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Call;
 import org.assemblyengine.engine.language.syntax.Syntax.Comment;
@@ -27,6 +28,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.jspecify.annotations.Nullable;
 
 /// The grammar step of the syntax stage: matches a file against the symbol `file` of the language
 /// grammar, written out one method to a production. A record entry reads its first name and the
@@ -91,7 +93,7 @@ public final class Parser {
   private boolean tooDeep;
   // The lists and records open around the current offset, a block's own record among them.
   private int open;
-  private Recovery.Trace trace;
+  private @Nullable Trace trace;
 
   private Parser(SourceText source) {
     this.source = source;
@@ -161,7 +163,8 @@ public final class Parser {
         header.type(), header.name(), header.declaration().isPresent(), false);
   }
 
-  Optional<Block> diagnosticBlock(Recovery.Trace trace) {
+  /// Parse one block for recovery and retain the first failure on the original source.
+  Optional<Block> diagnosticBlock(Trace trace) {
     this.trace = trace;
     var block = block();
     if (!failed() && peek() != END && skipGap(new ArrayList<>()) == 0) fail();
@@ -251,6 +254,7 @@ public final class Parser {
     return header().flatMap(this::block);
   }
 
+  /// Read a block or definition header, leaving its body or call for the next production.
   private Optional<Header> header() {
     inDefinition = false;
     Optional<Name> type = name();
@@ -282,14 +286,7 @@ public final class Parser {
     Name name = header.name();
     var declaration = header.declaration();
     skipSpace();
-    if (trace != null && !failed() && (peek() == '{' || peek() == '=')) {
-      if (open == 0) {
-        trace.identity = identity(header);
-        trace.headerEnd = pos;
-      } else if (open == 1 && trace.opening >= 0) {
-        trace.nested.add(identity(header));
-      }
-    }
+    recordHeader(header);
     Optional<Call> call = Optional.empty();
     if (assemblyDesign && peek() == '=') {
       pos++;
@@ -314,6 +311,17 @@ public final class Parser {
     Optional<RecordValue> body = recordValue(name.text());
     if (body.isEmpty()) return Optional.empty();
     return Optional.of(new Block(type, name, body.get(), pos, declaration, call, true));
+  }
+
+  /// A name can reserve an identity only once the grammar reaches the start of its body or call.
+  private void recordHeader(Header header) {
+    if (trace == null || failed() || (peek() != '{' && peek() != '=')) return;
+    if (open == 0) {
+      trace.identity = identity(header);
+      trace.headerEnd = pos;
+    } else if (open == 1 && trace.opening >= 0) {
+      trace.nested.add(identity(header));
+    }
   }
 
   /// Parentheses are optional. A gap belongs to the following production when they are absent.
@@ -431,7 +439,7 @@ public final class Parser {
     }
     int start = pos;
     var value = value(name.get());
-    if (trace != null) trace.member(name.get(), start, pos, peek(), value);
+    if (trace != null) trace.member(name.get(), start, pos, peek(), value.orElse(null));
     return value.map(item -> new Member(name.get(), item));
   }
 

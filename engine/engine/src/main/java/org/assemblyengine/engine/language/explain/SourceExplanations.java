@@ -31,6 +31,7 @@ import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
 import org.assemblyengine.engine.language.explain.Explainer.Located;
 import org.assemblyengine.engine.language.explain.SyntaxTrials.Change;
+import org.assemblyengine.engine.language.explain.SyntaxTrials.Grammar;
 import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
@@ -99,6 +100,7 @@ final class SourceExplanations {
     }
   }
 
+  /// Use the failing block's tokens for advice when recovery established its extent.
   private static void grammar(
       Explainer explainer, Draft draft, Located at, Document document, String expectation) {
     var trials = explainer.trials().file(document);
@@ -212,29 +214,21 @@ final class SourceExplanations {
     Context context = context(before);
     draft.fact("character", shown).fact("expected", context.expected());
 
-    if (written.equals(":") && context == Context.MEMBER && previous.isPresent()) {
-      String member = previous.orElseThrow().spelling();
-      draft.summary(
-          "Members are written with `=`, so `" + member + ":` should be `" + member + " =`.");
-      var colon =
-          new Change(
-              at.offset(),
-              at.offset() + 1,
-              "=",
-              "Write `" + member + " =` instead of `" + member + ":`",
-              "Only the separator changes; the member and its value stay as written.",
-              true);
-      if (!offer(explainer, draft, at, colon)) draft.step("Replace `:` with `=`.");
-      return;
-    }
-    if ((written.equals(";") || written.equals(",")) && context == Context.MEMBER) {
-      memberSeparator(explainer, draft, at, tokens, index, shown);
-      return;
+    if (context == Context.MEMBER) {
+      if (written.equals(":") && previous.isPresent()) {
+        memberColon(explainer, draft, at, previous.orElseThrow().spelling());
+        return;
+      }
+      if (written.equals(";") || written.equals(",")) {
+        memberSeparator(explainer, draft, at, tokens, index, shown);
+        return;
+      }
     }
     if (written.equals("'")) {
       draft
           .summary(
-              "Strings are written in double quotes, such as `\"minecraft:stone\"`; `'` is not a quote here.")
+              "Strings are written in double quotes, such as `\"minecraft:stone\"`; `'` is not a"
+                  + " quote here.")
           .step("Replace both single quotes of the string with double quotes.");
       return;
     }
@@ -310,6 +304,22 @@ final class SourceExplanations {
     draft.step(list.repair());
   }
 
+  /// The strict trial must confirm that the equals sign belongs to a member.
+  private static void memberColon(Explainer explainer, Draft draft, Located at, String member) {
+    draft.summary(
+        "Members are written with `=`, so `" + member + ":` should be `" + member + " =`.");
+    var colon =
+        new Change(
+            at.offset(),
+            at.offset() + 1,
+            "=",
+            "Write `" + member + " =` instead of `" + member + ":`",
+            "Only the separator changes; the member and its value stay as written.",
+            true);
+    if (!offer(explainer, draft, at, colon)) draft.step("Replace `:` with `=`.");
+  }
+
+  /// Inside a list, a comma can separate records once the first record is closed.
   private static void memberSeparator(
       Explainer explainer, Draft draft, Located at, List<Token> tokens, int index, String shown) {
     Deque<Token> open = unclosed(tokens.subList(0, index));
@@ -441,11 +451,12 @@ final class SourceExplanations {
     return true;
   }
 
+  /// A lone minus sign cannot establish the layout of a scalar list.
   private static boolean scalar(Token token) {
     return switch (token.kind()) {
       case INTEGER, NUMBER -> !token.spelling().equals("-");
       case STRING, NAME, PLACEHOLDER -> true;
-      default -> false;
+      case PUNCTUATION, COMMENT, OTHER -> false;
     };
   }
 
@@ -453,15 +464,18 @@ final class SourceExplanations {
     return offer(explainer, draft, at, List.of(change));
   }
 
+  /// Offer only a unique tested edit in an editable design file.
   private static boolean offer(Explainer explainer, Draft draft, Located at, List<Change> choices) {
     String path = at.path();
     if (!Language.editorDesign("", List.of(), path)
         || path.endsWith("/assembly.ae")
         || EditorQueries.isLibraryFile(path)) return false;
     var trials = explainer.trials().file(at.document().orElseThrow());
-    var fix =
-        trials.tryEdits(
-            at.offset(), choices, explainer.result().sources().containsKey(Language.SITE_FILE));
+    var grammar =
+        explainer.result().sources().containsKey(Language.SITE_FILE)
+            ? Grammar.LEGACY
+            : Grammar.DESIGN;
+    var fix = trials.tryEdits(at.offset(), choices, grammar);
     fix.ifPresent(draft::fix);
     return fix.isPresent();
   }
@@ -577,7 +591,8 @@ final class SourceExplanations {
       draft
           .summary("This string in `uses` is not a component ID.")
           .step(
-              "Use a component ID such as `\"example.shapes\"` with lowercase names separated by dots.");
+              "Use a component ID such as `\"example.shapes\"` with lowercase names separated by"
+                  + " dots.");
     } else if (cause == Cause.DIRECTORY_MISMATCH) {
       draft
           .summary("The assembly name must match its directory. The name `shared` is reserved.")

@@ -24,12 +24,14 @@ import org.assemblyengine.engine.language.syntax.Utf8;
 final class DesignRecovery {
   private DesignRecovery() {}
 
+  /// The independently readable declarations, reserved identities and findings for one file.
   record Report(
       Optional<Parsed> parsed,
       List<Recovery.Unread> unavailable,
       List<Finding> findings,
       List<Recovery.Slip> slips) {}
 
+  /// Try the strict grammar first. Encoding and depth failures stop recovery for this file.
   static Report read(String path, byte[] bytes, BiPredicate<String, String> legalChild) {
     var decoded = Utf8.decode(path, bytes);
     if (decoded instanceof Utf8.Decoded.Invalid invalid) {
@@ -91,6 +93,7 @@ final class DesignRecovery {
     return source.offset(at.line(), at.column());
   }
 
+  /// Keep the grammar's expectation and mark the cause when recovery established its location.
   private static Finding finding(SourceText source, Recovery.Slip slip) {
     var failure = slip.failure();
     var cause =

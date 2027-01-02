@@ -14,6 +14,12 @@ import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
 import org.assemblyengine.engine.language.syntax.Recovery;
 import org.assemblyengine.engine.language.syntax.Recovery.Slip;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.Each;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Tokens;
 import org.assemblyengine.engine.language.syntax.Tokens.Token;
 
@@ -40,10 +46,20 @@ final class SyntaxTrials {
     }
   }
 
+  /// The grammar used for the original read also governs each proposed edit.
+  enum Grammar {
+    DESIGN,
+    LEGACY
+  }
+
+  /// Cache a refusal as well as a successful trial.
+  private record Answer(Optional<Explanation.Fix> fix) {}
+
+  /// Trial state shared by all explanations of one captured file.
   static final class FileTrials {
     private final Document document;
     private final Recovery.Result recovery;
-    private final Map<Integer, Optional<Explanation.Fix>> answers = new LinkedHashMap<>();
+    private final Map<Integer, Answer> answers = new LinkedHashMap<>();
     private final Budget budget = new Budget();
 
     private FileTrials(Document document) {
@@ -58,6 +74,7 @@ final class SyntaxTrials {
           .findFirst();
     }
 
+    /// Restrict advice and token comparisons to the original block.
     List<Token> tokens(Slip slip) {
       var all = document.tokens();
       int start = EditorSyntax.firstIndex(all, token -> token.start() >= slip.start());
@@ -65,14 +82,18 @@ final class SyntaxTrials {
       return all.subList(start, end);
     }
 
-    Optional<Explanation.Fix> tryEdits(int offset, List<Change> choices, boolean legacy) {
+    /// Only the original failure in a proven block can authorize a trial.
+    Optional<Explanation.Fix> tryEdits(int offset, List<Change> choices, Grammar grammar) {
       return Recovery.provenAt(recovery, offset)
           .filter(slip -> slip.failure().offset() == offset && slip.missingValue().isEmpty())
-          .flatMap(
-              slip -> answers.computeIfAbsent(slip.start(), _ -> tryBlock(slip, choices, legacy)));
+          .flatMap(slip ->
+              answers
+                  .computeIfAbsent(slip.start(), _ -> new Answer(tryBlock(slip, choices, grammar)))
+                  .fix());
     }
 
-    private Optional<Explanation.Fix> tryBlock(Slip slip, List<Change> choices, boolean legacy) {
+    /// Charge every alternative before reading it. A partial set cannot prove uniqueness.
+    private Optional<Explanation.Fix> tryBlock(Slip slip, List<Change> choices, Grammar grammar) {
       var source = document.source();
       int original = source.utf8Length(slip.start(), slip.end(), BLOCK_BYTES);
       if (original > BLOCK_BYTES) return Optional.empty();
@@ -84,12 +105,13 @@ final class SyntaxTrials {
                 - source.utf8Length(choice.start(), choice.end(), BLOCK_BYTES)
                 + choice.text().getBytes(UTF_8).length;
         if (!budget.charge(slip.start(), edited)) return Optional.empty();
-        if (reads(slip, choice, legacy)) reading.add(choice.fix(source.path()));
+        if (reads(slip, choice, grammar)) reading.add(choice.fix(source.path()));
       }
       return reading.size() == 1 ? Optional.of(reading.getFirst()) : Optional.empty();
     }
 
-    private boolean reads(Slip slip, Change change, boolean legacy) {
+    /// Require one complete block with the same extent and all unaffected tokens intact.
+    private boolean reads(Slip slip, Change change, Grammar grammar) {
       var source = document.source();
       var edited =
           source.spelling(slip.start(), change.start())
@@ -97,7 +119,7 @@ final class SyntaxTrials {
               + source.spelling(change.end(), slip.end());
       byte[] bytes = edited.getBytes(UTF_8);
       var result =
-          legacy
+          grammar == Grammar.LEGACY
               ? SourceReader.read(source.path(), bytes)
               : SourceReader.readDesign(source.path(), bytes);
       if (!(result instanceof Outcome.Done<Parsed> done)) return false;
@@ -105,8 +127,32 @@ final class SyntaxTrials {
       var blocks = parsed.blocks();
       return blocks.size() == 1
           && blocks.getFirst().end() == parsed.source().length()
-          && preserves(tokens(slip), Tokens.scan(parsed.source()), slip, change);
+          && preserves(tokens(slip), Tokens.scan(parsed.source()), slip, change)
+          && (!change.text().strip().equals("=")
+              || memberAt(
+                  blocks.getFirst().body(),
+                  change.start() - slip.start() + change.text().indexOf('=')));
     }
+  }
+
+  /// The only punctuation between a parsed member's name and its value is its separator. Descend
+  /// through bodies and values, excluding call headers and parameter lists.
+  private static boolean memberAt(Value value, int offset) {
+    if (value instanceof ListValue list) {
+      return list.items().stream().anyMatch(item -> memberAt(item, offset));
+    }
+    if (!(value instanceof RecordValue record)) return false;
+    for (var entry : record.entries()) {
+      if (entry instanceof Member member) {
+        if (member.name().offset() < offset && offset < member.value().offset()) return true;
+        if (memberAt(member.value(), offset)) return true;
+      } else if (entry instanceof Block block && memberAt(block.body(), offset)) {
+        return true;
+      } else if (entry instanceof Each row && memberAt(row.body(), offset)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Compare the exact tokens, including comments, at the offsets implied by the one edit. In
@@ -127,9 +173,7 @@ final class SyntaxTrials {
       }
       if (index >= edited.size()) return false;
       var found = edited.get(index++);
-      if (found.start() != expected
-          || found.kind() != token.kind()
-          || !found.spelling().equals(token.spelling())) return false;
+      if (!sameToken(token, found, expected)) return false;
     }
     if (!inserted) {
       if (index >= edited.size() || !replacement(edited.get(index++), slip, change)) return false;
@@ -137,6 +181,13 @@ final class SyntaxTrials {
     return index == edited.size();
   }
 
+  private static boolean sameToken(Token original, Token edited, int expected) {
+    return edited.start() == expected
+        && edited.kind() == original.kind()
+        && edited.spelling().equals(original.spelling());
+  }
+
+  /// The replacement must occupy a single token inside the edited interval.
   private static boolean replacement(Token token, Slip slip, Change change) {
     int start = change.start() - slip.start();
     return token.start() >= start
@@ -144,10 +195,12 @@ final class SyntaxTrials {
         && token.spelling().equals(change.text().strip());
   }
 
+  /// Per-block candidate counts and the remaining input allowance for the file.
   static final class Budget {
     private final Map<Integer, Integer> counts = new LinkedHashMap<>();
     private int remaining = FILE_BYTES;
 
+    /// Debit a trial only if all three limits allow it.
     boolean charge(int start, int bytes) {
       int count = counts.getOrDefault(start, 0);
       if (count >= CANDIDATES || bytes > BLOCK_BYTES || bytes > remaining) return false;
