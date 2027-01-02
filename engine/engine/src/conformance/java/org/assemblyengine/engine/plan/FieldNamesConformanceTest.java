@@ -542,6 +542,21 @@ class FieldNamesConformanceTest {
   }
 
   @Test
+  void anUnresolvedDeclarationWithTheSameNameCannotSupplyACorrection() {
+    for (String blocks : List.of("unknown peal {}\nbell peal {}", "bell peal {}\nunknown peal {}")) {
+      var design = new Design("song dawn { voices = [pealx] }\n" + blocks);
+      var missing =
+          design.findings().stream()
+              .filter(f -> f.code().text().equals("AE2530"))
+              .findFirst()
+              .orElseThrow();
+      var advice = design.advice(missing, design.text.indexOf("pealx"), "pealx");
+      assertFalse(advice.contains("`peal`"), advice);
+      assertEquals(List.of(), design.at("voices = ["));
+    }
+  }
+
+  @Test
   void syntaxAndAmbiguityTakePrecedenceOverAGuessedTarget() {
     for (var design :
         List.of(
