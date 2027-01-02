@@ -463,6 +463,7 @@ public final class ReceiptStore {
     checkDirectory(receipts, name, number, ReportAt.STORE);
   }
 
+  /// The location a reader can report for an invalid directory in the receipt sequence.
   private enum ReportAt {
     STORE,
     ENTRY
