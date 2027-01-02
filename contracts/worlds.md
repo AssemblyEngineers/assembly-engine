@@ -441,11 +441,13 @@ A later standalone acceptance uses the same checks and writing order.
 ## Plans and history
 
 With [shared claims](shared-claims.md#planning), a distant assembly can
-cost just a header read and the nested-world check. Its past applies still
-count toward the world history. Each plan reads that evidence once under
-the lock, so the volume read grows linearly with the history on disk.
-Planning shares evidence only for that run. Apply checks for changes under
-the lock before starting a transaction.
+cost just a header read and the nested-world check for design inputs.
+For history, a new shared plan checks the entire inventory under the
+lock and can omit disconnected requests and claim files under the
+[selection rules](shared-claims.md#history-selection-for-planning).
+Planning shares evidence only for that run. Apply checks the full
+history again under the lock before starting a transaction. Worlds
+without shared claims keep their existing history checks.
 
 Use the existing plan schemas with these changes for format 2. Require
 `format:2`, `world` and `assembly` in the manifest. Use full names for every typed
