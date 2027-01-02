@@ -2311,6 +2311,83 @@ class SharedPlanningTest {
     assertEquals(PlanData.DIRT, replacement.units().getFirst().getFirst().to());
   }
 
+  /// An explicit clear replaces the old block as an ordinary edit, even when it has no owner.
+  @Test
+  void separatesANewClearFromRestoration() throws IOException {
+    installClearKind();
+    capture(PlanData.DIRT);
+    var id = publish();
+    try (var mod = new ScriptedMod()) {
+      applyOne(mod, id);
+    }
+    captureStone();
+    clear("amber");
+    var replacement = plan();
+    assertEquals(List.of("amber.b"), replacement.claims().releases());
+    assertTrue(replacement.claims().takeOuts().isEmpty());
+    assertEquals(PlanData.AIR, replacement.units().getFirst().getFirst().to());
+  }
+
+  /// Restoring the original stone takes out the clear that claimed air.
+  @Test
+  void countsADeletedClearByItsSetter() throws IOException {
+    installClearKind();
+    captureStone();
+    clear("amber");
+    var id = publish();
+    try (var mod = new ScriptedMod()) {
+      applyOne(mod, id);
+    }
+    capture(PlanData.AIR);
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var deletion = plan();
+    assertEquals(Map.of("amber.cut", 1), deletion.claims().takeOuts());
+    assertEquals(PlanData.STONE, deletion.units().getFirst().getFirst().to());
+  }
+
+  /// A hidden clear takes nothing out until the block covering it is released.
+  @Test
+  void distinguishesHiddenAndExposedClears() throws IOException {
+    installClearKind();
+    captureStone();
+    applyOffline();
+    header("blue", 0, 0);
+    clear("blue");
+    selectAssembly("blue");
+    applyOffline();
+    Files.delete(root.resolve("blue/dabs.ae"));
+    assertTrue(plan().claims().takeOuts().isEmpty());
+    clear("blue");
+    selectAssembly("amber");
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var deletion = plan();
+    assertEquals(Map.of("amber.b", 1), deletion.claims().takeOuts());
+    assertEquals(PlanData.AIR, deletion.units().getFirst().getFirst().to());
+  }
+
+  private void installClearKind() throws IOException {
+    installFixtureComponent(
+        Path.of(System.getProperty("assembly.fixtureRoot"), "lowering", "base", "site"),
+        "fixture.shapes");
+  }
+
+  private void clear(String assembly) throws IOException {
+    write(
+        assembly + "/dabs.ae",
+        "piece "
+            + assembly
+            + ".cut { at = { min = [1,1,1] max = [1,1,1] }"
+            + " block = \"minecraft:air\" role = 4 }");
+  }
+
+  private void applyOne(ScriptedMod mod, String id) throws IOException {
+    configure(mod);
+    mod.on(
+        "POST /v1/transactions",
+        writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)));
+    assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+  }
+
   /// Package the single test class so the normal loader registers the role and removal member.
   private void installTiles() throws IOException {
     var archive = new ByteArrayOutputStream();
@@ -4520,9 +4597,14 @@ class SharedPlanningTest {
 
   /// Every position in the captured chunk has the same content.
   private void captureStone() throws IOException {
+    capture(PlanData.STONE);
+  }
+
+  /// Capture one uniform chunk for a before or after image.
+  private void capture(Content content) throws IOException {
     var chunk =
         new SnapshotChunk.Ok(
-            new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
+            new ChunkPos(0, 0), List.of(content), List.of(new SnapshotChunk.Run(0, 4096)));
     var captured =
         new Snapshot(
             "minecraft:overworld", 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));

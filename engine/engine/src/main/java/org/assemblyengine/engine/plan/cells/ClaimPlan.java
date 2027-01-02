@@ -161,22 +161,21 @@ public final class ClaimPlan {
       var before = row.before().orElseThrow();
       if (!before.result().content().equals(comparison.snapshot())) continue;
       boolean original = row.after().isEmpty() || row.after().orElseThrow().claims().isEmpty();
-      // A new placement can replace the block without restoring the earlier claimant.
-      boolean placement =
-          row.after().stream()
-              .anyMatch(state ->
-                  state.claims().stream()
-                      .anyMatch(claim -> state.visible(claim) && claim.source().isEmpty()));
-      // An earlier apply can record the visible result without a complete contribution list.
-      var visible = new ArrayList<>(before.result().coOwners());
-      before.result().owner().ifPresent(owner -> visible.add(owner.element()));
-      for (var name : visible) {
+      boolean placement = row.after().filter(ClaimPlan::newPlacement).isPresent();
+      for (var name : before.visibleSetters()) {
         if (!deleted.contains(name)) continue;
         if (original || comparison.writes()) restored.add(row.at());
         if (comparison.writes() && !placement) counts.merge(name, 1, Integer::sum);
       }
     }
     return new Deletions(Collections.unmodifiableSortedMap(counts), Set.copyOf(restored));
+  }
+
+  /// Only a newly placed winner or share makes the change an ordinary write.
+  private static boolean newPlacement(ClaimEvidence.State state) {
+    var visible = state.visibleSetters();
+    return state.claims().stream()
+        .anyMatch(claim -> claim.source().isEmpty() && visible.contains(claim.setter().name()));
   }
 
   /// Declarations referenced anywhere in the comparison.

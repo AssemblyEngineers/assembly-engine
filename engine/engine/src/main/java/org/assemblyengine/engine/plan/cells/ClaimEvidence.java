@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.plan.cells;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -191,6 +192,19 @@ public final class ClaimEvidence {
       var name = claim.setter().name();
       return result.coOwners().contains(name)
           || result.owner().filter(owner -> owner.element().equals(name)).isPresent();
+    }
+
+    /// A clear has a winning setter but no owner. Only clears can win without an owner, and their
+    /// standing resolves by name without file order, merges or yields.
+    List<String> visibleSetters() {
+      var names = new ArrayList<>(result.coOwners());
+      result.owner().ifPresent(owner -> names.add(owner.element()));
+      if (names.isEmpty() && !claims.isEmpty()) {
+        var setters = claims.stream().map(Contribution::setter).toList();
+        var won = (Composition.Outcome.Won) Composition.resolve(setters, Map.of(), Map.of());
+        names.add(won.source().name());
+      }
+      return names;
     }
 
     /// History and initial plan states require a receipt for every contribution.
