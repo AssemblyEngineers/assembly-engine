@@ -276,6 +276,12 @@ public final class HeldFolderProbe {
   /// Opens (1) or creates (2) a name relative to an open folder, without following a link.
   private static MemorySegment below(MemorySegment folder, String name, int disposition, int kind)
       throws Throwable {
+    return below(folder, name, disposition, kind, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+  }
+
+  private static MemorySegment below(
+      MemorySegment folder, String name, int disposition, int kind, int access, int share)
+      throws Throwable {
     byte[] letters = name.getBytes(StandardCharsets.UTF_16LE);
     MemorySegment buffer = ARENA.allocate(letters.length, 2);
     MemorySegment.copy(letters, 0, buffer, ValueLayout.JAVA_BYTE, 0, letters.length);
@@ -292,12 +298,12 @@ public final class HeldFolderProbe {
         (int)
             CREATE_BELOW.invokeExact(
                 opened,
-                0x00100000 | LIST | READ_ATTRIBUTES,
+                0x00100000 | access,
                 object,
                 ARENA.allocate(16, 8),
                 MemorySegment.NULL,
                 0x80,
-                SHARE_READ_WRITE,
+                share,
                 disposition,
                 0x00200000 | 0x20 | kind,
                 MemorySegment.NULL,
@@ -500,8 +506,186 @@ public final class HeldFolderProbe {
     }
   }
 
+  private static final int DELETE = 0x00010000;
+  private static final int DELETE_ON_CLOSE = 0x1000;
+  private static final MethodHandle SET_INFO =
+      bind(
+          "SetFileInformationByHandle",
+          FunctionDescriptor.of(INT, ValueLayout.ADDRESS, INT, ValueLayout.ADDRESS, INT));
+
+  /// Renames with POSIX semantics, which ignore more of the other handles than a plain rename.
+  private static void posixRename(Path from, Path to) throws Throwable {
+    byte[] letters = ("\\??\\" + to).getBytes(StandardCharsets.UTF_16LE);
+    MemorySegment data = ARENA.allocate(24 + letters.length, 8);
+    data.set(INT, 0, 0x3);
+    data.set(INT, 16, letters.length);
+    MemorySegment.copy(letters, 0, data, ValueLayout.JAVA_BYTE, 20, letters.length);
+    setInfo(from, 22, data);
+  }
+
+  private static void posixDelete(Path path) throws Throwable {
+    MemorySegment data = ARENA.allocate(4, 4);
+    data.set(INT, 0, 0x3);
+    setInfo(path, 21, data);
+  }
+
+  private static void setInfo(Path path, int kind, MemorySegment data) throws Throwable {
+    MemorySegment handle = open(path, DELETE | READ_ATTRIBUTES, SHARE_ALL);
+    try {
+      int set = (int) SET_INFO.invokeExact(LAST, handle, kind, data, (int) data.byteSize());
+      if (set == 0) throw new IOException("setting failed with " + lastError());
+    } finally {
+      close(handle);
+    }
+  }
+
+  /// Turns a folder into a symbolic link through a handle, as is possible for a junction.
+  private static void turnIntoSymbolicLink(Path folder, Path target) throws Throwable {
+    byte[] name = ("\\??\\" + target).getBytes(StandardCharsets.UTF_16LE);
+    byte[] shown = target.toString().getBytes(StandardCharsets.UTF_16LE);
+    int paths = name.length + shown.length;
+    MemorySegment data = ARENA.allocate(20 + paths, 8);
+    ValueLayout.OfShort number = ValueLayout.JAVA_SHORT;
+    data.set(INT, 0, 0xA000000C);
+    data.set(number, 4, (short) (12 + paths));
+    data.set(number, 10, (short) name.length);
+    data.set(number, 12, (short) name.length);
+    data.set(number, 14, (short) shown.length);
+    MemorySegment.copy(name, 0, data, ValueLayout.JAVA_BYTE, 20, name.length);
+    MemorySegment.copy(shown, 0, data, ValueLayout.JAVA_BYTE, 20 + name.length, shown.length);
+    MemorySegment writer = open(folder, 0x100, SHARE_ALL);
+    try {
+      int set =
+          (int)
+              CONTROL.invokeExact(
+                  LAST,
+                  writer,
+                  0x000900A4,
+                  data,
+                  (int) data.byteSize(),
+                  MemorySegment.NULL,
+                  0,
+                  ARENA.allocate(8),
+                  MemorySegment.NULL);
+      if (set == 0) throw new IOException("setting the link failed with " + lastError());
+    } finally {
+      close(writer);
+    }
+  }
+
+  /// A kept file that Windows deletes when its handle closes, even if the program was stopped.
+  private static MemorySegment keeper(MemorySegment folder, String name) throws Throwable {
+    return below(
+        folder, name, 2, 0x40 | DELETE_ON_CLOSE, LIST | READ_ATTRIBUTES | DELETE, SHARE_READ_WRITE);
+  }
+
+  /// Deletes a name relative to an open folder. A link is deleted itself, not what it leads to.
+  private static void deleteBelow(MemorySegment folder, String name) throws Throwable {
+    close(below(folder, name, 1, DELETE_ON_CLOSE, DELETE | READ_ATTRIBUTES, SHARE_ALL));
+  }
+
+  private static void posix(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== POSIX semantics and symbolic links against a kept file");
+    Path above = Files.createDirectory(parent.resolve("posix-above"));
+    Path jobs = Files.createDirectory(above.resolve("jobs"));
+    Path job = Files.createDirectory(jobs.resolve("one"));
+    MemorySegment held = open(job, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    MemorySegment kept = keeper(held, "kept");
+    show("POSIX rename of the folder two above, not open", () -> posixRename(above, parent.resolve("gone")));
+    show("POSIX rename of the folder above, not open", () -> posixRename(jobs, above.resolve("gone")));
+    show("POSIX rename of the folder in use", () -> posixRename(job, jobs.resolve("gone")));
+    show("POSIX rename of the kept file away", () -> posixRename(job.resolve("kept"), jobs.resolve("kept")));
+    show("POSIX delete of the kept file", () -> posixDelete(job.resolve("kept")));
+    show("POSIX delete of the folder in use", () -> posixDelete(job));
+    show("symbolic link on the folder in use", () -> turnIntoSymbolicLink(job, elsewhere));
+    show("junction on the folder in use", () -> turnIntoJunction(job, elsewhere, 0x100));
+    close(kept);
+    System.out.println("  the kept file is gone after closing: " + Files.notExists(job.resolve("kept")));
+    close(held);
+
+    Path linked = Files.createDirectory(parent.resolve("symbolic"));
+    MemorySegment before = open(linked, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    show("symbolic link before the kept file", () -> turnIntoSymbolicLink(linked, elsewhere));
+    show("  create the kept file", () -> close(keeper(before, "kept")));
+    System.out.println("  asked again, it is a link: " + isLink(before));
+    close(before);
+  }
+
+  private static void ending(Path parent, Path elsewhere) throws Throwable {
+    System.out.println("== deleting a job's folder relative to the one above");
+    Path jobs = Files.createDirectory(parent.resolve("ending"));
+    Path job = Files.createDirectory(jobs.resolve("one"));
+    Files.writeString(job.resolve("a.json"), "a");
+    MemorySegment above = open(jobs, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE);
+    MemorySegment aboveKept = keeper(above, "kept");
+    MemorySegment held = below(above, "one", 1, 0x1);
+    MemorySegment kept = keeper(held, "kept");
+    show("a second command keeps its own file", () -> close(keeper(held, "kept-2")));
+    show("another command deletes a kept file in use", () -> deleteBelow(held, "kept"));
+    show("delete a file relative to the folder", () -> deleteBelow(held, "a.json"));
+    System.out.println("  it is gone: " + Files.notExists(job.resolve("a.json")));
+    show("delete the folder while it is open", () -> deleteBelow(above, "one"));
+    close(kept);
+    show("delete it after the kept file, still open", () -> deleteBelow(above, "one"));
+    close(held);
+    show("delete it after closing it", () -> deleteBelow(above, "one"));
+    System.out.println("  it is gone: " + Files.notExists(job));
+
+    Path swapped = Files.createDirectory(jobs.resolve("two"));
+    Files.writeString(elsewhere.resolve("stays"), "");
+    turnIntoJunction(swapped, elsewhere, 0x100);
+    show("delete a folder that became a junction", () -> deleteBelow(above, "two"));
+    System.out.println("  it is gone: " + Files.notExists(swapped, java.nio.file.LinkOption.NOFOLLOW_LINKS));
+    System.out.println("  the file elsewhere stays: " + Files.exists(elsewhere.resolve("stays")));
+    Files.delete(elsewhere.resolve("stays"));
+
+    Path scanned = Files.createDirectory(jobs.resolve("three"));
+    MemorySegment third = below(above, "three", 1, 0x1);
+    MemorySegment thirdKept = keeper(third, "kept");
+    MemorySegment scanner = open(scanned.resolve("kept"), READ_ATTRIBUTES | LIST, SHARE_ALL);
+    close(thirdKept);
+    close(third);
+    System.out.println("  scanner has the kept file open, name still there: " + Files.exists(scanned.resolve("kept")));
+    show("delete the folder meanwhile", () -> deleteBelow(above, "three"));
+    System.out.println("  the folder is gone: " + Files.notExists(scanned));
+    close(scanner);
+    show("delete the folder afterwards", () -> deleteBelow(above, "three"));
+    System.out.println("  the folder is gone: " + Files.notExists(scanned));
+    close(aboveKept);
+    close(above);
+  }
+
+  /// Stops a program that has a kept file, as a crash would.
+  private static void stopped(Path parent) throws Throwable {
+    System.out.println("== a program with a kept file is stopped");
+    Path folder = Files.createDirectory(parent.resolve("stopped"));
+    Process holder =
+        new ProcessBuilder(
+                ProcessHandle.current().info().command().orElseThrow(),
+                "--enable-native-access=ALL-UNNAMED",
+                "engine/tools/HeldFolderProbe.java",
+                "hold",
+                folder.toString())
+            .redirectErrorStream(true)
+            .start();
+    System.out.println("  it says: " + holder.inputReader().readLine());
+    System.out.println("  the kept file is there: " + Files.exists(folder.resolve("kept")));
+    holder.destroyForcibly().waitFor();
+    System.out.println("  it is gone afterwards: " + Files.notExists(folder.resolve("kept")));
+  }
+
+  private static void hold(Path folder) throws Throwable {
+    keeper(open(folder, LIST | READ_ATTRIBUTES, SHARE_READ_WRITE), "kept");
+    System.out.println("holding");
+    Thread.sleep(60_000);
+  }
+
   /// Takes an empty folder on the disk to try and one on another disk that links may lead to.
   public static void main(String[] arguments) throws Throwable {
+    if (arguments[0].equals("hold")) {
+      hold(Path.of(arguments[1]));
+      return;
+    }
     Path root = Path.of(arguments[0]);
     Path elsewhere = Path.of(arguments[1]);
     System.out.println("file system: " + Files.getFileStore(root).type() + " at " + root);
@@ -513,6 +697,9 @@ public final class HeldFolderProbe {
     show("attributes only", () -> attributesOnly(more, elsewhere));
     show("the way down", () -> wayDown(more, elsewhere));
     show("relative names", () -> relative(more, elsewhere));
+    show("POSIX semantics", () -> posix(more, elsewhere));
+    show("the end", () -> ending(more, elsewhere));
+    show("a stopped program", () -> stopped(more));
     show("folders", () -> folders(root));
   }
 
