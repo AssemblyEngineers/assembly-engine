@@ -1,0 +1,157 @@
+package test.lattice.engine;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import org.assemblyengine.extension.api.Component;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.ElementKind;
+import org.assemblyengine.extension.api.Member;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.Registry;
+import org.assemblyengine.extension.api.Role;
+import org.assemblyengine.extension.api.RoleDeclaration;
+import org.assemblyengine.extension.api.RoleName;
+import org.assemblyengine.extension.api.Scope;
+import org.assemblyengine.extension.api.SpatialClass;
+import org.assemblyengine.extension.api.lowering.Form;
+import org.assemblyengine.extension.api.lowering.Lowerer;
+import org.assemblyengine.extension.api.lowering.LoweringRefusal;
+import org.assemblyengine.extension.api.lowering.Part;
+import org.assemblyengine.extension.api.read.Read;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The kinds of the synthetic worlds: a mark of one block, a face that resurfaces a whole slope,
+/// and the pins and nodes of a connected grid. A node reads the digests of its own pin and of the
+/// pins west and north of it. The grid is connected through pins, which have no solved data,
+/// because a node that read another node would read that node's answer too, and then one change
+/// would pass along the whole grid.
+public final class Entry implements Component {
+  @Override
+  public void register(Registry registry) {
+    registry.role(new RoleDeclaration(new Name("pad"), SpatialClass.BODY, Scope.UNSCOPED));
+    registry.elementKind(
+        new ElementKind(
+            new Name("mark"),
+            List.of(integer("x"), integer("z")),
+            List.of(),
+            List.of(),
+            new Mark()));
+    registry.elementKind(
+        new ElementKind(
+            new Name("pin"),
+            List.of(integer("x"), integer("z")),
+            List.of(),
+            List.of(),
+            new Pin()));
+    registry.elementKind(
+        new ElementKind(
+            new Name("node"),
+            List.of(
+                integer("x"),
+                integer("z"),
+                new Member(new Name("at"), Member.Type.ELEMENT),
+                neighbor("west"),
+                neighbor("north"),
+                Member.solvedDataFile(new Name("solved"))),
+            List.of(),
+            List.of(
+                new Read.OfDigest(new Name("at")),
+                new Read.OfDigest(new Name("west")),
+                new Read.OfDigest(new Name("north"))),
+            new Node()));
+    registry.elementKind(
+        new ElementKind(
+            new Name("face"),
+            List.of(integer("x"), integer("side"), Member.solvedDataFile(new Name("solved"))),
+            List.of(),
+            List.of(),
+            new Face()));
+  }
+
+  private static Member integer(String name) {
+    return new Member(new Name(name), Member.Type.INTEGER);
+  }
+
+  private static Member neighbor(String name) {
+    return Member.optional(new Member(new Name(name), Member.Type.ELEMENT));
+  }
+
+  private static Form solid(Position min, Position max, String block) {
+    var role = new Role(new RoleName("lattice:pad"), SpatialClass.BODY, Scope.UNSCOPED);
+    return new Form.Solid(
+        new Box(min, max), Part.of(role, "pad", new BlockState(block, java.util.Map.of())));
+  }
+
+  /// Refuses an element whose solved file is absent or records other digests than these.
+  private static void current(Element element, List<ByteBuffer> expected) throws LoweringRefusal {
+    ByteBuffer file;
+    try {
+      file = element.dataFile(new Name("solved"));
+    } catch (IllegalStateException absent) {
+      throw new LoweringRefusal("missing_solution");
+    }
+    int used = 0;
+    for (ByteBuffer part : expected) {
+      for (int at = 0; at < part.remaining(); at++) {
+        if (used >= file.remaining() || file.get(used) != part.get(at)) {
+          throw new LoweringRefusal("stale_solution");
+        }
+        used++;
+      }
+    }
+    if (used != file.remaining()) throw new LoweringRefusal("stale_solution");
+  }
+
+  static final class Mark implements Lowerer {
+    @Override
+    public List<Form> lower(Element element) {
+      long x = element.integer(new Name("x"));
+      long z = element.integer(new Name("z"));
+      var at = new Position(x, 65, z);
+      return List.of(solid(at, at, "minecraft:stone"));
+    }
+  }
+
+  static final class Pin implements Lowerer {
+    @Override
+    public List<Form> lower(Element element) {
+      return List.of();
+    }
+  }
+
+  static final class Node implements Lowerer {
+    @Override
+    public List<Form> lower(Element element) throws LoweringRefusal {
+      var expected = new ArrayList<ByteBuffer>();
+      expected.add(element.digest());
+      expected.add(element.digestOf(new Name("at")));
+      for (String side : List.of("west", "north")) {
+        if (element.has(new Name(side))) expected.add(element.digestOf(new Name(side)));
+      }
+      current(element, expected);
+      long x = element.integer(new Name("x"));
+      long z = element.integer(new Name("z"));
+      return List.of(
+          solid(new Position(x, 65, z), new Position(x + 3, 65, z + 3), "minecraft:stone"));
+    }
+  }
+
+  static final class Face implements Lowerer {
+    @Override
+    public List<Form> lower(Element element) throws LoweringRefusal {
+      current(element, List.of(element.digest()));
+      long x = element.integer(new Name("x"));
+      long side = element.integer(new Name("side"));
+      var rows = new ArrayList<Form>();
+      for (long z = 0; z < side; z++) {
+        long top = 64 + z / 8;
+        rows.add(
+            solid(new Position(x, top, z), new Position(x + side - 1, top, z), "minecraft:sand"));
+      }
+      return rows;
+    }
+  }
+}
