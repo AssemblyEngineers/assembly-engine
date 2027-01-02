@@ -110,9 +110,7 @@ class SharedSubmissionCommandTest {
     var id = plan();
     try (var mod = new ScriptedMod()) {
       server(mod, id);
-      mod.on(
-          "GET /v1/snapshot?dimension=minecraft%3Aoverworld&cx=0&cz=0&count_x=1&count_z=1",
-          firstChunk());
+      mod.on("GET /v1/snapshot", firstChunk());
       assertEquals("applied: " + RECEIPTS + FIRST + "\n", submit(0, "apply", id));
       assertFalse(Files.exists(root.resolve(RECEIPTS + FIRST + "/request.json")));
       Files.delete(root.resolve("servers.json"));
@@ -152,7 +150,8 @@ class SharedSubmissionCommandTest {
     args.addAll(List.of(options));
     var output = run(0, args);
     var prefix = "planned: .ae-world/plans/";
-    return output.lines()
+    return output
+        .lines()
         .filter(line -> line.startsWith(prefix))
         .findFirst()
         .orElseThrow(() -> new AssertionError(output))
