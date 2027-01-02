@@ -156,15 +156,20 @@ public record Member(
     if (type != Type.RECORDS && !fields.isEmpty()) {
       throw new IllegalArgumentException("only a member of type RECORDS has fields");
     }
+    checkDataFile(type, presence, dataFileKind);
+    if (peerArea && type != Type.BOX) {
+      throw new IllegalArgumentException("only a member of type BOX can declare a peer area");
+    }
+  }
+
+  /// A kit needs a file and solved data needs an optional file.
+  private static void checkDataFile(Type type, Presence presence, DataFileKind dataFileKind) {
     if (dataFileKind == DataFileKind.SOLVED
         && (type != Type.DATA_FILE || presence != Presence.OPTIONAL)) {
       throw new IllegalArgumentException("solved data must be an optional DATA_FILE member");
     }
     if (dataFileKind == DataFileKind.KIT && type != Type.DATA_FILE) {
       throw new IllegalArgumentException("a kit must be a DATA_FILE member");
-    }
-    if (peerArea && type != Type.BOX) {
-      throw new IllegalArgumentException("only a member of type BOX can declare a peer area");
     }
   }
 
@@ -278,7 +283,17 @@ public record Member(
       List<Member> fields,
       DataFileKind dataFileKind,
       boolean peerArea) {
-    this(name, type, presence, choices, fields, dataFileKind, peerArea, Optional.empty());
+    this(
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        Optional.empty(),
+        Optional.empty(),
+        false);
   }
 
   /// Creates a member with no peer-area role.

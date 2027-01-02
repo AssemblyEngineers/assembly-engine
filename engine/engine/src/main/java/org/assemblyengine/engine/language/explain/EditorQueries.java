@@ -185,14 +185,17 @@ public final class EditorQueries {
         completeBody(path, enclosing.get(), cursor, items);
       }
     }
-    if (items.values().stream()
-        .anyMatch(
-            item -> item.info().isPresent() || item.kind() == EditorQuery.CompletionKind.ELEMENT)) {
+    if (items.values().stream().anyMatch(EditorQueries::keepsOrder)) {
       return List.copyOf(items.values());
     }
     return items.values().stream()
         .sorted(Comparator.comparing(EditorQuery.Completion::label, CodePointOrder.INSTANCE))
         .toList();
+  }
+
+  /// Field and choice declarations have an order, as do the elements visible to a reference.
+  private static boolean keepsOrder(EditorQuery.Completion item) {
+    return item.info().isPresent() || item.kind() == EditorQuery.CompletionKind.ELEMENT;
   }
 
   /// A cursor may sit just past a token or an incomplete block while its value is being typed.
