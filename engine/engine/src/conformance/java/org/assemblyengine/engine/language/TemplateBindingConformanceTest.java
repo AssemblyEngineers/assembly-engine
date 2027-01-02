@@ -142,6 +142,29 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void closedContributionsFailOnceAtTheirDefinitionWithOrWithoutCallers() throws IOException {
+    var definitions = read("closed/definitions");
+    var expected = read("closed/findings").lines().toList();
+    for (var design : List.of("", read("closed/written"))) {
+      checkFindings("main/wash.ae", definitions, fixtures.bind(design, definitions, ""), expected);
+    }
+  }
+
+  @Test
+  void nestedCallsCanCompletePartialRowsBeforeTheEnclosingTemplateIsUsed() {
+    check(
+        """
+        template pulse note {}
+        template chime band { pulse high = note { count = 1 } }
+        chime dawn = band
+        """,
+        List.of());
+    check(
+        "template chime band { pulse high = absent }",
+        List.of("AE2703 unknown_template | 1 absent"));
+  }
+
+  @Test
   void onlyNestedChildrenInferAParent() {
     check(
         "template pulse note { count = 1 } "
@@ -446,6 +469,11 @@ class TemplateBindingConformanceTest {
   }
 
   static void checkFindings(String source, Outcome<?> result, List<String> expected) {
+    checkFindings("main/design.ae", source, result, expected);
+  }
+
+  private static void checkFindings(
+      String path, String source, Outcome<?> result, List<String> expected) {
     var actual =
         refused(result).stream()
             .sorted(Comparator.comparingInt(finding -> ((Place.Position) finding.place()).line()))
@@ -456,13 +484,13 @@ class TemplateBindingConformanceTest {
       var finding = actual.get(i);
       assertEquals(sites[0], finding.code().text() + " " + finding.cause().text(), source);
       var ranges = new ArrayList<SourceRange>();
-      for (int j = 1; j < sites.length; j++) ranges.add(site(source, sites[j]));
+      for (int j = 1; j < sites.length; j++) ranges.add(site(path, source, sites[j]));
       assertEquals(ranges.getFirst().start(), finding.place(), source);
       assertEquals(ranges, finding.marks().stream().map(mark -> mark.range()).toList(), source);
     }
   }
 
-  private static SourceRange site(String source, String spec) {
+  private static SourceRange site(String path, String source, String spec) {
     var words = spec.split(" ", 3);
     int line = Integer.parseInt(words[0]);
     boolean numbered = words.length == 3 && words[1].matches("[0-9]+");
@@ -472,7 +500,7 @@ class TemplateBindingConformanceTest {
     int at = -1;
     if (token.equals("{")) {
       int start = text.indexOf('{', text.indexOf('{') + 1) + 1;
-      return range(line, start, start + 1);
+      return range(path, line, start, start + 1);
     }
     var match =
         Pattern.compile("(?<![a-z_0-9$])" + Pattern.quote(token) + "(?![a-z_0-9])").matcher(text);
@@ -480,12 +508,15 @@ class TemplateBindingConformanceTest {
       assertTrue(match.find(), spec);
       at = match.start();
     }
-    return range(line, at + 1, at + 1 + token.length());
+    return range(path, line, at + 1, at + 1 + token.length());
   }
 
   static SourceRange range(int line, int start, int end) {
+    return range("main/design.ae", line, start, end);
+  }
+
+  private static SourceRange range(String path, int line, int start, int end) {
     return new SourceRange(
-        new Place.Position("main/design.ae", line, start),
-        new Place.Position("main/design.ae", line, end));
+        new Place.Position(path, line, start), new Place.Position(path, line, end));
   }
 }

@@ -54,6 +54,22 @@ final class SizedBox {
     return read(record, error -> report(error, source, sources, null));
   }
 
+  /// A definition supplies the entire box. Only the coordinates of an input can remain open.
+  static void checkCorners(
+      Name box, RecordValue record, SourceText source, TemplateSources sources) {
+    var pair = fields(record, box, error -> report(error, source, sources, null));
+    if (pair == null) return;
+    for (int i = 0; i < AXES.size(); i++) {
+      if (pair.low().get(i) instanceof IntegerValue min
+          && pair.high().get(i) instanceof IntegerValue max
+          && Long.parseLong(min.text()) > Long.parseLong(max.text())) {
+        sources.named(
+            Code.VALUE, Cause.INVERTED_BOX, box.text(), List.of(sources.mark(source, box, "Box")));
+        return;
+      }
+    }
+  }
+
   /// Ordinary fields have a local range. Expanded fields carry the range from their supplier.
   private static void report(
       Problem error, SourceText source, TemplateSources sources, @Nullable Origin call) {
@@ -129,50 +145,60 @@ final class SizedBox {
     return read(record, ignored -> {});
   }
 
-  /// Match the form selected by the first field and identify the first conflicting assignment.
   private static Optional<Box> read(RecordValue record, Consumer<Problem> report) {
-    Value at = null;
-    Value size = null;
+    var pair = fields(record, null, report);
+    return pair == null ? Optional.empty() : corners(pair.low(), pair.high(), report);
+  }
+
+  private record Pair(List<Value> low, List<Value> high) {}
+
+  /// Match the form selected by the first field and identify the first conflicting assignment.
+  private static @Nullable Pair fields(
+      RecordValue record, @Nullable Name box, Consumer<Problem> report) {
+    Value low = null;
+    Value high = null;
     Name first = null;
+    String lowField = "min";
+    String highField = "max";
     for (var entry : record.entries()) {
       if (entry instanceof Block child) {
         report.accept(Problem.field(child.type(), "A box takes fields only."));
-        return Optional.empty();
+        return null;
       }
       if (!(entry instanceof Member member)) continue;
       Name name = member.name();
       String field = name.text();
-      if (first == null) first = name;
-      if (!sized(first.text()) && (field.equals("min") || field.equals("max"))) continue;
-      if (!sized(field) || !sized(first.text())) {
+      if (first == null) {
+        first = name;
+        if (sized(field)) {
+          lowField = "at";
+          highField = "size";
+        }
+      }
+      if (!field.equals(lowField) && !field.equals(highField)) {
         report.accept(Problem.field(name, "Unexpected box field `" + field + "`."));
-        return Optional.empty();
+        return null;
       }
-      if (field.equals("at") ? at != null : size != null) {
+      if (field.equals(lowField) ? low != null : high != null) {
         report.accept(Problem.field(name, "The box gives `" + field + "` twice."));
-        return Optional.empty();
+        return null;
       }
-      if (field.equals("at")) at = member.value();
-      else size = member.value();
+      if (field.equals(lowField)) low = member.value();
+      else high = member.value();
     }
-    return complete(first, at, size, report);
-  }
-
-  /// A missing field has no token of its own, so point to the field that requires it.
-  private static Optional<Box> complete(
-      @Nullable Name first, @Nullable Value at, @Nullable Value size, Consumer<Problem> report) {
-    if (at == null || size == null) {
-      if (first != null) {
-        report.accept(
-            Problem.field(first, "The box is missing `" + (at == null ? "at" : "size") + "`."));
+    if (low == null || high == null) {
+      // A missing field has no token of its own, so point to the field that requires it.
+      Name present = first == null ? box : first;
+      if (present != null) {
+        String missing = low == null ? lowField : highField;
+        report.accept(Problem.field(present, "The box is missing `" + missing + "`."));
       }
-      return Optional.empty();
+      return null;
     }
-    var low = axes("at", at, report);
-    if (low.isEmpty()) return Optional.empty();
-    var lengths = axes("size", size, report);
-    if (lengths.isEmpty()) return Optional.empty();
-    return corners(low, lengths, report);
+    var start = axes(lowField, low, report);
+    if (start.isEmpty()) return null;
+    var end = axes(highField, high, report);
+    return end.isEmpty() ? null : new Pair(start, end);
   }
 
   /// A placeholder leaves just its own axis unknown. Other literal axes still need checking.

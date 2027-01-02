@@ -198,14 +198,10 @@ final class TemplateChecks {
           continue;
         }
         var parentField = parent == null ? null : word.parents().get(parent.word());
-        body(
-            root,
-            child,
-            shape,
-            shape.row(word),
-            word,
-            parentField == null ? null : parentField.text(),
-            path + "_");
+        var rowFields = shape.row(word);
+        String inferred = parentField == null ? null : parentField.text();
+        var row = body(root, child, shape, rowFields, word, inferred, path + "_");
+        checkNestedRow(root, child, rowFields, row, word, inferred);
       }
     }
     return assignments;
@@ -213,6 +209,31 @@ final class TemplateChecks {
 
   private TemplateInputs inputs(Written root) {
     return Objects.requireNonNull(inputs.get(root));
+  }
+
+  /// A caller can add siblings, but cannot fill in a row already written in the definition.
+  private void checkNestedRow(
+      Written root,
+      Block child,
+      List<Field> fields,
+      Map<String, Assignment> row,
+      NestedBlock word,
+      @Nullable String inferredParent) {
+    if (!root.definition()) return;
+    var call = graph.call(child);
+    if (child.call().isPresent() && (call == null || graph.invalid.contains(call.target()))) return;
+    for (var field : fields) {
+      String name = field.name();
+      if (field.optional()
+          || name.equals(word.nameField().text())
+          || name.equals(inferredParent)
+          || row.containsKey(name)) continue;
+      sources.named(
+          Code.MEMBER,
+          Cause.MISSING,
+          name,
+          List.of(sources.mark(root.source(), child.type(), "Nested block")));
+    }
   }
 
   /// A call introduces its entire subtree and cannot supply an inferred parent field.
@@ -292,7 +313,7 @@ final class TemplateChecks {
     } else if (value instanceof ListValue list) {
       list(root, declared, member, list);
     } else if (value instanceof RecordValue record && declared.kind() == Kind.BOX) {
-      box(root, record);
+      box(root, member, record);
     } else if (value instanceof RecordValue record && declared.kind() == Kind.PROPERTIES) {
       for (var property : Shapes.members(record)) {
         if (property.value() instanceof Placeholder placeholder) {
@@ -337,15 +358,20 @@ final class TemplateChecks {
   }
 
   /// Both box spellings accept coordinate placeholders.
-  private void box(Written root, RecordValue record) {
-    if (SizedBox.used(record)) {
+  private void box(Written root, Member box, RecordValue record) {
+    boolean sized = SizedBox.used(record);
+    if (sized || root.definition()) {
       int before = sources.findings.size();
-      SizedBox.check(record, root.source(), sources);
+      if (sized) {
+        SizedBox.check(record, root.source(), sources);
+      } else {
+        SizedBox.checkCorners(box.name(), record, root.source(), sources);
+      }
       if (sources.findings.size() != before) {
         inputs(root).used(record);
         return;
       }
-      inputs(root).box(record);
+      if (sized) inputs(root).box(record);
     }
     var fields =
         List.of(
