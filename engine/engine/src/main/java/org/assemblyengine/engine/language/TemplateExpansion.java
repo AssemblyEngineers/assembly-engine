@@ -134,10 +134,13 @@ final class TemplateExpansion {
     }
     var entries = new ArrayList<Entry>();
     for (var part : frames.reversed()) {
-      append(part, path, graph.rows(part.block()).common(), entries, frame.chain());
       var row = part.instance().row();
+      // Only a named row needs the completed call chain for its own additions.
+      // A plain caller's child belongs to the body that wrote it.
+      var enclosing = row == null ? part.chain() : frame.chain();
+      append(part, path, graph.rows(part.block()).common(), entries, enclosing);
       if (row != null) {
-        append(part, path, row.body().entries(), entries, frame.chain());
+        append(part, path, row.body().entries(), entries, enclosing);
       }
     }
     Frame first = frames.getFirst();
