@@ -20,6 +20,31 @@ public final class Cases {
   /// A sealed interface cannot accept an engine proxy.
   public sealed interface Closed permits ClosedSocket {}
 
+  /// The fixture archive omits this exception, which the proxy must resolve.
+  public static final class MissingNote extends Exception {
+    private static final long serialVersionUID = 1L;
+  }
+
+  /// An interface that can load before its method's checked exception is resolved.
+  public interface IncompleteTone {
+    long pitch() throws MissingNote;
+  }
+
+  /// Offers a value without needing the missing exception in its implementation.
+  public static final class IncompleteSocket implements Component, IncompleteTone {
+    @Override
+    public void register(Registry registry) {
+      var socket = new Socket<>("sample.music", new Name("tone"), IncompleteTone.class);
+      registry.socket(socket);
+      registry.offer(socket, new Name("soft"), this);
+    }
+
+    @Override
+    public long pitch() {
+      return 0;
+    }
+  }
+
   /// Attempts to open a socket using the sealed interface.
   public static final class ClosedSocket implements Component, Closed {
     @Override

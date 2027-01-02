@@ -193,6 +193,22 @@ class SocketRegistrationConformanceTest {
   }
 
   @Test
+  void aMissingInterfaceDependencyRefusesTheLoadInsteadOfEscapingProxyCreation()
+      throws IOException {
+    var site = site();
+    site.add(
+        OWNER,
+        Cases.IncompleteSocket.class,
+        List.of(),
+        List.of(Cases.class.getPackageName()),
+        Cases.IncompleteTone.class);
+    site.lock();
+    var findings = refused();
+    assertEquals(1, findings.size());
+    assertFinding(findings.getFirst(), "socket_type", OWNER, "tone", "soft", "IncompleteTone");
+  }
+
+  @Test
   void aComponentClaimingAnOlderApiCannotUseSockets() throws IOException {
     var site = site();
     site.addAtLevel("0.5.37", OWNER, Music.class, List.of(), EXPORTED, Tone.class);
