@@ -72,6 +72,15 @@ public final class SharedRollbackFixture {
     publishProtections(List.of(new ProtectionShare.Guard("guard", new Box(at, at), List.of())));
   }
 
+  /// Remove the original assembly and confirm the published change from its sibling.
+  public void dropOriginalShare() throws IOException {
+    Files.delete(world.root().resolve("amber/dabs.ae"));
+    Files.delete(world.root().resolve("amber/assembly.ae"));
+    var sibling = OpenedWorld.readAssembly(world.root(), "blue");
+    var preview = DropProtections.preview(sibling, "amber");
+    DropProtections.confirm(sibling, "amber", Fingerprint.of(preview.data()));
+  }
+
   private void publishProtections(List<ProtectionShare.Guard> guards) throws IOException {
     var shares =
         new ProtectionShares(
@@ -107,6 +116,14 @@ public final class SharedRollbackFixture {
         .orElseThrow();
   }
 
+  /// Two independent cells let the live selection skip just the protected one.
+  public StoredReceipt sentPair() throws IOException {
+    Files.writeString(
+        world.root().resolve("amber/dabs.ae"),
+        "cells amber.b { box = { min = [1,1,1] max = [2,1,1] } block = \"minecraft:stone\" }");
+    return sent();
+  }
+
   public StoredReceipt sent() throws IOException {
     var id = plan(PlanData.air(0, 0, 16));
     var preparation =
@@ -123,8 +140,8 @@ public final class SharedRollbackFixture {
           new TransactionState(
               prepared.sentRequest().key(),
               new TransactionState.Request.Recorded(prepared.requestFingerprint()),
-              1,
-              1,
+              prepared.request().cellCount(),
+              prepared.request().cellCount(),
               new Progress.Done(2));
       var done = new ReceiptStore(world).complete(prepared, new StoredReceipt.Status.Done(result));
       return Planner.publishSharedWrite(lock, done);

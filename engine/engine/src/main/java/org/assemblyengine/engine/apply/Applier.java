@@ -32,6 +32,7 @@ import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.plan.ApplyPreparation;
@@ -455,8 +456,13 @@ public final class Applier {
       return refusal(Reconciler.reconcileFinding(store, mismatch.get(), Cause.WRONG_PLAN));
     }
 
+    var layout = history.layout();
+    var active =
+        layout != null && layout.features().contains(WorldFormat.SHARED_CLAIMS)
+            ? StageProgress.surviving(receipts)
+            : receipts;
     StageProgress progress =
-        StageProgress.of(plan.planId(), targetName, plan.staging().get().stages().size(), receipts);
+        StageProgress.of(plan.planId(), targetName, plan.staging().get().stages().size(), active);
     if (progress.firstUnapplied() == progress.applied().size()) {
       return refusal(planFinding(plan.planId(), Cause.APPLIED));
     }

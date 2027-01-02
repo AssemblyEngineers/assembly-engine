@@ -159,10 +159,10 @@ public final class SharedRollback {
 
     /// The recorded writer and restored state govern exceptions even when a sibling opens the
     /// world.
-    public ProtectionWrites protectionWrites() {
+    public ProtectionWrites protectionWrites(Set<Position> left) {
       var inverse =
           claims.rows().stream()
-              .filter(row -> writes.contains(row.at()))
+              .filter(row -> writes.contains(row.at()) && !left.contains(row.at()))
               .map(row ->
                   new PlanRow(
                       row.at(),

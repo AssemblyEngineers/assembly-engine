@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
@@ -20,6 +22,7 @@ import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.FileDurability;
+import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.TransactionState;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,15 +70,93 @@ class SharedRollbackTest {
   }
 
   @Test
-  void refusesForeignProtectionBeforeServerLookupOrReceiptAllocation() throws IOException {
+  void refusesForeignProtectionBeforeSandboxReceiptAllocation() throws IOException {
     var target = fixture.sent();
     fixture.protect();
     Files.delete(root.resolve("blue/assembly.ae"));
     rollback = new Rollbacker(OpenedWorld.readAssembly(root, "amber"));
-    var refused = assertThrows(Refusal.class, () -> reverse(target));
-    assertTrue(refused.reason().contains("Assembly amber cannot write"));
-    assertTrue(refused.reason().contains("protected by assembly blue"));
-    assertEquals(List.of(target), history());
+    try (var mod = new ScriptedMod()) {
+      configure(mod, Role.SANDBOX);
+      var refused = assertThrows(Refusal.class, () -> reverse(target));
+      assertTrue(refused.reason().contains("Assembly amber cannot write"));
+      assertTrue(refused.reason().contains("protected by assembly blue"));
+      assertEquals(List.of(target), history());
+      assertTrue(mod.posted().isEmpty());
+    }
+  }
+
+  @Test
+  void rollsBackAfterTheOriginalShareIsDropped() throws IOException {
+    var target = fixture.sent();
+    fixture.dropOriginalShare();
+    try (var mod = new ScriptedMod()) {
+      configure(mod, Role.SANDBOX);
+      var result = assertInstanceOf(RollbackOutcome.RolledBack.class, reverse(target));
+      assertEquals(1, result.cells());
+      assertEquals(1, mod.posted().size());
+    }
+  }
+
+  @Test
+  void leavesTheProtectedDriftAndSendsOnlyTheUnprotectedCell() throws IOException {
+    var target = fixture.sentPair();
+    fixture.protect();
+    try (var mod = new ScriptedMod()) {
+      live(mod, target);
+      mod.on(
+          "GET /v1/snapshot",
+          RollbackLiveReplies.world(Map.of(new Position(2, 1, 1), RollbackLiveReplies.STONE)));
+      var result = assertInstanceOf(RollbackOutcome.RolledBack.class, reverse(target));
+      assertEquals(1, result.cells());
+      assertEquals(1, result.left().size());
+      assertEquals(1, mod.posted().size());
+    }
+  }
+
+  @Test
+  void recordsAnUnsentInverseWhenAllProtectedCellsDrifted() throws IOException {
+    var target = fixture.sent();
+    fixture.protect();
+    try (var mod = new ScriptedMod()) {
+      live(mod, target);
+      mod.on("GET /v1/snapshot", RollbackLiveReplies.world(Map.of()));
+      var result = assertInstanceOf(RollbackOutcome.RolledBack.class, reverse(target));
+      assertEquals(0, result.cells());
+      assertEquals(1, result.left().size());
+      assertTrue(mod.posted().isEmpty());
+      assertTrue(history().getLast().indexOnly());
+    }
+  }
+
+  @Test
+  void refusesProtectedCellsStillSelectedForALiveInverse() throws IOException {
+    var target = fixture.sent();
+    fixture.protect();
+    try (var mod = new ScriptedMod()) {
+      live(mod, target);
+      mod.on(
+          "GET /v1/snapshot",
+          RollbackLiveReplies.world(Map.of(new Position(1, 1, 1), RollbackLiveReplies.STONE)));
+      assertThrows(Refusal.class, () -> reverse(target));
+      assertTrue(mod.posted().isEmpty());
+      assertEquals(List.of(target), history());
+    }
+  }
+
+  private void live(ScriptedMod mod, StoredReceipt target) throws IOException {
+    configure(mod, Role.LIVE);
+    var image = PlanPaths.directory(fixture.world(), target.planId()) + "/renders/top.before.png";
+    Files.createDirectories(root.resolve(image).getParent());
+    var bytes = new byte[] {1};
+    Files.write(root.resolve(image), bytes);
+    var hash = Fingerprint.of(bytes).text();
+    var review =
+        new InspectionRecord(
+            "reader", target.planId(), hash, List.of(new InspectionRecord.Render(image, hash)));
+    var path =
+        root.resolve(InspectionRecord.path(fixture.world(), target.planId(), ".rollback.json"));
+    Files.createDirectories(path.getParent());
+    Files.write(path, review.toBytes());
   }
 
   @Test
@@ -99,21 +180,7 @@ class SharedRollbackTest {
   void holdsTheWorldLockThroughSubmissionAndPublishesTheRecordedInverse() throws IOException {
     var target = fixture.sent();
     try (var mod = new ScriptedMod()) {
-      Files.writeString(
-          root.resolve("servers.json"),
-          """
-          {"sandbox":{"port":%d,"key":"test","sandbox":true,"sites":["%s"]}}
-          """
-              .formatted(mod.port(), root));
-      var done =
-          new TransactionState(
-              target.planId() + ":" + ReceiptStore.idOf(2),
-              new TransactionState.Request.Recorded(ScriptedMod.LAST_POSTED),
-              1,
-              1,
-              new Progress.Done(4));
-      mod.on("GET /v1/info", RollbackReplies.info(10))
-          .on("POST /v1/transactions", RollbackReplies.reply(202, done));
+      configure(mod, Role.SANDBOX);
       mod.before(
           "POST /v1/transactions",
           () ->
@@ -131,6 +198,31 @@ class SharedRollbackTest {
       assertTrue(inverse.indexAfter().isPresent());
       assertEquals(2, mod.requests().size());
     }
+  }
+
+  /// Both targets use the same recorded server name.
+  private enum Role {
+    SANDBOX,
+    LIVE
+  }
+
+  private void configure(ScriptedMod mod, Role role) throws IOException {
+    Files.writeString(
+        root.resolve("servers.json"),
+        """
+        {"sandbox":{"port":%d,"key":"test","sandbox":%b,"sites":["%s"]}}
+        """
+            .formatted(mod.port(), role == Role.SANDBOX, root));
+    var target = history().getFirst();
+    var done =
+        new TransactionState(
+            target.planId() + ":" + ReceiptStore.idOf(2),
+            new TransactionState.Request.Recorded(ScriptedMod.LAST_POSTED),
+            1,
+            1,
+            new Progress.Done(4));
+    mod.on("GET /v1/info", RollbackReplies.info(10))
+        .on("POST /v1/transactions", RollbackReplies.reply(202, done));
   }
 
   private RollbackOutcome reverse(StoredReceipt target) throws IOException {

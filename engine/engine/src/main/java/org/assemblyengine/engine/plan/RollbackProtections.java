@@ -19,14 +19,12 @@ public final class RollbackProtections {
       throws IOException {
     var published = new SharedPublication(world, FileDurability.SYSTEM).readCommitted();
     var local = published.shares().get(assembly);
-    if (local == null) {
-      throw new Refusal(ProtectionShareFile.PATH, "Missing protections for " + assembly + ".");
-    }
+    // A removed assembly's share can have been dropped from the checked publication.
     for (var row : inverse) {
       var at = Coordinates.toSync(row.at());
       var conflicts = published.conflicts(assembly, dimension, at, Map.of());
       if (!conflicts.isEmpty()) throw new Refusal("AE4407 " + String.join(" ", conflicts));
-      if (local.blocksWrite(dimension, row)) {
+      if (local != null && local.blocksWrite(dimension, row)) {
         throw new Refusal("AE4407 " + assembly + " protects " + at + " in " + dimension + ".");
       }
     }
