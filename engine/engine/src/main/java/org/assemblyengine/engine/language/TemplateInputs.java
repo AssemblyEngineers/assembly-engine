@@ -383,6 +383,7 @@ final class TemplateInputs {
   /// Missing inputs belong to the individual row when a call has named rows.
   private void missing(Instance instance, TemplateInputs target, Map<String, Name> given) {
     var call = instance.block().call().orElseThrow();
+    var row = instance.row();
     for (var input : target.inputs.values()) {
       String name = input.declaration.name().text();
       if (!given.containsKey(name) && input.declaration.value().isEmpty()) {
@@ -397,9 +398,9 @@ final class TemplateInputs {
                 + name
                 + "`.",
             "Give `" + name + "` " + input.requirement() + " in this call.",
-            instance.row() == null
+            row == null
                 ? sources.mark(owner.source(), call.name(), "Call")
-                : sources.mark(owner.source(), instance.row().name(), "Row"),
+                : sources.mark(owner.source(), row.name(), "Row"),
             target.declaration(input.declaration));
       }
     }

@@ -43,6 +43,11 @@ final class TemplateSources {
   private final Map<SourceText, Map<Integer, Integer>> ends = new LinkedHashMap<>();
   private final Map<String, SourceText> files = new LinkedHashMap<>();
   private Map<Node, SourceChain> chains = new LinkedHashMap<>();
+  private final Map<Node, NamedRow> namedRows = new LinkedHashMap<>();
+
+  /// Retain the two written tokens separately from the joined name in the bound tree.
+  private record NamedRow(SourceChain block, String suffix) {}
+
   private final ExpansionIndex.Builder index = new ExpansionIndex.Builder();
   final List<Finding> findings;
 
@@ -54,6 +59,13 @@ final class TemplateSources {
   /// copies of the same written body.
   void nextBlock() {
     if (!chains.isEmpty()) chains = new LinkedHashMap<>();
+    namedRows.clear();
+  }
+
+  /// Keep the block name available for reverse lookup even when the bound token is the row.
+  void namedRow(Name expanded, SourceText source, Name block, Name row) {
+    var written = new SourceChain(range(source, block.offset()), List.of());
+    namedRows.put(new Node(expanded), new NamedRow(written, row.text()));
   }
 
   SourceRange range(SourceText source, int start) {
@@ -138,6 +150,8 @@ final class TemplateSources {
     String name = block.name().text();
     index.name(root, name, namespace);
     index.name(Objects.requireNonNull(chain(block.name())), name, namespace);
+    var named = namedRows.get(new Node(block.name()));
+    if (named != null) index.name(named.block(), name, namespace);
     collect(paths, "", block.body());
     index.add(name, paths, namespace);
   }
@@ -174,6 +188,8 @@ final class TemplateSources {
     if (written != null) {
       index.name(written, path, ExpansionIndex.Namespace.ELEMENT);
       index.name(Objects.requireNonNull(row), path, ExpansionIndex.Namespace.ELEMENT);
+      var named = namedRows.get(new Node(child.name()));
+      if (named != null) index.name(named.block(), path, ExpansionIndex.Namespace.ELEMENT);
     }
     var owner = chain(instance);
     var marks =
@@ -186,7 +202,10 @@ final class TemplateSources {
         written != null && ExpansionIndex.generated(written)
             ? ExpansionIndex.PathKind.GENERATED
             : ExpansionIndex.PathKind.WRITTEN;
-    index.row(path, prefix, child.name().text(), marks, kind, this);
+    var named = namedRows.get(new Node(child.name()));
+    String suffix = named == null ? child.name().text() : named.suffix();
+    String parent = named == null ? prefix : path.substring(0, path.length() - suffix.length() - 1);
+    index.row(path, parent, suffix, marks, kind, this);
   }
 
   ExpansionIndex build() {

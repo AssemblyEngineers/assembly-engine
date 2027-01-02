@@ -29,6 +29,7 @@ final class TemplateBudget {
   private @Nullable Edge first;
   private boolean failed;
 
+  /// Pending work on the explicit traversal stack.
   private sealed interface Step permits Visit, Entries {}
 
   /// Resume at the next named row without allocating a copy of the common body.
@@ -84,7 +85,7 @@ final class TemplateBudget {
   /// element. The work limit still covers the whole written instance.
   private void visit(Visit step, ArrayDeque<Step> stack) {
     var call = graph.call(step.block());
-    var edge = call == null ? step.inherited() : call;
+    var edge = step.inherited() == null ? call : step.inherited();
     int depth = step.depth();
     if (depth == 1 && step.emitted()) rows = 0;
     var cost = new Charge(step.emitted() && depth > 1, !step.emitted() || edge != null);
@@ -99,7 +100,7 @@ final class TemplateBudget {
       stack.push(new Entries(body.rows().get(step.row()).body().entries(), depth, edge, 0));
     }
     stack.push(new Entries(body.common(), depth, edge, 0));
-    if (call != null) stack.push(new Visit(call.target().block(), depth, call, false, 0));
+    if (call != null) stack.push(new Visit(call.target().block(), depth, edge, false, 0));
   }
 
   /// The stack visits the definition, the common entries and finally this row's additions.
@@ -108,7 +109,8 @@ final class TemplateBudget {
     if (next >= step.entries().size()) return;
     stack.push(new Entries(step.entries(), step.depth(), step.call(), next + 1));
     if (step.entries().get(next) instanceof Block child) {
-      stack.push(new Visit(child, step.depth() + 1, step.call(), true, 0));
+      var call = graph.call(child);
+      stack.push(new Visit(child, step.depth() + 1, call == null ? step.call() : call, true, 0));
     } else if (step.entries().get(next) instanceof Member member) {
       value(member.value(), step.depth(), step.call());
     }
