@@ -1,6 +1,5 @@
 package org.assemblyengine.engine.language.explain;
 
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +8,7 @@ import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Block;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Member;
@@ -16,7 +16,7 @@ import org.assemblyengine.engine.language.explain.Explainer.Located;
 
 /// Spellings are advice. The author decides whether to change the word or add a declaration.
 final class FieldAdvice {
-  private final Map<Block, Words> blocks = new IdentityHashMap<>();
+  private final Map<EditorQuery.Range, Words> blocks = new LinkedHashMap<>();
   private final Map<String, Candidates> open = new LinkedHashMap<>();
   private final Map<Target, Candidates> targets = new LinkedHashMap<>();
 
@@ -32,6 +32,7 @@ final class FieldAdvice {
       this(words, new Near.Names(words));
     }
 
+    /// List short vocabularies in order and show at most three close words from longer ones.
     String values(String written) {
       if (words.size() <= 8) return "one of " + quoted(words);
       var close = near.closest(written, Set.of(), 3);
@@ -54,7 +55,8 @@ final class FieldAdvice {
       return;
     }
     if (draft.finding().cause() != Cause.UNDEFINED_NAME) return;
-    var index = blocks.computeIfAbsent(block, _ -> words(queries, at.path(), block));
+    var range = Explainer.range(at.path(), block.kind().start(), block.end());
+    var index = blocks.computeIfAbsent(range, _ -> words(queries, at.path(), block));
     var scope = index.at().get(at.offset());
     if (scope == null) return;
     var candidates = index.local().get(scope.scope());

@@ -137,7 +137,7 @@ final class LocalNameQueries {
                 && value.names().use() == EditorResult.NameUse.DEFINES)
         .map(Written::text)
         .forEach(word -> counts.merge(word, 1, Integer::sum));
-    return counts.keySet().stream().filter(word -> counts.get(word) == 1).toList();
+    return counts.keySet().stream().filter(word -> counts.getOrDefault(word, 0) == 1).toList();
   }
 
   /// The one word that defines the name a reference holds.

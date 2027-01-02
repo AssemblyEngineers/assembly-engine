@@ -37,7 +37,7 @@ public final class Explainer {
   private final EditorResult result;
   private final EditorQueries queries;
   private final FieldAdvice fieldAdvice = new FieldAdvice();
-  private final Map<Block, Map<String, String>> remaining = new java.util.IdentityHashMap<>();
+  private final Map<EditorQuery.Range, Map<String, String>> remaining = new LinkedHashMap<>();
   // The code points of each captured file a handler has quoted, decoded on its first quote.
   private final Map<String, int[]> texts = new LinkedHashMap<>();
   private final Map<String, Document> kits = new LinkedHashMap<>();
@@ -433,7 +433,7 @@ public final class Explainer {
   /// The same remaining members apply to every unknown member of this block.
   Map<String, String> remaining(String path, Block block, Map<String, String> declared) {
     return remaining.computeIfAbsent(
-        block,
+        range(path, block.kind().start(), block.end()),
         _ -> {
           var available = new LinkedHashMap<>(declared);
           var rows =
