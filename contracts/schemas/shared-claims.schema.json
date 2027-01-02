@@ -18,9 +18,13 @@
   },
   "oneOf": [
     {
-      "required": ["assembly"],
+      "required": ["assembly", "states", "comparisons"],
       "not": {"required": ["roles"]},
-      "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/PlanRow"}}}
+      "properties": {
+        "rows": {"type": "array", "items": {"$ref": "#/$defs/PlanRow"}, "uniqueItems": true},
+        "states": {"type": "array", "items": {"$ref": "#/$defs/PlanState"}, "uniqueItems": true},
+        "comparisons": {"type": "array", "items": {"$ref": "#/$defs/Comparison"}, "uniqueItems": true}
+      }
     },
     {
       "required": ["assembly", "roles", "states"],
@@ -96,20 +100,18 @@
       "properties": {"unit": {"$ref": "#/$defs/Positions", "minItems": 1}}
     },
     "PackedContribution": {
+      "$ref": "#/$defs/PlanContribution",
+      "properties": {"source": {"$ref": "receipt.schema.json#/$defs/ReceiptId"}}
+    },
+    "PlanContribution": {
       "$ref": "#/$defs/ContributionFields",
       "properties": {
-        "unit": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Positions", "minItems": 2}]},
-        "source": {"$ref": "receipt.schema.json#/$defs/ReceiptId"}
+        "unit": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Positions", "minItems": 2}]}
       }
     },
     "Positions": {
       "type": "array",
       "items": {"$ref": "plan-cells.schema.json#/$defs/Position"},
-      "uniqueItems": true
-    },
-    "Contributions": {
-      "type": "array",
-      "items": {"$ref": "#/$defs/Contribution"},
       "uniqueItems": true
     },
     "Result": {
@@ -156,8 +158,9 @@
       "$ref": "#/$defs/StateFields",
       "properties": {"claims": {"items": {"$ref": "#/$defs/PackedContribution"}}}
     },
-    "OptionalState": {
-      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/State"}]
+    "PlanState": {
+      "$ref": "#/$defs/StateFields",
+      "properties": {"claims": {"items": {"$ref": "#/$defs/PlanContribution"}}}
     },
     "RecordedState": {
       "$ref": "#/$defs/State",
@@ -167,19 +170,30 @@
         }
       }
     },
-    "OptionalRecordedState": {
-      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/RecordedState"}]
-    },
     "PlanRow": {
+      "description": "x, y, z, before ID, after ID, comparison ID. Both tables use one-based first-use order. Only states allow zero for absence.",
+      "type": "array",
+      "prefixItems": [
+        {"type": "integer"},
+        {"type": "integer"},
+        {"type": "integer"},
+        {"type": "integer", "minimum": 0},
+        {"type": "integer", "minimum": 0},
+        {"type": "integer", "minimum": 1}
+      ],
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "Comparison": {
       "type": "object",
-      "required": ["at", "stage", "design", "intended", "yields", "before", "after"],
+      "required": ["stage", "design", "intended", "yields"],
       "additionalProperties": false,
       "properties": {
-        "at": {"$ref": "plan-cells.schema.json#/$defs/Position"},
-        "stage": {"type": "integer", "minimum": 0},
+        "stage": {"type": "integer", "minimum": 0, "maximum": 2147483647},
         "design": {
-          "$ref": "#/$defs/Contributions",
-          "items": {"properties": {"source": {"type": "null"}}}
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/PlanContribution", "properties": {"source": {"type": "null"}}}
         },
         "intended": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Result"}]},
         "yields": {
@@ -192,9 +206,7 @@
             "maxItems": 2,
             "uniqueItems": true
           }
-        },
-        "before": {"$ref": "#/$defs/OptionalRecordedState"},
-        "after": {"$ref": "#/$defs/OptionalState"}
+        }
       }
     },
     "PackedRow": {

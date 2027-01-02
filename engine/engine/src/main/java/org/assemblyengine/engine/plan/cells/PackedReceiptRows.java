@@ -3,11 +3,8 @@ package org.assemblyengine.engine.plan.cells;
 import static org.assemblyengine.engine.plan.cells.RecipeJson.array;
 import static org.assemblyengine.engine.plan.cells.RecipeJson.integer;
 
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
@@ -17,22 +14,20 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.schema.Tree;
 import org.assemblyengine.extension.api.space.Position;
 
-/// A single receipt's state table. Equality of canonical JSON values is equality of their bytes.
+/// A single receipt's state table.
 final class PackedReceiptRows {
   private final ClaimJson json;
-  private final List<Tree> states;
-  private int used;
+  private final PackedTable.Reader states;
 
-  private PackedReceiptRows(ClaimJson json, List<Tree> states) {
+  private PackedReceiptRows(ClaimJson json, Tree states) {
     this.json = json;
-    this.states = states;
+    this.states = new PackedTable.Reader(states);
   }
 
   /// Visit the before side first. Insertion order fixes both the IDs and the table order.
   static void write(Map<String, JsonValue> fields, ClaimJson json, List<HistoryRow> rows) {
-    var ids = new LinkedHashMap<JsonValue, JsonInteger>();
-    Function<State, JsonInteger> id =
-        state -> ids.computeIfAbsent(json.packedState(state), _ -> integer(ids.size() + 1L));
+    var ids = new PackedTable.Writer();
+    Function<State, JsonInteger> id = state -> ids.id(json.packedState(state));
     fields.put(
         "rows",
         array(
@@ -45,19 +40,14 @@ final class PackedReceiptRows {
                         integer(row.at().z()),
                         row.before().map(id).orElse(integer(0)),
                         row.after().map(id).orElse(integer(0))))));
-    fields.put("states", new JsonArray(List.copyOf(ids.keySet())));
+    fields.put("states", ids.entries());
   }
 
   /// Check uniqueness before expanding singleton units, which can differ at every use.
   static List<HistoryRow> read(Tree root, ClaimJson json) {
-    var states = root.member("states").array();
-    var distinct = new LinkedHashSet<JsonValue>();
-    for (var state : states) {
-      if (!distinct.add(state.value())) throw state.mismatch("duplicate receipt state");
-    }
-    var table = new PackedReceiptRows(json, states);
+    var table = new PackedReceiptRows(json, root.member("states"));
     var rows = root.member("rows").array().stream().map(table::row).toList();
-    if (table.used != states.size()) throw root.member("states").mismatch("unused receipt state");
+    table.states.finish();
     return rows;
   }
 
@@ -66,15 +56,10 @@ final class PackedReceiptRows {
     var tuple = node.array();
     if (tuple.size() != 5) throw node.mismatch("expected x, y, z, before ID and after ID");
     var at = new Position(tuple.get(0).integer(), tuple.get(1).integer(), tuple.get(2).integer());
-    return node.build(() -> new HistoryRow(at, state(tuple.get(3), at), state(tuple.get(4), at)));
-  }
-
-  /// At any point the used IDs must form a prefix of the table.
-  private Optional<State> state(Tree node, Position at) {
-    int id = (int) node.integerBetween(0, states.size());
-    if (id == 0) return Optional.empty();
-    if (id > used + 1) throw node.mismatch("receipt states must be in first-use order");
-    if (id > used) used++;
-    return Optional.of(json.readPackedState(states.get(id - 1), at));
+    return node.build(() ->
+        new HistoryRow(
+            at,
+            states.state(json, tuple.get(3).integer(), at),
+            states.state(json, tuple.get(4).integer(), at)));
   }
 }

@@ -1745,7 +1745,15 @@ class SharedPlanningTest {
             + "\"original\":{\"block\":\"minecraft:air\",\"properties\":{}},\"refresh\":null,"
             + "\"result\":{\"co_owners\":[],\"content\":{\"block\":\"minecraft:stone\","
             + "\"properties\":{}},\"owner\":null}}";
-    refusesChange(plan().files(), "claims.json", "\"before\":null", "\"before\":" + legacy);
+    var built = plan().files();
+    var claims =
+        new String(built.files().get("claims.json"), java.nio.charset.StandardCharsets.UTF_8);
+    var before = claims.substring(claims.indexOf("\"rows\":["), claims.indexOf("],\"world\""));
+    var changed =
+        before
+            .replace("[1,1,1,0,1,1]", "[1,1,1,1,2,1]")
+            .replace("\"states\":[", "\"states\":[" + legacy + ",");
+    refusesChange(built, "claims.json", before, changed);
   }
 
   /// The unbuilt door's two halves belong to the comparison, not the local stone transaction.
@@ -3128,18 +3136,20 @@ class SharedPlanningTest {
     var value = ((ReadResult.Accepted) CanonicalJson.read(files.get("claims.json"))).value();
     var evidence = new TreeMap<>(((JsonObject) value).members());
     var rows = (JsonArray) evidence.get("rows");
-    var first = ((JsonObject) rows.elements().getFirst()).members();
-    var after = new TreeMap<>(((JsonObject) first.get("after")).members());
+    var first = ((JsonArray) rows.elements().getFirst()).elements();
+    int afterId = Math.toIntExact(((JsonInteger) first.get(4)).value());
+    var states = (JsonArray) evidence.get("states");
+    var after = new TreeMap<>(((JsonObject) states.elements().get(afterId - 1)).members());
     var claims = (JsonArray) after.get("claims");
     var claim = new TreeMap<>(((JsonObject) claims.elements().getFirst()).members());
     claim.put("source", new JsonString(id));
-    claim.put("unit", JsonNull.NULL);
     after.put("claims", new JsonArray(List.of(new JsonObject(claim))));
-    var tuple = new ArrayList<>(((JsonArray) first.get("at")).elements());
+    var tuple = new ArrayList<>(first.subList(0, 3));
     tuple.add(JsonInteger.of(0));
     tuple.add(JsonInteger.of(1));
     evidence.put("rows", new JsonArray(List.of(new JsonArray(tuple))));
     evidence.put("states", new JsonArray(List.of(new JsonObject(after))));
+    evidence.remove("comparisons");
     var manifest = PlanFiles.withoutInfo(files.get("manifest.json")).orElseThrow();
     evidence.put("roles", manifest.members().get("roles"));
     return evidence;
@@ -3210,8 +3220,8 @@ class SharedPlanningTest {
     var built = comparison.files();
     var claims =
         new String(built.files().get("claims.json"), java.nio.charset.StandardCharsets.UTF_8);
-    int start = claims.indexOf(",{\"after\":", claims.indexOf("\"stage\":0"));
-    int end = claims.indexOf(",{\"after\":", start + 1);
+    int start = claims.indexOf(",[", claims.indexOf("\"rows\":["));
+    int end = claims.indexOf(",[", start + 1);
     refusesChange(built, "claims.json", claims.substring(start, end), "");
   }
 
@@ -3225,8 +3235,8 @@ class SharedPlanningTest {
     refusesChange(built, "stages.json", "\"max_cells\":1", "\"max_cells\":2");
     var claims =
         new String(built.files().get("claims.json"), java.nio.charset.StandardCharsets.UTF_8);
-    int start = claims.indexOf(",{\"after\":", claims.indexOf("\"stage\":0"));
-    int end = claims.indexOf(",{\"after\":", start + 1);
+    int start = claims.indexOf(",[", claims.indexOf("\"rows\":["));
+    int end = claims.indexOf(",[", start + 1);
     refusesChange(built, "claims.json", claims.substring(start, end), "");
     refusesChange(built, "claims.json", "\"stage\":1", "\"stage\":2");
   }

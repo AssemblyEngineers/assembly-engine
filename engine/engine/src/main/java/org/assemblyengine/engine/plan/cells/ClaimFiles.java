@@ -37,7 +37,8 @@ import org.assemblyengine.extension.api.space.Position;
 /// declarations. The receipt carries just the declarations required by its two sides.
 final class ClaimFiles {
   private static final List<String> PLAN =
-      List.of("format", "features", "world", "assembly", "dimension", "rows");
+      List.of(
+          "format", "features", "world", "assembly", "dimension", "comparisons", "rows", "states");
   private static final List<String> RECEIPT =
       List.of("format", "features", "world", "assembly", "dimension", "roles", "rows", "states");
   private static final List<String> CHUNK =
@@ -76,8 +77,7 @@ final class ClaimFiles {
       Identity identity, String assembly, Map<String, Role> roles, List<PlanRow> rows) {
     var fields = identity.fields();
     fields.put("assembly", string(ElementScope.of(assembly).assembly()));
-    fields.put("rows", array(checkPlan(assembly, rows), new ClaimJson(roles)::plan));
-    return CanonicalJson.write(new JsonObject(fields));
+    return PackedPlanRows.write(fields, new ClaimJson(roles), checkPlan(assembly, rows));
   }
 
   /// Resolve design and built roles against the plan's declarations.
@@ -88,10 +88,10 @@ final class ClaimFiles {
 
   /// Track the role references on both sides of the comparison for the enclosing directory.
   static List<PlanRow> readPlan(Identity identity, String assembly, ClaimJson json, byte[] bytes) {
-    var root = read(identity, bytes, PLAN);
+    var packed = PackedPlanRows.read(bytes);
+    var root = checkIdentity(identity, packed.fields(), PLAN);
     checkAssembly(root, assembly);
-    return root.build(() ->
-        checkPlan(assembly, root.member("rows").array().stream().map(json::readPlan).toList()));
+    return root.build(() -> checkPlan(assembly, packed.rows(root, json)));
   }
 
   /// Retain the role subset needed for reversal, including roles lost in this change.
@@ -221,6 +221,11 @@ final class ClaimFiles {
           case ReadResult.Accepted accepted -> accepted.value();
           case ReadResult.Refused refused -> throw new IllegalArgumentException(refused.reason());
         };
+    return checkIdentity(identity, value, members);
+  }
+
+  /// Compare all identity fields, including the complete feature list.
+  private static Tree checkIdentity(Identity identity, JsonValue value, List<String> members) {
     var root = Tree.of(value, Cause.INVALID_MEMBERS, "claims.json").object(members, List.of());
     identity
         .fields()

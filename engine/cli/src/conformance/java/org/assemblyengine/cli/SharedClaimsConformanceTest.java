@@ -31,6 +31,7 @@ class SharedClaimsConformanceTest {
     var rows = Files.readAllLines(path);
     assertEquals(3, rows.size());
     var json = new ObjectMapper();
+    var plan = rows.getFirst();
     var receipt = rows.get(1);
     for (var invalid :
         List.of(
@@ -40,7 +41,18 @@ class SharedClaimsConformanceTest {
             receipt.replace("[1,1,1,0,1]", "[1,1,1,-1,1]"),
             receipt.replace("[1,1,1,0,1]", "{\"after\":null,\"at\":[1,1,1],\"before\":null}"),
             receipt.replace("\"unit\":null", "\"unit\":[[1,1,1]]"),
-            rows.getFirst().replace("\"unit\":[[1,1,1]]", "\"unit\":null"),
+            plan.replace("\"states\":", "\"unused\":"),
+            plan.replace("\"comparisons\":", "\"unused\":"),
+            plan.replace("[1,1,1,0,1,1]", "[1,1,1,0,1]"),
+            plan.replace("[1,1,1,0,1,1]", "[1,1,1,0,1,1,1]"),
+            plan.replace("[1,1,1,0,1,1]", "[1,1,1,0,1,0]"),
+            plan.replace("[1,1,1,0,1,1]", "[1,1,1,-1,1,1]"),
+            plan.replace("[1,1,1,0,1,1]", "{\"at\":[1,1,1]}"),
+            plan.replace("\"unit\":null", "\"unit\":[[1,1,1]]"),
+            plan.replace("\"source\":null", "\"source\":\"r-000000000001\""),
+            plan.replace("\"stage\":0", "\"stage\":-1"),
+            plan.replace("\"stage\":0", "\"before\":null,\"stage\":0"),
+            plan.replace("\"comparisons\":", "\"roles\":{},\"comparisons\":"),
             rows.getLast().replace("\"unit\":[[1,1,1]]", "\"unit\":null"))) {
       assertFalse(schema.validate(json.readTree(invalid)).isEmpty(), invalid);
     }
@@ -59,9 +71,8 @@ class SharedClaimsConformanceTest {
       var missing = row.replace("\"source\":\"r-000000000001\"", "\"source\":null");
       assertFalse(schema.validate(json.readTree(missing)).isEmpty());
     }
-    var plan = json.readTree(rows.getFirst()).path("rows").get(0);
-    var before = rows.getFirst().replace("\"before\":null", "\"before\":" + plan.path("after"));
-    assertFalse(schema.validate(json.readTree(before)).isEmpty());
+    var proposed = plan.replace("\"unit\":null", "\"unit\":[[1,1,1],[2,1,1]]");
+    assertTrue(schema.validate(json.readTree(proposed)).isEmpty());
     var duplicate =
         rows.getFirst()
             .replace("\"yields\":[]", "\"yields\":[[\"amber\",\"blue\"],[\"amber\",\"blue\"]]");

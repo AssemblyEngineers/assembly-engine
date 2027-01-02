@@ -146,7 +146,97 @@ class ClaimFilesTest {
     refuses(() -> receipt(text.replace(state, "null")));
     refuses(() -> receipt(text.replace("\"source\":\"" + FIRST + "\"", "\"source\":null")));
     refuses(() -> chunk(files.get(2).replace("\"unit\":[[1,1,1]]", "\"unit\":null")));
-    refuses(() -> plan(files.get(0).replace("\"unit\":[[1,1,1]]", "\"unit\":null")));
+  }
+
+  @Test
+  void packsPlanTablesIndependentlyAndExpandsSingletonsAtEachUse() {
+    var text = files.getFirst();
+    var tuple = "[1,1,1,0,1,1]";
+    var comparison = text.substring(text.indexOf("{\"design\""), text.indexOf("],\"dimension\""));
+    var repeated =
+        text.replace(tuple, tuple + ",[2,1,1,0,1,1],[1,1,1,1,1,2]")
+            .replace(
+                comparison, comparison + "," + comparison.replace("\"stage\":0", "\"stage\":1"));
+    var rows = plan(repeated);
+    assertEquals(3, rows.size());
+    var other = rows.get(1);
+    var q = new Position(2, 1, 1);
+    assertEquals(List.of(q), other.design().getFirst().unit());
+    assertEquals(List.of(q), other.after().orElseThrow().claims().getFirst().unit());
+    assertEquals(rows.getFirst().after(), rows.getLast().before());
+    assertArrayEquals(repeated.getBytes(UTF_8), ClaimFiles.writePlan(WORLD, "amber", ROLES, rows));
+    refuses(() ->
+        plan(repeated.replace("[1,1,1,1,1,2]", "[2,1,1,1,1,2]").replace("[2,1,1,0,1,1],", "")));
+    refuses(() -> plan(repeated.replaceFirst("\"stage\":0", "\"stage\":2")));
+    refuses(() -> plan(repeated.replace("[1,1,1,1,1,2]", "[1,1,1,1,1,1]")));
+  }
+
+  @Test
+  void rejectsMalformedPlanTuplesAndNoncanonicalTables() {
+    var text = files.getFirst();
+    var tuple = "[1,1,1,0,1,1]";
+    for (var bad :
+        List.of(
+            "[1,1,1,0,1]",
+            "[1,1,1,0,1,1,0]",
+            "[1,1,null,0,1,1]",
+            "[1,1,1,0,true,1]",
+            "[1,1,1,-1,1,1]",
+            "[1,1,1,0,2,1]",
+            "[1,1,1,0,4294967297,1]",
+            "[1,1,1,0,1,0]",
+            "[1,1,1,0,1,-1]",
+            "[1,1,1,0,1,2]",
+            "[1,1,1,0,1,4294967297]",
+            "[1,1,1,1,1,1]",
+            "[1,1,1,0,1,1],[1,1,1,0,1,1]",
+            "[1,1,1,0,1,1],[0,1,1,0,1,1]",
+            "{\"at\":[1,1,1]}")) {
+      refuses(() -> plan(text.replace(tuple, bad)));
+    }
+    var comparison = text.substring(text.indexOf("{\"design\""), text.indexOf("],\"dimension\""));
+    var state = firstState(text);
+    for (var entry : List.of(comparison, state)) {
+      var two =
+          text.replace(
+              entry, entry + "," + entry.replace("minecraft:dirt", "minecraft:grass_block"));
+      refuses(() -> plan(two));
+      refuses(
+          () -> plan(two.replace(tuple, entry.equals(state) ? "[1,1,1,0,2,1]" : "[1,1,1,0,1,2]")));
+      refuses(() -> plan(text.replace(entry, entry + "," + entry)));
+      refuses(() -> plan(text.replace(entry, "null")));
+      refuses(
+          () -> plan(text.replace(entry, entry.replace("\"unit\":null", "\"unit\":[[1,1,1]]"))));
+      refuses(() ->
+          plan(
+              text.replace(entry, entry.replace("\"unit\":null", "\"unit\":[[1,1,1],[2,1,1]]"))
+                  .replace(tuple, tuple + ",[3,1,1,0,1,1]")));
+    }
+    refuses(() -> plan(text.replace(tuple, "")));
+    refuses(() -> plan(text.replace("\"comparisons\":", "\"unused\":")));
+    refuses(() -> plan(text.replace("\"states\":", "\"unused\":")));
+    refuses(() -> plan(text.replace("\"stage\":0", "\"before\":null,\"stage\":0")));
+    refuses(() -> plan(text.replace("\"rows\":[", "\"rows\": [")));
+    refuses(() -> plan(text + "\n"));
+  }
+
+  @Test
+  void keepsEmptyLookupsAndRequiresEmptyTablesForAnEmptyPlan() {
+    var empty =
+        "{\"assembly\":\"amber\",\"comparisons\":[],\"dimension\":\"minecraft:overworld\","
+            + "\"features\":[\"shared_claims\"],\"format\":2,\"rows\":[],\"states\":[],\"world\":\"hall\"}";
+    assertEquals(List.of(), plan(empty));
+    assertArrayEquals(
+        empty.getBytes(UTF_8), ClaimFiles.writePlan(WORLD, "amber", ROLES, List.of()));
+    var reads =
+        empty
+            .replace(
+                "\"comparisons\":[]",
+                "\"comparisons\":[{\"design\":[],\"intended\":null,\"stage\":0,\"yields\":[]}]")
+            .replace("\"rows\":[]", "\"rows\":[[1,1,1,0,0,1],[2,1,1,0,0,1]]");
+    assertEquals(2, plan(reads).size());
+    assertArrayEquals(
+        reads.getBytes(UTF_8), ClaimFiles.writePlan(WORLD, "amber", ROLES, plan(reads)));
   }
 
   private static String firstState(String receipt) {
@@ -486,11 +576,13 @@ class ClaimFilesTest {
     var rows = List.of(left, together);
     var bytes = ClaimFiles.writePlan(WORLD, "amber", ROLES, rows);
     assertEquals(rows, plan(new String(bytes, UTF_8)));
+    var text = new String(bytes, UTF_8);
+    var comparison = text.substring(text.indexOf("{\"design\""), text.indexOf("],\"dimension\""));
     refuses(() ->
         plan(
-            new String(bytes, UTF_8)
-                .replaceFirst(
-                    "\"stage\":0,\"yields\":\\[\\]\\}\\]", "\"stage\":1,\"yields\":[]}]")));
+            text.replace(
+                    comparison, comparison + "," + comparison.replace("\"stage\":0", "\"stage\":1"))
+                .replace("[2,1,1,0,1,1]", "[2,1,1,0,1,2]")));
   }
 
   @Test
@@ -519,14 +611,7 @@ class ClaimFilesTest {
         repeated, plan(new String(ClaimFiles.writePlan(WORLD, "amber", ROLES, repeated), UTF_8)));
     refuses(() -> ClaimFiles.writePlan(WORLD, "amber", ROLES, List.of(read)));
     var invalid =
-        files
-            .getFirst()
-            .replace("\"stage\":0", "\"stage\":1")
-            .replace(
-                "\"before\":null",
-                "\"before\":{\"claims\":[],\"legacy\":null,\"original\":{\"block\":\"minecraft:air\",\"properties\":{}},"
-                    + "\"refresh\":null,\"result\":{\"co_owners\":[],\"content\":{\"block\":\"minecraft:air\","
-                    + "\"properties\":{}},\"owner\":null}}");
+        new String(encoded, UTF_8).replace("[1,1,1,1,2,1]", "[1,1,1,1,2,1],[2,1,1,2,2,1]");
     refuses(() -> plan(invalid));
     refuses(() -> ClaimFiles.writePlan(WORLD, "blue", ROLES, List.of(row)));
     refuses(() -> ClaimFiles.writeChunk(WORLD, ROLES, List.of(new ChunkRow(P, empty))));
