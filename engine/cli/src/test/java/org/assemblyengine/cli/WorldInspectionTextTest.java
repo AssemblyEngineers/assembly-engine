@@ -182,14 +182,17 @@ class WorldInspectionTextTest {
   }
 
   @Test
-  void escapesControlCharactersFromFiles() {
+  void escapesControlCharactersFromFilesAndFolders() {
+    JsonObject verdict =
+        object(
+            """
+            {"kind":"invalid","path":"bay/\\u001b[2J","reason":"Unexpected \\u0007."}
+            """);
     String text =
-        draw(
-            object(
-                """
-                {"kind":"invalid","path":"bay/\\u001b[2J","reason":"Unexpected \\u0007."}
-                """));
+        WorldInspectionText.of(
+            new WorldInspection.Enclosing(verdict, Optional.of(Path.of("hall\u001b[2J"))));
 
+    assertTrue(text.contains("\nIts folder is hall"), text);
     assertTrue(text.chars().noneMatch(letter -> letter < ' ' && letter != '\n'), text);
   }
 
