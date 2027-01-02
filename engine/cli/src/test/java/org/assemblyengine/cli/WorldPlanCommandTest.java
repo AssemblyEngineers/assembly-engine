@@ -240,12 +240,12 @@ class WorldPlanCommandTest {
   void refusesTheWholeRunWhenASecondFileStillHasBadSyntax() throws IOException {
     create();
     var first = Files.writeString(root.resolve("bay/a.ae"), "pulse first { size: 1 }");
-    var second = Files.writeString(root.resolve("bay/b.ae"), "pulse second { size = }");
+    var second = Files.writeString(root.resolve("bay/b.ae"), "pulse second { size = 1/0 }");
     var output = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
 
     assertEquals(1, Ae.run(List.of("fix"), root, output, output));
     assertEquals("pulse first { size: 1 }", Files.readString(first));
-    assertEquals("pulse second { size = }", Files.readString(second));
+    assertEquals("pulse second { size = 1/0 }", Files.readString(second));
   }
 
   @Test

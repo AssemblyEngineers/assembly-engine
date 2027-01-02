@@ -158,16 +158,14 @@ class SiteFixesTest {
     byte[] locked = "pulse other { mode: steady }".getBytes(StandardCharsets.UTF_8);
     files.put(library + "/lib.ae", locked.clone());
 
-    var result = done(fixWorld(layout, files, kinds));
-
-    assertEquals(1, result.fixed());
-    assertTrue(text(result, "bay/a.ae").contains("mode = \"steady\""));
-    assertFalse(result.files().containsKey(library + "/lib.ae"));
+    assertInstanceOf(Outcome.Refused.class, fixWorld(layout, files, kinds));
     assertArrayEquals(locked, files.get(library + "/lib.ae"));
-    files.remove(library + "/lib.ae");
+    files.put(
+        library + "/lib.ae", "pulse other { mode = steady }".getBytes(StandardCharsets.UTF_8));
     var repaired = done(fixWorld(layout, files, kinds));
     assertEquals(2, repaired.fixed());
     assertTrue(text(repaired, "bay/a.ae").contains("mode = steady"));
+    assertFalse(repaired.files().containsKey(library + "/lib.ae"));
   }
 
   @Test
@@ -193,6 +191,13 @@ class SiteFixesTest {
   }
 
   @Test
+  void refusesAColonThatWouldCreateANestedCall(@TempDir Path root) throws IOException {
+    var layout = world(root);
+    var files = worldFiles(root, "pulse first { note second: tone() }");
+    assertInstanceOf(Outcome.Refused.class, fixWorld(layout, files, KINDS));
+  }
+
+  @Test
   void refusesAColonInALegacyDesign() {
     assertInstanceOf(Outcome.Refused.class, fix("pulse first { size: 1 }"));
   }
@@ -200,14 +205,18 @@ class SiteFixesTest {
   private static Outcome<SiteFixes.Result> fixWorld(
       WorldLayout layout, Map<String, byte[]> files, Kinds kinds) {
     return SiteFixes.fix(
-        files, kinds, bound -> SiteCheck.inspect(layout, bound, kinds, _ -> false, List.of()), layout);
+        files,
+        kinds,
+        bound -> SiteCheck.inspect(layout, bound, kinds, _ -> false, List.of()),
+        layout);
   }
 
   private static WorldLayout world(Path root) throws IOException {
     Files.createDirectories(root.resolve("bay"));
     Files.createDirectories(root.resolve(".ae-world"));
     Files.writeString(
-        root.resolve("world.ae"), "world hall { format = 2 language = 1 uses = [\"fixture.parts\"] }");
+        root.resolve("world.ae"),
+        "world hall { format = 2 language = 1 uses = [\"fixture.parts\"] }");
     Files.writeString(
         root.resolve("bay/assembly.ae"),
         "assembly bay { dimension = \"minecraft:overworld\" "
