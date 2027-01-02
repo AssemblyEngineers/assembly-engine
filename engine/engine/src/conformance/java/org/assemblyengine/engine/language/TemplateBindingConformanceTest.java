@@ -48,6 +48,77 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void aDowngradeCannotReplaceElementOrigins() {
+    String design = "template amber = ink downgrade amber = warning";
+    String definitions = " ".repeat(100) + "template template ink { each = 2 } "
+        + "template downgrade warning { code = \"AE4090\" reason = \"example\" }";
+    var inspection = fixtures.inspect(design, definitions, "");
+    assertEquals(List.of(), inspection.findings());
+    assertEquals("main/wash.ae", inspection.elements().orElseThrow().getFirst()
+        .members().get("each").start().path());
+    var site = bound(fixtures.bind(design, definitions, ""));
+    var file = site.files().get(2).parsed();
+    var written = TemplateSources.block(file.source(), file.blocks().getLast());
+    assertTrue(site.expansion().origins(written).containsKey("code"));
+    assertFalse(site.expansion().origins("amber").containsKey("code"));
+  }
+
+  @Test
+  void libraryCallsAndFilesResolveInTheirSupplyingScope() {
+    var result = fixtures.bind("template template ink { each = 1 }", "",
+        "template template std_wash = ink");
+    assertEquals(List.of("AE2703"), refused(result).stream().map(f -> f.code().text()).toList());
+    String library = "template template std_ink(path) { each = 1 file = $path } "
+        + "template template std_wash(path = \"ink.json\") = std_ink(path = $path)";
+    var site = bound(fixtures.bind("template pale = std_wash", "", library));
+    assertEquals(".ae/libraries/" + "a".repeat(64) + "/data/ink.json",
+        ((Site.MemberValue.DataFileValue) Sites.of(site).extensions().getFirst().members().get("file")).path());
+    refused(fixtures.bind("template pale = std_wash(path = \"ink.json\")", "", library));
+  }
+
+  @Test
+  void localDefaultsAndForwardedLiteralsCannotCaptureCallerRows() {
+    for (String design : List.of(
+        "template pulse note(n = dawn_high) { count = 1 parent = $n }",
+        "template pulse note(n = dawn_high) { count = 1 parent = $n }\n"
+            + "chime dawn { pulse high { count = 1 } pulse low = note }",
+        "template pulse note(n) { count = 1 parent = $n }\n"
+            + "template pulse pair = note(n = dawn_high)")) {
+      var failures = refused(fixtures.bind(design));
+      assertEquals(1, failures.size(), failures.toString());
+      assertEquals("AE2520", failures.getFirst().code().text());
+    }
+    check("template glint dot(n = blue) { echo = $n tone = $n } chime blue {}",
+        List.of("AE2701 invalid_default | 1 blue | 1 2 $n"));
+  }
+
+  @Test
+  void unusedDefinitionsCheckNestedPathsAndLiteralRowsOnce() {
+    check("template chime band { pulse high { count = 1 } pulse high { count = 2 } }",
+        List.of("AE2520 duplicate_name | 1 2 high"));
+    check("template pulse note { key = high count = 1 }",
+        List.of("AE2003 duplicate | 1 key"));
+    check("template chime band { marks = [{ count = 1 count = 2 }] }",
+        List.of("AE2003 duplicate | 1 2 count | 1 1 count"));
+    check("template chime band { marks = [{}] } chime dawn = band chime dusk = band",
+        List.of("AE2003 missing | 1 2 {"));
+    check("chime dawn { marks = [{ count = 1 each skip {} }] }",
+        List.of("AE2709 not_accepted | 1 each"));
+  }
+
+  @Test
+  void failedCallsReserveNamesAndConsumeWrittenInputs() {
+    check("template template ink(n) = missing(n = $n)",
+        List.of("AE2703 unknown_template | 1 missing"));
+    check("template pale = missing protection guard { allows = [pale] "
+            + "box = { min = [0, 0, 0] max = [0, 0, 0] } }",
+        List.of("AE2703 unknown_template | 1 missing"));
+    check("template template ink { each = 2 } owns ink { roles = [\"core:base\"] } "
+            + "downgrade ink { code = \"AE5007\" reason = \"example\" }",
+        List.of("AE2005 duplicate_name | 1 1 ink | 1 2 ink | 1 3 ink"));
+  }
+
+  @Test
   void publicInspectionProjectsCrossFileValuesAndPreservesElementOrder() throws IOException {
     var inspection = fixtures.inspect(read("files/written"), read("files/definitions"), read("files/library"));
     assertEquals(List.of(), inspection.findings());
@@ -193,6 +264,10 @@ class TemplateBindingConformanceTest {
     String text = source.lines().toList().get(line - 1);
     int occurrence = numbered ? Integer.parseInt(words[1]) : 1;
     int at = -1;
+    if (token.equals("{")) {
+      int start = text.indexOf('{', text.indexOf('{') + 1) + 1;
+      return range(line, start, start + 1);
+    }
     var match = Pattern.compile("(?<![a-z_0-9$])" + Pattern.quote(token)
         + "(?![a-z_0-9])").matcher(text);
     for (int i = 0; i < occurrence; i++) {

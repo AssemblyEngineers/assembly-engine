@@ -12,15 +12,23 @@ import org.assemblyengine.engine.core.SourceRange;
 public final class ExpansionIndex {
   private final Map<String, Map<String, SourceChain>> elements;
   private final Map<SourceRange, List<String>> instances;
+  private final Map<SourceRange, Map<String, SourceChain>> blocks;
 
-  ExpansionIndex(Map<String, Map<String, SourceChain>> elements, Map<SourceRange, List<String>> instances) {
+  ExpansionIndex(Map<String, Map<String, SourceChain>> elements, Map<SourceRange, List<String>> instances,
+      Map<SourceRange, Map<String, SourceChain>> blocks) {
     this.elements = Map.copyOf(elements);
     this.instances = Map.copyOf(instances);
+    this.blocks = Map.copyOf(blocks);
   }
 
   /// The empty path identifies the block, and a path such as beats[1].pitch its value.
   public Map<String, SourceChain> origins(String element) {
     return elements.getOrDefault(element, Map.of());
+  }
+
+  /// Ancillary blocks can share an element's name and have their own written origins.
+  public Map<String, SourceChain> origins(SourceRange written) {
+    return blocks.getOrDefault(written, Map.of());
   }
 
   /// The names produced by a written instance or nested block, in binding order.
@@ -32,9 +40,12 @@ public final class ExpansionIndex {
   static final class Builder {
     private final Map<String, Map<String, SourceChain>> elements = new LinkedHashMap<>();
     private final Map<SourceRange, List<String>> instances = new LinkedHashMap<>();
+    private final Map<SourceRange, Map<String, SourceChain>> blocks = new LinkedHashMap<>();
 
-    void add(String element, Map<String, SourceChain> paths) {
-      elements.put(element, Collections.unmodifiableMap(new LinkedHashMap<>(paths)));
+    void add(String element, Map<String, SourceChain> paths, boolean unique) {
+      var immutable = Collections.unmodifiableMap(new LinkedHashMap<>(paths));
+      blocks.put(paths.get("").token(), immutable);
+      if (unique) elements.put(element, immutable);
     }
 
     void name(SourceRange written, String name) {
@@ -43,7 +54,7 @@ public final class ExpansionIndex {
 
     ExpansionIndex build() {
       instances.replaceAll((_, names) -> List.copyOf(names));
-      return new ExpansionIndex(elements, instances);
+      return new ExpansionIndex(elements, instances, blocks);
     }
   }
 }

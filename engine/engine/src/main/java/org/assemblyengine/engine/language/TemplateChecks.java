@@ -10,6 +10,7 @@ import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Origin;
+import org.assemblyengine.engine.core.SourceRange;
 import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
 import org.assemblyengine.engine.language.TemplateGraph.Written;
@@ -54,6 +55,7 @@ final class TemplateChecks {
   private final Map<String, Shape> nested = new LinkedHashMap<>();
   private final Set<Local> localNames = new LinkedHashSet<>();
   private final Map<WordValue, Local> references = new LinkedHashMap<>();
+  private final Set<String> paths = new LinkedHashSet<>();
 
   TemplateChecks(TemplateGraph graph, Binder binder) {
     this.graph = graph;
@@ -87,7 +89,8 @@ final class TemplateChecks {
     for (var root : graph.ordered) {
       if (!graph.usesTemplates(root)) continue;
       int before = sources.findings.size();
-      var input = new TemplateInputs(graph, binder, root);
+      var input = new TemplateInputs(graph, binder, root, this::local);
+      paths.clear();
       localNames.clear();
       references.clear();
       inputs.put(root, input);
@@ -103,7 +106,8 @@ final class TemplateChecks {
             List.of(sources.mark(root.source(), root.block().type(), "Kind")));
       }
       var fields = word.isPresent() ? shape.row(word.orElseThrow()) : shape.fields();
-      supplied.put(root, body(root, root.block(), shape, fields, word.orElse(null)));
+      supplied.put(root, body(root, root.block(), shape, fields, word.orElse(null), ""));
+      input.finish();
       for (var reference : references.entrySet()) {
         if (!localNames.contains(reference.getValue())) {
           var token = reference.getKey();
@@ -111,21 +115,27 @@ final class TemplateChecks {
               List.of(new Origin("Local name", sources.range(root.source(), token.offset()))));
         }
       }
-      if (!graph.failedDependency(root)) input.finish();
       if (sources.findings.size() > before || graph.failedDependency(root)) graph.invalid.add(root);
     }
   }
 
   private Map<String, Assignment> body(Written root, Block block, Shape shape,
-      List<Field> fields, @Nullable NestedBlock parent) {
+      List<Field> fields, @Nullable NestedBlock parent, String prefix) {
     var assignments = new LinkedHashMap<String, Assignment>();
     var call = graph.calls.get(block);
     if (call != null && !graph.invalid.contains(call.target())) {
       inputs.get(root).call(block, inputs.get(call.target()));
       assignments.putAll(supplied.get(call.target()));
+    } else if (block.call().isPresent()) {
+      inputs.get(root).unresolved(block);
     }
     for (var entry : block.body().entries()) {
       if (entry instanceof Member member) {
+        if (parent != null && inferred(parent, member.name().text(), !prefix.isEmpty())) {
+          sources.named(Code.MEMBER, Cause.DUPLICATE, member.name().text(),
+              List.of(sources.mark(root.source(), member.name(), "Inferred field")));
+          continue;
+        }
         assign(root, block, assignments, member.name().text(), member.name(), false);
         member(root, fields, member);
       } else if (entry instanceof Block child) {
@@ -136,10 +146,21 @@ final class TemplateChecks {
         }
         var word = declaration.orElseThrow();
         assign(root, block, assignments, word.member().text(), child.type(), true);
-        body(root, child, shape, shape.row(word), word);
+        String path = prefix + child.name().text();
+        if (!paths.add(path)) {
+          sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path,
+              List.of(sources.mark(root.source(), child.name(), "Nested name")));
+          continue;
+        }
+        body(root, child, shape, shape.row(word), word, path + "_");
       }
     }
     return assignments;
+  }
+
+  private static boolean inferred(NestedBlock word, String name, boolean nested) {
+    return word.nameField().text().equals(name)
+        || nested && word.parents().values().stream().anyMatch(field -> field.text().equals(name));
   }
 
   private void assign(Written root, Block block, Map<String, Assignment> assigned,
@@ -190,16 +211,20 @@ final class TemplateChecks {
 
   private void literal(Written root, Field field, Member member) {
     if (root.definition() && field.names().isPresent() && member.value() instanceof WordValue word) {
-      var names = field.names().orElseThrow();
-      var local = new Local(names.scope().text(), word.text());
-      if (names.use() == LocalNames.Use.DEFINES) localNames.add(local);
-      if (names.use() == LocalNames.Use.REFERS) references.put(word, local);
+      local(field, word);
     }
     if (field.kind() == Kind.ELEMENT && root.definition() && member.value() instanceof WordValue word) {
       inputs.get(root).element(word);
     } else {
       binder.checkLiteral(root.source(), field, member);
     }
+  }
+
+  private void local(Field field, WordValue word) {
+    var names = field.names().orElseThrow();
+    var local = new Local(names.scope().text(), word.text());
+    if (names.use() == LocalNames.Use.DEFINES) localNames.add(local);
+    if (names.use() == LocalNames.Use.REFERS) references.put(word, local);
   }
 
   private void box(Written root, RecordValue record) {
@@ -214,7 +239,7 @@ final class TemplateChecks {
       case RECORDS -> {
         for (var item : items) {
           if (item instanceof RecordValue row) {
-            for (var piece : Shapes.members(row)) member(root, field.fields(), piece);
+            row(root, field.fields(), row);
           } else {
             literal(root, field, member);
             return;
@@ -236,6 +261,21 @@ final class TemplateChecks {
         for (var item : items) member(root, List.of(itemField), new Member(member.name(), item));
       }
       default -> literal(root, field, member);
+    }
+  }
+
+  private void row(Written root, List<Field> fields, RecordValue row) {
+    var assignments = new LinkedHashMap<String, Assignment>();
+    for (var piece : Shapes.members(row)) {
+      assign(root, root.block(), assignments, piece.name().text(), piece.name(), false);
+      member(root, fields, piece);
+    }
+    for (var field : fields) {
+      if (field.optional() || assignments.containsKey(field.name())) continue;
+      var start = Positions.at(root.source(), row.offset());
+      var end = Positions.at(root.source(), row.offset() + 1);
+      sources.named(Code.MEMBER, Cause.MISSING, field.name(),
+          List.of(new Origin("Record", new SourceRange(start, end))));
     }
   }
 }

@@ -23,6 +23,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Value;
 /// Keep syntax-node identity through substitution. Two files or two instances may share offsets.
 final class TemplateSources {
   private final Map<SourceText, Map<Integer, Integer>> ends = new IdentityHashMap<>();
+  private final Map<String, SourceText> files = new LinkedHashMap<>();
   private final Map<Object, SourceChain> chains = new IdentityHashMap<>();
   private final ExpansionIndex.Builder index = new ExpansionIndex.Builder();
   final List<Finding> findings;
@@ -32,6 +33,7 @@ final class TemplateSources {
   }
 
   SourceRange range(SourceText source, int start) {
+    files.putIfAbsent(source.path(), source);
     int end = ends.computeIfAbsent(source, BindingProjection::ends).getOrDefault(start, start);
     return new SourceRange(Positions.at(source, start), Positions.at(source, end));
   }
@@ -75,7 +77,12 @@ final class TemplateSources {
     return chains.get(node);
   }
 
-  void index(Block block) {
+  SourceText supplying(SourceText fallback, Value value) {
+    var chain = chains.get(value);
+    return chain == null ? fallback : files.get(chain.token().start().path());
+  }
+
+  void index(Block block, boolean unique) {
     var root = chains.get(block);
     if (root == null) return;
     var paths = new LinkedHashMap<String, SourceChain>();
@@ -84,7 +91,7 @@ final class TemplateSources {
     index.name(root.token(), name);
     index.name(chains.get(block.name()).token(), name);
     collect(paths, "", block.body());
-    index.add(name, paths);
+    index.add(name, paths, unique);
   }
 
   private void collect(Map<String, SourceChain> paths, String path, Value value) {
