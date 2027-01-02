@@ -134,7 +134,7 @@ class SceneStoreTest {
   @Test
   @DisabledOnOs(
       value = OS.WINDOWS,
-      disabledReason = "Only Unix file permissions can keep new files out of the folder.")
+      disabledReason = "The test keeps new files out of the folder with Unix permissions.")
   void theScratchFileIsMadeInTheSceneFolderAndNotInTheFolderTheFileIsMovedTo() throws Exception {
     Path scene = site.resolve(".ae/scene");
     Files.createDirectories(scene.resolve("cells"));

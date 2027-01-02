@@ -56,7 +56,7 @@ class ModelHashTest {
   @Test
   @DisabledOnOs(
       value = OS.WINDOWS,
-      disabledReason = "Only Unix file permissions can make the design unreadable.")
+      disabledReason = "The test makes the design unreadable with Unix file permissions.")
   void unsafeSolvedInventoryIsRejectedBeforeOpeningAnyDesign() throws Exception {
     Path design = Files.writeString(site.resolve("site.ae"), SITE);
     Path solved = Files.createDirectories(site.resolve("data/solved"));
@@ -76,7 +76,7 @@ class ModelHashTest {
   @Test
   @DisabledOnOs(
       value = OS.WINDOWS,
-      disabledReason = "Only Unix file permissions can make the files unreadable.")
+      disabledReason = "The test makes the files unreadable with Unix file permissions.")
   void unreadableRegularFilesRefuseReservedReplayButReportRawIoErrors() throws Exception {
     hash("");
     String solved = "data/solved/floor.grade";

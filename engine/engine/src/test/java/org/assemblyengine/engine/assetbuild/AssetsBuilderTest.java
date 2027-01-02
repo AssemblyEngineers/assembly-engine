@@ -486,7 +486,7 @@ class AssetsBuilderTest {
   @Test
   @DisabledOnOs(
       value = OS.WINDOWS,
-      disabledReason = "Only Unix file permissions can keep new files out of the folder.")
+      disabledReason = "The test keeps new files out of the folder with Unix permissions.")
   void theScratchFilesLieInTheFolderTheBuilderIsGiven() throws IOException {
     client();
     Set<PosixFilePermission> before = Files.getPosixFilePermissions(scratch);
