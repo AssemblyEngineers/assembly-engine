@@ -46,8 +46,9 @@ word, with the existing rules for uncertainty and spelling. For an existing
 target that lacks the requested claim, name the field, target and all
 alternatives in declaration order, joined by `or`. For example, “`source`
 needs `sample.music:tunable` or `sample.music:positioned`. `pebble` has
-neither.” For a single alternative say that the target lacks it. For an
-absent target say it is missing. List fitting elements with the same bounds
+neither.” For a single alternative say that the target lacks it. For three
+or more say that the target has none of them. For an absent target say it
+is missing. List fitting elements with the same bounds
 and nearest-name advice as for kinds. If none fit, say so. Never suggest an
 ineligible target. Check each list item independently, including references
 inside records, and check supplied defaults at their existing location.
