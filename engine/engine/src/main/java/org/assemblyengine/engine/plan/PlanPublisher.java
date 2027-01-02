@@ -68,7 +68,7 @@ final class PlanPublisher {
   }
 
   /// Publish only the checked comparison, replacing just this assembly's share.
-  String publishShared(Planner.SharedPlan comparison) throws IOException {
+  Planned publishShared(Planner.SharedPlan comparison, Runnable beforeWrite) throws IOException {
     var world = comparison.claims().acting();
     if (layout != world) throw new IllegalArgumentException("Expected the locked assembly.");
     var plan = comparison.files();
@@ -97,8 +97,14 @@ final class PlanPublisher {
       var next = shares.replace(world.assembly(), comparison.local().site());
       var operation =
           installing ? SharedPublication.Operation.INSTALL : SharedPublication.Operation.RENEW;
+      beforeWrite.run();
       publication.publish(plan, files, proof, shares, next, operation);
-      return id;
+      // Shared reuse verifies the stored snapshot against the locked selection.
+      return new Planned(
+          id,
+          PlanPaths.directory(world, id),
+          plan.findings(),
+          Optional.of(new Planned.Publication(plan.snapshot(), plan.snapshot())));
     }
   }
 

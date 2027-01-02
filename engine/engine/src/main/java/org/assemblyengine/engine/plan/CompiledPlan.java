@@ -88,6 +88,11 @@ final class CompiledPlan {
     return downgrades.downgraded();
   }
 
+  /// Use the same decision as the manifest, including the site's downgrades.
+  boolean blocking() {
+    return downgrades.blocking();
+  }
+
   /// Serializes and hashes the plan: every file of its directory and its plan id. Each call does
   /// the work again and gives the same bytes.
   PlanFiles.Built files() {

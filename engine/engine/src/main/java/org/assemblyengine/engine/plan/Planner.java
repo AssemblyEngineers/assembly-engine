@@ -241,10 +241,12 @@ public final class Planner {
         EditorProjection.registryInputs(inspection, "world.lock"));
   }
 
+  /// Preserve all original findings for a command that can display them separately.
   private static ClaimDesign.Refusal unproved(OpenedWorld view, Outcome.Refused<?> refused) {
     var finding = refused.findings().getFirst();
     return new ClaimDesign.Refusal(
-        "AE4407 " + view.assembly() + " " + finding.place() + " " + finding.message());
+        "AE4407 " + view.assembly() + " " + finding.place() + " " + finding.message(),
+        refused.findings());
   }
 
   /// Bind the selected candidate's own sources and lower only against the selected snapshot.
@@ -433,6 +435,11 @@ public final class Planner {
       ClaimPlan claims,
       List<List<WriteCell>> units,
       List<String> unplannedCandidates) {
+    /// The manifest combines both sets of findings.
+    boolean blocking() {
+      return local.blocking() || claims.blocked();
+    }
+
     /// Only the locked comparison can supply shared cells and their write order.
     PlanFiles.Built files() {
       return local.sharedFiles(claims, units);
@@ -454,24 +461,39 @@ public final class Planner {
   /// Keep the world and snapshot locks through publication of this exact comparison.
   String publishShared(DigestPrefix snapshot, DigestPrefix registry, FileDurability durability)
       throws IOException {
-    return lockedShared(
-        snapshot,
-        registry,
-        OptionalInt.empty(),
-        comparison ->
-            new PlanPublisher(comparison.claims().acting(), durability).publishShared(comparison));
+    return publishShared(snapshot, registry, OptionalInt.empty(), () -> {}, durability)
+        .plan()
+        .planId();
   }
 
   /// Publish a staged comparison under the same locks as an unstaged one.
   String publishShared(
       DigestPrefix snapshot, DigestPrefix registry, int maxCells, FileDurability durability)
       throws IOException {
+    return publishShared(snapshot, registry, OptionalInt.of(maxCells), () -> {}, durability)
+        .plan()
+        .planId();
+  }
+
+  /// The report must describe the comparison that supplied the published bytes, even on renewal.
+  record PublishedShared(Planned plan, SharedPlan comparison) {}
+
+  /// Keep the comparison for review without reopening the assembly or selecting inputs again.
+  PublishedShared publishShared(
+      DigestPrefix snapshot,
+      DigestPrefix registry,
+      OptionalInt stage,
+      Runnable beforeWrite,
+      FileDurability durability)
+      throws IOException {
     return lockedShared(
         snapshot,
         registry,
-        OptionalInt.of(maxCells),
-        comparison ->
-            new PlanPublisher(comparison.claims().acting(), durability).publishShared(comparison));
+        stage,
+        comparison -> {
+          var publisher = new PlanPublisher(comparison.claims().acting(), durability);
+          return new PublishedShared(publisher.publishShared(comparison, beforeWrite), comparison);
+        });
   }
 
   /// Finish a comparison before dropping either planning lock.

@@ -307,7 +307,7 @@ public final class SharedCells {
 
   /// A repeated read cannot replace the actual change or introduce a second design. Recompose each
   /// position once, then compare every supplied row with the derived stage footprint.
-  private static List<PlanRow> comparisons(List<PlanRow> rows) {
+  public static List<PlanRow> comparisons(List<PlanRow> rows) {
     var positions = new TreeMap<Position, PlanRow>();
     for (var row : rows) {
       if (row.before().equals(row.after())) positions.putIfAbsent(row.at(), row);

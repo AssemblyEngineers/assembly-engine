@@ -72,6 +72,7 @@ import org.assemblyengine.engine.plan.cells.CoverageProof;
 import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.cells.SharedRefresh;
 import org.assemblyengine.engine.plan.cells.SharedRollback;
+import org.assemblyengine.engine.plan.compose.WriteCell;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.Staging;
@@ -203,6 +204,103 @@ class SharedPlanningTest {
   /// Publish through the same locked comparison as the read-only fixture.
   private String publish() throws IOException {
     return planner.publishShared(snapshot, registry, FileDurability.SYSTEM);
+  }
+
+  /// A command review and the publication must use the same selected inputs and hashed bytes.
+  @Test
+  void previewsPublishesAndChecksTheSelectedPlan() throws IOException {
+    var snapshotPrefix = new DigestPrefix(snapshot.digits().substring(0, 12));
+    var registryPrefix = new DigestPrefix(registry.digits().substring(0, 12));
+    var stage = OptionalInt.of(1);
+    var preview =
+        assertInstanceOf(
+            SharedPlanning.Preview.class,
+            SharedPlanning.preview(planner, snapshotPrefix, registryPrefix, stage));
+    var original = planner.planShared(snapshot, registry, 1).files();
+    assertEquals(original.planId(), preview.planId());
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+    assertTrue(preview.review().next().startsWith("ae plan --assembly amber"));
+    var calls = new ArrayList<String>();
+    var published =
+        assertInstanceOf(
+            SharedPlanning.Published.class,
+            SharedPlanning.publish(
+                planner, snapshotPrefix, registryPrefix, stage, () -> calls.add("decided")));
+    var plan = published.plan();
+    assertEquals(List.of("decided"), calls);
+    assertEquals(preview.planId(), plan.planId());
+    assertEquals(preview.findings(), plan.findings());
+    assertEquals(original.snapshot(), plan.publication().orElseThrow().requestedSnapshot());
+    assertEquals(original.snapshot(), plan.publication().orElseThrow().effectiveSnapshot());
+    for (var file : original.files().entrySet()) {
+      assertArrayEquals(
+          file.getValue(), Files.readAllBytes(root.resolve(plan.path()).resolve(file.getKey())));
+    }
+    assertTrue(published.review().next().startsWith("ae apply " + plan.planId()));
+    var checked =
+        assertInstanceOf(
+            SharedPlanning.Checked.class,
+            SharedPlanning.check(acting, plan.planId(), OptionalInt.of(0)));
+    assertEquals(plan.planId(), checked.plan().planId());
+    assertEquals(published.review().next(), checked.next());
+    Files.delete(coverage(plan.planId()));
+    var refused =
+        assertInstanceOf(
+            SharedPlanning.Refused.class,
+            SharedPlanning.check(acting, plan.planId(), OptionalInt.empty()));
+    assertTrue(refused.message().contains("coverage"));
+    assertEquals(plan.planId(), publishWithReview(stage).plan().planId());
+    assertTrue(Files.exists(coverage(plan.planId())));
+  }
+
+  /// Require a published result even when the plan itself blocks.
+  private SharedPlanning.Published publishWithReview(OptionalInt stage) throws IOException {
+    return assertInstanceOf(
+        SharedPlanning.Published.class,
+        SharedPlanning.publish(planner, snapshot, registry, stage, () -> {}));
+  }
+
+  /// Keep the underlying design diagnostics even when the comparison cannot finish.
+  @Test
+  void reportsTheOriginalRefusalBeforePublication() throws IOException {
+    write("amber/dabs.ae", "cells amber.b {");
+    var refusal =
+        assertInstanceOf(
+            SharedPlanning.Refused.class,
+            SharedPlanning.publish(
+                planner,
+                snapshot,
+                registry,
+                OptionalInt.empty(),
+                () -> {
+                  throw new AssertionError("A refused design cannot publish.");
+                }));
+    assertFalse(refusal.findings().isEmpty());
+    assertTrue(refusal.message().contains("amber"));
+    assertFalse(Files.exists(root.resolve(".ae-world/plans")));
+  }
+
+  /// A finished foreign design can win without supplying the block to place.
+  @Test
+  void reportsConflictsAndTheDifferenceBetweenWinners() throws IOException {
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "dirt");
+    var conflict = publishWithReview(OptionalInt.empty());
+    assertTrue(conflict.review().blocking());
+    assertEquals("AE4401", conflict.review().findings().getFirst().code());
+    assertTrue(conflict.review().next().startsWith("ae plan --assembly amber"));
+    assertInstanceOf(
+        SharedPlanning.Refused.class,
+        SharedPlanning.check(acting, conflict.plan().planId(), OptionalInt.of(0)));
+    write("world.ae", "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
+    var review = publishWithReview(OptionalInt.empty()).review();
+    assertFalse(review.blocking());
+    assertEquals(List.of("blue"), review.unplannedAssemblies());
+    assertEquals("AE4402", review.findings().getFirst().code());
+    var proposed = review.proposals().getFirst();
+    assertEquals(P, proposed.at());
+    assertEquals(PlanData.DIRT, proposed.intended().orElseThrow().content());
+    assertEquals(PlanData.STONE, proposed.built().orElseThrow().content());
   }
 
   private Path coverage(String id) {
@@ -2269,6 +2367,11 @@ class SharedPlanningTest {
     assertEquals(
         deletion.claims().takeOuts(),
         planner.planShared(snapshot, registry, 1).claims().takeOuts());
+    var review = publishWithReview(OptionalInt.of(1)).review();
+    assertEquals(Map.of("amber.floor", 2), review.takeOuts());
+    assertEquals(
+        List.of(P, R), review.proposals().stream().map(SharedPlanning.Proposal::at).toList());
+    assertEquals(PlanData.AIR, review.proposals().getFirst().built().orElseThrow().content());
   }
 
   /// Equal content can be the saved original. Releasing it still ends the claim.
@@ -2285,6 +2388,7 @@ class SharedPlanningTest {
     assertTrue(deletion.claims().takeOuts().isEmpty());
     assertTrue(deletion.units().isEmpty());
     assertFalse(checked(deletion).plan().blocking());
+    assertTrue(publishWithReview(OptionalInt.empty()).review().takeOuts().isEmpty());
   }
 
   /// The applied hidden claim, rather than the original air, supplies the replacement.
@@ -3685,6 +3789,10 @@ class SharedPlanningTest {
     assertEquals(checked(plan()).rows(), checked.rows());
     var id = planner.publishShared(snapshot, registry, 1, FileDurability.SYSTEM);
     assertEquals(checked.rows(), Planner.preflightShared(acting, id, 0).rows());
+    var review = publishWithReview(OptionalInt.of(1)).review();
+    assertEquals(comparison.claims().findings(), review.findings());
+    assertFalse(review.blocking());
+    assertTrue(review.cells().stream().noneMatch(WriteCell.class::isInstance));
     var ownership = root.resolve(IndexReader.directory(acting));
     var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(R));
     var visible = Files.readAllBytes(ownership.resolve(chunk.path()));
