@@ -189,6 +189,18 @@ final class CommandLog {
     LOG.error("nothing caught this error, so the process ends: {}", new WithoutMessages(thrown));
   }
 
+  /// The review can quote designs and block data. Log only the outcome and ordinary finding codes.
+  private static void sharedPlan(Event.SharedPlan shared) {
+    var report = shared.report();
+    if (report.refused()) {
+      refused("the assembly plan was refused");
+      refused(report.findings());
+    } else {
+      findings(Level.INFO, "warning", report.findings());
+      LOG.info("assembly plan published");
+    }
+  }
+
   /// Logs the findings of an event and the verdict of a comparison. Every other event is the result
   /// the exit status stands for, or is logged by the code that creates it: a failure because the
   /// event no longer has the exception, and a conversion because only its command knows whether it
@@ -203,6 +215,7 @@ final class CommandLog {
       case Event.ViewFailed failed -> refused(List.of(failed.finding()));
       case Event.Warned warned -> findings(Level.INFO, "warning", warned.findings());
       case Event.Planned planned -> findings(Level.INFO, "warning", planned.findings());
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Checked checked -> checked(checked.verdict());
       case Event.Diffed diffed -> diffed(diffed.verdict());
       case Event.Started _,

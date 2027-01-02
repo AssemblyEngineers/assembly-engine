@@ -27,6 +27,7 @@ import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
+import org.assemblyengine.engine.command.SharedPlanReport;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
@@ -150,6 +151,12 @@ sealed interface Event {
   /// `ae plan` began, before it read anything, with the stored files it was told to plan against.
   /// It fires no progress, since a plan is one compile.
   record PlanStarted(DigestPrefix snapshot, DigestPrefix registry) implements Event {}
+
+  /// The same finished or refused event as ordinary planning, with a checked assembly review.
+  /// On success the review contains dimension, blocking, findings, unplanned_assemblies,
+  /// take_outs, cells and proposals. The next command is outside the review. A refusal supplies
+  /// the reason and, when available, the offending path instead of a plan ID.
+  record SharedPlan(SharedPlanReport report) implements Event {}
 
   /// `ae plan` succeeded: the plan is in the site at a path relative to it, whether the run wrote
   /// it or found it already there. The findings are the plan's, downgraded ones and warnings
