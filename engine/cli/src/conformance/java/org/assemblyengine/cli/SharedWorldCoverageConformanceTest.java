@@ -205,7 +205,7 @@ class SharedWorldCoverageConformanceTest {
                 + plan
                 + "/renders/top.after.png"),
         Map.entry("apply", "apply " + plan + SERVER + " --dry-run"),
-        Map.entry("check", "check " + RECEIPT + selected),
+        Map.entry("check", "--json check " + RECEIPT + selected),
         Map.entry("rollback", "rollback " + RECEIPT + SERVER),
         Map.entry("index verify", "index verify"),
         Map.entry("index diff", "index diff" + selected),
@@ -234,6 +234,7 @@ class SharedWorldCoverageConformanceTest {
       switch (name) {
         case "lsp", "serve" -> server(name, words);
         case "batch" -> batch();
+        case "check" -> checkBuild(words);
         case "check-solve" -> {
           var review = JSON.createObjectNode();
           review.putObject("open");
@@ -255,6 +256,16 @@ class SharedWorldCoverageConformanceTest {
         default -> record(name, execute(words, new byte[0], false));
       }
     }
+  }
+
+  private void checkBuild(String words) throws IOException {
+    var result = execute(words, new byte[0], false);
+    if (result.status() == 0) {
+      var verdict = JSON.readTree(result.out().lines().toList().getLast());
+      assertEquals("landed", verdict.path("verdict").asString(), result::printed);
+      assertEquals("bay", verdict.path("assembly").asString(), result::printed);
+    }
+    record("check", result);
   }
 
   private void batch() throws IOException {
@@ -286,6 +297,7 @@ class SharedWorldCoverageConformanceTest {
     var ids = requests.frame(bytes, serve);
     var input = new ByteArrayInputStream(bytes.toByteArray());
     var result = execute(Invocation.parse(List.of(words.split(" "))), input);
+    if (serve) assertEquals(bytes.size(), input.available(), "serve must refuse before dispatch");
     if (input.available() == bytes.size()) {
       assertEquals(1, result.status(), result::printed);
       assertEquals("", result.out());
@@ -346,6 +358,10 @@ class SharedWorldCoverageConformanceTest {
   }
 
   private void record(String name, CaseFiles.Run result) {
+    if (!name.startsWith("private ")) {
+      assertFalse(result.printed().contains("add-assembly"), result::printed);
+      assertFalse(result.printed().contains("drop-protections"), result::printed);
+    }
     if (result.status() == 0) {
       row(name, "works", "exit 0");
     } else if (result.status() == 1) {
