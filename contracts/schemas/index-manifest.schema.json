@@ -8,9 +8,10 @@
   "dependentRequired": {
     "format": ["world"],
     "world": ["format"],
-    "features": ["format", "claims", "heads"],
+    "features": ["format", "claims", "heads", "last"],
     "claims": ["format", "features"],
-    "heads": ["features"]
+    "heads": ["features"],
+    "last": ["features"]
   },
   "if": {"required": ["format"]},
   "then": {"properties": {"elements": {"propertyNames": {"$ref": "#/$defs/FullName"}}}},
@@ -36,15 +37,13 @@
       "description": "Each indexed change in history order, paired with the fingerprint of its canonical heads/<id>.json. Readers check exact order, unique IDs and agreement with the bodies.",
       "type": "array",
       "uniqueItems": true,
-      "items": {
-        "type": "array",
-        "prefixItems": [
-          {"type": "string", "pattern": "^[ra]-[0-9]{12}$"},
-          {"$ref": "#/$defs/Fingerprint"}
-        ],
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "items": {"$ref": "#/$defs/Head"}
+    },
+    "last": {
+      "description": "The last head on every path in the history, including paths with no remaining chunk file.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/ChunkPath"},
+      "additionalProperties": {"$ref": "#/$defs/Head"}
     },
     "elements": {
       "description": "The id of each element a merge gave one, by the element's name.",
@@ -88,6 +87,15 @@
     }
   },
   "$defs": {
+    "Head": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "string", "pattern": "^[ra]-[0-9]{12}$"},
+        {"$ref": "#/$defs/Fingerprint"}
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
     "Id": {
       "description": "The number a record names an element or a role by.",
       "type": "integer",

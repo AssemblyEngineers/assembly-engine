@@ -412,6 +412,11 @@ gives the exact canonical bytes without its line ending.
 For the numerical chunk use `AEO1` followed by count 1, position
 [1,1,1], role and element IDs 1, since 1, until 0 and co-owner count 0,
 in the usual big-endian widths. Acceptance removes both chunk files.
+Check that the first head has a null predecessor and the acceptance
+names the first head's pair. Both paths lists cover the same chunk,
+so each map has one entry. The final manifest still names the acceptance
+on that chunk. Repeat with the same coordinates in a second dimension
+and check that its first predecessor is null.
 Recompute every fingerprint independently, including the receipt without
 `index` and the acceptance without `after`. Verify the second decision
 retains the exact fourth line in staging under its digest. Reopen with
@@ -442,6 +447,10 @@ with reordered pairs, a missing pair, a duplicated ID, a changed world
 or dimension and a missing dependency. Recompute the head and manifest
 fingerprints and the last record's manifest fingerprint for each
 applicable case. Require refusal before any move or marker removal.
+Repeat with missing, extra, stale or forward links in `previous` and
+`last`, including the retained manifest and a chunk with no remaining
+files. For an incomplete inverse check the links on the target's
+possible paths as well as the inverse's declared paths.
 
 ## History selection
 
