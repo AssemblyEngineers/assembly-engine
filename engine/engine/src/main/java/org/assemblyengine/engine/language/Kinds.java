@@ -162,7 +162,14 @@ public record Kinds(
         boolean kit,
         Optional<String> byDefault) {
       this(
-          type, optional, choices, fields, solved, names, kit, byDefault,
+          type,
+          optional,
+          choices,
+          fields,
+          solved,
+          names,
+          kit,
+          byDefault,
           org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
@@ -219,7 +226,13 @@ public record Kinds(
         boolean optional,
         List<String> choices,
         Optional<org.assemblyengine.extension.api.Member.LocalNames> names) {
-      this(name, type, optional, choices, names, org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
+      this(
+          name,
+          type,
+          optional,
+          choices,
+          names,
+          org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     /// A field that holds no local name.

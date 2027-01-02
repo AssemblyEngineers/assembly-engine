@@ -38,9 +38,14 @@ class MemberNameRuleTest {
     assertFalse(open.warnOnUnmatchedName());
     assertTrue(Member.optional(warned).warnOnUnmatchedName());
     assertThrows(IllegalArgumentException.class, warned::warningOnUnmatchedName);
-    assertThrows(IllegalArgumentException.class, () -> Member.definesName(SOURCE, BELL).warningOnUnmatchedName());
-    assertThrows(IllegalArgumentException.class, () -> Member.refersToName(SOURCE, BELL).warningOnUnmatchedName());
-    assertThrows(IllegalArgumentException.class, () -> Member.elements(SOURCE).warningOnUnmatchedName());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Member.definesName(SOURCE, BELL).warningOnUnmatchedName());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Member.refersToName(SOURCE, BELL).warningOnUnmatchedName());
+    assertThrows(
+        IllegalArgumentException.class, () -> Member.elements(SOURCE).warningOnUnmatchedName());
     assertThrows(IllegalArgumentException.class, () -> open.acceptingKinds(CHIME));
   }
 }

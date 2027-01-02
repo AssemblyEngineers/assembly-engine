@@ -313,7 +313,10 @@ public final class Explainer {
   /// @param fields the fields the author can write here, in declaration order
   /// @param row the block that supplies this record, when it uses the nested spelling
   record RecordContext(
-      String member, List<EditorResult.Field> fields, Optional<NestedQueries.Row> row, String phrase) {
+      String member,
+      List<EditorResult.Field> fields,
+      Optional<NestedQueries.Row> row,
+      String phrase) {
     /// What the finding is about, inside a sentence.
     String owner(Block block) {
       if (row.isPresent()) {
@@ -358,10 +361,18 @@ public final class Explainer {
     if (fields == null || at.offset() < member.name().end()) return Optional.empty();
 
     String name = member.name().spelling();
-    var singular = queries.presentation(at.path(), block).flatMap(p -> p.member(name).text("singular"));
+    var facts =
+        queries
+            .presentation(at.path(), block)
+            .map(p -> p.member(name))
+            .orElse(EditorResult.MemberPresentation.EMPTY);
     return opening(at, member).shape().equals(around)
-        ? Optional.of(new RecordContext(name, fields, Optional.empty(),
-            org.assemblyengine.engine.language.FieldNames.row(name, singular)))
+        ? Optional.of(
+            new RecordContext(
+                name,
+                fields,
+                Optional.empty(),
+                org.assemblyengine.engine.language.FieldNames.row(name, facts)))
         : Optional.empty();
   }
 
@@ -395,6 +406,11 @@ public final class Explainer {
             _ -> openings(member.value()));
     int before = EditorSyntax.firstIndex(member.value(), token -> at.offset() <= token.start());
     return open.get(before);
+  }
+
+  /// The index of the current record's opening brace, once the caller has identified the row.
+  int rowStart(Located at, Member member) {
+    return opening(at, member).index();
   }
 
   /// The field that holds a box, at its name for a missing corner or inside its braces for a
@@ -731,7 +747,7 @@ public final class Explainer {
                 .findFirst());
   }
 
-  /// What a value of a name member or field is called. An open name is never looked up and may name
+  /// What a value of a name member or field is called. An open name may name
   /// a thing no element holds, so only a name is asked for there.
   static String nameText(EditorResult.@Nullable LocalNames names) {
     boolean open = names != null && names.use() == EditorResult.NameUse.OPEN;

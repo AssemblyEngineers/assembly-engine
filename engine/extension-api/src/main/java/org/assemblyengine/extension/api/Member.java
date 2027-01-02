@@ -143,7 +143,18 @@ public record Member(
       throw new IllegalArgumentException("exactly a member of type NAME has local names");
     }
     elementKinds = elementKinds.map(List::copyOf);
-    checkLookup(type, names, elementKinds, warnOnUnmatchedName);
+    if (elementKinds.isPresent() && type != Type.ELEMENT && type != Type.ELEMENTS) {
+      throw new IllegalArgumentException("only element references can require a target");
+    }
+    elementKinds.ifPresent(accepted -> {
+      if (Set.copyOf(accepted).size() != accepted.size()) {
+        throw new IllegalArgumentException("accepted kinds must be distinct");
+      }
+    });
+    if (warnOnUnmatchedName
+        && names.filter(local -> local.use() == LocalNames.Use.OPEN).isEmpty()) {
+      throw new IllegalArgumentException("only an open name can warn about a missing match");
+    }
     choices = List.copyOf(Objects.requireNonNull(choices, "a member needs its choices"));
     fields = List.copyOf(Objects.requireNonNull(fields, "a member needs its fields"));
     if (type != Type.CHOICE && !choices.isEmpty()) {
@@ -164,21 +175,6 @@ public record Member(
     }
   }
 
-  private static void checkLookup(
-      Type type, Optional<LocalNames> names, Optional<List<Name>> kinds, boolean warn) {
-    if (kinds.isPresent() && type != Type.ELEMENT && type != Type.ELEMENTS) {
-      throw new IllegalArgumentException("only element references can require a target");
-    }
-    kinds.ifPresent(accepted -> {
-      if (Set.copyOf(accepted).size() != accepted.size()) {
-        throw new IllegalArgumentException("accepted kinds must be distinct");
-      }
-    });
-    if (warn && (type != Type.NAME || names.orElseThrow().use() != LocalNames.Use.OPEN)) {
-      throw new IllegalArgumentException("only an open name can warn about a missing match");
-    }
-  }
-
   /// Creates a member with the given local names and no lookup requirement or warning request.
   public Member(
       Name name,
@@ -189,35 +185,59 @@ public record Member(
       DataFileKind dataFileKind,
       boolean peerArea,
       Optional<LocalNames> names) {
-    this(name, type, presence, choices, fields, dataFileKind, peerArea, names, Optional.empty(), false);
+    this(
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        names,
+        Optional.empty(),
+        false);
   }
 
   /// Require each supplied reference to name an existing element. Requires extension API 0.5.34.
+  ///
   /// @return a copy with the existence requirement
   /// @throws IllegalArgumentException for a non-reference or a second requirement
   public Member requiringElement() {
     return withKinds(List.of());
   }
 
-  /// Require each supplied reference to name an element of one of these kinds. Requires
-  /// extension API 0.5.34. A kind need not be installed when the component registers.
+  /// Require each supplied reference to name an element of one of these kinds. Requires extension
+  /// API 0.5.34. A kind need not be installed when the component registers.
+  ///
   /// @param kinds the accepted design words in declaration order
   /// @return a copy with the kind requirement
-  /// @throws IllegalArgumentException for a non-reference, a second requirement, no kinds or repeats
+  /// @throws IllegalArgumentException for a non-reference, a second requirement, no kinds or
+  ///   repeats
   /// @throws NullPointerException for a null array or entry
   public Member acceptingKinds(Name... kinds) {
     if (kinds.length == 0) throw new IllegalArgumentException("give at least one kind");
     return withKinds(List.of(kinds));
   }
 
+  /// A second request must never replace the first.
   private Member withKinds(List<Name> kinds) {
     if (elementKinds.isPresent()) throw new IllegalArgumentException("already requires a target");
     return new Member(
-        name, type, presence, choices, fields, dataFileKind, peerArea, names, Optional.of(kinds), false);
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        names,
+        Optional.of(kinds),
+        false);
   }
 
-  /// Warn when no definition in the assembly or its effective kits matches the word in its
-  /// scope. Requires extension API 0.5.34.
+  /// Warn when no definition in the assembly or its effective kits matches the word in its scope.
+  /// Requires extension API 0.5.34.
+  ///
   /// @return a copy with the warning request
   /// @throws IllegalArgumentException for anything but an open name or a second request
   public Member warningOnUnmatchedName() {

@@ -223,10 +223,16 @@ final class ValueExplanations {
                 + value.owner()
                 + " takes "
                 + listed
-                + ", but it holds "
+                + (words.size() <= 8 ? ", but it holds " : ". It holds ")
                 + value.actual()
                 + ".")
-        .step(FieldAdvice.step(written, words, "Choose a word from the field's choices."));
+        .step(
+            FieldAdvice.step(
+                written,
+                words,
+                words.size() > 8
+                    ? "Choose an accepted value from completion."
+                    : "Write `" + value.name() + " = ` and one of those words."));
   }
 
   /// The member types that take a string, where a word is the wrong spelling and quotes are the

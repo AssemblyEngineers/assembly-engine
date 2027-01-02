@@ -58,6 +58,11 @@ final class RestartMetadata {
     written.put("libraries", new JsonObject(libraries));
     written.put("blocks", strings(metadata.blockIds()));
     metadata.aspects().ifPresent(facts -> written.put("aspects", aspects(facts)));
+    if (!metadata.kitNames().isEmpty()) {
+      var names = new LinkedHashMap<String, JsonValue>();
+      metadata.kitNames().forEach((scope, words) -> names.put(scope, strings(words)));
+      written.put("kitNames", new JsonObject(names));
+    }
     // A site that locks no library has no ids to keep.
     if (!metadata.libraryIds().isEmpty()) {
       var ids = new LinkedHashMap<String, JsonValue>();
@@ -209,7 +214,13 @@ final class RestartMetadata {
                 "name",
                 new JsonString(kind.name()),
                 "shape",
-                shape(kind.members(), kind.optional(), kind.choices(), kind.fields(), kind.names(), kind.rules()),
+                shape(
+                    kind.members(),
+                    kind.optional(),
+                    kind.choices(),
+                    kind.fields(),
+                    kind.names(),
+                    kind.rules()),
                 "features",
                 new JsonArray(features),
                 "reads",
@@ -329,7 +340,13 @@ final class RestartMetadata {
     result.put("name", new JsonString(group.name()));
     result.put(
         "shape",
-        shape(group.members(), group.optional(), group.choices(), group.fields(), Map.of(), Map.of()));
+        shape(
+            group.members(),
+            group.optional(),
+            group.choices(),
+            group.fields(),
+            Map.of(),
+            Map.of()));
     if (!group.presentation().equals(EditorResult.Presentation.EMPTY)) {
       result.put("presentation", presentation(group.presentation()));
     }
@@ -380,10 +397,28 @@ final class RestartMetadata {
           array(member(metadata, "groups")).stream().map(RestartMetadata::readGroup).toList(),
           EditorResult.BlockStates.NONE,
           libraryIds,
-          readAspects(metadata));
+          readAspects(metadata),
+          readKitNames(metadata));
     } catch (IllegalArgumentException invalid) {
       throw refused();
     }
+  }
+
+  /// Only the names in the effective kits, for open fields after a restart.
+  private static Map<String, List<String>> readKitNames(JsonObject metadata) {
+    var names = new LinkedHashMap<String, List<String>>();
+    var section = metadata.members().get("kitNames");
+    if (section == null) return names;
+    object(section)
+        .members()
+        .forEach((scope, value) -> {
+          if (!Set.of("role", "brace", "section", "part").contains(scope)) throw refused();
+          var words = texts(value);
+          if (Set.copyOf(words).size() != words.size()) throw refused();
+          words.forEach(Name::new);
+          names.put(scope, words);
+        });
+    return names;
   }
 
   /// The ordered shape of a kind or group.
@@ -446,14 +481,14 @@ final class RestartMetadata {
       if (parsed == MemberType.RECORDS) fields.put(name, records);
       else if (!records.isEmpty()) throw refused();
       readNames(item, parsed).ifPresent(local -> names.put(name, local));
-      var rule = readRule(item, parsed, Optional.ofNullable(names.get(name)));
+      var rule = readRule(item, parsed);
       if (!rule.equals(EditorResult.NameRule.NONE)) rules.put(name, rule);
     }
     return new Shape(members, optional, choices, fields, names, rules);
   }
 
-  private static EditorResult.NameRule readRule(
-      JsonObject item, MemberType type, Optional<EditorResult.LocalNames> names) {
+  /// A saved lookup request must still match the field's type and use.
+  private static EditorResult.NameRule readRule(JsonObject item, MemberType type) {
     var kinds = Optional.ofNullable(item.members().get("elementKinds")).map(RestartMetadata::texts);
     if (kinds.isPresent()) {
       if (type != MemberType.ELEMENT && type != MemberType.ELEMENTS) throw refused();
@@ -462,8 +497,11 @@ final class RestartMetadata {
       words.forEach(Name::new);
     }
     boolean warn = item.members().containsKey("warnOnUnmatchedName");
-    if (warn && (item.members().get("warnOnUnmatchedName") != JsonBoolean.TRUE
-        || names.filter(local -> local.use() == EditorResult.NameUse.OPEN).isEmpty())) throw refused();
+    if (warn
+        && (item.members().get("warnOnUnmatchedName") != JsonBoolean.TRUE
+            || readNames(item, type)
+                .filter(local -> local.use() == EditorResult.NameUse.OPEN)
+                .isEmpty())) throw refused();
     return new EditorResult.NameRule(kinds, warn);
   }
 
@@ -503,8 +541,12 @@ final class RestartMetadata {
     if (optional != JsonBoolean.TRUE && optional != JsonBoolean.FALSE) throw refused();
     var names = readNames(field, parsed);
     return new EditorResult.Field(
-        text(field, "name"), type, optional == JsonBoolean.TRUE, choices, names,
-        readRule(field, parsed, names));
+        text(field, "name"),
+        type,
+        optional == JsonBoolean.TRUE,
+        choices,
+        names,
+        readRule(field, parsed));
   }
 
   /// Reads all of a kind's metadata.

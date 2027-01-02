@@ -41,6 +41,7 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.kit.Kit;
+import org.assemblyengine.engine.language.FieldNames;
 import org.assemblyengine.engine.language.Kinds;
 import org.assemblyengine.engine.language.Site;
 import org.assemblyengine.engine.language.SiteCheck;
@@ -710,8 +711,8 @@ public final class Planner {
             capture.solved());
     var registry = selection.registryInput().map(StoredInputs.RegistryInput::registry).orElse(null);
     FamilyDeclarations families = declarationsOf(components.families());
-    SiteCheck.Inspection inspection =
-        SiteKits.read(site, binding, data, registry, families, layout).inspection();
+    var kits = SiteKits.read(site, binding, data, registry, families, layout);
+    SiteCheck.Inspection inspection = kits.inspection();
     List<EditorResult.Input> inputs =
         EditorProjection.inputs(
             designs,
@@ -731,10 +732,13 @@ public final class Planner {
                 .map(finding -> Downgrades.qualify(finding, this::elementIdentity))
                 .toList();
         findings.addAll(unknownReads);
+        findings.addAll(FieldNames.warnings(inspection.open(), kits.kits().values()));
       }
     }
 
-    var metadata = EditorProjection.metadata(components, before.blockIds(), before.blockStates());
+    var metadata =
+        EditorProjection.metadata(components, before.blockIds(), before.blockStates())
+            .withKitNames(FieldNames.kitNames(kits.kits().values()));
     var world = CapturedPhysics.planningWorld(selection, components);
     var captured =
         new Captured(
@@ -981,8 +985,7 @@ public final class Planner {
             declarationsOf(compiling.components().families()),
             layout);
     if (editor && !kits.kits().isEmpty()) {
-      metadata = metadata.withKitNames(
-          org.assemblyengine.engine.language.FieldNames.kitNames(kits.kits().values()));
+      metadata = metadata.withKitNames(FieldNames.kitNames(kits.kits().values()));
     }
     return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);
   }
@@ -1046,7 +1049,7 @@ public final class Planner {
     Optional<LazyDesign> design =
         editor ? built.lowered().map(_ -> retainDesign(built.design())) : Optional.empty();
     return new SiteCompilation(
-        withWarnings(built.outcome(), source, editor),
+        withWarnings(built.outcome(), source, compiling.mode()),
         built.solved(),
         Optional.of(compiled),
         built.lowered(),
@@ -1054,17 +1057,16 @@ public final class Planner {
         design);
   }
 
-  /// An open name can be judged only after every effective kit has been read. Its warning
-  /// belongs to the command's diagnostics, outside the placement and downgrade checks.
+  /// An open name can be judged only after every effective kit has been read. Its warning belongs
+  /// to the command's diagnostics, outside the placement and downgrade checks.
   private static Outcome<CompiledPlan> withWarnings(
-      Outcome<CompiledPlan> outcome, InspectedSources source, boolean editor) {
-    var warnings = org.assemblyengine.engine.language.FieldNames.warnings(
-        source.inspection().open(), source.kits().values());
+      Outcome<CompiledPlan> outcome, InspectedSources source, CompileMode mode) {
+    var warnings = FieldNames.warnings(source.inspection().open(), source.kits().values());
     if (warnings.isEmpty()) return outcome;
     if (outcome instanceof Outcome.Done<CompiledPlan> done) {
       return new Outcome.Done<>(done.value().withWarnings(warnings));
     }
-    if (!editor) return outcome;
+    if (mode != CompileMode.EDITOR) return outcome;
     var findings = new ArrayList<>(((Outcome.Refused<CompiledPlan>) outcome).findings());
     findings.addAll(warnings);
     return new Outcome.Refused<>(SiteCheck.ordered(findings));

@@ -115,7 +115,9 @@ public final class Binder {
   private final List<FieldNames.Open> open = new ArrayList<>();
   private final List<Reference> references = new ArrayList<>();
 
+  /// A target to check after binding has collected all element names.
   private record Reference(NameRule rule, String word, Place place) {}
+
   // The site's settings blocks that are for a group, by the group's name, which are checked for a
   // second block of one group once every file is read.
   private final Map<String, List<FileBlock>> settingBlocks = new LinkedHashMap<>();
@@ -507,17 +509,23 @@ public final class Binder {
         if (!(block instanceof BoundFile.Classified.Extension extension)) continue;
         var declared = kinds.members(extension.component(), extension.kind()).orElseThrow();
         var owner = extension.block().name();
-        defaults.get(owner.text()).forEach((member, value) -> {
-          NameRule rule = declared.get(member).rule();
-          if (rule.kinds().isPresent()) {
-            references.add(
-                new Reference(rule, value.declared(), Positions.at(file.parsed().source(), owner.offset())));
-          }
-        });
+        defaults
+            .get(owner.text())
+            .forEach((member, value) -> {
+              NameRule rule = declared.get(member).rule();
+              if (rule.kinds().isPresent()) {
+                references.add(
+                    new Reference(
+                        rule,
+                        value.declared(),
+                        Positions.at(file.parsed().source(), owner.offset())));
+              }
+            });
       }
     }
     for (Reference target : references) {
-      names.refusal(target.rule(), target.word())
+      names
+          .refusal(target.rule(), target.word())
           .ifPresent(cause ->
               findings.add(
                   new Finding.Named(Code.ELEMENT_REFERENCE, cause, target.place(), target.word())));

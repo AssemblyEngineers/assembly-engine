@@ -580,7 +580,8 @@ final class EditorProjection {
     var kits = new TreeSet<String>(CodePointOrder.INSTANCE);
     var rules = new LinkedHashMap<String, EditorResult.NameRule>();
     declared.forEach((member, declaration) -> {
-      if (!declaration.rule().equals(EditorResult.NameRule.NONE)) rules.put(member, declaration.rule());
+      if (!declaration.rule().equals(EditorResult.NameRule.NONE))
+        rules.put(member, declaration.rule());
       if (declaration.solved()) solved.add(member);
       if (declaration.kit()) kits.add(member);
     });

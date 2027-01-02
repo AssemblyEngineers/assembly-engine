@@ -143,6 +143,7 @@ final class Jar {
       Optional<Authoring> authoring,
       Optional<Studio> studio,
       long patch) {
+    /// A descriptor with no declared patch.
     Descriptor(
         List<String> requires,
         List<String> exports,
