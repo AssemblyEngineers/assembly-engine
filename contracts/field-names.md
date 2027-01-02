@@ -49,14 +49,16 @@ the same failed reference.
 
 ## Extension declaration
 
-Proposed API on `Member`, with one optional element requirement.
+Declarations on `Member`, with one optional element requirement or an
+explicit request for open-name warnings.
 
 ```java
 new Member(new Name("source"), Member.Type.ELEMENT).requiringElement()
 Member.elements(new Name("voices")).acceptingKinds(new Name("bell"), new Name("chime"))
+Member.openName(new Name("from"), new Name("tone")).warningOnUnmatchedName()
 ```
 
-Both methods return a copy. `requiringElement()` accepts any existing
+All three methods return a copy. `requiringElement()` accepts any existing
 element. `acceptingKinds(Name... kinds)` implies existence. Copy the names
 in declaration order. Reject empty lists, duplicates, nulls, a second
 requirement and use on any other type. A name may belong to another
@@ -65,6 +67,11 @@ Only a writable field can impose a requirement. Preserve it through
 optionality, presentation, record fields, registration, editor projection
 and reconstruction. Keep every existing constructor and factory signature
 with an empty requirement by default.
+
+`warningOnUnmatchedName()` applies only to a writable `NAME` with use
+`OPEN`. Reject it on any other member or a second time on the same member.
+Preserve the request wherever the declaration is copied or reconstructed.
+Existing constructors and factories leave it off.
 
 Keep the requirement distinct from the member type and from presentation.
 The lookup can later accept a different requirement based on a kind's
@@ -107,9 +114,11 @@ other assemblies. A repeated spelling is one candidate. A word written
 only in another open field supplies no definition.
 
 Offer those words at an open field. When a complete lookup finds no
-match, warn at the word. This includes a scope with no known names.
-Explain that nothing in the scope defines it. The warning leaves the word
-legal, since an extension may interpret it itself. A missing or unreadable
+match, warn at the word only if the member requests it. This includes a
+scope with no known names. Explain that nothing in the scope defines it.
+An extension may deliberately skip unmatched words so one design fits
+several shapes. Without a request, give at most an editor hint and say
+nothing in the terminal. A missing or unreadable
 kit has its own finding. Do not infer absence from a failed read. An open
 word remains outside local rename and reference tracking. The lookup
 cannot promise that a particular solver will use a matching word.
@@ -146,13 +155,17 @@ level and `pieces` gives a piece. Without a usable word say a row of
 Reserve AE2530 for missing elements and wrong kinds on opted-in fields
 and AE2540 for unmatched open names. Keep AE2520 for local names. Preserve
 the existing finding fields, exit codes, source ranges and edit safety.
-Warnings and hints alone do not prevent solving or planning. The lookup
-adds no design syntax or persisted input to a solve, plan or payload.
+AE2540 is a catalog warning from the outset. It needs no downgrade and
+cannot block a solve or plan. Keep it out of the refusal list used during
+binding and form checks. Carry it with the successful diagnostics in the
+editor and terminal. Never put the warning, hint or its evidence in a
+plan file. The lookup adds no design syntax or persisted input to a solve,
+plan or payload.
 
-Raise the extension API from 0.5.32 to 0.5.33 in the same change. Update
+Raise the extension API to 0.5.34 or the next free level in the same change. Update
 the build, version checks, bundled pack, API documentation and publication
-inventory. A component using a requirement declares `"api": "0.5.33"`
-or later in `component.json`. Refuse a requirement declared below that
+inventory. A component using any of the new declarations names that level
+or later in `component.json`. Refuse a declaration below that
 level. Verify that the previous Engine refuses the new level with AE8006
 before loading a component class and that the new Engine loads an old
 component without recompilation.
@@ -166,7 +179,10 @@ spelling, another file, a library, a qualified name, an unrelated assembly,
 an omitted optional field and a default. Check the exact word ranges and
 that a refused design starts no solver. Exercise local and open scopes,
 an empty scope, a matching kit, a default kit, a broken kit and a name
-in a different scope. Check unique, tied and distant spellings of fields,
+in a different scope. Compare identical unmatched words with and without
+the warning request. Check terminal output, editor diagnostics, successful
+planning without downgrades and the absence of the warning from plan files.
+Check unique, tied and distant spellings of fields,
 choices and names, short and long lists, declared and inferred row words
 and the fallback.
 
