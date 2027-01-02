@@ -41,6 +41,11 @@ that later work will depend on this feature and that undoing a conversion
 will be refused once it is enabled. Adding further assemblies keeps the
 existing feature list and history.
 
+The first preview says: “Deleting an element used to leave its blocks
+standing, but from now on in every assembly of this world it takes
+them out and brings back what stood there or what another element
+still claims.”
+
 Check the first assembly's current design before enabling the feature.
 Bind its declarations and check its components. Use that design alone
 to determine its protections, even before the first fetch. Planning
@@ -304,6 +309,22 @@ Never infer a contribution from the original or a current design. For an
 equal block with a different winner, confirm ownership without a block write
 and preserve the original. Validate foreign winners against checked
 history. A foreign name alone never authorizes a placement or release.
+
+Deleting a declaration releases its claims in every assembly, including
+at a cell only that assembly ever claimed. In the plan review list
+these take-outs separately from ordinary changes, by full element name
+and distinct cell count. Count only cells where the visible block is
+replaced by the surviving result or the original. Report an equal
+handover as an ownership change. Do not report a hidden release as a
+block removal.
+
+Do not issue AE5009 for a complete restoration. The component's own
+take-out remains available for its intended changes. When a block would
+actually stand, keep the ordinary warning and remedy for a registered
+take-out. Never say a block will stand when the plan removes it.
+Before restoring a cell, require the recorded visible content in the
+snapshot and the ordinary live check at apply. A hand edit stops the
+write. A world without this feature keeps its ordinary release rule.
 
 Use built supports and the ordered changes in this plan. A missing support
 blocks the dependent and identifies the required apply when known. Preserve

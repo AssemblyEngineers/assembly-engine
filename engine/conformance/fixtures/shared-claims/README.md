@@ -23,6 +23,20 @@ Repeat with a nonempty history and damage an ownership chunk outside
 the new assembly's bounds. Refuse before publishing the new header,
 including when the current design no longer declares the owner.
 
+## Deleting an element
+
+Check the first addition preview for the change in deletion behavior.
+Build one element at P in amber, with no other assembly ever claiming
+P. Delete its declaration. Expect a separate take-out of one cell for
+that element, restoring the original. Repeat with a registered take-out
+and expect no AE5009 for the complete restoration. An equal handover
+and a hidden release are not block removals.
+
+Change P by hand after planning. Expect the live check to stop the
+restoration and leave the changed block and the previous ownership in
+place. Without the feature, deletion leaves standing blocks in place
+under the ordinary release rule.
+
 ## Interrupted publication
 
 For a shared publication, interrupt after the decision and after each
