@@ -446,8 +446,9 @@ final class ReceiptFiles {
       case Parsed.Accepted<TransactionRequest.Outline> accepted -> accepted.value();
       case Parsed.Invalid<TransactionRequest.Outline> invalid ->
           throw invalid.refusal().code() == RefusalCode.INVALID_JSON
-              ? context.abort(Cause.NOT_CANONICAL, REQUEST + " is not canonical JSON")
-              : context.abort(Cause.INVALID_MEMBERS, REQUEST + " is not a transaction request");
+              ? context.requestFailure(Cause.NOT_CANONICAL, REQUEST + " is not canonical JSON")
+              : context.requestFailure(
+                  Cause.INVALID_MEMBERS, REQUEST + " is not a transaction request");
     };
   }
 
@@ -551,7 +552,7 @@ final class ReceiptFiles {
       Tree root, RequestPresence presence, ReceiptReading.Context context) {
     var named = root.optional("request");
     if (named.isPresent() && presence == RequestPresence.UNSENT)
-      throw context.abort(
+      throw context.requestFailure(
           Cause.WRONG_FILES, RECEIPT + " names a request, but the directory holds no " + REQUEST);
     if (named.isEmpty() && presence == RequestPresence.SENT)
       throw context.abort(
@@ -921,7 +922,8 @@ final class ReceiptFiles {
   private static void agreeWithRequest(
       StoredReceipt receipt, RequestFile request, ReceiptReading.Context context) {
     if (!receipt.requestFingerprint().equals(request.fingerprint())) {
-      throw context.abort(Cause.INCONSISTENT, "request is not the fingerprint of request.json");
+      throw context.requestFailure(
+          Cause.INCONSISTENT, "request is not the fingerprint of request.json");
     }
     if (!request.outline().key().equals(receipt.planId() + ":" + receipt.id())) {
       throw context.abort(Cause.INCONSISTENT, "key is not the plan id, a colon and the receipt id");

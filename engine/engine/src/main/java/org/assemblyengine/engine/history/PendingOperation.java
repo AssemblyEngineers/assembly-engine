@@ -363,18 +363,33 @@ public record PendingOperation(String operation, String path) {
       throws IOException {
     var features =
         new JsonArray(layout.features().stream().<JsonValue>map(JsonString::new).toList());
-    if (!features.equals(receipt.get("features"))) return false;
-    requireRegular(file);
-    byte[] bytes = HistoryReads.read(file);
-    if (!new JsonString(Fingerprint.of(bytes).text()).equals(receipt.get("claims"))
-        || !(CanonicalJson.read(bytes) instanceof ReadResult.Accepted(var value))
-        || !(value instanceof JsonObject object)) return false;
+    if (!features.equals(receipt.get("features")) || !receipt.containsKey("claims")) return false;
+    String path = layout.root().relativize(file).toString().replace('\\', '/');
+    byte[] bytes;
+    try {
+      requireRegular(file);
+      bytes = HistoryReads.read(file);
+    } catch (NoSuchFileException missing) {
+      throw new InvalidReceipt(path, Cause.WRONG_FILES, "must match the receipt declaration");
+    }
+    if (!new JsonString(Fingerprint.of(bytes).text()).equals(receipt.get("claims"))) {
+      throw new InvalidReceipt(path, Cause.WRONG_FILES, "wrong fingerprint");
+    }
+    if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted(var value))) {
+      throw new InvalidReceipt(path, Cause.NOT_CANONICAL, "is not canonical JSON");
+    }
+    if (!(value instanceof JsonObject object)) {
+      throw new InvalidReceipt(path, Cause.INVALID_MEMBERS, "must be a JSON object");
+    }
     var claims = object.members();
-    return new JsonInteger(2).equals(claims.get("format"))
-        && new JsonString(layout.world()).equals(claims.get("world"))
-        && features.equals(claims.get("features"))
-        && Objects.equals(receipt.get("assembly"), claims.get("assembly"))
-        && (!receipt.containsKey("dimension")
-            || Objects.equals(receipt.get("dimension"), claims.get("dimension")));
+    if (!new JsonInteger(2).equals(claims.get("format"))
+        || !new JsonString(layout.world()).equals(claims.get("world"))
+        || !features.equals(claims.get("features"))
+        || !Objects.equals(receipt.get("assembly"), claims.get("assembly"))
+        || (receipt.containsKey("dimension")
+            && !Objects.equals(receipt.get("dimension"), claims.get("dimension")))) {
+      throw new InvalidReceipt(path, Cause.INVALID_MEMBERS, "has an invalid claims identity");
+    }
+    return true;
   }
 }

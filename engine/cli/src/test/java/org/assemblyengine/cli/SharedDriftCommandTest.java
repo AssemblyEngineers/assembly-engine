@@ -103,6 +103,21 @@ class SharedDriftCommandTest {
     assertDamagedEvidence(file, "not canonical");
   }
 
+  @Test
+  void identifiesTheDamagedSiblingCompanionBeforeChangingTheIndex() throws IOException {
+    var entry = root.resolve(".ae-world/history/entries/r-000000000001");
+    var claims = entry.resolve("claims.json");
+    var original = Files.readAllBytes(claims);
+    for (var damaged : List.of("{}\n", "{}")) {
+      Files.writeString(claims, damaged);
+      assertDamagedEvidence(claims, "wrong fingerprint");
+    }
+    Files.write(claims, original);
+    var request = entry.resolve("request.json");
+    Files.writeString(request, "{}\n");
+    assertDamagedEvidence(request, "not canonical");
+  }
+
   /// The receipt belongs to amber. A decision for bay must still prove amber's history.
   private void assertDamagedEvidence(Path file, String reason) throws IOException {
     var manifest = index.resolve("manifest.json");
