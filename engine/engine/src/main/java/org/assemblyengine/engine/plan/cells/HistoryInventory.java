@@ -113,14 +113,14 @@ public final class HistoryInventory {
       HistoryHead head, IndexManifest.Head pair, Map<String, IndexManifest.Head> last)
       throws Refusal {
     for (var link : head.previous().entrySet()) {
-      if (!link.getValue().equals(Optional.ofNullable(last.get(link.getKey()))))
+      if (!link.getValue().head().equals(Optional.ofNullable(last.get(link.getKey()))))
         throw ClaimHistory.refusal(head.path(), "wrong previous history head");
     }
     head.advance(last, pair);
   }
 
-  private static void checkLast(String directory, IndexView index, Map<String, IndexManifest.Head> last)
-      throws Refusal {
+  private static void checkLast(
+      String directory, IndexView index, Map<String, IndexManifest.Head> last) throws Refusal {
     if (!last.equals(index.manifest().last().orElseGet(Map::of)))
       throw ClaimHistory.refusal(directory + "/manifest.json", "wrong last history heads");
   }
@@ -225,7 +225,8 @@ public final class HistoryInventory {
     for (int i = 0; i < history.heads().size(); i++) {
       var head = history.heads().get(i);
       var file = world.root().resolve(directory).resolve(head.path());
-      var bytes = i == history.heads().size() - 1 && appended != null ? appended : HistoryReads.read(file);
+      var bytes =
+          i == history.heads().size() - 1 && appended != null ? appended : HistoryReads.read(file);
       head.verify(bytes, listed.get(i).fingerprint());
     }
   }
@@ -302,7 +303,10 @@ public final class HistoryInventory {
 
   /// Derive each pair once in history order. No installed head or manifest link seeds replay.
   record Projection(
-      List<HistoryHead> heads, List<IndexManifest.Head> pairs, Map<String, IndexManifest.Head> last) {
+      List<HistoryHead> heads,
+      List<IndexManifest.Head> pairs,
+      Map<String, IndexManifest.Head> last) {
+    /// Freeze the predecessor links before the new fingerprint becomes visible to later changes.
     private void add(HistoryHead projection) {
       var head = projection.linked(last);
       var pair = head.pair();

@@ -428,7 +428,8 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world)) {
       var inventory = inventory();
       var heads =
-          new ArrayList<>(HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads());
+          new ArrayList<>(
+              HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads());
       var head = heads.getFirst();
       heads.set(
           0,
@@ -1778,13 +1779,14 @@ class ClaimHistoryTest {
     assertEquals(Map.of(), read());
   }
 
-  /// The last ordinary receipt binds the manifest before activation added companions and heads.
+  /// The last ordinary receipt binds the manifest before activation added companions and links.
   private void installEarlierOwner(State earlier) throws IOException {
     install(FIRST, earlier, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
     var manifest = fields(Files.readAllBytes(ownership.resolve("manifest.json")));
     manifest.remove("claims");
     manifest.remove("features");
     manifest.remove("heads");
+    manifest.remove("last");
     var receipt = entries.resolve(FIRST).resolve("receipt.json");
     var fields = fields(Files.readAllBytes(receipt));
     var print = Fingerprint.of(CanonicalJson.write(new JsonObject(manifest))).text();

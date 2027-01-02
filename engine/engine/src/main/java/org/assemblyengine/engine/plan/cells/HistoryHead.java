@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexManifest;
+import org.assemblyengine.engine.index.IndexManifest.Predecessor;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.schema.Tree;
@@ -34,7 +35,7 @@ record HistoryHead(
     boolean complete,
     List<String> chunks,
     List<String> dependencies,
-    Map<String, Optional<IndexManifest.Head>> previous,
+    Map<String, Predecessor> previous,
     Fingerprint body,
     Optional<Fingerprint> claims,
     Optional<Fingerprint> request) {
@@ -59,8 +60,8 @@ record HistoryHead(
 
   /// The projection supplies the keys. Only the checked prefix can supply their values.
   HistoryHead linked(Map<String, IndexManifest.Head> last) {
-    var links = new LinkedHashMap<String, Optional<IndexManifest.Head>>();
-    for (var path : previous.keySet()) links.put(path, Optional.ofNullable(last.get(path)));
+    var links = new LinkedHashMap<String, Predecessor>();
+    for (var path : previous.keySet()) links.put(path, Predecessor.of(last.get(path)));
     return withPrevious(links);
   }
 
@@ -70,7 +71,8 @@ record HistoryHead(
         && equals(projection.withPrevious(previous));
   }
 
-  private HistoryHead withPrevious(Map<String, Optional<IndexManifest.Head>> links) {
+  /// Preserve the independently projected members when attaching checked links.
+  private HistoryHead withPrevious(Map<String, Predecessor> links) {
     return new HistoryHead(
         world, id, kind, dimension, complete, chunks, dependencies, links, body, claims, request);
   }
@@ -106,7 +108,7 @@ record HistoryHead(
     fields.put("chunks", array(chunks, RecipeJson::string));
     fields.put("dependencies", array(dependencies, RecipeJson::string));
     var links = new LinkedHashMap<String, JsonValue>();
-    previous.forEach((path, head) -> links.put(path, head.map(IndexManifest.Head::json).orElse(JsonNull.NULL)));
+    previous.forEach((path, predecessor) -> links.put(path, predecessor.json()));
     fields.put("previous", new JsonObject(links));
     fields.put("body", string(body.text()));
     fields.put(

@@ -77,10 +77,12 @@ public record IndexManifest(
       if (!HEAD.matcher(id).matches()) throw new IllegalArgumentException("Invalid head ID.");
     }
 
+    /// The canonical pair shared by the ordered list and both link tables.
     public JsonValue json() {
       return new JsonArray(List.of(new JsonString(id), new JsonString(fingerprint.text())));
     }
 
+    /// Check both members before a pair can identify a head.
     private static Head parse(Tree entry) {
       var pair = entry.array();
       if (pair.size() != 2) throw entry.mismatch("must be an id and fingerprint pair");
@@ -90,17 +92,37 @@ public record IndexManifest(
     }
 
     /// A null predecessor starts a chain. Even a retired path must be a canonical chunk.
-    public static Map<String, Optional<Head>> previous(Tree listed) {
-      var links = new LinkedHashMap<String, Optional<Head>>();
-      listed.entries().forEach((path, node) -> {
-        checkPath(path, node);
-        links.put(path, node.value() instanceof JsonNull ? Optional.empty() : Optional.of(parse(node)));
-      });
+    public static Map<String, Predecessor> previous(Tree listed) {
+      var links = new LinkedHashMap<String, Predecessor>();
+      listed
+          .entries()
+          .forEach((path, node) -> {
+            checkPath(path, node);
+            links.put(
+                path,
+                node.value() instanceof JsonNull ? Predecessor.FIRST : Predecessor.of(parse(node)));
+          });
       return links;
     }
 
+    /// Both link tables use numerical paths even for companion-only chunks.
     private static void checkPath(String path, Tree node) {
       if (Chunk.parse(path).isEmpty()) throw node.mismatch("is not a history chunk path");
+    }
+  }
+
+  /// A present path with no earlier head starts a chain. An absent path is outside this change.
+  public record Predecessor(Optional<Head> head) {
+    public static final Predecessor FIRST = new Predecessor(Optional.empty());
+
+    /// Capture the previous value of the checked prefix before advancing the path.
+    public static Predecessor of(@Nullable Head head) {
+      return head == null ? FIRST : new Predecessor(Optional.of(head));
+    }
+
+    /// A first change has an explicit null rather than an omitted key.
+    public JsonValue json() {
+      return head.map(Head::json).orElse(JsonNull.NULL);
     }
   }
 
@@ -157,7 +179,16 @@ public record IndexManifest(
       SortedMap<String, String> files,
       Optional<String> writtenBy,
       Optional<SortedMap<String, String>> claims) {
-    this(elements, roles, nextElement, nextRole, files, writtenBy, claims, Optional.empty(), Optional.empty());
+    this(
+        elements,
+        roles,
+        nextElement,
+        nextRole,
+        files,
+        writtenBy,
+        claims,
+        Optional.empty(),
+        Optional.empty());
   }
 
   /// Copies the tables and the files into code point order.
@@ -183,7 +214,14 @@ public record IndexManifest(
   /// Attach the checked history without changing the receipt pointer or numerical tables.
   public IndexManifest withHeads(List<Head> history, Map<String, Head> links) {
     return new IndexManifest(
-        elements, roles, nextElement, nextRole, files, writtenBy, claims, Optional.of(history),
+        elements,
+        roles,
+        nextElement,
+        nextRole,
+        files,
+        writtenBy,
+        claims,
+        Optional.of(history),
         Optional.of(links));
   }
 
@@ -343,12 +381,15 @@ public record IndexManifest(
     return heads;
   }
 
+  /// Each path in the manifest must name a head, even when its chunk has been removed.
   private static Map<String, Head> last(Tree listed) {
     var links = new LinkedHashMap<String, Head>();
-    listed.entries().forEach((path, node) -> {
-      Head.checkPath(path, node);
-      links.put(path, Head.parse(node));
-    });
+    listed
+        .entries()
+        .forEach((path, node) -> {
+          Head.checkPath(path, node);
+          links.put(path, Head.parse(node));
+        });
     return links;
   }
 
