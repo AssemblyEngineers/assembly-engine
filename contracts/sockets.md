@@ -91,17 +91,7 @@ side. If both open it, every word must have the same provider on both sides.
 Name the provider and missing side in a refusal. Compare identities and words,
 never Java classes across the two parts.
 
-Later, a choice in an element or settings group can use the available words.
-A fixed default must be offered in the selected lock.
-Never pick a default implicitly. Show the offering component beside every word
-in completions and in the choice field. If a saved design uses a word that is
-no longer offered, put the finding at that word. Name its former provider when
-the lock identifies it. Otherwise name the missing word and socket without
-guessing a provider. List the remaining words with their providers, or say
-that no words are available. Use the same lookup for settings and members.
-Record only the offers an element uses
-with their provider versions when implementing staleness. Existing fixed choices
-and plans retain their behavior in this first change.
+See [choices from a socket](socket-choices.md) for the separate choice declaration.
 
 These declarations require extension API 0.5.38. An
 older Engine refuses that level with AE8006 before loading code. Components
