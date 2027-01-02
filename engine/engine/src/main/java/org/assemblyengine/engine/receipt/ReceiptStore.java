@@ -515,7 +515,7 @@ public final class ReceiptStore {
   /// `receipt.json`.
   private Set<String> receiptEntries(Path directory, String name) throws EngineIoException {
     String shown = entriesPath + "/" + name;
-    Set<String> present = Set.copyOf(entries(directory));
+    List<String> present = entries(directory);
     boolean shared = layout != null && layout.features().contains(WorldFormat.SHARED_CLAIMS);
     boolean allowsClaims = layout != null && shared && !imported(layout, name);
     boolean expected =
@@ -541,7 +541,7 @@ public final class ReceiptStore {
                   Cause.WRONG_FILES, shown + "/" + file + " is not a regular file"));
       }
     }
-    return present;
+    return Set.copyOf(present);
   }
 
   /// Checks that the request belongs to exactly the receipt bytes supplied by the caller.
