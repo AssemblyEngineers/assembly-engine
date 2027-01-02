@@ -6,12 +6,14 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Offers;
 import org.assemblyengine.extension.api.RecordValue;
 import org.assemblyengine.extension.api.Registry;
 import org.assemblyengine.extension.api.Setting;
 import org.assemblyengine.extension.api.kit.Kit;
 import org.assemblyengine.extension.api.read.Facet;
 import org.assemblyengine.extension.api.rule.WorldView;
+import org.jspecify.annotations.Nullable;
 
 /// A proxy of an API interface that stands between the engine and a component. The engine and the
 /// component share the API's classes, so each calls the other's objects directly, and the proxy
@@ -22,7 +24,7 @@ import org.assemblyengine.extension.api.rule.WorldView;
 /// component's code. A checked exception that the called method does not declare ends the call as
 /// the cause of an [java.lang.reflect.UndeclaredThrowableException], since a class file can throw
 /// one anyway, while an unchecked exception, an error and a declared exception propagate unchanged.
-/// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `Kit`, `WorldView` and `Registry`
+/// The engine's `Element`, `Setting`, `RecordValue`, `Facet`, `Kit`, `WorldView`, `Registry` and `Offers`
 /// that cross the proxy, as an argument or a result, cross as proxies too, so that a component
 /// holds none of the engine's own objects.
 final class Guarded implements InvocationHandler {
@@ -32,10 +34,12 @@ final class Guarded implements InvocationHandler {
 
   private final Object target;
   private final String text;
+  private final @Nullable String offer;
 
-  private Guarded(Object target, String text) {
+  private Guarded(Object target, String text, @Nullable String offer) {
     this.target = target;
     this.text = text;
+    this.offer = offer;
   }
 
   /// A proxy of an API interface over an object that implements it.
@@ -46,18 +50,28 @@ final class Guarded implements InvocationHandler {
   static <T> T over(Class<T> type, T target, String text) {
     return type.cast(
         Proxy.newProxyInstance(
-            type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, text)));
+            type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, text, null)));
+  }
+
+  /// A provider crosses the boundary only as the owner's interface. Keep the attribution
+  /// separate from the constant text a component can read from the proxy.
+  static Object offered(Class<?> type, Object target, String attribution) {
+    return Proxy.newProxyInstance(
+        type.getClassLoader(), new Class<?>[] {type}, new Guarded(target, "offer", attribution));
   }
 
   /// Answers a call on the proxy: `equals`, `hashCode` and `toString` itself, and any other method
   /// by the target, with the engine's objects among the arguments and the result proxied.
   @Override
   public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+    if (method.getDeclaringClass() != Object.class) {
+      return call(method, args == null ? new Object[0] : args);
+    }
     return switch (method.getName()) {
       case "equals" -> same(args[0]);
       case "hashCode" -> HASH;
       case "toString" -> text;
-      default -> call(method, args == null ? new Object[0] : args);
+      default -> throw new EngineFault("guarded-method", method.getName());
     };
   }
 
@@ -66,6 +80,9 @@ final class Guarded implements InvocationHandler {
     try {
       return exposed(method.invoke(target, exposedAll(args)));
     } catch (InvocationTargetException e) {
+      if (offer != null && e.getCause() instanceof RuntimeException failure) {
+        throw new EngineFault("socket-provider", offer, failure);
+      }
       throw e.getCause();
     } catch (IllegalAccessException e) {
       // Each method is a public method of a public interface of an exported package.
@@ -102,6 +119,7 @@ final class Guarded implements InvocationHandler {
       case Kit kit -> over(Kit.class, kit, "kit");
       case WorldView view -> over(WorldView.class, view, "view");
       case Registry registry -> over(Registry.class, registry, "registry");
+      case Offers<?> offers -> over(Offers.class, offers, "offers");
       case null, default -> value;
     };
   }

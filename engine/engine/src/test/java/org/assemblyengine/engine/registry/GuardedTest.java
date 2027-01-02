@@ -44,6 +44,30 @@ class GuardedTest {
   private static final RoleName ROLE = new RoleName("probe:wall");
   private static final Position AT = new Position(1, 2, 3);
 
+  public interface Echo {
+    Facet echo(Facet value) throws LoweringRefusal;
+  }
+
+  @Test
+  void offersGuardBothDirectionsAndPreserveDeclaredRefusals() throws LoweringRefusal {
+    var seen = new AtomicReference<Facet>();
+    var result = new EngineFacet();
+    var refusal = new LoweringRefusal("no echo");
+    Echo implementation = value -> {
+      if (value == null) throw refusal;
+      seen.set(value);
+      return result;
+    };
+    var echo = (Echo) Guarded.offered(Echo.class, implementation, "sample.echo");
+    var input = new EngineFacet();
+    var output = echo.echo(input);
+    assertNotSame(input, seen.get());
+    assertNotSame(result, output);
+    assertEquals("facet", seen.get().toString());
+    assertEquals("facet", output.toString());
+    assertSame(refusal, assertThrows(LoweringRefusal.class, () -> echo.echo(null)));
+  }
+
   /// An engine facet that logs each call and has a text of its own.
   private static final class EngineFacet implements Facet {
     final List<String> calls = new ArrayList<>();
