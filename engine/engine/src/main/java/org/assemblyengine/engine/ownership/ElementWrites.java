@@ -199,6 +199,7 @@ public final class ElementWrites {
     return layout == null ? target : layout.scope().qualify(target);
   }
 
+  /// A failure never exposes the candidates already judged.
   private WholeOwnership unavailable(String target, Reason reason, @Nullable Position cell) {
     return new WholeOwnership(
         new WholeOwnership.Unavailable(

@@ -109,6 +109,7 @@ public interface CapturedWorld {
   /// What the store of a site says of the cells of the snapshot: which element wrote the block that
   /// each still holds, and what each held before the design built there.
   interface BuiltCells {
+    /// All the target's qualifying writes, including a distinct answer without a snapshot.
     default WholeOwnership whole(String target) {
       return WholeOwnership.withoutSnapshot(target);
     }
