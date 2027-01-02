@@ -325,8 +325,8 @@ public final class OwnershipHistory {
     return new Writes(request.dimension(), cells, new Equality(request.masks()));
   }
 
-  /// Share repeated contents, including payloads, within a receipt. The palette can go away
-  /// after the walk.
+  /// Share repeated contents, including payloads, within a receipt. The palette can go away after
+  /// the walk.
   private static Cell shared(Cell cell, Map<Content, Content> palette) {
     var expect = palette.computeIfAbsent(cell.expect(), content -> content);
     var write = palette.computeIfAbsent(cell.write(), content -> content);

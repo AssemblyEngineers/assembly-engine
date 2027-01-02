@@ -28,6 +28,10 @@ with `warningOnUnmatchedName()` when its scope has no matching definition
 in the assembly or its effective kits. Each method returns a copy. Omitted
 optional fields stay optional.
 
+The [whole-element ownership](../contracts/whole-ownership.md) query lets a
+solver ask `Problem.ownBlocks()` for all its target's writes in the snapshot dimension.
+The result is either a complete list or a reason the engine could not answer in full.
+
 For [aspect picks](../contracts/aspect-picks.md), declare `"api": "0.5.32"` and
 `"api": "0.2.20"` inside `authoring` in `component.json`. The five-argument
 `Pick` constructor accepts an `Aspect.Id` after the count bounds. The explicit

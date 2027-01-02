@@ -31,8 +31,8 @@ import org.assemblyengine.world.snapshot.StoredSnapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/// Compare one point with a whole answer, each from a fresh reader. Run with
-/// :engine:test --tests "*OwnedTrialTest" -PwholeOwnershipCost=1000000.
+/// Compare one point with a whole answer, each from a fresh reader. Run with :engine:test --tests
+/// "*OwnedTrialTest" -PwholeOwnershipCost=1000000.
 class OwnedTrialTest {
   private static final String DIMENSION = "minecraft:overworld";
   private static final Content AIR = new Content.Plain("minecraft:air", Map.of());
@@ -168,8 +168,8 @@ class OwnedTrialTest {
             + after);
   }
 
-  /// Encode and read the protocol snapshot, with alternating states in every row and air
-  /// outside the element. The captured world stays live during each heap measurement.
+  /// Encode and read the protocol snapshot, with alternating states in every row and air outside
+  /// the element. The captured world stays live during each heap measurement.
   private static SnapshotView capture(int size) {
     int layers = size / 10000;
     int height = (layers + 15) / 16 * 16;
