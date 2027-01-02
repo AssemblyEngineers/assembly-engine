@@ -188,11 +188,24 @@ public final class ElementWrites {
     if (now.count() <= before.count()
         || !now.target().equals(before.target())
         || !now.dimension().equals(before.dimension())) return false;
-    return judged(opened -> whole(opened, target, before, model.get()).saved())
-        .filter(Complete.class::isInstance)
-        .map(Complete.class::cast)
-        .filter(before::sameAnswer)
-        .isPresent();
+    return judged(
+            opened -> {
+              if (crossedBoundary(opened, before.through())) return false;
+              var reduced = whole(opened, target, before, model.get()).saved();
+              return reduced instanceof Complete answer && before.sameAnswer(answer);
+            })
+        .orElse(false);
+  }
+
+  /// A rollback removes the reversed apply's records and reopens earlier spans. If it crossed the
+  /// saved boundary, the surviving index alone cannot prove that a share was absent then.
+  private static boolean crossedBoundary(Store opened, long through) {
+    for (var receipt : opened.receipts().tailMap(through, false).values()) {
+      if (receipt.status() instanceof StoredReceipt.Status.Done
+          && receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
+          && Long.parseLong(rollback.rollsBack().substring(2)) <= through) return true;
+    }
+    return false;
   }
 
   private String identity(String target) {
@@ -245,8 +258,9 @@ public final class ElementWrites {
       Store opened, IndexRecord record, Written written, long through, @Nullable String model)
       throws EngineIoException {
     if (model == null || written.source().number() <= through) return false;
+    var target = Set.of(record.element());
     for (var earlier : opened.cells().getOrDefault(record.position(), List.of())) {
-      if (earlier.element() == record.element()
+      if (earlier.heldBy(target)
           && earlier.since() <= through
           && (earlier.isLive() || earlier.until() > through)) return false;
     }
