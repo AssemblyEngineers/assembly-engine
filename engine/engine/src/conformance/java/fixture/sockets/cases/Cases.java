@@ -17,6 +17,15 @@ import org.assemblyengine.extension.api.lowering.Lowerer;
 public final class Cases {
   private Cases() {}
 
+  public sealed interface Closed permits ClosedSocket {}
+
+  public static final class ClosedSocket implements Component, Closed {
+    @Override
+    public void register(Registry registry) {
+      registry.socket(new Socket<>("sample.music", new Name("tone"), Closed.class));
+    }
+  }
+
   public static final class MustNotRun implements Component {
     @Override
     public void register(Registry registry) {

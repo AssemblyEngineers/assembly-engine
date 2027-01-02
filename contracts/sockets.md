@@ -8,8 +8,9 @@ names, types and ownership. The opener decides what a word does.
 
 Use `Socket<T>(String component, Name name, Class<T> type)` in the extension API.
 The component ID and local name identify the socket. Use the existing descriptor
-and `Name` rules. The type is a public interface defined by the opening component
-in one of its exported packages. The class literal identifies the interface across
+and `Name` rules. The type is a public, non-sealed interface defined by the opening
+component in one of its exported packages. The Engine calls providers through a
+proxy of that interface. The class literal identifies the interface across
 loaders. No new reflection or class loader access is available to components.
 
 The opener exports the declaration with its interface:
@@ -55,8 +56,9 @@ Keep offers and their implementations out of static state, serialized data and
 the public registry metadata. Retain the offering component's identity and
 locked version beside each entry for later dependency checks. Invoke an offer
 only through the declared interface, under the existing component invocation
-rules. Attribute a failure to the provider, socket and word. Preserve the
-existing guards on Engine objects crossing the boundary.
+rules. Attribute an unchecked provider exception to the provider, socket and word,
+and retain the original cause. Pass through checked exceptions declared by the
+interface. Preserve the existing guards on Engine objects crossing the boundary.
 
 ## Refusals
 
