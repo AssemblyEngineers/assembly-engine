@@ -47,7 +47,9 @@ Take these steps in the folder in use, so that there is no moment without protec
 
 Delete the kept file before releasing the folder. One that an interrupted command left behind is treated as scratch and never as part of an offer.
 
-Virus scanners, search and file windows can have a folder open for a moment in a way that prevents holding it. Try a fixed number of times with a fixed pause, without reading the clock, and then refuse with the path of the folder.
+Virus scanners, search and file windows can have a folder open for a moment in a way that prevents holding it. So can a second `ae` command that takes the steps above at the same time. Try a fixed number of times with a fixed pause, without reading the clock, and then refuse with the path of the folder.
+
+A scanner can also have the kept file open when it is to be deleted. Use the same tries there. A kept file that still cannot be deleted stays behind as scratch and does not change the result of the command.
 
 ## Supported file systems
 
