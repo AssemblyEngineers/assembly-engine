@@ -1389,6 +1389,43 @@ class SharedPlanningTest {
     assertEquals(new Outcome.Done<>(List.of()), result);
   }
 
+  /// An interrupted activation prevents both discovery and use of a previously opened assembly.
+  @Test
+  void refusesSettlementDuringActivation() throws IOException {
+    interruptRefresh("prepared");
+    var marker = root.resolve(IndexReader.pending(acting));
+    var decision = Files.readAllBytes(marker);
+    var manifest = Files.readAllBytes(marker.resolveSibling("manifest.json"));
+    write(OpenedWorld.ACTIVATION, "{}");
+    var invalid =
+        assertThrows(WorldView.Invalid.class, () -> WorldLayout.discoverForSettlement(root));
+    assertEquals(OpenedWorld.ACTIVATION, invalid.path());
+    assertThrows(EngineIoException.class, () -> Engine.settle(acting, "missing.json"));
+    assertArrayEquals(decision, Files.readAllBytes(marker));
+    assertArrayEquals(manifest, Files.readAllBytes(marker.resolveSibling("manifest.json")));
+    assertEquals("{}", Files.readString(root.resolve(OpenedWorld.ACTIVATION)));
+  }
+
+  /// Neither publication may advance an outstanding ownership decision.
+  @ParameterizedTest
+  @ValueSource(strings = {PlanPaths.SHARED_PENDING, ".ae-world/.publish-pending"})
+  void refusesCompetingPublicationDuringHistorySettlement(String path) throws IOException {
+    interruptRefresh("prepared");
+    var marker = root.resolve(IndexReader.pending(acting));
+    var decision = Files.readAllBytes(marker);
+    var manifest = Files.readAllBytes(marker.resolveSibling("manifest.json"));
+    write(path, "{}");
+    var world = WorldLayout.discoverForSettlement(root);
+    if (path.equals(PlanPaths.SHARED_PENDING)) {
+      assertInstanceOf(Outcome.Refused.class, Engine.settle(world, "missing.json"));
+    } else {
+      assertThrows(EngineIoException.class, () -> Engine.settle(world, "missing.json"));
+    }
+    assertArrayEquals(decision, Files.readAllBytes(marker));
+    assertArrayEquals(manifest, Files.readAllBytes(marker.resolveSibling("manifest.json")));
+    assertEquals("{}", Files.readString(root.resolve(path)));
+  }
+
   /// The recorded decision is visible to every assembly, including one that has never planned.
   @Test
   void settlesFromASiblingWithoutReadingDesignsOrDroppingItsShare() throws IOException {
@@ -2690,11 +2727,12 @@ class SharedPlanningTest {
       var route = "GET /v1/transactions/" + TransactionState.idOf(key);
       mod.on("GET /v1/info", serverInfo(), serverInfo())
           .on(route, new Reply(200, "{}"), writeResult(key, 200, new Progress.Done(3)));
-      assertInstanceOf(Outcome.Refused.class, SharedWriter.recover(acting, "servers.json"));
+      var world = WorldLayout.discoverForSettlement(root);
+      assertInstanceOf(Outcome.Refused.class, Engine.settle(world, "servers.json"));
       assertInstanceOf(StoredReceipt.Status.Prepared.class, receipts().getLast().status());
-      var settled = SharedWriter.recover(acting, "servers.json");
-      assertEquals(new Outcome.Done<>(receipts()), settled);
-      SharedWriter.recover(acting, "absent.json");
+      var settled = Engine.settle(world, "servers.json");
+      assertEquals(new Outcome.Done<>(List.of(ReceiptStore.idOf(1))), settled);
+      assertEquals(settled, Engine.settle(world, "absent.json"));
       assertEquals(1, receipts().size());
       checkPublishedWrite();
       assertEquals(
@@ -2745,11 +2783,11 @@ class SharedPlanningTest {
       assertFalse(Files.exists(marker));
       write("world.ae", "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
       assertTrue(Files.isDirectory(root.resolve(PlanPaths.directory(acting, id))));
+      var sibling = OpenedWorld.readAssembly(root, "blue");
       var settled =
-          SharedWriter.recover(
-              acting, boundary.equals("prepared") ? "servers.json" : "absent.json");
-      assertEquals(new Outcome.Done<>(receipts()), settled);
-      assertEquals(settled, SharedWriter.recover(acting, "absent.json"));
+          Engine.settle(sibling, boundary.equals("prepared") ? "servers.json" : "absent.json");
+      assertEquals(new Outcome.Done<>(List.of(ReceiptStore.idOf(1))), settled);
+      assertEquals(settled, Engine.settle(acting, "absent.json"));
       assertEquals(1, receipts().size());
       checkPublishedWrite();
       assertEquals(1, mod.requests().stream().filter(name -> name.startsWith("POST ")).count());
@@ -2800,8 +2838,10 @@ class SharedPlanningTest {
             fields(marker).get("prepared"));
       }
       Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
-      SharedWriter.recover(acting, "absent.json");
-      SharedWriter.recover(acting, "absent.json");
+      var world = WorldLayout.discoverForSettlement(root);
+      var expected = new Outcome.Done<>(List.of(ReceiptStore.idOf(1)));
+      assertEquals(expected, Engine.settle(world, "absent.json"));
+      assertEquals(expected, Engine.settle(world, "absent.json"));
       assertEquals(1, receipts().size());
       checkPublishedWrite();
       assertEquals(List.of("POST /v1/transactions Bearer test"), mod.requests());
@@ -2841,7 +2881,7 @@ class SharedPlanningTest {
         changed.put(field, new JsonString(field.equals("server") ? "other" : BUILD));
       }
       Files.write(file, CanonicalJson.write(new JsonObject(changed)));
-      assertThrows(IOException.class, () -> SharedWriter.recover(acting, "servers.json"));
+      assertThrows(EngineIoException.class, () -> Engine.settle(acting, "servers.json"));
       assertTrue(Files.exists(marker));
       assertFalse(Files.exists(marker.resolveSibling("manifest.json")));
       assertEquals(List.of("POST /v1/transactions Bearer test"), mod.requests());
@@ -2856,9 +2896,29 @@ class SharedPlanningTest {
     var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
     var directory = root.resolve(new ReceiptStore(acting).directory()).resolve(receipt.id());
     Files.writeString(directory.resolve(name), "{}");
-    assertThrows(IOException.class, () -> SharedWriter.recover(acting, "absent.json"));
+    assertThrows(EngineIoException.class, () -> Engine.settle(acting, "absent.json"));
     assertFalse(Files.exists(root.resolve(IndexReader.directory(acting)).resolve("manifest.json")));
     assertTrue(PendingOperation.preflight(acting).isPresent());
+  }
+
+  /// Even with no pending marker, settlement must verify each recorded history head.
+  @Test
+  void checksSettledHistoryBeforeReportingSuccess() throws IOException {
+    interruptRefresh("prepared");
+    var world = WorldLayout.discoverForSettlement(root);
+    var settled = Engine.settle(world, "absent.json");
+    assertEquals(
+        new Outcome.Done<>(List.of("r-000000000001", "r-000000000002", "r-000000000003")),
+        settled);
+    var marker = root.resolve(IndexReader.pending(acting));
+    assertFalse(Files.exists(marker));
+    var manifest = Files.readAllBytes(marker.resolveSibling("manifest.json"));
+    var head = marker.resolveSibling("heads/" + ReceiptStore.idOf(3) + ".json");
+    Files.writeString(head, "{}");
+    assertThrows(EngineIoException.class, () -> Engine.settle(world, "absent.json"));
+    assertArrayEquals(manifest, Files.readAllBytes(marker.resolveSibling("manifest.json")));
+    assertEquals("{}", Files.readString(head));
+    assertFalse(Files.exists(marker));
   }
 
   /// Stage one sees the first receipt's support. Repeating stage zero must fail before submission.
@@ -4728,8 +4788,12 @@ class SharedPlanningTest {
       Files.write(retained, bytes);
     }
     Files.move(root.resolve(PlanPaths.directory(acting, id)), root.resolve("removed-plan"));
-    Planner.recoverSharedRefresh(acting);
-    Planner.recoverSharedRefresh(acting);
+    var world = WorldLayout.discoverForSettlement(root);
+    var settled = Engine.settle(world, "absent.json");
+    assertEquals(
+        new Outcome.Done<>(List.of("r-000000000001", "r-000000000002", "r-000000000003")),
+        settled);
+    assertEquals(settled, Engine.settle(world, "absent.json"));
     assertFalse(Files.exists(marker));
     try (var files = Files.list(staging)) {
       assertEquals(0, files.count());
