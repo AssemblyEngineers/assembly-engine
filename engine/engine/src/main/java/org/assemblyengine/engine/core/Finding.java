@@ -114,7 +114,8 @@ public sealed interface Finding {
   /// @param expectation the message that replaces the catalog's, empty for the catalog's own
   /// @param detail what exactly is wrong in a refused `servers.json`, for a person to read below
   ///   the message, empty for other findings; the message and the protocols leave it out
-  record Plain(Code code, Cause cause, Place place, String expectation, String detail, List<Origin> marks)
+  record Plain(
+      Code code, Cause cause, Place place, String expectation, String detail, List<Origin> marks)
       implements Finding {
     /// Checks that the code takes the cause, that only a file that cannot be read and a command
     /// line that leaves something out have an expectation, and that only `servers.json` has a
@@ -141,6 +142,7 @@ public sealed interface Finding {
       }
     }
 
+    /// An ordinary finding with no related sites.
     public Plain(Code code, Cause cause, Place place, String expectation, String detail) {
       this(code, cause, place, expectation, detail, List.of());
     }
@@ -293,9 +295,16 @@ public sealed interface Finding {
           || cause == Cause.CONSUMER_TOO_OLD;
     }
 
+    /// A named finding with no related sites.
     public Named(
-        Code code, Cause cause, Place place, String name, FindingCells cells, String reason,
-        Propagation propagation, String provider) {
+        Code code,
+        Cause cause,
+        Place place,
+        String name,
+        FindingCells cells,
+        String reason,
+        Propagation propagation,
+        String provider) {
       this(code, cause, place, name, cells, reason, propagation, provider, List.of());
     }
 

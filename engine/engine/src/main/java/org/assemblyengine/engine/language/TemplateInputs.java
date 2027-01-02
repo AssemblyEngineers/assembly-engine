@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.BiConsumer;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -29,9 +28,15 @@ import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
 
 /// Each definition retains the requirements of its written uses and of the calls it forwards to.
 final class TemplateInputs {
+  /// The literal families accepted by a use, before checking field-specific choices.
   enum Type {
-    INTEGER("a whole number"), NUMBER("a number"), WORD("a word"), STRING("a string"),
-    POSITION("a position"), PROPERTY("a word or a whole number"), INVALID("a literal input");
+    INTEGER("a whole number"),
+    NUMBER("a number"),
+    WORD("a word"),
+    STRING("a string"),
+    POSITION("a position"),
+    PROPERTY("a word or a whole number"),
+    INVALID("a literal input");
 
     final String description;
 
@@ -39,6 +44,7 @@ final class TemplateInputs {
       this.description = description;
     }
 
+    /// Lists and records can contain placeholders but cannot be supplied wholesale.
     static Type of(Field field) {
       return switch (field.kind()) {
         case INTEGER, LANGUAGE_VERSION, WORLD_FORMAT -> INTEGER;
@@ -46,10 +52,21 @@ final class TemplateInputs {
         case ELEMENT, NAME, SLOT, ADOPTION, LOOK, CHOICE -> WORD;
         case RESOURCE_ID, DATA_FILE, KIT_DATA_FILE, STRING -> STRING;
         case POINT -> POSITION;
-        default -> INVALID;
+        case COMPONENT_IDS,
+            SOLVED_DATA_FILE,
+            POSITIONS,
+            RECORDS,
+            ELEMENTS,
+            INTEGERS,
+            PROPERTIES,
+            USES,
+            ROLES,
+            BOX ->
+            INVALID;
       };
     }
 
+    /// Describe the supplied spelling in a mismatch finding.
     static String describe(Value value) {
       if (value instanceof IntegerValue) return INTEGER.description;
       if (value instanceof NumberValue) return NUMBER.description;
@@ -59,17 +76,20 @@ final class TemplateInputs {
     }
 
     boolean admits(Type other) {
-      return this == other || this == NUMBER && other == INTEGER
-          || this == PROPERTY && (other == INTEGER || other == WORD);
+      return this == other
+          || (this == NUMBER && other == INTEGER)
+          || (this == PROPERTY && (other == INTEGER || other == WORD));
     }
   }
 
+  /// One written constraint and its source, including constraints reached through calls.
   record Use(Field field, Type type, Origin origin) {}
 
+  /// A declaration accumulates the intersection of all accepted values.
   static final class Input {
     final Parameter declaration;
     final List<Use> uses = new ArrayList<>();
-    private Type type;
+    private Type type = Type.INVALID;
     private List<String> choices = List.of();
     private boolean used;
 
@@ -77,13 +97,15 @@ final class TemplateInputs {
       this.declaration = declaration;
     }
 
+    /// Narrow the accepted family and choices, retaining the earlier use on conflict.
     boolean require(Use use) {
       used = true;
       Type next = use.type();
-      if (next == Type.INVALID || type != null && !type.admits(next) && !next.admits(type)) {
+      if (next == Type.INVALID
+          || (type != Type.INVALID && !type.admits(next) && !next.admits(type))) {
         return false;
       }
-      if (type == null || type.admits(next)) type = next;
+      if (type == Type.INVALID || type.admits(next)) type = next;
       if (!use.field().choices().isEmpty()) {
         var allowed = use.field().choices();
         if (!choices.isEmpty()) allowed = choices.stream().filter(allowed::contains).toList();
@@ -102,25 +124,32 @@ final class TemplateInputs {
   private final BiConsumer<Field, WordValue> local;
   private final Map<String, Input> inputs = new LinkedHashMap<>();
 
-  TemplateInputs(TemplateGraph graph, Binder binder, Written owner, BiConsumer<Field, WordValue> local) {
+  /// Keep the first declaration so a duplicate has one related site.
+  TemplateInputs(
+      TemplateGraph graph, Binder binder, Written owner, BiConsumer<Field, WordValue> local) {
     this.graph = graph;
     this.sources = graph.sources;
     this.binder = binder;
     this.owner = owner;
     this.local = local;
-    for (var parameter : parameters(owner.block().declaration().flatMap(d -> d.parameters()))) {
+    for (var parameter :
+        owner
+            .block()
+            .declaration()
+            .flatMap(d -> d.parameters())
+            .map(Parameters::items)
+            .orElse(List.of())) {
       String name = parameter.name().text();
       var first = inputs.putIfAbsent(name, new Input(parameter));
       if (first != null) {
-        sources.finding(Code.TEMPLATE_INPUT, Cause.DUPLICATE_INPUT,
+        sources.finding(
+            Code.TEMPLATE_INPUT,
+            Cause.DUPLICATE_INPUT,
             "`" + owner.name() + "` declares `" + name + "` twice.",
-            declaration(parameter), declaration(first.declaration));
+            declaration(parameter),
+            declaration(first.declaration));
       }
     }
-  }
-
-  static List<Parameter> parameters(Optional<Parameters> parameters) {
-    return parameters.map(Parameters::items).orElse(List.of());
   }
 
   private Origin declaration(Parameter parameter) {
@@ -135,53 +164,81 @@ final class TemplateInputs {
     require(placeholder, new Use(field, type, value(owner.source(), placeholder, "Use")));
   }
 
+  /// Report incompatible uses at the later placeholder.
   private void require(Placeholder placeholder, Use use) {
     String name = placeholder.text();
     var input = inputs.get(name);
     var mark = value(owner.source(), placeholder, "Use");
     if (input == null) {
-      sources.finding(Code.TEMPLATE_INPUT, Cause.UNKNOWN_INPUT,
-          "`" + owner.name() + "` has no input named `" + name + "`.", mark);
+      sources.finding(
+          Code.TEMPLATE_INPUT,
+          Cause.UNKNOWN_INPUT,
+          "`" + owner.name() + "` has no input named `" + name + "`.",
+          mark);
     } else if (!input.require(use)) {
       if (input.uses.isEmpty()) {
-        sources.finding(Code.TEMPLATE_TYPE, Cause.CONFLICT,
-            "`" + name + "` cannot supply a whole record or list.", mark);
+        sources.finding(
+            Code.TEMPLATE_TYPE,
+            Cause.CONFLICT,
+            "`" + name + "` cannot supply a whole record or list.",
+            mark);
       } else {
-        sources.finding(Code.TEMPLATE_TYPE, Cause.CONFLICT,
-            "`" + owner.name() + "` needs `" + name + "` as both "
-                + input.type.description + " and " + use.type().description + ".",
-            mark, input.uses.getFirst().origin());
+        sources.finding(
+            Code.TEMPLATE_TYPE,
+            Cause.CONFLICT,
+            "`"
+                + owner.name()
+                + "` needs `"
+                + name
+                + "` as both "
+                + input.type.description
+                + " and "
+                + use.type().description
+                + ".",
+            mark,
+            input.uses.getFirst().origin());
       }
     }
   }
 
+  /// Check defaults only after collecting all direct and forwarded requirements.
   void finish() {
     for (var input : inputs.values()) {
       String name = input.declaration.name().text();
       if (!input.used) {
-        sources.finding(Code.TEMPLATE_INPUT, Cause.UNUSED_INPUT,
+        sources.finding(
+            Code.TEMPLATE_INPUT,
+            Cause.UNUSED_INPUT,
             "`" + owner.name() + "` never uses its input `" + name + "`.",
             declaration(input.declaration));
       } else if (!input.uses.isEmpty()) {
-        input.declaration.value().ifPresent(v -> check(input, v, owner.name(), owner.name(), true));
+        input
+            .declaration
+            .value()
+            .ifPresent(v -> check(input, v, owner.name(), owner.name(), Supply.DEFAULT));
       }
     }
   }
 
   /// An unresolved call still contains written references, but has no type to infer.
   void unresolved(Block block) {
-    for (var argument : parameters(block.call().orElseThrow().parameters())) {
+    for (var argument :
+        block.call().orElseThrow().parameters().map(Parameters::items).orElse(List.of())) {
       used(argument.value().orElseThrow());
     }
   }
 
+  /// Even a rejected argument can contain references to the caller's inputs.
   private void used(Value value) {
     if (value instanceof Placeholder placeholder) {
       var input = inputs.get(placeholder.text());
       if (input != null) input.used = true;
-      else sources.finding(Code.TEMPLATE_INPUT, Cause.UNKNOWN_INPUT,
-          "`" + owner.name() + "` has no input named `" + placeholder.text() + "`.",
-          value(owner.source(), placeholder, "Use"));
+      else
+        sources.finding(
+            Code.TEMPLATE_INPUT,
+            Cause.UNKNOWN_INPUT,
+            "`" + owner.name() + "` has no input named `" + placeholder.text() + "`.",
+            value(owner.source(), placeholder, "Use"));
     } else if (value instanceof ListValue list) {
       list.items().forEach(this::used);
     } else if (value instanceof RecordValue record) {
@@ -189,21 +246,29 @@ final class TemplateInputs {
     }
   }
 
+  /// Match arguments by name before checking omitted required inputs.
   void call(Block block, TemplateInputs target) {
     var call = block.call().orElseThrow();
     var given = new LinkedHashMap<String, Name>();
-    for (var parameter : parameters(call.parameters())) {
+    for (var parameter : call.parameters().map(Parameters::items).orElse(List.of())) {
       String name = parameter.name().text();
       var previous = given.putIfAbsent(name, parameter.name());
       var mark = sources.mark(owner.source(), parameter.name(), "Argument");
       var input = target.inputs.get(name);
       if (previous != null || input == null) used(parameter.value().orElseThrow());
       if (previous != null) {
-        sources.finding(Code.TEMPLATE_ARGUMENT, Cause.DUPLICATE, "This call gives `" + name + "` twice.",
-            mark, sources.mark(owner.source(), previous, "First argument"));
+        sources.finding(
+            Code.TEMPLATE_ARGUMENT,
+            Cause.DUPLICATE,
+            "This call gives `" + name + "` twice.",
+            mark,
+            sources.mark(owner.source(), previous, "First argument"));
       } else if (input == null) {
-        sources.finding(Code.TEMPLATE_ARGUMENT, Cause.UNKNOWN_INPUT,
-            "`" + target.owner.name() + "` takes no input named `" + name + "`.", mark);
+        sources.finding(
+            Code.TEMPLATE_ARGUMENT,
+            Cause.UNKNOWN_INPUT,
+            "`" + target.owner.name() + "` takes no input named `" + name + "`.",
+            mark);
       } else {
         argument(block, target, input, parameter.value().orElseThrow());
       }
@@ -211,37 +276,61 @@ final class TemplateInputs {
     for (var input : target.inputs.values()) {
       String name = input.declaration.name().text();
       if (!given.containsKey(name) && input.declaration.value().isEmpty()) {
-        sources.finding(Code.TEMPLATE_ARGUMENT, Cause.MISSING,
-            "The instance `" + block.name().text() + "` is made from `" + target.owner.name()
-                + "` and needs `" + name + "`.",
-            sources.mark(owner.source(), call.name(), "Call"), target.declaration(input.declaration));
+        sources.finding(
+            Code.TEMPLATE_ARGUMENT,
+            Cause.MISSING,
+            "The instance `"
+                + block.name().text()
+                + "` is made from `"
+                + target.owner.name()
+                + "` and needs `"
+                + name
+                + "`.",
+            sources.mark(owner.source(), call.name(), "Call"),
+            target.declaration(input.declaration));
       }
     }
   }
 
+  /// Forward each constraint, or infer integer uses for individual coordinates.
   private void argument(Block block, TemplateInputs target, Input input, Value value) {
     if (value instanceof Placeholder placeholder) {
       for (var use : input.uses) require(placeholder, use);
-    } else if (value instanceof ListValue list && input.type == Type.POSITION
-        && list.items().size() == 3 && list.items().stream().anyMatch(Placeholder.class::isInstance)) {
+    } else if (value instanceof ListValue list
+        && input.type == Type.POSITION
+        && list.items().size() == 3
+        && list.items().stream().anyMatch(Placeholder.class::isInstance)) {
       for (var item : list.items()) {
         if (item instanceof Placeholder placeholder) {
           require(placeholder, new Field("coordinate", Kind.INTEGER), Type.INTEGER);
         } else if (!(item instanceof IntegerValue)) {
-          bad(input, value, block.name().text(), target.owner.name(), false, input.uses.getFirst());
+          bad(
+              input,
+              value,
+              block.name().text(),
+              target.owner.name(),
+              Supply.ARGUMENT,
+              input.uses.getFirst());
           return;
         }
       }
     } else {
-      check(input, value, block.name().text(), target.owner.name(), false);
+      check(input, value, block.name().text(), target.owner.name(), Supply.ARGUMENT);
     }
   }
 
-  private void check(Input input, Value value, String instance, String template, boolean defaultValue) {
+  /// Defaults and explicit arguments use different diagnostic codes.
+  private enum Supply {
+    DEFAULT,
+    ARGUMENT
+  }
+
+  /// Validate every field constraint, even after resolving an element reference.
+  private void check(Input input, Value value, String instance, String template, Supply supply) {
     boolean checkedElement = false;
     for (var use : input.uses) {
       if (!valid(use, value)) {
-        bad(input, value, instance, template, defaultValue, use);
+        bad(input, value, instance, template, supply, use);
         return;
       }
       if (value instanceof WordValue word) {
@@ -254,36 +343,62 @@ final class TemplateInputs {
     }
   }
 
+  /// Reuse ordinary literal checks for the field that requested this input.
   private boolean valid(Use use, Value value) {
     if (use.type() == Type.PROPERTY) {
-      return MemberChecks.propertyValue(owner.source(),
-          new Member(new Name(value.offset(), "property"), value), new ArrayList<>()).isPresent();
+      return MemberChecks.propertyValue(
+              owner.source(),
+              new Member(new Name(value.offset(), "property"), value),
+              new ArrayList<>())
+          .isPresent();
     }
     if (use.type() == Type.POSITION) return Shapes.position(value).isPresent();
     return binder.validLiteral(owner.source(), use.field(), value);
   }
 
+  /// A literal reference must be visible where it was written.
   void element(WordValue word) {
     String name = binder.localElement(word.text());
     if (!graph.visibleElement(owner.source(), name)) {
-      sources.named(Code.MEMBER_DEFAULT, Cause.UNKNOWN_ELEMENT, name,
+      sources.named(
+          Code.MEMBER_DEFAULT,
+          Cause.UNKNOWN_ELEMENT,
+          name,
           List.of(value(owner.source(), word, "Element")));
     }
   }
 
-  private void bad(Input input, Value value, String instance, String template, boolean defaultValue, Use use) {
+  /// Link the supplying value to the use that required a different shape.
+  private void bad(
+      Input input, Value value, String instance, String template, Supply supply, Use use) {
     String name = input.declaration.name().text();
     String expected = use.type().description;
-    if (!use.field().choices().isEmpty()) expected = "one of " + String.join(", ", use.field().choices());
-    if (defaultValue) {
-      sources.finding(Code.TEMPLATE_TYPE, Cause.INVALID_DEFAULT,
+    if (!use.field().choices().isEmpty())
+      expected = "one of " + String.join(", ", use.field().choices());
+    if (supply == Supply.DEFAULT) {
+      sources.finding(
+          Code.TEMPLATE_TYPE,
+          Cause.INVALID_DEFAULT,
           "The default for `" + name + "` in `" + template + "` must be " + expected + ".",
-          value(owner.source(), value, "Default"), use.origin());
+          value(owner.source(), value, "Default"),
+          use.origin());
     } else {
-      sources.finding(Code.TEMPLATE_VALUE, Cause.WRONG_TYPE,
-          "The instance `" + instance + "` gives `" + name + "` " + Type.describe(value)
-              + ", but `" + template + "` needs " + expected + ".",
-          value(owner.source(), value, "Argument"), use.origin());
+      sources.finding(
+          Code.TEMPLATE_VALUE,
+          Cause.WRONG_TYPE,
+          "The instance `"
+              + instance
+              + "` gives `"
+              + name
+              + "` "
+              + Type.describe(value)
+              + ", but `"
+              + template
+              + "` needs "
+              + expected
+              + ".",
+          value(owner.source(), value, "Argument"),
+          use.origin());
     }
   }
 }

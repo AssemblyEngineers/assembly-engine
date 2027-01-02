@@ -17,6 +17,7 @@ import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.SourceRange;
 import org.junit.jupiter.api.Test;
 
+/// Exercise the binding contract against written examples and exact source ranges.
 class TemplateBindingConformanceTest {
   private final TemplateFixtures fixtures = new TemplateFixtures();
 
@@ -33,8 +34,15 @@ class TemplateBindingConformanceTest {
 
   private static List<Object> inputs(BoundSite bound) {
     return Sites.of(bound).extensions().stream()
-        .map(element -> (Object) List.of(element.name(), element.kind(), element.members(),
-            element.texts(), element.defaults())).toList();
+        .map(element ->
+            (Object)
+                List.of(
+                    element.name(),
+                    element.kind(),
+                    element.members(),
+                    element.texts(),
+                    element.defaults()))
+        .toList();
   }
 
   @Test
@@ -43,19 +51,23 @@ class TemplateBindingConformanceTest {
       String definitions = name.equals("files") ? read("files/definitions") : "";
       String library = List.of("files", "scope").contains(name) ? read(name + "/library") : "";
       var result = fixtures.bind(read(name + "/written"), definitions, library);
-      assertEquals(inputs(bound(fixtures.bind(read(name + "/ordinary")))), inputs(bound(result)), name);
+      assertEquals(
+          inputs(bound(fixtures.bind(read(name + "/ordinary")))), inputs(bound(result)), name);
     }
   }
 
   @Test
   void aDowngradeCannotReplaceElementOrigins() {
     String design = "template amber = ink downgrade amber = warning";
-    String definitions = " ".repeat(100) + "template template ink { each = 2 } "
-        + "template downgrade warning { code = \"AE4090\" reason = \"example\" }";
+    String definitions =
+        " ".repeat(100)
+            + "template template ink { each = 2 } "
+            + "template downgrade warning { code = \"AE4090\" reason = \"example\" }";
     var inspection = fixtures.inspect(design, definitions, "");
     assertEquals(List.of(), inspection.findings());
-    assertEquals("main/wash.ae", inspection.elements().orElseThrow().getFirst()
-        .members().get("each").start().path());
+    assertEquals(
+        "main/wash.ae",
+        inspection.elements().orElseThrow().getFirst().members().get("each").start().path());
     var site = bound(fixtures.bind(design, definitions, ""));
     var file = site.files().get(2).parsed();
     var written = TemplateSources.block(file.source(), file.blocks().getLast());
@@ -65,62 +77,123 @@ class TemplateBindingConformanceTest {
 
   @Test
   void libraryCallsAndFilesResolveInTheirSupplyingScope() {
-    var result = fixtures.bind("template template ink { each = 1 }", "",
-        "template template std_wash = ink");
+    var result =
+        fixtures.bind("template template ink { each = 1 }", "", "template template std_wash = ink");
     assertEquals(List.of("AE2703"), refused(result).stream().map(f -> f.code().text()).toList());
-    String library = "template template std_ink(path) { each = 1 file = $path } "
-        + "template template std_wash(path = \"ink.json\") = std_ink(path = $path)";
+    String library =
+        "template template std_ink(path) { each = 1 file = $path } "
+            + "template template std_wash(path = \"ink.json\") = std_ink(path = $path)";
     var site = bound(fixtures.bind("template pale = std_wash", "", library));
-    assertEquals(".ae/libraries/" + "a".repeat(64) + "/data/ink.json",
-        ((Site.MemberValue.DataFileValue) Sites.of(site).extensions().getFirst().members().get("file")).path());
+    assertEquals(
+        ".ae/libraries/" + "a".repeat(64) + "/data/ink.json",
+        ((Site.MemberValue.DataFileValue)
+                Sites.of(site).extensions().getFirst().members().get("file"))
+            .path());
     refused(fixtures.bind("template pale = std_wash(path = \"ink.json\")", "", library));
   }
 
   @Test
   void localDefaultsAndForwardedLiteralsCannotCaptureCallerRows() {
-    for (String design : List.of(
-        "template pulse note(n = dawn_high) { count = 1 parent = $n }",
-        "template pulse note(n = dawn_high) { count = 1 parent = $n }\n"
-            + "chime dawn { pulse high { count = 1 } pulse low = note }",
-        "template pulse note(n) { count = 1 parent = $n }\n"
-            + "template pulse pair = note(n = dawn_high)")) {
+    for (String design :
+        List.of(
+            "template pulse note(n = dawn_high) { count = 1 parent = $n }",
+            "template pulse note(n = dawn_high) { count = 1 parent = $n }\n"
+                + "chime dawn { pulse high { count = 1 } pulse low = note }",
+            "template pulse note(n) { count = 1 parent = $n }\n"
+                + "template pulse pair = note(n = dawn_high)")) {
       var failures = refused(fixtures.bind(design));
       assertEquals(1, failures.size(), failures.toString());
       assertEquals("AE2520", failures.getFirst().code().text());
     }
-    check("template glint dot(n = blue) { echo = $n tone = $n } chime blue {}",
+    check(
+        "template glint dot(n = blue) { echo = $n tone = $n } chime blue {}",
         List.of("AE2701 invalid_default | 1 blue | 1 2 $n"));
   }
 
   @Test
   void unusedDefinitionsCheckNestedPathsAndLiteralRowsOnce() {
-    check("template chime band { pulse high { count = 1 } pulse high { count = 2 } }",
+    check(
+        "template chime band { pulse high { count = 1 } pulse high { count = 2 } }",
         List.of("AE2520 duplicate_name | 1 2 high"));
-    check("template pulse note { key = high count = 1 }",
-        List.of("AE2003 duplicate | 1 key"));
-    check("template chime band { marks = [{ count = 1 count = 2 }] }",
+    check("template pulse note { key = high count = 1 }", List.of("AE2003 duplicate | 1 key"));
+    check(
+        "template chime band { marks = [{ count = 1 count = 2 }] }",
         List.of("AE2003 duplicate | 1 2 count | 1 1 count"));
-    check("template chime band { marks = [{}] } chime dawn = band chime dusk = band",
+    check(
+        "template chime band { marks = [{}] } chime dawn = band chime dusk = band",
         List.of("AE2003 missing | 1 2 {"));
-    check("chime dawn { marks = [{ count = 1 each skip {} }] }",
+    check(
+        "chime dawn { marks = [{ count = 1 each skip {} }] }",
         List.of("AE2709 not_accepted | 1 each"));
   }
 
   @Test
   void onlyNestedChildrenInferAParent() {
-    check("template pulse note { count = 1 } "
-        + "chime dawn { pulse high = note pulse low { parent = dawn_high count = 2 } }", List.of());
-    check("template chime band { pulse high { count = 1 pulse low { parent = high count = 2 } } }",
+    check(
+        "template pulse note { count = 1 } "
+            + "chime dawn { pulse high = note pulse low { parent = dawn_high count = 2 } }",
+        List.of());
+    check(
+        "template chime band { pulse high { count = 1 pulse low { parent = high count = 2 } } }",
         List.of("AE2003 duplicate | 1 parent"));
+  }
+
+  @Test
+  void inheritedChildrenCollideInEitherOrderAndThroughAliases() {
+    String notes =
+        """
+        template pulse note { count = 1 pulse echo { count = 2 } }
+        template pulse alias = note
+        """;
+    for (String target : List.of("note", "alias")) {
+      for (String calls : List.of("", "\nchime dawn = pair chime dusk = pair")) {
+        String nested = "pulse high = " + target;
+        String sibling = "pulse high_echo { count = 3 }";
+        check(
+            notes + "template chime pair { " + sibling + " " + nested + " }" + calls,
+            List.of("AE2520 duplicate_name | 3 " + target + " | 3 high_echo"));
+        check(
+            notes + "template chime pair { " + nested + " " + sibling + " }" + calls,
+            List.of("AE2520 duplicate_name | 3 high_echo"));
+      }
+    }
+  }
+
+  @Test
+  void inheritedParentFieldsConflictOnlyWhereTheParentIsInferred() {
+    String notes =
+        """
+        template pulse note(related) { count = 1 parent = $related }
+        template pulse alias(x) = note(related = $x)
+        """;
+    for (String calls :
+        List.of("", "\nchime dawn = pair(x = dawn_high) chime dusk = pair(x = dusk_high)")) {
+      check(
+          notes
+              + "template chime pair(x) { pulse high { count = 1 pulse low = note(related = $x) } }"
+              + calls,
+          List.of("AE2003 duplicate | 3 note | 1 parent"));
+      check(
+          notes
+              + "template chime pair(x) { pulse high { count = 1 pulse low = alias(x = $x) } }"
+              + calls,
+          List.of("AE2003 duplicate | 3 alias | 1 parent"));
+    }
+    check(
+        notes + "chime dawn { pulse high { count = 1 } pulse low = alias(x = dawn_high) }",
+        List.of());
   }
 
   @Test
   void inheritedPathsAndLiteralNamesAreCheckedOnceAtTheDefinition() {
     for (String calls : List.of("", "\nchime dawn = band2 chime dusk = band2")) {
-      check("template chime band { pulse high { count = 1 } }\n"
-              + "template chime band2 = band { pulse high { count = 2 } }" + calls,
+      check(
+          "template chime band { pulse high { count = 1 } }\n"
+              + "template chime band2 = band { pulse high { count = 2 } }"
+              + calls,
           List.of("AE2520 duplicate_name | 2 high"));
-      check("template chime band2 { beats = [{ key = high count = 1 }, { key = high count = 2 }] }"
+      check(
+          "template chime band2 { beats = [{ key = high count = 1 }, { key = high count = 2 }] }"
               + calls,
           List.of("AE2520 duplicate_name | 1 2 high | 1 1 high"));
     }
@@ -128,41 +201,52 @@ class TemplateBindingConformanceTest {
 
   @Test
   void namedRowsInInputsAreRejectedAtEach() {
-    check("template template ink(n = { each first {} }) { each = $n }",
+    check(
+        "template template ink(n = { each first {} }) { each = $n }",
         List.of("AE2709 not_accepted | 1 1 each"));
-    check("template template ink(n) { each = $n }\ntemplate pale = ink(n = { each first {} })",
+    check(
+        "template template ink(n) { each = $n }\ntemplate pale = ink(n = { each first {} })",
         List.of("AE2709 not_accepted | 2 each"));
   }
 
   @Test
   void rejectedArgumentsStillUseTheirWrittenInputs() {
     String ink = "template template ink(n) { each = $n }\n";
-    check(ink + "template template wash(n) = ink(n = 1, n = $n)",
+    check(
+        ink + "template template wash(n) = ink(n = 1, n = $n)",
         List.of("AE2704 duplicate | 2 3 n | 2 2 n"));
-    check(ink + "template template wash(n) = ink(n = 1, other = $n)",
+    check(
+        ink + "template template wash(n) = ink(n = 1, other = $n)",
         List.of("AE2704 unknown_input | 2 other"));
-    check(ink + "template template wash(n) = ink(n = 1, other = { count = $n })",
+    check(
+        ink + "template template wash(n) = ink(n = 1, other = { count = $n })",
         List.of("AE2704 unknown_input | 2 other"));
   }
 
   @Test
   void failedCallsReserveNamesAndConsumeWrittenInputs() {
-    check("template template ink(n) = missing(n = $n)",
+    check(
+        "template template ink(n) = missing(n = $n)",
         List.of("AE2703 unknown_template | 1 missing"));
-    check("template pale = missing protection guard { allows = [pale] "
+    check(
+        "template pale = missing protection guard { allows = [pale] "
             + "box = { min = [0, 0, 0] max = [0, 0, 0] } }",
         List.of("AE2703 unknown_template | 1 missing"));
-    check("template template ink { each = 2 } owns ink { roles = [\"core:base\"] } "
+    check(
+        "template template ink { each = 2 } owns ink { roles = [\"core:base\"] } "
             + "downgrade ink { code = \"AE5007\" reason = \"example\" }",
         List.of("AE2005 duplicate_name | 1 1 ink | 1 2 ink | 1 3 ink"));
   }
 
   @Test
   void publicInspectionProjectsCrossFileValuesAndPreservesElementOrder() throws IOException {
-    var inspection = fixtures.inspect(read("files/written"), read("files/definitions"), read("files/library"));
+    var inspection =
+        fixtures.inspect(read("files/written"), read("files/definitions"), read("files/library"));
     assertEquals(List.of(), inspection.findings());
     var elements = inspection.elements().orElseThrow();
-    assertEquals(List.of("main.pale", "main.dark"), elements.stream().map(SiteCheck.BoundElement::name).toList());
+    assertEquals(
+        List.of("main.pale", "main.dark"),
+        elements.stream().map(SiteCheck.BoundElement::name).toList());
     assertEquals("main/wash.ae", elements.getFirst().members().get("template").start().path());
     var each = elements.getLast().members().get("each");
     assertEquals(".ae/libraries/" + "a".repeat(64) + "/design.ae", each.start().path());
@@ -171,7 +255,8 @@ class TemplateBindingConformanceTest {
 
   @Test
   void substitutionsCanFillCoordinatesAndWholePositionsWithoutChangingTheDefinition() {
-    String design = """
+    String design =
+        """
         template glint dot(at, height = 4) {
           box = { min = $at max = [5, $height, 6] }
           points = [$at, [5, $height, 6]]
@@ -187,13 +272,18 @@ class TemplateBindingConformanceTest {
     assertEquals(1, amber.get("box.max[1]").token().start().line());
     assertEquals(7, site.expansion().origins("blue").get("box.max[1]").token().start().line());
     assertEquals(List.of("amber"), site.expansion().names(amber.get("").token()));
-    assertEquals(List.of(design), site.files().stream().filter(file -> file.parsed().source().path().equals("main/design.ae"))
-        .map(file -> file.parsed().source().spelling(0, file.parsed().source().length())).toList());
+    assertEquals(
+        List.of(design),
+        site.files().stream()
+            .filter(file -> file.parsed().source().path().equals("main/design.ae"))
+            .map(file -> file.parsed().source().spelling(0, file.parsed().source().length()))
+            .toList());
   }
 
   @Test
   void aLiteralNameCannotCaptureOneFromAnInstance() {
-    String design = """
+    String design =
+        """
         template chime band { beats = [{ key = high count = 2 parent = outside }] }
         chime dawn = band {}
         """;
@@ -202,12 +292,14 @@ class TemplateBindingConformanceTest {
 
   @Test
   void declarationCollisionsHaveOnePrimaryAndAllRelatedNames() {
-    check("""
+    check(
+        """
         template template ink { each = 1 }
         template pale = ink
         template pale = ink
         template pale { each = 3 }
-        """, List.of("AE2005 duplicate_name | 2 pale | 3 pale | 4 pale"));
+        """,
+        List.of("AE2005 duplicate_name | 2 pale | 3 pale | 4 pale"));
   }
 
   @Test
@@ -223,20 +315,28 @@ class TemplateBindingConformanceTest {
     assertFalse(dawn.containsKey("beats[0].parent"));
     assertEquals(range(7, 3, 8), dawn.get("beats[1].parent").token());
     assertEquals("Row", dawn.get("beats[1].pitch").origins().getFirst().label());
-    assertEquals(List.of("dawn_high_echo", "dusk_high_echo"),
+    assertEquals(
+        List.of("dawn_high_echo", "dusk_high_echo"),
         site.expansion().names(dawn.get("beats[1]").token()));
-    assertTrue(dawn.get("beats[1].count").origins().stream()
-        .map(origin -> origin.range().start().line()).toList().containsAll(List.of(17, 10, 6, 1, 7)));
+    assertTrue(
+        dawn.get("beats[1].count").origins().stream()
+            .map(origin -> origin.range().start().line())
+            .toList()
+            .containsAll(List.of(17, 10, 6, 1, 7)));
   }
 
   @Test
   void forwardingKeepsTheValueAndTheCallsAcrossFiles() throws IOException {
-    var site = bound(fixtures.bind(read("files/written"), read("files/definitions"), read("files/library")));
+    var site =
+        bound(
+            fixtures.bind(read("files/written"), read("files/definitions"), read("files/library")));
     var pale = site.expansion().origins("pale").get("each");
     assertEquals(range(1, 26, 27), pale.token());
-    assertEquals(List.of("main/design.ae", "main/wash.ae", ".ae/libraries/" + "a".repeat(64) + "/design.ae"),
+    assertEquals(
+        List.of("main/design.ae", "main/wash.ae", ".ae/libraries/" + "a".repeat(64) + "/design.ae"),
         pale.origins().stream().map(mark -> mark.range().start().path()).distinct().toList());
-    assertEquals(".ae/libraries/" + "a".repeat(64) + "/design.ae",
+    assertEquals(
+        ".ae/libraries/" + "a".repeat(64) + "/design.ae",
         site.expansion().origins("dark").get("each").token().start().path());
   }
 
@@ -244,14 +344,19 @@ class TemplateBindingConformanceTest {
   void libraryLiteralsAndDefaultsCannotCaptureCallerNames() throws IOException {
     String library = read("scope/library");
     String design = read("scope/written");
-    for (String changed : List.of(
-        library.replace("(target)", "").replace("$target", "blue")
-            .replace("(name)", "").replace("(target = $name)", ""),
-        library.replace("(target)", "(target = blue)"))) {
+    for (String changed :
+        List.of(
+            library
+                .replace("(target)", "")
+                .replace("$target", "blue")
+                .replace("(name)", "")
+                .replace("(target = $name)", ""),
+            library.replace("(target)", "(target = blue)"))) {
       String calls = changed.contains("$target") ? design : design.replace("(name = blue)", "");
       var findings = refused(fixtures.bind(calls, "", changed));
       assertEquals(1, findings.size(), findings.toString());
-      assertTrue(((Place.Position) findings.getFirst().place()).path().startsWith(".ae/libraries/"));
+      assertTrue(
+          ((Place.Position) findings.getFirst().place()).path().startsWith(".ae/libraries/"));
     }
   }
 
@@ -264,8 +369,11 @@ class TemplateBindingConformanceTest {
     var findings = read("diagnostics/findings").lines().toList();
     for (int i = 0; i < lines.size(); i++) {
       String line = String.valueOf(i + 1);
-      check("\n".repeat(i) + lines.get(i),
-          findings.stream().filter(finding -> finding.split(" \\| ")[1].startsWith(line + " ")).toList());
+      check(
+          "\n".repeat(i) + lines.get(i),
+          findings.stream()
+              .filter(finding -> finding.split(" \\| ", 3)[1].startsWith(line + " "))
+              .toList());
     }
     check(read("named/elements/written"), List.of("AE2709 not_accepted | 4 each"));
     check(read("named/repeatable/written"), read("named/repeatable/findings").lines().toList());
@@ -281,11 +389,13 @@ class TemplateBindingConformanceTest {
   }
 
   static void checkFindings(String source, Outcome<?> result, List<String> expected) {
-    var actual = refused(result).stream().sorted(Comparator.comparingInt(
-        finding -> ((Place.Position) finding.place()).line())).toList();
+    var actual =
+        refused(result).stream()
+            .sorted(Comparator.comparingInt(finding -> ((Place.Position) finding.place()).line()))
+            .toList();
     assertEquals(expected.size(), actual.size(), source + actual);
     for (int i = 0; i < expected.size(); i++) {
-      String[] sites = expected.get(i).split(" \\| ");
+      String[] sites = expected.get(i).split(" \\| ", -1);
       var finding = actual.get(i);
       assertEquals(sites[0], finding.code().text() + " " + finding.cause().text(), source);
       var ranges = new ArrayList<SourceRange>();
@@ -307,8 +417,8 @@ class TemplateBindingConformanceTest {
       int start = text.indexOf('{', text.indexOf('{') + 1) + 1;
       return range(line, start, start + 1);
     }
-    var match = Pattern.compile("(?<![a-z_0-9$])" + Pattern.quote(token)
-        + "(?![a-z_0-9])").matcher(text);
+    var match =
+        Pattern.compile("(?<![a-z_0-9$])" + Pattern.quote(token) + "(?![a-z_0-9])").matcher(text);
     for (int i = 0; i < occurrence; i++) {
       assertTrue(match.find(), spec);
       at = match.start();
@@ -317,7 +427,8 @@ class TemplateBindingConformanceTest {
   }
 
   static SourceRange range(int line, int start, int end) {
-    return new SourceRange(new Place.Position("main/design.ae", line, start),
+    return new SourceRange(
+        new Place.Position("main/design.ae", line, start),
         new Place.Position("main/design.ae", line, end));
   }
 }

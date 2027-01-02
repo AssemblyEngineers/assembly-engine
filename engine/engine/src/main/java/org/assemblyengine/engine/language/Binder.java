@@ -199,7 +199,8 @@ public final class Binder {
 
     Optional<Parsed> site = files.stream().filter(Binder::isSiteFile).findFirst();
     site.ifPresentOrElse(binder::siteFile, binder::missingSiteFile);
-    binder.expand(files.stream().filter(file -> !isSiteFile(file)).toList(), TemplateBudget.COMPILE_LIMIT);
+    binder.expand(
+        files.stream().filter(file -> !isSiteFile(file)).toList(), TemplateBudget.COMPILE_LIMIT);
 
     for (Parsed file : files) {
       bound.add(isSiteFile(file) ? new BoundFile(file, List.of()) : binder.designFile(file));
@@ -247,8 +248,12 @@ public final class Binder {
     }
     if (!hasWorld) binder.missingHeader("world.ae");
     if (binder.siteMembers.equals(Members.NONE)) binder.missingHeader(assembly);
-    binder.expand(files.stream().filter(file -> !file.source().path().equals("world.ae")
-        && !file.source().path().equals(assembly)).toList(), limit);
+    binder.expand(
+        files.stream()
+            .filter(file ->
+                !file.source().path().equals("world.ae") && !file.source().path().equals(assembly))
+            .toList(),
+        limit);
     for (Parsed file : files) {
       String path = file.source().path();
       boolean header = path.equals("world.ae") || path.equals(assembly);
@@ -257,8 +262,11 @@ public final class Binder {
     return binder.finish(bound);
   }
 
+  /// Ordinary designs bypass template validation and allocation.
   private void expand(List<Parsed> designs, int limit) {
-    if (designs.stream().flatMap(file -> file.blocks().stream()).noneMatch(TemplateExpansion::needed)) {
+    if (designs.stream()
+        .flatMap(file -> file.blocks().stream())
+        .noneMatch(TemplateExpansion::needed)) {
       return;
     }
     expansion = new TemplateExpansion(designs, this, limit);
@@ -409,14 +417,19 @@ public final class Binder {
         component = registering.getFirst();
         var fields = declared(component, type);
         var expanded =
-            NestedRows.expand(source, block, kinds.nestedBlocks(component, type), fields, findings, sources);
-        sources.index(expanded.block(), true);
+            NestedRows.expand(
+                source, block, kinds.nestedBlocks(component, type), fields, findings, sources);
+        sources.index(expanded.block(), ExpansionIndex.Namespace.ELEMENT);
         Members members = extensionMembers(source, expanded.block(), fields);
         blocks.add(
             new BoundFile.Classified.Extension(
                 expanded.block(), type, component, members, expanded.sources()));
       } else {
-        sources.index(block, kind != BuiltIn.OWNS && kind != BuiltIn.DOWNGRADE);
+        sources.index(
+            block,
+            kind == BuiltIn.OWNS || kind == BuiltIn.DOWNGRADE
+                ? ExpansionIndex.Namespace.ANCILLARY
+                : ExpansionIndex.Namespace.ELEMENT);
         Members members = checkMembers(source, block.body(), kind.fields(), block.type().offset());
         blocks.add(new BoundFile.Classified.Kernel(block, kind, members));
       }
@@ -716,8 +729,14 @@ public final class Binder {
       case ELEMENT, ELEMENTS -> checkElement(source, field, member);
       case SLOT -> taken(MemberChecks.name(source, member, Site.MemberValue.SlotValue::new));
       case NAME -> taken(MemberChecks.name(source, member, Site.MemberValue.NameValue::new));
-      case DATA_FILE -> taken(MemberChecks.dataFile(sources.supplying(source, member.value()), member, kinds, dataFile));
-      case KIT_DATA_FILE -> taken(MemberChecks.kitFile(sources.supplying(source, member.value()), member, kinds, dataFile));
+      case DATA_FILE ->
+          taken(
+              MemberChecks.dataFile(
+                  sources.supplying(source, member.value()), member, kinds, dataFile));
+      case KIT_DATA_FILE ->
+          taken(
+              MemberChecks.kitFile(
+                  sources.supplying(source, member.value()), member, kinds, dataFile));
       case SOLVED_DATA_FILE -> {
         findings.add(
             new Finding.Named(
@@ -936,13 +955,14 @@ public final class Binder {
     });
   }
 
-  /// Checks every `allows` value of a protection that is a list, once every element of the design
-  /// files is known. A name that no element has would let nothing through while reading as if it
-  /// did, which is also what an element deleted from under its protection leaves behind.
+  /// Avoid a second unknown-name finding when a declared element failed to expand.
   private boolean failedElement(String name) {
     return expansion != null && expansion.failedElement(name);
   }
 
+  /// Checks every `allows` value of a protection that is a list, once every element of the design
+  /// files is known. A name that no element has would let nothing through while reading as if it
+  /// did, which is also what an element deleted from under its protection leaves behind.
   private void allowances() {
     for (FileBlock held : protections) {
       for (Member member : Shapes.members(held.block().body())) {
@@ -1041,7 +1061,8 @@ public final class Binder {
       SourceText source = downgrade.source();
       Block block = downgrade.block();
       String element = block.name().text();
-      boolean known = elements.contains(element) || failedElement(element) || ofDeletedElement(block);
+      boolean known =
+          elements.contains(element) || failedElement(element) || ofDeletedElement(block);
       if (!known) {
         Place place = Positions.at(source, block.name().offset());
         findings.add(new Finding.Named(Code.DOWNGRADE, Cause.UNKNOWN_ELEMENT, place, element));

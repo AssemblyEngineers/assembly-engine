@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.core.SourceRange;
 
@@ -14,7 +15,10 @@ public final class ExpansionIndex {
   private final Map<SourceRange, List<String>> instances;
   private final Map<SourceRange, Map<String, SourceChain>> blocks;
 
-  ExpansionIndex(Map<String, Map<String, SourceChain>> elements, Map<SourceRange, List<String>> instances,
+  /// The builder freezes the individual paths and names before publishing the index.
+  ExpansionIndex(
+      Map<String, Map<String, SourceChain>> elements,
+      Map<SourceRange, List<String>> instances,
       Map<SourceRange, Map<String, SourceChain>> blocks) {
     this.elements = Map.copyOf(elements);
     this.instances = Map.copyOf(instances);
@@ -31,21 +35,23 @@ public final class ExpansionIndex {
     return blocks.getOrDefault(written, Map.of());
   }
 
-  /// The names produced by a written instance or nested block, in binding order.
-  /// The key can be the complete block or its name token.
+  /// The names produced by a written instance or nested block, in binding order. The key can be the
+  /// complete block or its name token.
   public List<String> names(SourceRange written) {
     return instances.getOrDefault(written, List.of());
   }
 
+  /// Collect both directions in binding order before publishing immutable lookups.
   static final class Builder {
     private final Map<String, Map<String, SourceChain>> elements = new LinkedHashMap<>();
     private final Map<SourceRange, List<String>> instances = new LinkedHashMap<>();
     private final Map<SourceRange, Map<String, SourceChain>> blocks = new LinkedHashMap<>();
 
-    void add(String element, Map<String, SourceChain> paths, boolean unique) {
+    /// Only elements own a unique name. Every block has a written range.
+    void add(String element, Map<String, SourceChain> paths, Namespace namespace) {
       var immutable = Collections.unmodifiableMap(new LinkedHashMap<>(paths));
-      blocks.put(paths.get("").token(), immutable);
-      if (unique) elements.put(element, immutable);
+      blocks.put(Objects.requireNonNull(paths.get("")).token(), immutable);
+      if (namespace == Namespace.ELEMENT) elements.put(element, immutable);
     }
 
     void name(SourceRange written, String name) {
@@ -56,5 +62,11 @@ public final class ExpansionIndex {
       instances.replaceAll((_, names) -> List.copyOf(names));
       return new ExpansionIndex(elements, instances, blocks);
     }
+  }
+
+  /// Ancillary blocks may share a name with an element.
+  enum Namespace {
+    ELEMENT,
+    ANCILLARY
   }
 }

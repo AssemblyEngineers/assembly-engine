@@ -38,7 +38,9 @@ final class ScopedDesign {
     this(scope, source, findings, new TemplateSources(findings));
   }
 
-  ScopedDesign(ElementScope scope, SourceText source, List<Finding> findings, TemplateSources sources) {
+  /// Retain the source of each value when applying the assembly scope.
+  ScopedDesign(
+      ElementScope scope, SourceText source, List<Finding> findings, TemplateSources sources) {
     this.scope = scope;
     this.source = source;
     this.findings = findings;
@@ -73,8 +75,10 @@ final class ScopedDesign {
       String local = local(name.text(), name.offset(), position);
       name = sources.copy(name, new Name(name.offset(), local));
     }
-    return sources.copy(written, new Block(
-        written.type(), name, record(written.body(), fields, fields, nested), written.end()));
+    return sources.copy(
+        written,
+        new Block(
+            written.type(), name, record(written.body(), fields, fields, nested), written.end()));
   }
 
   /// Walk by the declaration, retaining comments and positions for extension member digests.
@@ -98,11 +102,13 @@ final class ScopedDesign {
                 .findFirst();
         if (row.isPresent()) {
           entries.add(
-              sources.copy(child, new Block(
-                  child.type(),
-                  child.name(),
-                  record(child.body(), row.orElseThrow().fields(), outer, nested),
-                  child.end())));
+              sources.copy(
+                  child,
+                  new Block(
+                      child.type(),
+                      child.name(),
+                      record(child.body(), row.orElseThrow().fields(), outer, nested),
+                      child.end())));
           continue;
         }
       }
@@ -138,7 +144,8 @@ final class ScopedDesign {
   /// Keep bare words and opaque strings unchanged.
   private WordValue word(WordValue word, Position position) {
     if (!word.text().contains(".")) return word;
-    return sources.copy(word, new WordValue(word.offset(), local(word.text(), word.offset(), position)));
+    return sources.copy(
+        word, new WordValue(word.offset(), local(word.text(), word.offset(), position)));
   }
 
   /// A foreign qualifier or a dotted local name fails at the written token.

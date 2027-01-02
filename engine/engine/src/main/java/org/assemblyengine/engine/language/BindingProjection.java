@@ -53,8 +53,11 @@ final class BindingProjection {
     return members(source, block, ends, Map.of());
   }
 
+  /// Project bound members with their supplying file's token ranges.
   static Map<String, EditorResult.Value> members(
-      SourceText source, BoundFile.Classified block, Map<Integer, Integer> ends,
+      SourceText source,
+      BoundFile.Classified block,
+      Map<Integer, Integer> ends,
       Map<String, SourceChain> expanded) {
     var result = new LinkedHashMap<String, EditorResult.Value>();
     for (Syntax.Member member : Shapes.members(block.block().body())) {
@@ -69,7 +72,10 @@ final class BindingProjection {
         var projected = value(accepted.value(), syntax);
         var chain = expanded.get(name);
         if (chain != null) {
-          result.put(name, new EditorResult.Value(projected, chain.token().start(), chain.token().end(), origins));
+          result.put(
+              name,
+              new EditorResult.Value(
+                  projected, chain.token().start(), chain.token().end(), origins));
         } else {
           result.put(name, written(source, syntax, ends, projected, origins));
         }
@@ -78,15 +84,26 @@ final class BindingProjection {
     return Map.copyOf(result);
   }
 
-  private static EditorResult.Value written(SourceText source, Syntax.Value syntax,
-      Map<Integer, Integer> ends, JsonValue projected, List<RowSource> origins) {
+  /// Use the original value token when a substitution crossed a file boundary.
+  private static EditorResult.Value written(
+      SourceText source,
+      Syntax.Value syntax,
+      Map<Integer, Integer> ends,
+      JsonValue projected,
+      List<RowSource> origins) {
     if (origins.isEmpty()) {
-      return new EditorResult.Value(projected, position(source, syntax.offset()),
+      return new EditorResult.Value(
+          projected,
+          position(source, syntax.offset()),
           position(source, Objects.requireNonNull(ends.get(syntax.offset()))));
     }
-    var end = origins.stream().map(RowSource::end)
-        .max(Comparator.comparingInt(Place.Position::line).thenComparingInt(Place.Position::column))
-        .orElseThrow();
+    var end =
+        origins.stream()
+            .map(RowSource::end)
+            .max(
+                Comparator.comparingInt(Place.Position::line)
+                    .thenComparingInt(Place.Position::column))
+            .orElseThrow();
     return new EditorResult.Value(projected, origins.getFirst().block(), end, origins);
   }
 
