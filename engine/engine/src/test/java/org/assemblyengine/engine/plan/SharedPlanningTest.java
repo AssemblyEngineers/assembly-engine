@@ -1417,11 +1417,7 @@ class SharedPlanningTest {
     var manifest = Files.readAllBytes(marker.resolveSibling("manifest.json"));
     write(path, "{}");
     var world = WorldLayout.discoverForSettlement(root);
-    if (path.equals(PlanPaths.SHARED_PENDING)) {
-      assertInstanceOf(Outcome.Refused.class, Engine.settle(world, "missing.json"));
-    } else {
-      assertThrows(EngineIoException.class, () -> Engine.settle(world, "missing.json"));
-    }
+    assertInstanceOf(Outcome.Refused.class, Engine.settle(world, "missing.json"));
     assertArrayEquals(decision, Files.readAllBytes(marker));
     assertArrayEquals(manifest, Files.readAllBytes(marker.resolveSibling("manifest.json")));
     assertEquals("{}", Files.readString(root.resolve(path)));
@@ -2882,7 +2878,7 @@ class SharedPlanningTest {
         changed.put(field, new JsonString(field.equals("server") ? "other" : BUILD));
       }
       Files.write(file, CanonicalJson.write(new JsonObject(changed)));
-      assertThrows(EngineIoException.class, () -> Engine.settle(acting, "servers.json"));
+      assertInstanceOf(Outcome.Refused.class, Engine.settle(acting, "servers.json"));
       assertTrue(Files.exists(marker));
       assertFalse(Files.exists(marker.resolveSibling("manifest.json")));
       assertEquals(List.of("POST /v1/transactions Bearer test"), mod.requests());
@@ -2897,7 +2893,7 @@ class SharedPlanningTest {
     var receipt = Planner.prepareSharedWrite(acting, id, OptionalInt.empty(), target());
     var directory = root.resolve(new ReceiptStore(acting).directory()).resolve(receipt.id());
     Files.writeString(directory.resolve(name), "{}");
-    assertThrows(EngineIoException.class, () -> Engine.settle(acting, "absent.json"));
+    assertInstanceOf(Outcome.Refused.class, Engine.settle(acting, "absent.json"));
     assertFalse(Files.exists(root.resolve(IndexReader.directory(acting)).resolve("manifest.json")));
     assertTrue(PendingOperation.preflight(acting).isPresent());
   }
@@ -2915,7 +2911,12 @@ class SharedPlanningTest {
     var manifest = Files.readAllBytes(marker.resolveSibling("manifest.json"));
     var head = marker.resolveSibling("heads/" + ReceiptStore.idOf(3) + ".json");
     Files.writeString(head, "{}");
-    assertThrows(EngineIoException.class, () -> Engine.settle(world, "absent.json"));
+    var refusal = (Outcome.Refused<?>) Engine.settle(world, "absent.json");
+    var finding = refusal.findings().getFirst();
+    assertEquals("AE4407", finding.code().text());
+    assertEquals(new Place.WholeFile(SiteDirectory.relative(root, head)), finding.place());
+    assertTrue(finding.message().contains("history head differs from checked evidence"));
+    assertTrue(finding.message().contains("ae world settle"));
     assertArrayEquals(manifest, Files.readAllBytes(marker.resolveSibling("manifest.json")));
     assertEquals("{}", Files.readString(head));
     assertFalse(Files.exists(marker));

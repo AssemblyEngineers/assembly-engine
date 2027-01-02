@@ -236,12 +236,26 @@ public final class IndexFiles {
   public record SharedRecovery(boolean hadWork, Optional<StoredReceipt> unfinished) {}
 
   /// A broken decision or inconsistent evidence must stay pending for inspection.
-  private static final class Refusal extends IOException {
+  public static final class Refusal extends IOException {
     private static final long serialVersionUID = 1L;
+    private final String path;
+    private final String reason;
 
     private Refusal(String path, String reason) {
       super(
           "AE4407 " + path + " " + reason + " After correcting the problem, run ae world settle.");
+      this.path = path;
+      this.reason = reason;
+    }
+
+    /// The evidence that failed its check, relative to the world.
+    public String path() {
+      return path;
+    }
+
+    /// The diagnosis without the command's retry instruction.
+    public String reason() {
+      return reason;
     }
   }
 
@@ -922,11 +936,11 @@ public final class IndexFiles {
     WorldView.checkManagedParent(site, target);
     var file = Files.notExists(staged, LinkOption.NOFOLLOW_LINKS) ? target : staged;
     if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-      throw new Refusal(path, "Missing staged or installed bytes.");
+      throw new Refusal(index + "/" + path, "Missing staged or installed bytes.");
     }
     var bytes = Files.readAllBytes(file);
     if (!Fingerprint.of(bytes).text().equals(put.fingerprint())) {
-      throw new Refusal(path, "Pending fingerprint differs.");
+      throw new Refusal(index + "/" + path, "Pending fingerprint differs.");
     }
     return bytes;
   }

@@ -143,6 +143,16 @@ class WorldAssemblyChangeConformanceTest {
     Files.delete(world.resolve("bay/doorway.ae"));
     PendingSolveSite.installSnapshot(world.resolve(".ae-world"));
     checkActivationPrefixes(world, work);
+    var head = ".ae-world/ownership/heads/r-000000000001.json";
+    Files.writeString(world.resolve(head), "{}");
+    var before = CaseFiles.read(world);
+    var refusal = CaseFiles.run(List.of("--json", "world", "settle"), world);
+    assertEquals(1, refusal.status(), refusal::printed);
+    assertTrue(refusal.printed().contains("\"code\":\"AE4407\""), refusal::printed);
+    assertTrue(refusal.printed().contains("\"path\":\"" + head + "\""), refusal::printed);
+    assertTrue(refusal.printed().contains("history head differs from checked evidence"));
+    assertTrue(refusal.printed().contains("ae world settle"));
+    CaseFiles.assertSameFiles(before, CaseFiles.read(world));
   }
 
   private void checkActivationPrefixes(Path world, Path work) throws IOException {

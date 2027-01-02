@@ -227,7 +227,12 @@ public final class HistoryInventory {
       var file = world.root().resolve(directory).resolve(head.path());
       var bytes =
           i == history.heads().size() - 1 && appended != null ? appended : HistoryReads.read(file);
-      head.verify(bytes, listed.get(i).fingerprint());
+      try {
+        head.verify(bytes, listed.get(i).fingerprint());
+      } catch (Refusal invalid) {
+        // Head paths are relative to ownership on disk, but findings are relative to the world.
+        throw ClaimHistory.refusal(directory + "/" + head.path(), invalid.reason());
+      }
     }
   }
 
