@@ -7,6 +7,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.function.Function;
 import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.extension.api.Element;
 import org.assemblyengine.extension.api.Offers;
@@ -40,6 +41,7 @@ final class Guarded implements InvocationHandler {
   private final String text;
   private final @Nullable String offer;
 
+  /// Keep the public dispatch type and, for an offered implementation, its attribution.
   private Guarded(Class<?> type, Object target, String text, @Nullable String offer) {
     this.type = type;
     this.target = target;
@@ -102,26 +104,38 @@ final class Guarded implements InvocationHandler {
 
   /// Keep a downstream provider's attribution when an offer calls another offer.
   private Object callProvider(Method method, Object[] args, String attribution) throws Throwable {
-    var handle = providerMethod(method);
-    try {
-      return exposed(handle.invokeWithArguments(exposedAll(args)));
-    } catch (RuntimeException failure) {
-      if (failure instanceof EngineFault fault && fault.invariant().equals("socket-provider")) {
-        throw fault;
-      }
-      throw new EngineFault("socket-provider", attribution, failure);
+    var handle = providerMethod(method, attribution);
+    return exposed(handle.invokeWithArguments(exposedAll(args)));
+  }
+
+  /// The handler always throws. Preserve a fault already attributed to a downstream provider.
+  private static Object providerFailed(String attribution, RuntimeException failure) {
+    if (failure instanceof EngineFault fault && fault.invariant().equals("socket-provider")) {
+      throw fault;
     }
+    throw new EngineFault("socket-provider", attribution, failure);
   }
 
   /// Resolve through the public socket type. A proxy may give a method declared on an inaccessible
   /// parent interface, even though the socket itself exposes that method to every caller.
-  private MethodHandle providerMethod(Method method) {
+  private MethodHandle providerMethod(Method method, String attribution) {
     var signature = MethodType.methodType(method.getReturnType(), method.getParameterTypes());
     try {
-      return MethodHandles.publicLookup()
-          .findVirtual(type, method.getName(), signature)
-          .asFixedArity()
-          .bindTo(target);
+      var handle =
+          MethodHandles.publicLookup()
+              .findVirtual(type, method.getName(), signature)
+              .asFixedArity()
+              .bindTo(target);
+      // Attribute only exceptions from the implementation, outside argument and result conversion.
+      Function<RuntimeException, Object> failureHandler =
+          failure -> providerFailed(attribution, failure);
+      var handler =
+          MethodHandles.publicLookup()
+              .findVirtual(
+                  Function.class, "apply", MethodType.methodType(Object.class, Object.class))
+              .bindTo(failureHandler)
+              .asType(MethodType.methodType(method.getReturnType(), RuntimeException.class));
+      return MethodHandles.catchException(handle, RuntimeException.class, handler);
     } catch (NoSuchMethodException | IllegalAccessException failure) {
       throw new EngineFault("guarded-accessible", method.toString(), failure);
     }
