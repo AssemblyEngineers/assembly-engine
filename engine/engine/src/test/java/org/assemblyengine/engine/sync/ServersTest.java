@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
@@ -63,7 +64,7 @@ class ServersTest {
       file.append("{\"key\":\"k\",\"port\":")
           .append(i + 1)
           .append(",\"sandbox\":false,")
-          .append(listing(site.toString()))
+          .append(listing(JsonPaths.inString(site.toString())))
           .append('}');
     }
     write("machine-servers.json", file.append('}').toString());
@@ -285,7 +286,10 @@ class ServersTest {
     write(
         "machine-servers.json",
         listed(
-            "main", other.toString(), site.getParent().toString(), site.resolve("sub").toString()));
+            "main",
+            JsonPaths.inString(other.toString()),
+            JsonPaths.inString(site.getParent().toString()),
+            JsonPaths.inString(site.resolve("sub").toString())));
 
     var refused =
         assertInstanceOf(
@@ -304,7 +308,7 @@ class ServersTest {
   @Test
   void lookupComparesTheListedSiteAsAnAbsoluteNormalizedPath() throws IOException {
     String spelled = site.getParent() + "/./" + site.getFileName() + "/sub/..//";
-    write("machine-servers.json", listed("main", "/nowhere", spelled));
+    write("machine-servers.json", listed("main", "/nowhere", JsonPaths.inString(spelled)));
 
     String servers = site.resolve("machine-servers.json").toString();
 
@@ -316,7 +320,7 @@ class ServersTest {
   @Test
   void lookupTakesARelativeSiteDirectoryAsTheAbsolutePathItNames() throws IOException {
     Path here = Path.of("").toAbsolutePath();
-    write("machine-servers.json", listed("main", here.toString()));
+    write("machine-servers.json", listed("main", JsonPaths.inString(here.toString())));
     String servers = site.resolve("machine-servers.json").toString();
 
     assertInstanceOf(Outcome.Done.class, ServersFile.find(Path.of(""), servers, "main"));
@@ -326,7 +330,7 @@ class ServersTest {
   void lookupDoesNotResolveASymbolicLinkInTheListedSite() throws IOException {
     Path real = Files.createDirectory(site.resolve("real"));
     Path link = Files.createSymbolicLink(site.resolve("link"), real);
-    write("machine-servers.json", listed("main", link.toString()));
+    write("machine-servers.json", listed("main", JsonPaths.inString(link.toString())));
 
     String servers = site.resolve("machine-servers.json").toString();
 
@@ -346,7 +350,8 @@ class ServersTest {
     write("machine-servers.json", listed("main", "/a\\u0000b"));
     assertInstanceOf(Outcome.Refused.class, ServersFile.find(site, "machine-servers.json", "main"));
 
-    write("machine-servers.json", listed("main", "/a\\u0000b", site.toString()));
+    write(
+        "machine-servers.json", listed("main", "/a\\u0000b", JsonPaths.inString(site.toString())));
     assertInstanceOf(Outcome.Done.class, ServersFile.find(site, "machine-servers.json", "main"));
   }
 

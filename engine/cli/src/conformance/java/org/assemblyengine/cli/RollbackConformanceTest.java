@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.apply.ScriptedMod.ReplyPolicy;
@@ -185,7 +186,7 @@ class RollbackConformanceTest {
           run,
           text ->
               WorldRollbackEvidence.output(directory, end, text)
-                  .replace("{site}", work.toString())
+                  .replace("{site}", JsonPaths.inString(work.toString()))
                   .replace("{version}", ToolVersion.current()));
       assertEquals(
           requests(directory, "sandbox.requests.txt").stream().map(plan::output).toList(),
@@ -232,7 +233,7 @@ class RollbackConformanceTest {
         }
       }
     }
-    String servers = SERVERS.replace("{site}", work.toString());
+    String servers = SERVERS.replace("{site}", JsonPaths.inString(work.toString()));
     for (Map.Entry<String, String> port : ports.entrySet()) {
       servers = servers.replace(port.getKey(), port.getValue());
     }

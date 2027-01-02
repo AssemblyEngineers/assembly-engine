@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.core.Outcome;
@@ -81,7 +82,7 @@ class StoredBiomesConformanceTest {
                         "{\"main\": {\"key\": \"c3RvcmUta2V5LWZvci1maXh0dXJlcw==\", \"port\": "
                             + server.port()
                             + ", \"sandbox\": false, \"sites\": [\""
-                            + site
+                            + JsonPaths.inString(site.toString())
                             + "\"]}}",
                         StandardCharsets.UTF_8);
                     var store = new SnapshotStore(site);

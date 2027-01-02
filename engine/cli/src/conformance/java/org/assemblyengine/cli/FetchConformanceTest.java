@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -50,7 +51,7 @@ class FetchConformanceTest {
               "{closed}",
               Integer.toString(closed.port()),
               "{site}",
-              work.toString(),
+              JsonPaths.inString(work.toString()),
               "{version}",
               ToolVersion.current());
       Map<String, byte[]> expectedFiles =

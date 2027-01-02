@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.command.ServerInfo;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.store.StreamingMod;
@@ -38,7 +39,7 @@ class ServerInfoReaderTest {
               + "\", \"port\": "
               + mod.port()
               + ", \"sandbox\": false, \"sites\": [\""
-              + site
+              + JsonPaths.inString(site.toString())
               + "\"]}}",
           StandardCharsets.UTF_8);
       List<String> before = listing();

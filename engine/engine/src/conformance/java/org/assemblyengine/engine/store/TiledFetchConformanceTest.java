@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.engine.command.TileFetch;
@@ -430,7 +431,7 @@ class TiledFetchConformanceTest {
         + "\", \"port\": "
         + mod.port()
         + ", \"sandbox\": false, \"sites\": [\""
-        + listed
+        + JsonPaths.inString(listed)
         + "\"]}}";
   }
 

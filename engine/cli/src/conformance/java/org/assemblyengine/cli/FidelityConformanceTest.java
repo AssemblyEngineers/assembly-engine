@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.WorldLayout;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -214,7 +215,7 @@ class FidelityConformanceTest {
     WorldPlanCases.check(layout, history.original(), CaseFiles.read(work));
     String servers =
         SERVERS
-            .replace("{site}", work.toString())
+            .replace("{site}", JsonPaths.inString(work.toString()))
             .replace("{sandbox}", Integer.toString(mods.port("sandbox")))
             .replace("{live}", Integer.toString(mods.port("live")));
     Files.writeString(work.resolve("servers.json"), servers, StandardCharsets.UTF_8);
