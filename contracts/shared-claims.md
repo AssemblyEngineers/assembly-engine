@@ -1138,6 +1138,21 @@ rollback of the same apply is refused.
 
 ## Drift acceptance
 
+Use `ae index diff --snapshot <hash>` to check the world against the
+stored snapshot. Name the assembly of each drifting record and the
+other contributors at shared cells. This comparison writes nothing.
+
+Use `ae index accept-drift --assembly bay --snapshot <hash>` to retire
+only eligible records of bay. With one assembly its name is optional.
+With several assemblies, an omitted name refuses and prints the complete
+command for each available assembly with the supplied snapshot. An
+unknown name refuses and lists the available names. Use the selected
+assembly regardless of the working directory. Check the complete
+history under the world lock, then restrict the acceptance to that
+assembly. Report shared cells involving it, including the other assembly
+names, without changing any contribution or ownership at those cells.
+Leave records belonging only to another assembly untouched.
+
 Before changing any record, classify each selected cell under the lock
 using its complete applied contributions, including hidden and empty
 claims. Include the visible owners of incomplete earlier records.
@@ -1185,7 +1200,7 @@ For another apply, give that command followed by
 For a missing or stale solution, name the element and use
 `ae solve --assembly bay --stale`. For a later change that can be undone,
 give `ae rollback <receipt> --servers <file> --server <name>` with its ID.
-For drift, use `ae index accept-drift --snapshot <hash>` with a fresh snapshot
+For drift, use `ae index accept-drift --assembly bay --snapshot <hash>` with a fresh snapshot
 after the changes. During recovery, give `ae world settle` after the repair.
 
 For AE4404 and AE4405 say that applying the unchanged design again writes
