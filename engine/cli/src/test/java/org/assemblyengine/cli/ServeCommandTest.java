@@ -347,6 +347,56 @@ class ServeCommandTest {
   }
 
   @Test
+  void aClientMayNameTheWorldByAPathBelowALink(@TempDir Path elsewhere) throws Exception {
+    var fingerprints = WorkerListFixtures.installWorld(site, WorkerListFixtures.Variant.ORIGINAL);
+    Files.writeString(
+        site.resolve("world.lock"),
+        "{\"components\":{\"fixture.earthworks\":\""
+            + fingerprints.get("fixture.earthworks")
+            + "\"},\"libraries\":{}}");
+    installHeaders("\"fixture.earthworks\"");
+    String source = "bank bank1 { width = 41 }\n";
+    Files.writeString(site.resolve("bay/bank.ae"), source);
+    Path link = Files.createSymbolicLink(elsewhere.resolve("link"), site.getParent());
+    Path named = link.resolve(site.getFileName());
+    try (var session = new Session()) {
+      session.send(WorkerListFixtures.initialize(named, ""));
+      String reply = session.until("\"id\":1").getLast();
+      assertTrue(reply.contains("\"result\""), reply);
+      session.send("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+      session.send(open(named.resolve("bay/bank.ae"), 9, source));
+      session.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ae/elements\"}");
+      String elements = session.until("\"id\":2").getLast();
+      assertTrue(elements.contains("\"stale\":false"), elements);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ae/tool/begin\",\"params\":{\"component\":\"fixture.earthworks\",\"tool\":\"zeta\",\"target\":{\"path\":\"bay/bank.ae\",\"start\":{\"line\":0,\"character\":0}}}}");
+      String begun = session.until("\"id\":3").getLast();
+      assertTrue(begun.contains("\"position\":[41,17,39]"), begun);
+      session.send(
+          "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"ae/tool/commit\",\"params\":{\"session\":\"1\"}}");
+      String committed = session.until("\"id\":4").getLast();
+      // The client knows its documents by the path it opened them with.
+      assertTrue(committed.contains(named.resolve("bay/bank.ae").toUri().toString()), committed);
+    }
+  }
+
+  @Test
+  void refusesAClientOfAnotherFolderOrOfALinkToTheWorld(@TempDir Path elsewhere) throws Exception {
+    copySite();
+    WorkerListFixtures.world(elsewhere, "min = [0, 0, 0] max = [15, 15, 15]", "");
+    Path link = Files.createSymbolicLink(elsewhere.resolve("link"), site);
+    for (Path folder :
+        List.of(elsewhere, elsewhere.resolve("missing"), site.resolve("bay"), link)) {
+      try (var session = new Session()) {
+        session.send(WorkerListFixtures.initialize(folder, ""));
+        String refused = session.until("\"id\":1").getLast();
+        assertTrue(refused.contains("\"message\":\"Invalid params\""), refused);
+        assertTrue(Files.notExists(site.resolve(".ae-world/jobs")));
+      }
+    }
+  }
+
+  @Test
   void recoversWorldScratchBeforeReplyingToAnAcceptedInitialization() throws Exception {
     copySite();
     var scene = Files.createDirectories(site.resolve(".ae-world/scene"));
