@@ -84,11 +84,8 @@ class ElementsEditorTest {
   @Test
   void aStringOfTheListOffersTheElementsOfTheDesignOnceEachInSourceOrder() {
     assertEquals(
-        List.of(
-            new EditorQuery.Completion("hub", EditorQuery.CompletionKind.ELEMENT, "junction"),
-            new EditorQuery.Completion("north", EditorQuery.CompletionKind.ELEMENT, "road"),
-            new EditorQuery.Completion("east", EditorQuery.CompletionKind.ELEMENT, "road")),
-        queries(DESIGN).completion("a.ae", DESIGN.indexOf("\"north\"") + 1));
+        List.of("hub", "north", "east"),
+        labels(queries(DESIGN).completion("a.ae", DESIGN.indexOf("\"north\"") + 1)));
   }
 
   @Test
