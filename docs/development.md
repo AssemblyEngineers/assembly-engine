@@ -121,10 +121,13 @@ sh sync-mod-1.20.1/src/package/check.sh cli/build/release/ae-*.tar.gz \
 ```
 
 When the release is public, name its version in `releases.json` on the website. This comes last,
-because `ae update` offers a version as soon as the file names it. Then install the released version
-with its install script and let it read the public file. It must say that this version is the newest
-one. The rules for the file are in [New versions of `ae`](../contracts/new-versions.md).
+because `ae update` offers a version as soon as the file names it. Then look at the public file, which
+must name the released version for `ae`. An old answer can last five minutes. Install the released
+version with its install script and let it read the file too. It must say that it is the newest
+version, but it also says so while the file names an older one, so this does not replace the look at
+the file. The rules for the file are in [New versions of `ae`](../contracts/new-versions.md).
 
 ```sh
+curl -fsS https://assemblyengine.org/releases.json
 ae update
 ```

@@ -1,1 +1,1 @@
-A copy of the install script is refused with `AE8031` `no_answer` when nothing names the newest version.
+A copy of the install script is refused with `AE8031` `no_answer` when the releases file gives no answer.
