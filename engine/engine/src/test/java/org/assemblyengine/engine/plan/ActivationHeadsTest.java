@@ -21,6 +21,7 @@ import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
@@ -51,7 +52,7 @@ class ActivationHeadsTest {
   private Path marker;
   private Path stage;
 
-  /// The original request survives a skipped inverse. The old index has no selection journal.
+  /// The skipped position covers the only chunk of the original request.
   @BeforeEach
   void setup() throws IOException {
     Files.writeString(root.resolve("world.ae"), "world hall { format = 2 language = 1 }");
@@ -108,7 +109,7 @@ class ActivationHeadsTest {
   }
 
   @Test
-  void keepsBothBodiesAndMarksAnUnknownInverseSelection() throws IOException {
+  void keepsBothBodiesAndRecognizesCompleteCoverageOfTheSkippedChunk() throws IOException {
     var apply = entries.resolve(APPLY).resolve("receipt.json");
     var inverse = entries.resolve(INVERSE).resolve("receipt.json");
     var before = Files.readAllBytes(apply);
@@ -130,7 +131,7 @@ class ActivationHeadsTest {
     assertEquals(
         Fingerprint.of(Files.readAllBytes(root.resolve(SECOND))), heads.getLast().fingerprint());
     assertEquals(JsonBoolean.TRUE, object(root.resolve(FIRST)).members().get("complete"));
-    assertEquals(JsonBoolean.FALSE, object(root.resolve(SECOND)).members().get("complete"));
+    assertEquals(JsonBoolean.TRUE, object(root.resolve(SECOND)).members().get("complete"));
     assertEquals(
         object(root.resolve(FIRST)).members().get("chunks"),
         object(root.resolve(SECOND)).members().get("chunks"));
@@ -165,7 +166,7 @@ class ActivationHeadsTest {
     var head = source(SECOND);
     var previous = Fingerprint.of(Files.readAllBytes(head));
     var changed = new TreeMap<>(object(head).members());
-    changed.put("complete", JsonBoolean.TRUE);
+    changed.put("dimension", new JsonString("minecraft:the_nether"));
     var bytes = CanonicalJson.write(new JsonObject(changed));
     Files.write(head, bytes);
     var print = Fingerprint.of(bytes);
@@ -177,6 +178,52 @@ class ActivationHeadsTest {
     assertThrows(Refusal.class, publication::recover);
     assertTrue(Files.notExists(root.resolve(ActivationDecision.SHARES)));
     assertTrue(Files.exists(source(FIRST)));
+  }
+
+  /// An omitted index can look like retained evidence if the marker also binds its old bytes.
+  @Test
+  void refusesAReboundDecisionOmittingTheWrittenIndex() throws IOException {
+    var decision = interrupt();
+    var changes = new TreeMap<>(decision.changes());
+    for (var path : List.of(FIRST, SECOND, ActivationDecision.MANIFEST)) {
+      changes.remove(path);
+      Files.delete(source(path));
+    }
+    var retained = new TreeMap<String, JsonValue>();
+    for (var name :
+        List.of(
+            OpenedWorld.WORLD,
+            "amber/assembly.ae",
+            ActivationDecision.MANIFEST,
+            ".ae-world/history",
+            ".ae-world/history/entries",
+            ".ae-world/history/entries/" + APPLY,
+            ".ae-world/history/entries/" + INVERSE,
+            ".ae-world/history/entries/" + APPLY + "/receipt.json",
+            ".ae-world/history/entries/" + APPLY + "/request.json",
+            ".ae-world/history/entries/" + INVERSE + "/receipt.json")) {
+      var path = root.resolve(name);
+      retained.put(
+          name,
+          new JsonString(
+              Files.isDirectory(path)
+                  ? "directory"
+                  : Fingerprint.of(Files.readAllBytes(path)).text()));
+    }
+    var rebound =
+        new ActivationDecision(
+            decision.world(),
+            decision.existing(),
+            decision.added(),
+            decision.inputs(),
+            Fingerprint.of(new JsonObject(retained)),
+            changes);
+    Files.write(marker, rebound.bytes());
+    var failure = assertThrows(Refusal.class, publication::recover);
+    assertTrue(failure.getMessage().startsWith("AE4407 "));
+    assertTrue(Files.exists(marker));
+    assertTrue(Files.exists(source(ActivationDecision.SHARES)));
+    assertTrue(Files.notExists(root.resolve(ActivationDecision.SHARES)));
   }
 
   /// Even a canonical decision that correctly fingerprints the new files needs independent replay.
