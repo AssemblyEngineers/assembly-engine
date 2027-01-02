@@ -34,14 +34,14 @@ import org.assemblyengine.engine.language.syntax.Utf8;
 import org.assemblyengine.engine.layout.WorldView;
 import org.jspecify.annotations.Nullable;
 
-/// Applies certain member separator repairs before the mechanical passes on a site's own files,
-/// and gives each file in canonical form. It reads and writes no file and loads no component: the
+/// Applies certain member separator repairs before the mechanical passes on a site's own files, and
+/// gives each file in canonical form. It reads and writes no file and loads no component: the
 /// caller gives the design files and the kinds they bind against, so the same fixes apply to a site
 /// on disk, to files in an editor and to files whose components are described, not built.
 ///
 /// A pass binds the files as the passes before it left them and takes the preferred fix of each
-/// finding whose fix the catalog marks mechanical, the fix a code action offers. Remaining
-/// semantic findings do not prevent the fixes.
+/// finding whose fix the catalog marks mechanical, the fix a code action offers. Remaining semantic
+/// findings do not prevent the fixes.
 public final class SiteFixes {
   private SiteFixes() {}
 
@@ -172,10 +172,7 @@ public final class SiteFixes {
   /// A trial covers a single block. Collect its edits against the original bytes and refuse the
   /// batch if two findings claim the same token or a replacement is not a member assignment.
   private static int repair(
-      WorldView layout,
-      Map<String, byte[]> own,
-      List<Finding> findings,
-      Explainer explainer) {
+      WorldView layout, Map<String, byte[]> own, List<Finding> findings, Explainer explainer) {
     var edits = new TreeMap<String, List<Explanation.Edit>>(CodePointOrder.INSTANCE);
     var sources = new LinkedHashMap<String, SourceText>();
     for (Finding finding : findings) {
@@ -223,9 +220,7 @@ public final class SiteFixes {
 
   /// Strictly read every editable file with the complete batch in memory before binding again.
   private static int combined(
-      WorldView layout,
-      Map<String, byte[]> own,
-      Map<String, List<Explanation.Edit>> edits) {
+      WorldView layout, Map<String, byte[]> own, Map<String, List<Explanation.Edit>> edits) {
     int count = 0;
     for (var file : own.entrySet()) {
       var changes = edits.get(file.getKey());
@@ -251,8 +246,8 @@ public final class SiteFixes {
     return count;
   }
 
-  /// A colon in a nested block header could also produce a readable call. Only a separator
-  /// between a written member name and its value can authorize this repair.
+  /// A colon in a nested block header could also produce a readable call. Only a separator between
+  /// a written member name and its value can authorize this repair.
   private static void assignments(Syntax.Value value, Set<Integer> offsets) {
     if (value instanceof Syntax.ListValue list) {
       for (var item : list.items()) assignments(item, offsets);
