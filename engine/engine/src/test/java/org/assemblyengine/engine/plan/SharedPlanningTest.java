@@ -4782,6 +4782,31 @@ class SharedPlanningTest {
     assertTrue(refusal.getMessage().contains("AE4407"), refusal.getMessage());
   }
 
+  /// Removing the middle of a column leaves its unplanned top floating. Placement needs the
+  /// original request to prove that the top still belongs to the design.
+  @Test
+  void sharesTheEarlierRequestWithFloatingOwnershipChecks() throws IOException {
+    installEarlierUnit(new IndexManifest.Role("body", 1, false), EarlierMembers.BOTH);
+    header("amber", 0, 0);
+    dab("amber", 1, 2, "air");
+    var runs = new ArrayList<SnapshotChunk.Run>();
+    for (int y = 0; y < 4; y++) {
+      runs.add(new SnapshotChunk.Run(0, y == 0 ? 17 : 255));
+      runs.add(new SnapshotChunk.Run(1, 1));
+    }
+    runs.add(new SnapshotChunk.Run(0, 4096 - 3 * 256 - 18));
+    var chunk =
+        new SnapshotChunk.Ok(new ChunkPos(0, 0), List.of(PlanData.AIR, PlanData.STONE), runs);
+    var captured =
+        new Snapshot(acting.dimension(), 10, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
+    var request = root.resolve(".ae-world/history/entries/r-000000000001/request.json");
+    var reads = new ArrayList<Path>();
+    var comparison = PhysicalHistoryReads.observe(reads, this::plan);
+    assertEquals(List.of(request), reads.stream().filter(request::equals).toList());
+    assertEquals(Set.of(Coordinates.toSync(UPPER)), checked(comparison).plan().floating());
+  }
+
   /// A move into the footprint must still be detected after repeated negative checks.
   @Test
   void distantAssembliesCostExactlyOneHeaderReadEach() throws IOException {

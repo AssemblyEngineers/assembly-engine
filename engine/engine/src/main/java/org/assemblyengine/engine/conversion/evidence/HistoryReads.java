@@ -106,8 +106,8 @@ public final class HistoryReads {
     if (files.remove(file, bytes)) released.put(file, digest);
   }
 
-  /// Candidate solves can still need the complete receipt and request sequence. After the last
-  /// candidate, placement and plan writing use only the checked projection.
+  /// Candidate solves and placement can still need receipts and requests. Keep them through the
+  /// checks for floating cells and standing blocks of released elements.
   public static void finishPlanning() {
     var history = LOCKED.get();
     if (history.mode != Mode.PLANNING) throw new IllegalStateException("Expected shared planning.");

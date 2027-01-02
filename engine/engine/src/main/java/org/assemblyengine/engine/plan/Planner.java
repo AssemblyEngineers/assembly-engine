@@ -765,7 +765,6 @@ public final class Planner {
                     ProtectionShare.from(view.assembly(), candidate.input().site()));
                 return candidate;
               });
-      HistoryReads.finishPlanning();
       var claims = ClaimPlan.compare(projection, design, index);
       var writes =
           claims.cells().stream()
@@ -774,6 +773,7 @@ public final class Planner {
               .collect(Collectors.toCollection(LinkedHashSet::new));
       published.checkWrites(acting, claims.rows(), writes, candidates);
       var placement = placeDesign(compiling, compiled, prepared, design, claims.restored());
+      HistoryReads.finishPlanning();
       var result = planOutcome(compiling, prepared.source(), placement);
       if (result instanceof Outcome.Refused<CompiledPlan> refused) throw unproved(acting, refused);
       var units = sharedOrder(stored, families, claims);
