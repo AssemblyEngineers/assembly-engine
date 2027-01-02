@@ -103,6 +103,7 @@ final class TemplateChecks {
     return match == null ? invalidKind(root, Cause.NOT_ACCEPTED) : match;
   }
 
+  /// Use the same registered fields and child words for elements and nested blocks.
   private Shape shape(String component, String type, @Nullable NestedBlock parent) {
     var kinds = binder.kinds();
     return new Shape(
