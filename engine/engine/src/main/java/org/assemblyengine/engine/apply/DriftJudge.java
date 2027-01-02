@@ -42,6 +42,7 @@ import org.assemblyengine.engine.ownership.OwnershipHistory.Expected;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.ownership.ScopedClaims;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.HistoryInventory;
 import org.assemblyengine.engine.plan.cells.SharedDrift;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.WorldFaults;
@@ -182,8 +183,13 @@ public final class DriftJudge {
     if (checked instanceof Outcome.Refused<List<StoredReceipt>> refused) return refused.refusedAs();
     var receipts = ((Outcome.Done<List<StoredReceipt>>) checked).value();
     var read = IndexReader.shared(world, receipts);
-    if (read instanceof Reading.Refused<IndexView> refused)
-      return new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
+    if (read instanceof Reading.Refused<IndexView> refused) {
+      var problem = refused.refusal();
+      return new Outcome.Refused<>(
+          List.of(
+              HistoryInventory.finding(
+                  problem.file().orElseGet(() -> IndexReader.directory(world)), problem.reason())));
+    }
     var view = ((Reading.Accepted<IndexView>) read).value();
     var loaded = judge.history.snapshots().loadSnapshot(prefix);
     if (loaded instanceof Outcome.Refused<SnapshotLoad> refused) return refused.refusedAs();

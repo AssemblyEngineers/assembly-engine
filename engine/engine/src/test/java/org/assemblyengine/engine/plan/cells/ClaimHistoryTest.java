@@ -692,6 +692,24 @@ class ClaimHistoryTest {
     assertTrue(finding.message().contains(CHUNK.claimsPath()));
   }
 
+  /// Both commands must identify the missing head before changing the index or the component lock.
+  @Test
+  void reportsTheMissingHeadForDriftAndComponentRemoval() throws IOException {
+    var missing = ownership.resolve("heads/" + FIRST + ".json");
+    Files.delete(missing);
+    var drift = (Outcome.Refused<?>) acceptAt(10, FileDurability.SYSTEM);
+    assertEquals(1, drift.findings().size());
+    var path = root.relativize(missing).toString();
+    for (var failure : List.of(drift.findings().getFirst(), removalRefusal("fixture.other"))) {
+      var finding = (Finding.Named) failure;
+      assertEquals(Code.SHARED_EVIDENCE, finding.code());
+      assertEquals(path, finding.name());
+      assertEquals("missing history head", finding.reason());
+    }
+    assertFalse(Files.exists(ownership.resolve("pending.json")));
+    assertFalse(Files.exists(ownership.resolve("accepted")));
+  }
+
   /// A hidden change has the same owner and visible block as the earlier state.
   @Test
   void bindsTheWholeHiddenTransitionAndExcludesUndoneOrFailedEvidence() throws IOException {
