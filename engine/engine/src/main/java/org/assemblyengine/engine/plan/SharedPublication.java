@@ -89,21 +89,21 @@ public final class SharedPublication {
 
   /// Preview and confirmation share the same checked inputs. Neither trusts an inventory from
   /// before the lock wait, including the assembly that originally opened the world.
-  interface RemovalWork<T> {
+  interface CheckedWork<T> {
     /// Use only the checked record and current inventory.
     T run(ProtectionShares record, List<OpenedWorld> views) throws IOException;
   }
 
   /// Only confirmation may create the persistent writer locks.
-  enum RemovalMode {
+  enum Mode {
     PREVIEW,
     CONFIRM
   }
 
-  /// Reject competing operations before examining or staging a removal.
-  <T> T withRemovalLocks(RemovalMode mode, RemovalWork<T> work) throws IOException {
+  /// Reject competing operations before examining or staging a change.
+  <T> T withCheckedLocks(Mode mode, CheckedWork<T> work) throws IOException {
     OpenedWorld.requireSharedPublication(world);
-    boolean preview = mode == RemovalMode.PREVIEW;
+    boolean preview = mode == Mode.PREVIEW;
     // A first writer creates persistent locks. Discard a preview if either appeared during a read
     // that could not take that lock.
     var indexLock = world.root().resolve(IndexReader.directory(world)).resolve("lock");
@@ -112,7 +112,7 @@ public final class SharedPublication {
     try (var _ = preview ? IndexFiles.previewActivation(world) : IndexFiles.planningLock(world)) {
       // A pending decision requires its original lock file. A writer could recreate a missing one.
       settledViews();
-      try (var _ = removalPublicationLock(mode)) {
+      try (var _ = checkedPublicationLock(mode)) {
         // Even an empty imported history depends on the inventory and archive checked for pending
         // work. Keep that final scan and the ownership replay in the same comparison.
         var result =
@@ -124,16 +124,16 @@ public final class SharedPublication {
                 });
         if ((missingIndex && present(indexLock))
             || (missingPublication && !StoreLocks.publicationLockAbsent(world))) {
-          throw new Refusal("A writer started during the preview. Preview the removal again.");
+          throw new Refusal("A writer started during the preview. Run the preview again.");
         }
         return result;
       }
     }
   }
 
-  private StoreLocks.@Nullable Publication removalPublicationLock(RemovalMode mode)
+  private StoreLocks.@Nullable Publication checkedPublicationLock(Mode mode)
       throws EngineIoException {
-    if (mode == RemovalMode.CONFIRM) return StoreLocks.sharedPublication(world);
+    if (mode == Mode.CONFIRM) return StoreLocks.sharedPublication(world);
     return StoreLocks.publicationLockAbsent(world) ? null : StoreLocks.readPublication(world);
   }
 
@@ -146,23 +146,22 @@ public final class SharedPublication {
     var views = reopen(world);
     var pending = PendingOperation.readAll(views);
     if (pending.isPresent()) {
-      throw new Refusal(pending.get().path(), "Run ae world settle before removing protections.");
+      throw new Refusal(pending.get().path(), "Run ae world settle before changing the world.");
     }
     return views;
   }
 
   /// Report the uncovered boxes for this assembly without changing either protection file.
   Reading<ProtectionShares.Removal> previewRemoval(String assembly) throws IOException {
-    return withRemovalLocks(
-        RemovalMode.PREVIEW, (record, views) -> record.previewRemoval(assembly, names(views)));
+    return withCheckedLocks(
+        Mode.PREVIEW, (record, views) -> record.previewRemoval(assembly, names(views)));
   }
 
   /// Repeat the preview under both locks before staging the named change.
   Reading<ProtectionShares> confirmRemoval(ProtectionShares.Removal preview, String confirmed)
       throws IOException {
-    return withRemovalLocks(
-        RemovalMode.CONFIRM,
-        (before, views) -> confirmRemoval(before, names(views), preview, confirmed));
+    return withCheckedLocks(
+        Mode.CONFIRM, (before, views) -> confirmRemoval(before, names(views), preview, confirmed));
   }
 
   /// The caller holds both locks through the final record check and durable decision.

@@ -75,7 +75,7 @@ final class ProtectionShareFile {
   }
 
   /// Omit allows for unconditional boxes. An explicit empty list is invalid.
-  private static JsonObject share(ProtectionShare share) {
+  static JsonObject share(ProtectionShare share) {
     var protections = new ArrayList<JsonValue>();
     for (Guard guard : share.protections()) {
       var fields = new TreeMap<String, JsonValue>();

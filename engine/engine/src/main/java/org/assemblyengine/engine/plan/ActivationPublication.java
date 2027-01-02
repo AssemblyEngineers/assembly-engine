@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
@@ -64,7 +65,11 @@ final class ActivationPublication {
 
   /// The checked arguments and both lists are bound by the decision's before and after digests.
   record Preview(
-      Headers.Assembly addition, ProtectionChanges protections, ActivationDecision decision) {
+      Headers.Assembly addition,
+      ProtectionChanges protections,
+      ActivationDecision decision,
+      Map<String, Fingerprint> headers,
+      List<String> features) {
     /// Activation changes deletion in every assembly, even at cells with only one claimant.
     String deletionNotice() {
       return "Deleting an element used to leave its blocks standing, but from now on in every"
@@ -115,13 +120,21 @@ final class ActivationPublication {
 
   /// Repeat all checks inside the same lock interval as the durable decision.
   void confirm(OpenedWorld opened, Preview preview) throws IOException {
+    confirm(opened, preview.addition(), preview::equals);
+  }
+
+  /// A command authorizes the complete displayed preview, including its operation and root.
+  Preview confirm(OpenedWorld opened, Headers.Assembly addition, Predicate<Preview> matches)
+      throws IOException {
     try (var _ = IndexFiles.lock(opened);
         var _ = StoreLocks.plan(opened);
         var _ = StoreLocks.publish(opened)) {
-      var prepared = prepare(opened, preview.addition());
-      if (!prepared.preview().equals(preview)) throw invalid(marker);
+      var prepared = prepare(opened, addition);
+      if (!matches.test(prepared.preview())) {
+        throw new Refusal("The preview changed. Run ae world add-assembly with --preview again.");
+      }
       stage(prepared);
-      var decision = preview.decision();
+      var decision = prepared.preview().decision();
       var changes = validate(decision);
       if (changes.size() != decision.changes().size()) throw invalid(stage);
       var next = stage.resolve("decision");
@@ -133,6 +146,7 @@ final class ActivationPublication {
       durability.force(root);
       Files.move(next, marker, StandardCopyOption.ATOMIC_MOVE);
       replay();
+      return prepared.preview();
     }
   }
 
@@ -141,23 +155,21 @@ final class ActivationPublication {
     OpenedWorld.checkAssemblyName(added.name());
     if (!opened.root().equals(root) || !absent(root.resolve(added.name())))
       throw invalid(root.resolve(added.name()));
-    var checked = Planner.checkedActivation(opened);
+    var current = OpenedWorld.readAssembly(root, opened.assembly());
+    var checked = Planner.checkedActivation(current);
     var server = root.resolve(SERVER);
     var previous = absent(server) ? Optional.<byte[]>empty() : Optional.of(bytes(server));
-    var protections = protections(opened, checked.protections(), previous.orElse(null));
+    var protections = protections(current, checked.protections(), previous.orElse(null));
     var shares =
-        new ProtectionShares(opened.world(), Map.of(opened.assembly(), protections.share()));
+        new ProtectionShares(current.world(), Map.of(current.assembly(), protections.share()));
     var ownership = checked.ownership();
     var files = new TreeMap<String, byte[]>();
     var header = added.name() + "/assembly.ae";
-    files.put(
-        header,
-        HeaderWriter.canonical(
-            header, HeaderWriter.assembly(added.name(), added.dimension(), added.bounds())));
+    files.put(header, header(added));
     files.put(SHARES, ProtectionShareFile.write(shares));
     files.put(SERVER, ProtectionShareFile.serverBytes(shares));
     ownership.files().forEach((path, bytes) -> files.put(INDEX + path, bytes));
-    var features = new ArrayList<>(opened.features());
+    var features = new ArrayList<>(current.features());
     features.add(WorldFormat.SHARED_CLAIMS);
     files.put(FORMAT, WorldFormat.withFeatures(bytes(root.resolve(FORMAT)), features));
     var changes = new TreeMap<String, Change>();
@@ -177,13 +189,22 @@ final class ActivationPublication {
     }
     var decision =
         new ActivationDecision(
-            opened.world(),
-            opened.assembly(),
+            current.world(),
+            current.assembly(),
             added.name(),
             checked.inputs().fingerprint(),
-            retained(opened.assembly(), changes),
+            retained(current.assembly(), changes),
             changes);
-    return new Prepared(new Preview(added, protections, decision), files);
+    return new Prepared(
+        new Preview(added, protections, decision, current.headerInputs(), current.features()),
+        files);
+  }
+
+  /// Use exactly the same header bytes for the report, the decision and a later addition.
+  static byte[] header(Headers.Assembly added) throws IOException {
+    return HeaderWriter.canonical(
+        added.name() + "/assembly.ae",
+        HeaderWriter.assembly(added.name(), added.dimension(), added.bounds()));
   }
 
   /// The old file carries no protection names or exceptions. Keep its geometry separately.
@@ -282,6 +303,26 @@ final class ActivationPublication {
 
   private void write(Path path, byte[] bytes) throws IOException {
     durability.write(path, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+  }
+
+  /// An already shared world needs only one directory move. Use the same reserved scratch space and
+  /// publish the complete directory without replacing an occupied destination.
+  void installAdditional(String name, byte[] header) throws IOException {
+    OpenedWorld.checkAssemblyName(name);
+    if (!absent(marker)) throw invalid(marker);
+    if (!absent(stage)) clearScratch();
+    Files.createDirectory(stage);
+    var directory = Files.createDirectory(stage.resolve("header"));
+    var source = directory.resolve("assembly.ae");
+    write(source, header);
+    durability.syncParent(source);
+    durability.force(stage);
+    var target = root.resolve(name);
+    if (!absent(target)) throw invalid(target);
+    Files.move(directory, target);
+    durability.force(root);
+    Files.delete(stage);
+    durability.force(store);
   }
 
   /// Recover after restart using only the root, the existing lock files and the recorded bytes.

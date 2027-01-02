@@ -13,16 +13,12 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
-import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.history.PendingOperation;
-import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
-import org.assemblyengine.engine.plan.SharedPublication.RemovalMode;
+import org.assemblyengine.engine.plan.SharedPublication.Mode;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
-import org.assemblyengine.engine.plan.cells.ClaimHistory;
 import org.assemblyengine.engine.reader.Reading;
-import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.sync.protocol.Box;
 import org.jspecify.annotations.Nullable;
@@ -76,8 +72,8 @@ final class DropProtections {
       return refused("Choose a valid assembly name. Run ae world inspect.");
     }
     try {
-      var mode = confirmation == null ? RemovalMode.PREVIEW : RemovalMode.CONFIRM;
-      return publication.withRemovalLocks(
+      var mode = confirmation == null ? Mode.PREVIEW : Mode.CONFIRM;
+      return publication.withCheckedLocks(
           mode, (record, views) -> check(record, views, confirmation));
     } catch (Refusal invalid) {
       return refused(Objects.requireNonNull(invalid.getMessage()));
@@ -110,11 +106,7 @@ final class DropProtections {
         return refused(invalid.refusal().reason());
       }
     }
-    return report(
-        preview,
-        data,
-        fingerprint,
-        confirmation == null ? RemovalMode.PREVIEW : RemovalMode.CONFIRM);
+    return report(preview, data, fingerprint, confirmation == null ? Mode.PREVIEW : Mode.CONFIRM);
   }
 
   /// The same published boxes can cover different cells after an overlapping share changes. Bind
@@ -122,12 +114,9 @@ final class DropProtections {
   private Preview describe(
       List<OpenedWorld> views, ProtectionShares record, ProtectionShares.Removal removal)
       throws IOException {
-    var current = views.getFirst();
-    var built = countBuilt(current);
-    var inputs = new TreeMap<>(HistoryReads.inputs(current));
-    for (var view : views) inputs.putAll(view.headerInputs());
-    inputs.put(ProtectionShareFile.PATH, removal.record());
-    inputs.put(SERVER, Fingerprint.of(ProtectionShareFile.serverBytes(record)));
+    var history = SharedHistory.read(views.getFirst());
+    var built = history.ownedBlocks(assembly);
+    var inputs = history.inputs(views, record);
     var after = record.without(assembly);
     var changes =
         Map.of(
@@ -148,23 +137,6 @@ final class DropProtections {
     return new Preview(removal, inputs, changes, built, List.copyOf(warnings));
   }
 
-  /// Replay gives one result per position in each dimension. Only the built result owns the block,
-  /// and several elements of the same assembly can own it together.
-  private long countBuilt(OpenedWorld current) throws IOException {
-    var receipts = accepted(new ReceiptStore(current).read());
-    var index = accepted(IndexReader.whole(current, receipts));
-    return ClaimHistory.ownedBlocks(current, index, receipts, assembly);
-  }
-
-  /// Keep the failing evidence path visible in the refusal.
-  private <T> T accepted(Reading<T> reading) throws Refusal {
-    if (reading instanceof Reading.Refused<T> invalid) {
-      var problem = invalid.refusal();
-      throw new Refusal(problem.file().orElse(IndexReader.directory(world)), problem.reason());
-    }
-    return ((Reading.Accepted<T>) reading).value();
-  }
-
   private String command() {
     return "ae world " + OPERATION + " --assembly " + assembly;
   }
@@ -182,12 +154,12 @@ final class DropProtections {
   /// Hash only the preview so the confirmation command can contain its fingerprint.
   private JsonObject data(Preview preview) {
     var fields = fields();
-    fields.put("inputs", fingerprints(preview.inputs()));
+    fields.put("inputs", SharedHistory.fingerprints(preview.inputs()));
     fields.put(
         "changes",
         new JsonObject(
             Map.of(
-                "files", fingerprints(preview.changes()),
+                "files", SharedHistory.fingerprints(preview.changes()),
                 "built_blocks", JsonInteger.of(preview.built()),
                 "planning", ProtectionShareFile.boxes(preview.removal().lostPlanning()),
                 "server", ProtectionShareFile.boxes(preview.removal().lostServer()))));
@@ -196,12 +168,6 @@ final class DropProtections {
         new JsonArray(preview.warnings().stream().<JsonValue>map(JsonString::new).toList()));
     fields.put("refusals", new JsonArray(List.of()));
     return new JsonObject(fields);
-  }
-
-  private static JsonObject fingerprints(Map<String, Fingerprint> files) {
-    var entries = new TreeMap<String, JsonValue>();
-    files.forEach((path, print) -> entries.put(path, new JsonString(print.text())));
-    return new JsonObject(entries);
   }
 
   /// The command is relative to the displayed root.
@@ -227,9 +193,8 @@ final class DropProtections {
   }
 
   /// Use the same checked preview for both forms, with the next action outside its fingerprint.
-  private Report report(
-      Preview preview, JsonObject data, Fingerprint fingerprint, RemovalMode mode) {
-    boolean confirmed = mode == RemovalMode.CONFIRM;
+  private Report report(Preview preview, JsonObject data, Fingerprint fingerprint, Mode mode) {
+    boolean confirmed = mode == Mode.CONFIRM;
     var next = confirmed ? APPLY : command() + " --confirm " + fingerprint.text();
     var lines = new ArrayList<String>();
     lines.add(heading());

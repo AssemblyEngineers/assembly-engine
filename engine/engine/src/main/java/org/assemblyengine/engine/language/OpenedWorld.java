@@ -13,11 +13,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.conversion.authority.ConversionPermit;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.extension.api.space.Box;
 import org.jspecify.annotations.Nullable;
 
 /// Validate both headers and the format before exposing any world paths.
@@ -42,6 +44,15 @@ public final class OpenedWorld extends WorldView {
   public static void checkAssemblyName(String assembly) {
     ElementScope.of(assembly);
     if (COMPETING.contains(assembly)) throw new IllegalArgumentException("Reserved assembly name.");
+  }
+
+  /// Creation and addition use the same arguments before generating a header or a path.
+  public static void checkAssembly(String assembly, String dimension, Box bounds) {
+    checkAssemblyName(assembly);
+    Objects.requireNonNull(bounds);
+    if (!ResourceLocation.isValid(dimension)) {
+      throw new IllegalArgumentException("Invalid dimension.");
+    }
   }
 
   private final List<Yields.Pair> yields;

@@ -10,13 +10,11 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
-import org.assemblyengine.engine.command.ResourceLocation;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.language.HeaderWriter;
 import org.assemblyengine.engine.language.OpenedWorld;
@@ -29,11 +27,7 @@ public record WorldCreation(String world, String assembly, String dimension, Box
   /// Validate the names before using them in a header or a path.
   public WorldCreation {
     new Name(world);
-    OpenedWorld.checkAssemblyName(assembly);
-    Objects.requireNonNull(bounds);
-    if (!ResourceLocation.isValid(dimension)) {
-      throw new IllegalArgumentException("Invalid dimension.");
-    }
+    OpenedWorld.checkAssembly(assembly, dimension, bounds);
   }
 
   /// Reserve the store first so simultaneous creators cannot both publish a world.

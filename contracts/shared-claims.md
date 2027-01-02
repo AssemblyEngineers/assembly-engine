@@ -46,6 +46,28 @@ standing, but from now on in every assembly of this world it takes
 them out and brings back what stood there or what another element
 still claims.”
 
+For add-assembly, return the canonical object in `preview`. Include the
+operation `add-assembly`, root, world, assembly, dimension, min, max, inputs,
+changes, warnings and refusals. Use inclusive position arrays. Inputs name
+the checked files by path and fingerprint in `files`. On first use also bind
+the complete checked design inventory and retained evidence by their
+`design` and `retained` fingerprints. Give the exact new header in
+`changes.header` and the before and after file fingerprints in
+`changes.files`, using null for absence.
+
+On first use include `changes.existing` for the original assembly,
+`changes.features` with the before and after lists, and `changes.protections`
+with the current named protections and exceptions in `share`, the added
+unconditional boxes in `added` and the earlier boxes still protected in
+`retained`. For later additions check all headers, the complete protection
+pair and the ownership and history evidence. Publish only the new header
+in its own directory. Do not reuse a name with a surviving protection share.
+
+On success give the fingerprint of the preview alone and `confirmed` beside
+it. Give the exact confirmation command in `next` only for a successful
+preview. Confirmation reports the same checked changes. A refusal omits
+the fingerprint and next command.
+
 Check the first assembly's current design before enabling the feature.
 Bind its declarations and check its components. Use that design alone
 to determine its protections, even before the first fetch. Planning
