@@ -287,7 +287,7 @@ final class ReceiptFiles {
   }
 
   /// The mod's answer a receipt keeps as `result`, if its status holds one.
-  private static Optional<TransactionState> resultOf(StoredReceipt.Status status) {
+  static Optional<TransactionState> resultOf(StoredReceipt.Status status) {
     return switch (status) {
       case StoredReceipt.Status.Prepared _, StoredReceipt.Status.FailedUnanswered _ ->
           Optional.empty();

@@ -65,18 +65,24 @@ final class HistoryHeads {
       case StoredReceipt.Kind.Apply apply -> {
         if (!head.complete()) throw ClaimHistory.refusal(head.path(), "incomplete apply");
         paths.apply(dimension, apply);
+        if (claims.isEmpty()
+            && receipt.request().isEmpty()
+            && (!head.chunks().equals(List.copyOf(paths.chunks)) || !head.dependencies().isEmpty()))
+          throw ClaimHistory.refusal(head.path(), "unexpected paths in offline apply");
       }
       case StoredReceipt.Kind.Rollback inverse -> {
         paths.left(dimension, inverse);
         var target = earlier.get(inverse.rollsBack());
         if (target == null
             || !target.dimension().equals(dimension)
-            || (claims.isEmpty() && head.complete() && !head.chunks().containsAll(target.chunks())))
+            || (claims.isEmpty()
+                && head.complete()
+                && !target.chunks().stream().allMatch(head::hasChunk)))
           throw ClaimHistory.refusal(head.path(), "inconsistent inverse head");
       }
     }
-    if (!head.chunks().containsAll(paths.chunks)
-        || !head.dependencies().containsAll(paths.dependencies))
+    if (!paths.chunks.stream().allMatch(head::hasChunk)
+        || !paths.dependencies.stream().allMatch(head::hasDependency))
       throw ClaimHistory.refusal(head.path(), "missing declared history paths");
   }
 

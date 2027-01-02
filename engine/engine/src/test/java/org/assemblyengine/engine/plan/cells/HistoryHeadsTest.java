@@ -35,6 +35,7 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.RequestMasks;
@@ -166,7 +167,11 @@ class HistoryHeadsTest {
     var index = world.store().resolve("ownership");
     var chunk = Chunk.of(DIMENSION, new Position(1, 1, 1));
     var reads = new ArrayList<Path>();
-    planning(reads);
+    var inventory = planning(reads);
+    var states = inventory.states().get(DIMENSION);
+    assertEquals(
+        Set.of(new org.assemblyengine.extension.api.space.Position(1, 1, 1)), states.keySet());
+    assertThrows(UnsupportedOperationException.class, states::clear);
     for (var path : List.of(chunk.path(), chunk.claimsPath())) {
       var file = index.resolve(path);
       assertEquals(1, reads.stream().filter(file::equals).count());
@@ -200,6 +205,37 @@ class HistoryHeadsTest {
     }
     Files.writeString(directory.resolve("extra.json"), "{}");
     assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+  }
+
+  @Test
+  void refusesDirectoriesInPlaceOfReceiptFilesBeforeReadingContents() throws IOException {
+    accepted();
+    var entry = entries.resolve(FIRST);
+    for (var name : List.of("receipt.json", "request.json", "claims.json", "review.json")) {
+      var file = entry.resolve(name);
+      var outside = root.resolve("outside");
+      if (Files.exists(file)) Files.move(file, outside);
+      Files.createDirectory(file);
+      var reads = new ArrayList<Path>();
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(reads));
+      assertTrue(reads.isEmpty());
+      Files.delete(file);
+      if (Files.exists(outside)) Files.move(outside, file);
+    }
+  }
+
+  @Test
+  void requiresTheConversionInventoryEvenForAnEmptyImportedSequence() throws IOException {
+    Files.writeString(
+        root.resolve(".ae-world/format.json"),
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"legacy\":{\"acceptances\":0,"
+            + "\"archive\":\""
+            + PRINT
+            + "\",\"assembly\":\"amber\",\"manifest\":null,"
+            + "\"plans\":{},\"receipts\":0},\"world\":\"hall\"}");
+    world = OpenedWorld.readAssembly(root, "amber");
+    var error = assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+    assertEquals(Optional.of(".ae-world/conversion.json"), error.path());
   }
 
   @Test
@@ -265,7 +301,58 @@ class HistoryHeadsTest {
             original.replace("amber", "blue"),
             original.replace("p-0000000000000001", "p-0000000000000002"))) {
       Files.writeString(file, changed);
-      assertThrows(org.assemblyengine.engine.reader.Abort.class, store::planningMetadata);
+      assertThrows(Abort.class, store::planningMetadata);
+    }
+  }
+
+  @Test
+  void checksOfflineInverseCountsAndStrictLeftOrderAgainstTheRecordedAnswer() throws IOException {
+    earlierReceipts("0,0");
+    var inverse = entries.resolve(SECOND).resolve("receipt.json");
+    var original = Files.readString(inverse);
+    var left = "\"left\":[{\"at\":[1,1,1],\"cause\":\"changed\"}],";
+    Files.writeString(inverse, original.replace(left, ""));
+    assertThrows(Abort.class, store::planningMetadata);
+    var target = entries.resolve(FIRST).resolve("receipt.json");
+    Files.writeString(target, Files.readString(target).replace("\"cells\":1", "\"cells\":2"));
+    for (var position : List.of("[1,1,1]", "[0,1,1]")) {
+      Files.writeString(
+          inverse, original.replace("}],", "},{\"at\":" + position + ",\"cause\":\"unit\"}],"));
+      assertThrows(Abort.class, store::planningMetadata);
+    }
+    Files.writeString(inverse, original.replace("}],", "},{\"at\":[2,1,1],\"cause\":\"unit\"}],"));
+    assertEquals(2, store.planningMetadata().size());
+  }
+
+  @Test
+  void checksSentInverseCountsBeforeReadingEitherRequest() throws IOException {
+    earlierReceipts("0,0");
+    var inverse = entries.resolve(SECOND);
+    var file = inverse.resolve("receipt.json");
+    var original =
+        Files.readString(file)
+            .replace("\"dimension\":\"minecraft:overworld\",", "")
+            .replace("\"left\":[{\"at\":[1,1,1],\"cause\":\"changed\"}],", "");
+    Files.writeString(inverse.resolve("request.json"), "unread");
+    for (int count : List.of(1, 2)) {
+      var answer =
+          new TransactionState(
+              "p-0000000000000001:" + SECOND,
+              new TransactionState.Request.Recorded(PRINT),
+              count,
+              count,
+              new Progress.Done(1));
+      Files.writeString(
+          file,
+          original.replace(
+              "\"rolls_back\":",
+              "\"request\":\""
+                  + PRINT
+                  + "\",\"result\":"
+                  + new String(answer.toBytes(), UTF_8)
+                  + ",\"rolls_back\":"));
+      if (count == 1) assertEquals(2, store.planningMetadata().size());
+      else assertThrows(Abort.class, store::planningMetadata);
     }
   }
 
@@ -746,6 +833,54 @@ class HistoryHeadsTest {
     assertTrue(retired.complete());
     assertEquals(List.of("minecraft/overworld/r.0.0/c.0.0.own"), retired.chunks());
     assertTrue(retired.dependencies().isEmpty());
+  }
+
+  @Test
+  void requiresExactOrdinaryOfflinePathsWhenTheReceiptEstablishesBothLists() throws IOException {
+    first();
+    var directory = entries.resolve(FIRST);
+    Files.delete(directory.resolve("claims.json"));
+    Files.delete(directory.resolve("request.json"));
+    var record =
+        fixture
+            .get(1)
+            .replaceFirst("\"claims\":\"[^\"]+\",\"features\":\\[\"shared_claims\"\\],", "")
+            .replace(
+                "\"format\":",
+                "\"confirm_chunks\":[[0,0]],\"dimension\":\"minecraft:overworld\",\"format\":")
+            .replaceFirst("\"request\":.*\"rollback_order\":\\[0\\],", "")
+            .replace("\"stage\":0,", "");
+    Files.writeString(directory.resolve("receipt.json"), record);
+    var metadata = store.planningMetadata().getFirst();
+    var head = apply();
+    heads.check(head, metadata, Map.of());
+    var extra = new Chunk(DIMENSION, 1, 0).path();
+    for (var changed :
+        List.of(
+            new HistoryHead(
+                "hall",
+                FIRST,
+                head.kind(),
+                DIMENSION,
+                true,
+                List.of(head.chunks().getFirst(), extra),
+                List.of(),
+                head.body(),
+                head.claims(),
+                head.request()),
+            new HistoryHead(
+                "hall",
+                FIRST,
+                head.kind(),
+                DIMENSION,
+                true,
+                head.chunks(),
+                List.of(extra),
+                head.body(),
+                head.claims(),
+                head.request()))) {
+      assertThrows(ClaimDesign.Refusal.class, () -> heads.check(changed, metadata, Map.of()));
+    }
   }
 
   @Test

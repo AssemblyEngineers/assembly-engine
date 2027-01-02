@@ -22,10 +22,12 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.ReceiptMetadata;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 
 /// Under the world lock, compare an installed inventory with the full independently checked
@@ -34,7 +36,11 @@ public final class HistoryInventory {
   private HistoryInventory() {}
 
   /// This inventory is only an input to selection. It does not prove any omitted transition.
-  record Planning(IndexView index, List<ReceiptMetadata> receipts, List<HistoryHead> heads) {}
+  record Planning(
+      IndexView index,
+      List<ReceiptMetadata> receipts,
+      List<HistoryHead> heads,
+      Map<String, Map<Position, State>> states) {}
 
   /// Under the world lock and one planning read scope, establish the record order and every
   /// declaration before opening any indexed request or separate claim file.
@@ -92,7 +98,7 @@ public final class HistoryInventory {
     if (heads.size() != pairs.size() || accepted != index.acceptances().size())
       throw ClaimHistory.refusal(directory + "/manifest.json", "unmatched history transition");
     checkSpans(index, heads, receipts);
-    return new Planning(index, receipts, List.copyOf(heads.values()));
+    return new Planning(index, receipts, List.copyOf(heads.values()), claims.checkedStates());
   }
 
   /// Match the next pair before reading the file named by the checked record.
@@ -132,7 +138,7 @@ public final class HistoryInventory {
   private static void checkSpan(Map<Long, HistoryHead> heads, long number, String path)
       throws Refusal {
     var head = heads.get(number);
-    if (head == null || !head.chunks().contains(path))
+    if (head == null || !head.hasChunk(path))
       throw ClaimHistory.refusal(path, "missing numerical history path");
   }
 

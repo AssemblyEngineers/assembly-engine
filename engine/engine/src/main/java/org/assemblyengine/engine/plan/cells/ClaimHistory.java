@@ -248,6 +248,14 @@ public final class ClaimHistory {
     return receipt.claimEntry().orElseThrow(() -> refusal(path, "missing checked receipt"));
   }
 
+  /// Keep the checked companion records after releasing their payload bytes. Replay must compare
+  /// against these states without reopening the files or changing the recorded boundary.
+  Map<String, Map<Position, State>> checkedStates() {
+    var result = new TreeMap<String, Map<Position, State>>();
+    states.forEach((dimension, cells) -> result.put(dimension, Map.copyOf(cells)));
+    return Map.copyOf(result);
+  }
+
   /// Each companion must identify the dimension and contain only cells in its named chunk.
   void readChunks(Map<String, byte[]> staged) throws Refusal {
     if (!index.exists()) return;
