@@ -1,0 +1,5 @@
+Solver times: 3 solves, 16 ms
+  time ms  queries  blocks read  blocks made  element
+        6        0            0            1  bay.c
+        5        0            0            1  bay.b
+        5        0            0            1  bay.a

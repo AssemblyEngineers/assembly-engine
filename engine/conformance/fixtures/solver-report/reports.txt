@@ -1,0 +1,6 @@
+empty||none
+one|bay.melody 7 1 2 3|one.txt
+three|bay.rest 12 3 128 40,bay.melody 900 12 4096 310,bay.chord 500 3 128 -|three.txt
+tie|bay.b 5 0 0 1,bay.a 5 0 0 1,bay.c 6 0 0 1|tie.txt
+wide|bay.melody 123456789 1234567890 67108864 123456789012|wide.txt
+eleven|bay.a 1 0 0 0,bay.b 2 0 0 0,bay.c 3 0 0 0,bay.d 4 0 0 0,bay.e 5 0 0 0,bay.f 6 0 0 0,bay.g 7 0 0 0,bay.h 8 0 0 0,bay.i 9 0 0 0,bay.j 10 0 0 0,bay.k 11 0 0 0|eleven.txt

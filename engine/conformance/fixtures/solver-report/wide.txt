@@ -1,0 +1,3 @@
+Solver times: 1 solve, 123456789 ms
+    time ms     queries  blocks read   blocks made  element
+  123456789  1234567890     67108864  123456789012  bay.melody

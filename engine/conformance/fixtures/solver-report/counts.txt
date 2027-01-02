@@ -1,0 +1,14 @@
+nothing|none|0|0
+view-only|world|0|0
+one-cell|state 0 64 0|0|1
+same-cell-again|state 0 64 0,state 0 64 0|0|1
+same-cell-other-values|state 0 64 0,biome 0 64 0,entity 0 64 0|0|1
+column|state 0 64 0,state 0 65 0,state 0 66 0|0|3
+across-sections|state 0 63 0,state 0 64 0|0|2
+below-zero|state 0 -1 0,state 0 0 0|0|2
+unknown-cell|state 0 300 0|0|1
+one-query|peers|1|0
+query-again|peers,peers|2|0
+two-queries|peers,stranded|2|0
+refused-query|refused,peers|1|0
+mixed|peers,state 1 64 1,stranded,state 1 64 1,biome 2 64 1|2|2

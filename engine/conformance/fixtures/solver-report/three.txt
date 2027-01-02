@@ -1,0 +1,5 @@
+Solver times: 3 solves, 1412 ms
+  time ms  queries  blocks read  blocks made  element
+      900       12         4096          310  bay.melody
+      500        3          128            -  bay.chord
+       12        3          128           40  bay.rest
