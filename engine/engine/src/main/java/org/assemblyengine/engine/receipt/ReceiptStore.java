@@ -337,8 +337,8 @@ public final class ReceiptStore {
     return checkedBodies(read);
   }
 
-  /// Metadata and file declarations have already passed. A sent receipt now adds its request
-  /// bytes, so report that file when the body reader rejects the transaction.
+  /// Metadata and file declarations have already passed. A sent receipt now adds its request bytes,
+  /// so report that file when the body reader rejects the transaction.
   private StoredReceipt selectedBody(Path receipts, ReceiptMetadata record)
       throws EngineIoException {
     try {

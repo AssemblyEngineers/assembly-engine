@@ -185,7 +185,8 @@ record StillBuilt(
     asked.removeAll(
         layout == null
             ? RecordedContent.gone(site, receipts, index, snapshot, List.copyOf(asked))
-            : RecordedContent.gone(layout, receipts, sequence, index, snapshot, List.copyOf(asked)));
+            : RecordedContent.gone(
+                layout, receipts, sequence, index, snapshot, List.copyOf(asked)));
     return asked;
   }
 

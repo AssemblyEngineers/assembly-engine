@@ -122,13 +122,14 @@ public final class ClaimCoverage {
   public static final class Planning {
     private final OpenedWorld acting;
     private final PlanningHistory history;
-    private @Nullable PlanningHistory.Checked full;
+    private PlanningHistory.@Nullable Checked full;
 
     private Planning(OpenedWorld acting) throws IOException {
       this.acting = acting;
       history = PlanningHistory.open(acting);
     }
 
+    /// The checked index for all dimensions, including permanent role and element declarations.
     public IndexView index() {
       return history.inventory().index();
     }
@@ -141,11 +142,10 @@ public final class ClaimCoverage {
     /// Saved solutions can ask for the entire ownership history.
     public List<StoredReceipt> full() throws IOException {
       var checked = full;
-      if (checked == null) {
-        checked = history.full();
-        full = checked;
-      }
-      return checked.receipts();
+      if (checked != null) return checked.receipts();
+      var replay = history.full();
+      full = replay;
+      return replay.receipts();
     }
 
     private PlanningHistory.Checked select(Set<Position> positions) throws IOException {
@@ -158,6 +158,7 @@ public final class ClaimCoverage {
       return select(positions).receipts();
     }
 
+    /// Expand the checked history as the local and candidate designs reach new positions.
     public Projection project(List<OpenedWorld> views, ClaimDesign design, Reader reader)
         throws IOException {
       var coverage = prepare(views, acting, design);
@@ -221,8 +222,9 @@ public final class ClaimCoverage {
     return coverage.close(acting, views, touched, reader, null);
   }
 
-  private static ClaimCoverage prepare(List<OpenedWorld> views, OpenedWorld acting, ClaimDesign design)
-      throws Refusal {
+  /// Index local setters and their support lookups before considering any foreign designs.
+  private static ClaimCoverage prepare(
+      List<OpenedWorld> views, OpenedWorld acting, ClaimDesign design) throws Refusal {
     if (!acting.features().contains(WorldFormat.SHARED_CLAIMS) || !views.contains(acting)) {
       throw new Refusal("AE4407 Expected the checked assembly.");
     }
@@ -244,10 +246,7 @@ public final class ClaimCoverage {
 
   /// Applied claims are indexed by position alone. A present header cannot exclude them.
   private Set<Position> previous(
-      OpenedWorld acting,
-      IndexView index,
-      List<IndexRecord> live,
-      Map<Position, State> states)
+      OpenedWorld acting, IndexView index, List<IndexRecord> live, Map<Position, State> states)
       throws Refusal {
     var touched = new TreeSet<>(setters.keySet());
     var prefix = acting.assembly() + ".";

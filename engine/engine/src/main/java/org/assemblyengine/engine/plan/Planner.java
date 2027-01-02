@@ -786,6 +786,8 @@ public final class Planner {
     Optional<PendingOperation> pending;
     try {
       pending = PendingOperation.readAll(views);
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      throw new ClaimDesign.Refusal("receipts", invalid.reason());
     } catch (NoSuchFileException missing) {
       var path = Path.of(Objects.requireNonNull(missing.getFile()));
       throw new ClaimDesign.Refusal(

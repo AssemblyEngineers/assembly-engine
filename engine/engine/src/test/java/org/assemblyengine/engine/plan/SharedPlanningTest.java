@@ -5146,16 +5146,16 @@ class SharedPlanningTest {
     var ownership = root.resolve(IndexReader.directory(acting));
     var expected = new ArrayList<Path>();
     try (var files = Files.walk(ownership)) {
-      expected.addAll(files.filter(Files::isRegularFile).toList());
+      expected.addAll(
+          files.filter(Files::isRegularFile).filter(file -> !file.endsWith("lock")).toList());
     }
     try (var files = Files.walk(entries)) {
       expected.addAll(
           files
               .filter(Files::isRegularFile)
-              .filter(
-                  file ->
-                      file.endsWith("receipt.json")
-                          || selected.contains(file.getParent().getFileName().toString()))
+              .filter(file ->
+                  file.endsWith("receipt.json")
+                      || selected.contains(file.getParent().getFileName().toString()))
               .toList());
     }
     var reads = new ArrayList<Path>();
@@ -5319,13 +5319,15 @@ class SharedPlanningTest {
   /// The narrowed assembly still has a hidden contribution outside its new bounds.
   @Test
   void selectsAHiddenReleaseWithoutItsFormerNeighborsHeader() throws IOException {
+    header("far", 256, 0);
+    dab("far", 257, 1, "stone");
     String visible;
     try (var mod = new ScriptedMod()) {
       configure(mod);
-      visible = applyFar(mod);
+      visible = applyDab("far", 257, mod);
     }
     header("blue", 256, 0);
-    dab("blue", 256, 1, "dirt");
+    dab("blue", 257, 1, "dirt");
     write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [far] }");
     selectAssembly("blue");
     var captured =
@@ -5342,7 +5344,7 @@ class SharedPlanningTest {
     selectAssembly("blue");
     var selected = Set.of(visible, hidden.id());
     var deletion = selectedReads(selected, this::plan);
-    assertEquals(List.of(new Position(256, 1, 1)), deletion.coverage().footprint());
+    assertEquals(List.of(new Position(257, 1, 1)), deletion.coverage().footprint());
     assertEquals(List.of("blue.b"), deletion.claims().releases());
     assertTrue(deletion.units().isEmpty());
     compareHistorySelection(selected, true);
