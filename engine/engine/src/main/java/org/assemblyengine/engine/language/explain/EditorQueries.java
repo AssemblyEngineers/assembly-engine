@@ -195,7 +195,9 @@ public final class EditorQueries {
 
   /// Field and choice declarations have an order, as do the elements visible to a reference.
   private static boolean keepsOrder(EditorQuery.Completion item) {
-    return item.info().isPresent() || item.kind() == EditorQuery.CompletionKind.ELEMENT;
+    return item.info().isPresent()
+        || item.kind() == EditorQuery.CompletionKind.ELEMENT
+        || item.kind() == EditorQuery.CompletionKind.LOCAL_NAME;
   }
 
   /// A cursor may sit just past a token or an incomplete block while its value is being typed.
@@ -238,7 +240,8 @@ public final class EditorQueries {
         return offset < end || (offset == end && end == block.end());
       }
       return offset <= member.value().getLast().end()
-          || (("RECORDS".equals(type) || "PROPERTIES".equals(type)) && unclosed(member));
+          || (("RECORDS".equals(type) || "PROPERTIES".equals(type) || "ELEMENTS".equals(type))
+              && unclosed(member));
     }
   }
 
@@ -270,10 +273,8 @@ public final class EditorQueries {
       }
     }
     Map<String, String> fields = members(path, block);
-    var assigned = new TreeSet<String>(CodePointOrder.INSTANCE);
     for (int i = 0; i < block.members().size(); i++) {
       Member member = block.members().get(i);
-      assigned.add(member.name().spelling());
       String type = fields.get(member.name().spelling());
       if (cursor.inValue(block, i, type)) {
         if (type != null) completeValue(path, block, member, type, cursor, items);
@@ -284,8 +285,8 @@ public final class EditorQueries {
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
     var presentation = presentation(path, block);
     var optional = optional(path, block);
+    var assigned = assigned(block.members(), rows);
     kind.ifPresent(found -> {
-      rows.forEach(row -> assigned.add(row.word().member().text()));
       for (var word : found.nestedBlocks()) {
         if (word.root()
             && block.members().stream()
@@ -315,6 +316,14 @@ public final class EditorQueries {
         add(items, prefix, name, EditorQuery.CompletionKind.MEMBER, type);
       }
     });
+  }
+
+  /// A field supplied by a nested spelling is already assigned in the enclosing element.
+  static Set<String> assigned(List<Member> members, List<NestedQueries.Row> rows) {
+    var assigned = new TreeSet<String>(CodePointOrder.INSTANCE);
+    members.forEach(member -> assigned.add(member.name().spelling()));
+    rows.forEach(row -> assigned.add(row.word().member().text()));
+    return assigned;
   }
 
   /// A nested body uses its records member's own fields and presentation. The parent and name
@@ -357,11 +366,10 @@ public final class EditorQueries {
     }
     if (!cursor.acceptsName()) return;
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
+    var assigned = assigned(block.members(), List.of());
     for (var field : fields) {
       String name = field.name();
-      if (row.inferred(name)
-          || !name.startsWith(prefix)
-          || block.members().stream().anyMatch(member -> member.name().spelling().equals(name))) {
+      if (row.inferred(name) || !name.startsWith(prefix) || assigned.contains(name)) {
         continue;
       }
       var info = facts.field(name);
@@ -695,6 +703,7 @@ public final class EditorQueries {
       Map<String, EditorQuery.Completion> items) {
     String local =
         prefix.startsWith(elementPrefix()) ? prefix.substring(elementPrefix().length()) : prefix;
+    if (local.contains(".")) return;
     var lookup = names();
     for (String name : lookup.targets(rule, block.kind().spelling(), field)) {
       add(items, local, name, EditorQuery.CompletionKind.ELEMENT, lookup.kind(name));
@@ -1042,9 +1051,13 @@ public final class EditorQueries {
 
   /// Lists recovered element headers, including a block still being written.
   List<Declaration> elementHeaders() {
+    var libraries =
+        result.metadata().map(metadata -> metadata.libraries().keySet()).orElse(Set.of());
     return documents.entrySet().stream()
+        .filter(entry -> Language.editorDesign(assembly, libraries, entry.getKey()))
         .flatMap(entry ->
             entry.getValue().blocks().stream()
+                .filter(block -> !designName(block).contains("."))
                 .filter(block -> element(entry.getKey(), block).isPresent())
                 .map(block -> new Declaration(entry.getKey(), block)))
         .toList();

@@ -88,6 +88,9 @@ public sealed interface Finding {
                 .replace("{type}", named.name())
                 .replace("{name}", named.name());
         if (named.reason().isEmpty()) yield message;
+        if (named.code() == Code.ELEMENT_REFERENCE) {
+          yield message + " This is the default for `" + named.reason() + "`.";
+        }
         // The reason of a refused component says in full what the cause names.
         yield named.code() == Code.DISTRIBUTION_COMPONENT || named.code() == Code.COMPONENT_REMOVAL
             ? message.replace(": " + named.cause().text() + ".", ". ") + named.reason()
@@ -147,8 +150,8 @@ public sealed interface Finding {
   /// @param cells the cells the finding is about, none unless the code is one that has cells
   /// @param reason the detail of a refused lowerer or class scan, the label of a span, the other
   ///   element and the carried one of a shared stretch, the other element of a pair of which one
-  ///   takes cells from a solved one, or how to take out an element that is still built, empty for
-  ///   other findings
+  ///   takes cells from a solved one, how to take out an element that is still built, or the field
+  ///   supplying a default of the wrong kind, empty for other findings
   /// @param propagation what gave a lowering dependency finding its cause, [Propagation#NONE] for
   ///   every other finding
   /// @param provider the other endpoint of a release check, empty for other findings
@@ -184,8 +187,8 @@ public sealed interface Finding {
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
     /// that only a refused element, an unknown read, an unmet requirement, a class scan, a refused
     /// replacement or removal, an edited library, a span, a shared stretch or a pair with cells
-    /// taken from a solved element has a reason, and that only a lowering dependency was
-    /// propagated.
+    /// taken from a solved element or a default of the wrong kind has a reason, and that only a
+    /// lowering dependency was propagated.
     public Named {
       if (!code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
@@ -213,7 +216,7 @@ public sealed interface Finding {
 
     /// Whether a finding of the code with the cause can show a reason beside its message.
     private static boolean takesReason(Code code, Cause cause) {
-      return (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ))
+      return referenceReason(code, cause)
           || updateRefusal(code, cause)
           || code == Code.COMPONENT_REMOVAL
           || (code == Code.LOCK_COMPONENT && componentCause(cause))
@@ -223,6 +226,12 @@ public sealed interface Finding {
           || code == Code.PHYSICAL_SHARED_STRETCH
           || code == Code.TAKEN_FROM_SOLVED
           || code == Code.PLAN_STILL_BUILT;
+    }
+
+    /// The default field supplying a target, or the refusal of a lowering read.
+    private static boolean referenceReason(Code code, Cause cause) {
+      return (code == Code.ELEMENT_REFERENCE && cause == Cause.WRONG_KIND)
+          || (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ));
     }
 
     /// A locked component can give the details of a class, descriptor or release failure.
@@ -295,6 +304,12 @@ public sealed interface Finding {
     /// A finding about cells of the world.
     public Named(Code code, Cause cause, Place place, String name, FindingCells cells) {
       this(code, cause, place, name, cells, "");
+    }
+
+    /// A resolved default of the wrong kind. Several fields may share both the target and place.
+    public static Named defaultReference(Place place, String name, String member) {
+      return new Named(
+          Code.ELEMENT_REFERENCE, Cause.WRONG_KIND, place, name, FindingCells.NONE, member);
     }
 
     /// The finding carried forward from one or more failed lowering prerequisites.

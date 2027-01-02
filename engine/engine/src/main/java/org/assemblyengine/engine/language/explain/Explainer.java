@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
 public final class Explainer {
   private final EditorResult result;
   private final EditorQueries queries;
+  private final FieldAdvice fieldAdvice = new FieldAdvice();
+  private final Map<Block, Map<String, String>> remaining = new java.util.IdentityHashMap<>();
   // The code points of each captured file a handler has quoted, decoded on its first quote.
   private final Map<String, int[]> texts = new LinkedHashMap<>();
   private final Map<String, Document> kits = new LinkedHashMap<>();
@@ -170,7 +172,7 @@ public final class Explainer {
       case KIT_ENTRY, KIT_BLOCK, KIT_NAME, KIT_SECTION, KIT_PART, KIT_SURFACE -> {}
       case CONFLICT -> conflict(draft);
       case OVERLAPPING_PROTECTIONS, TAKEN_FROM_SOLVED -> {}
-      case LOCAL_NAME, ELEMENT_REFERENCE, OPEN_NAME -> FieldAdvice.name(this, draft, at);
+      case LOCAL_NAME, ELEMENT_REFERENCE, OPEN_NAME -> fieldAdvice.name(this, draft, at);
       case VIEW_OUTSIDE_BOUNDS -> {}
       case PHYSICAL_COMPONENT, PHYSICAL_FLOATING_BUILD -> {}
       case PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
@@ -426,6 +428,19 @@ public final class Explainer {
     Opening open = opening(at, member);
     if (!open.shape().equals(List.of("[", "{", "{")) || open.index() < 2) return Optional.empty();
     return Optional.of(member.value().get(open.index() - 2).spelling());
+  }
+
+  /// The same remaining members apply to every unknown member of this block.
+  Map<String, String> remaining(String path, Block block, Map<String, String> declared) {
+    return remaining.computeIfAbsent(
+        block,
+        _ -> {
+          var available = new LinkedHashMap<>(declared);
+          var rows =
+              kind(path, block).map(found -> NestedQueries.rows(found, block)).orElse(List.of());
+          EditorQueries.assigned(block.members(), rows).forEach(available::remove);
+          return available;
+        });
   }
 
   /// Read only the members of the braces immediately enclosing the finding.

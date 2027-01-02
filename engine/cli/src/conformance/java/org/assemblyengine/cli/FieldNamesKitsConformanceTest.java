@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.language.explain.EditorQueries;
 import org.assemblyengine.engine.language.explain.Explainer;
@@ -72,7 +73,29 @@ class FieldNamesKitsConformanceTest {
     assertEquals(List.of("pin"), labels(queries, design, "dot = "));
     assertEquals(colors, labels(queries, design, "color = ghost", "ghost"));
     assertEquals(List.of("wire"), labels(queries, design, "line = azure", "azure"));
-    assertTrue(editor.blocking().findings().isEmpty(), editor::toString);
+    assertTrue(
+        editor.diagnostics().stream().noneMatch(item -> item.standing() == Finding.Standing.ERROR),
+        editor::toString);
+  }
+
+  @Test
+  void planAdviceIncludesKitWordsAndRespectsATieWithADesignWord() throws Exception {
+    var root = installSite();
+    var path = root.resolve(DESIGN);
+    var design = Files.readString(path).replace("color = ghost", "color = ambr");
+    var builder = new BuilderSite(root);
+    Files.writeString(path, design);
+    var snapshot = StaleRun.inputs(root).snapshot().orElseThrow().digits();
+    var plan = builder.plan(snapshot);
+    assertEquals("finished", plan.path("event").asString(), plan::toString);
+    assertTrue(plan.toString().contains("Write `amber`"), plan::toString);
+    Files.writeString(path, design + "\nsample extra { alias = amba }\n");
+    var tied = new BuilderSite(root).plan(snapshot);
+    assertEquals("finished", tied.path("event").asString(), tied::toString);
+    assertFalse(tied.toString().contains("Write `amber`"), tied::toString);
+    assertFalse(tied.toString().contains("Write `amba`"), tied::toString);
+    assertTrue(tied.toString().contains("`amber`"), tied::toString);
+    assertTrue(tied.toString().contains("`amba`"), tied::toString);
   }
 
   @Test

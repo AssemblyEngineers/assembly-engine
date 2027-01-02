@@ -233,6 +233,9 @@ final class ValueExplanations {
                 words.size() > 8
                     ? "Choose an accepted value from completion."
                     : "Write `" + value.name() + " = ` and one of those words."));
+    if (words.size() > 8) {
+      draft.detail("The choices in declaration order are " + quoted(words) + ".");
+    }
   }
 
   /// The member types that take a string, where a word is the wrong spelling and quotes are the

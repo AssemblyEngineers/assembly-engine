@@ -82,8 +82,17 @@ class FieldNamesAdmissionConformanceTest {
     Files.writeString(root.resolve(DESIGN), source);
     var inputs = StaleRun.inputs(root);
     var editor = planner(root).editor(inputs, Map.of());
-    assertTrue(editor.blocking().findings().isEmpty(), editor::toString);
+    assertEquals(
+        List.of(Finding.Standing.PENDING),
+        editor.diagnostics().stream().map(EditorResult.Diagnostic::standing).toList(),
+        editor::toString);
     assertEquals(List.of("ring", "peal"), completion(editor, "bay.peal"));
+    var queries = new EditorQueries(editor);
+    assertEquals(
+        List.of("peal"),
+        queries.completion(DESIGN, source.indexOf("bay.peal") + 5).stream()
+            .map(EditorQuery.Completion::label)
+            .toList());
 
     Files.writeString(root.resolve(DESIGN), source.replace("bay.peal", "other.peal"));
     var foreign = planner(root).editor(inputs, Map.of());
@@ -92,6 +101,10 @@ class FieldNamesAdmissionConformanceTest {
         foreign.diagnostics().stream()
             .noneMatch(item -> item.finding().code().text().equals("AE2530")));
     assertEquals(List.of("ring", "peal"), completion(foreign, "other.peal"));
+    assertEquals(
+        List.of(),
+        new EditorQueries(foreign)
+            .completion(DESIGN, offset(foreign, "other.peal") + "other.p".length()));
   }
 
   @Test

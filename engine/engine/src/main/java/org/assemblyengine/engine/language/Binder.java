@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -246,7 +245,7 @@ public final class Binder {
     owns();
     downgrades();
     allowances();
-    var defaults = new Defaults(elements, kinds, dataFile, findings).of(bound);
+    var defaults = new Defaults(elements, kinds, dataFile, findings, names).of(bound);
     for (String path : unclaimed.keySet()) {
       findings.add(
           new Finding.Named(
@@ -256,7 +255,7 @@ public final class Binder {
               world == null ? path : SiteDirectory.dataPath(world, path)));
     }
 
-    if (findings.isEmpty()) checkReferences(defaults, bound);
+    checkReferences();
     return findings.isEmpty()
         ? new Outcome.Done<>(boundSite(bound, defaults))
         : new Outcome.Refused<>(findings);
@@ -340,10 +339,12 @@ public final class Binder {
       if (kind == null) {
         List<String> registering = kinds.registering(type, fileUses);
         if (registering.size() > 1) {
+          names.uncertain(block.name().text());
           blockType(source, block, Cause.AMBIGUOUS);
           continue;
         }
         if (registering.isEmpty()) {
+          names.uncertain(block.name().text());
           blockType(source, block, Cause.NOT_ACCEPTED);
           continue;
         }
@@ -373,7 +374,9 @@ public final class Binder {
       }
 
       Place name = Positions.at(source, block.name().offset());
-      designNames.computeIfAbsent(block.name().text(), _ -> new ArrayList<>()).add(name);
+      var places = designNames.computeIfAbsent(block.name().text(), _ -> new ArrayList<>());
+      if (!places.isEmpty()) names.uncertain(block.name().text());
+      places.add(name);
       if (kind == BuiltIn.VIEW) {
         // `ae render` builds in these views, so a declared one of their names would make
         // `--view` mean two views.
@@ -470,8 +473,7 @@ public final class Binder {
     return members;
   }
 
-  /// A successful member check guarantees every word is well formed. Walk expanded rows so
-  /// generated definitions and written references share the same scope and source offsets.
+  /// Walk expanded rows so generated definitions and open names share the same source offsets.
   private void collectNames(SourceText source, RecordValue body, List<Field> fields) {
     for (Member member : Shapes.members(body)) {
       for (Field field : fields) {
@@ -487,43 +489,19 @@ public final class Binder {
           if (field.rule().warn()) {
             open.add(new FieldNames.Open(scope, word.text(), Positions.at(source, word.offset())));
           }
-        } else if (field.rule().kinds().isPresent()) {
-          if (member.value() instanceof ListValue list) {
-            for (var item : list.items()) reference(source, field.rule(), (WordValue) item);
-          } else {
-            reference(source, field.rule(), (WordValue) member.value());
-          }
         }
       }
     }
   }
 
   private void reference(SourceText source, NameRule rule, WordValue word) {
+    // ScopedDesign already refused any qualifier that was not the selected assembly.
+    if (word.text().contains(".")) return;
     references.add(new Reference(rule, word.text(), Positions.at(source, word.offset())));
   }
 
-  /// A failed default already has its own finding. Only a resolved default can have a wrong kind.
-  private void checkReferences(
-      Map<String, Map<String, Site.Default>> defaults, List<BoundFile> files) {
-    for (BoundFile file : files) {
-      for (var block : file.blocks()) {
-        if (!(block instanceof BoundFile.Classified.Extension extension)) continue;
-        var declared = kinds.members(extension.component(), extension.kind()).orElseThrow();
-        var owner = extension.block().name();
-        defaults
-            .getOrDefault(owner.text(), Map.of())
-            .forEach((member, value) -> {
-              NameRule rule = Objects.requireNonNull(declared.get(member)).rule();
-              if (rule.kinds().isPresent()) {
-                references.add(
-                    new Reference(
-                        rule,
-                        value.declared(),
-                        Positions.at(file.parsed().source(), owner.offset())));
-              }
-            });
-      }
-    }
+  /// A valid reference is independent of refusals elsewhere in the same element or assembly.
+  private void checkReferences() {
     for (Reference target : references) {
       names
           .refusal(target.rule(), target.word())
@@ -675,7 +653,7 @@ public final class Binder {
       }
       case STRING -> taken(MemberChecks.string(source, member));
       case RESOURCE_ID -> taken(MemberChecks.resourceId(source, member));
-      case ELEMENT -> taken(MemberChecks.name(source, member, Site.MemberValue.ElementValue::new));
+      case ELEMENT, ELEMENTS -> checkElement(source, field, member);
       case SLOT -> taken(MemberChecks.name(source, member, Site.MemberValue.SlotValue::new));
       case NAME -> taken(MemberChecks.name(source, member, Site.MemberValue.NameValue::new));
       case DATA_FILE -> taken(MemberChecks.dataFile(source, member, kinds, dataFile));
@@ -696,7 +674,6 @@ public final class Binder {
       case POSITIONS -> taken(MemberChecks.positions(source, member));
       case CHOICE -> taken(MemberChecks.choice(source, member, field.choices()));
       case RECORDS -> checkRecords(source, field, member);
-      case ELEMENTS -> taken(MemberChecks.elements(source, member));
       case INTEGERS -> taken(MemberChecks.integers(source, member));
       case ADOPTION -> taken(MemberChecks.adoption(source, member));
       case LOOK -> taken(MemberChecks.look(source, member));
@@ -714,6 +691,21 @@ public final class Binder {
         yield Optional.empty();
       }
     };
+  }
+
+  /// Only a value that passed its own shape check can contribute references.
+  private Optional<Site.MemberValue> checkElement(SourceText source, Field field, Member member) {
+    var value =
+        field.kind() == Kind.ELEMENT
+            ? taken(MemberChecks.name(source, member, Site.MemberValue.ElementValue::new))
+            : taken(MemberChecks.elements(source, member));
+    if (value.isEmpty() || field.rule().kinds().isEmpty()) return value;
+    if (member.value() instanceof ListValue list) {
+      for (var item : list.items()) reference(source, field.rule(), (WordValue) item);
+    } else {
+      reference(source, field.rule(), (WordValue) member.value());
+    }
+    return value;
   }
 
   /// The value a check accepted, or none with the finding it raised kept.
