@@ -20,6 +20,7 @@ import org.assemblyengine.engine.language.explain.Explainer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// Check open names against the kits and definitions used by the selected assembly.
 class FieldNamesKitsConformanceTest {
   private static final String DESIGN = "bay/sound.ae";
   private static final String KIT = "bay/data/names.aekit";
