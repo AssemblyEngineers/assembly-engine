@@ -339,7 +339,8 @@ public final class Recovery {
     }
     Optional<MissingBrace> brace = Optional.empty();
     var failure = trace.failure();
-    if (next < tokens.size() && (boundary == Boundary.MISSING_BRACE || failure.offset() > end)) {
+    boolean insideNext = failure.offset() > end && failure.offset() < source.length();
+    if (next < tokens.size() && (boundary == Boundary.MISSING_BRACE || insideNext)) {
       // A later failure belongs to the next production even if the preceding record has an
       // unfinished child. Keep the first failure of the prefix without guessing a delimiter.
       var prefix = new Trace();

@@ -197,8 +197,8 @@ class SyntaxRecoveryConformanceTest {
         template chime band {}
         template pulse note { count : 1 }
         chime dawn = band { each west { pulse high = note } }
-        owns dawn_west { roles = ["shapes:body"] }
-        owns dawn { roles = ["shapes:body"] }
+        owns dawn_west { roles = ["core:base"] }
+        owns dawn { roles = ["core:base"] }
         """;
     var findings = refused(Map.of(A, text.getBytes(UTF_8)));
     assertEquals(
