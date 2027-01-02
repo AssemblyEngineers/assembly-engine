@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.language.syntax.Parser;
+import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.language.syntax.Utf8;
 import org.assemblyengine.engine.layout.WorldView;
 
@@ -63,14 +64,56 @@ public final class Language {
 
   private Language() {}
 
+  /// The newest template syntax a library uses, independent of the component API version.
+  public enum LibrarySyntax {
+    ORDINARY,
+    TEMPLATES,
+    NAMED_ROWS
+  }
+
   /// Check a file relative to a library root without binding kinds or running component code.
   /// Unreadable files keep their ordinary design diagnostics.
-  public static boolean usesTemplates(String path, byte[] bytes) {
-    if (!path.equals(SITE_FILE) && !isDesignFile(path)) return false;
-    if (!(Utf8.decode(path, bytes) instanceof Utf8.Decoded.Valid valid)) return false;
-    return Parser.parseDesign(valid.source()) instanceof Parser.Result.Matched matched
-        && new Parsed(valid.source(), matched.tree())
-            .blocks().stream().anyMatch(TemplateExpansion::needed);
+  public static LibrarySyntax librarySyntax(String path, byte[] bytes) {
+    if (!path.equals(SITE_FILE) && !isDesignFile(path)) return LibrarySyntax.ORDINARY;
+    if (!(Utf8.decode(path, bytes) instanceof Utf8.Decoded.Valid valid))
+      return LibrarySyntax.ORDINARY;
+    if (!(Parser.parseDesign(valid.source()) instanceof Parser.Result.Matched matched))
+      return LibrarySyntax.ORDINARY;
+    var blocks = new Parsed(valid.source(), matched.tree()).blocks();
+    if (blocks.stream().anyMatch(Language::hasNamedRows)) return LibrarySyntax.NAMED_ROWS;
+    return blocks.stream().anyMatch(TemplateExpansion::needed)
+        ? LibrarySyntax.TEMPLATES
+        : LibrarySyntax.ORDINARY;
+  }
+
+  /// A row in a nested instance or an argument belongs to the same carried design.
+  private static boolean hasNamedRows(Syntax.Block block) {
+    return hasNamedRows(block.body())
+        || block.call().flatMap(Syntax.Call::parameters).filter(Language::hasNamedRows).isPresent()
+        || block
+            .declaration()
+            .flatMap(Syntax.Declaration::parameters)
+            .filter(Language::hasNamedRows)
+            .isPresent();
+  }
+
+  private static boolean hasNamedRows(Syntax.Parameters parameters) {
+    return parameters.items().stream()
+        .flatMap(parameter -> parameter.value().stream())
+        .anyMatch(Language::hasNamedRows);
+  }
+
+  /// Only a parsed row counts. A member named `each` is ordinary data.
+  private static boolean hasNamedRows(Syntax.Value value) {
+    if (value instanceof Syntax.ListValue list)
+      return list.items().stream().anyMatch(Language::hasNamedRows);
+    if (!(value instanceof Syntax.RecordValue record)) return false;
+    for (var entry : record.entries()) {
+      if (entry instanceof Syntax.Each) return true;
+      if (entry instanceof Syntax.Block child && hasNamedRows(child)) return true;
+      if (entry instanceof Syntax.Member member && hasNamedRows(member.value())) return true;
+    }
+    return false;
   }
 
   /// Only the assembly and locked libraries supply designs. Directory exclusions are relative to

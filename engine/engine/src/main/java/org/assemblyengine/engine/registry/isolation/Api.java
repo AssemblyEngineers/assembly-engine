@@ -19,7 +19,7 @@ public final class Api {
   static final long MINOR = 5;
 
   /// The patch of the API level.
-  static final long PATCH = 36;
+  static final long PATCH = 37;
 
   /// The packages of the API, which every component's class loader takes from the class loader that
   /// defines the engine's own API, and which no component's jar may hold a class of.
@@ -58,7 +58,12 @@ public final class Api {
   /// Whether a component built against a level runs on this one: the same major and minor and a
   /// patch at most this one's.
   public static boolean accepts(long major, long minor, long patch) {
-    return major == MAJOR && minor == MINOR && patch <= PATCH;
+    return accepts(major, minor, patch, PATCH);
+  }
+
+  /// Within this API series, a reader can load every patch through its own.
+  static boolean accepts(long major, long minor, long patch, long availablePatch) {
+    return major == MAJOR && minor == MINOR && patch <= availablePatch;
   }
 
   /// The package of a binary name: up to its last `.`, or empty for the unnamed package.

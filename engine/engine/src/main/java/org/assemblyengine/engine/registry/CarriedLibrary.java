@@ -81,10 +81,14 @@ public final class CarriedLibrary {
   }
 
   /// Check the same files that would be installed, using the already captured entry bytes.
-  static boolean usesTemplates(Map<String, byte[]> data) {
-    return paths(data.keySet()).stream()
-        .anyMatch(
-            path -> Language.usesTemplates(path, Objects.requireNonNull(data.get(PREFIX + path))));
+  static Language.LibrarySyntax syntax(Map<String, byte[]> data) {
+    var result = Language.LibrarySyntax.ORDINARY;
+    for (String path : paths(data.keySet())) {
+      var file = Language.librarySyntax(path, Objects.requireNonNull(data.get(PREFIX + path)));
+      if (file == Language.LibrarySyntax.NAMED_ROWS) return file;
+      if (file == Language.LibrarySyntax.TEMPLATES) result = file;
+    }
+    return result;
   }
 
   /// Matched run by run, since a pattern with a repeated group recurses once for each repetition
