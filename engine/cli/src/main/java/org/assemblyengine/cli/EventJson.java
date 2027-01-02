@@ -54,8 +54,7 @@ final class EventJson {
       case Event.FetchStarted started ->
           started("fetch " + started.kind(), "server", text(started.server()));
       case Event.FetchProgress progress -> tileStored(progress);
-      case Event.Stored stored ->
-          object(Map.of("event", text("finished"), "path", text(stored.path())));
+      case Event.Stored stored -> stored(stored);
       case Event.PruneStarted started -> pruningSnapshots(started.request());
       case Event.SnapshotsPruned pruned -> snapshotsPruned(pruned.pruned());
       case Event.ScenePruneStarted _ -> started("prune scene");
@@ -116,9 +115,14 @@ final class EventJson {
       case Event.ViewFailed failed -> findingEvent("finished", List.of(failed.finding()));
       case Event.Refused refused -> findingEvent("refused", refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
+      case Event.SharedRollbackBlocked blocked -> sharedRollbackBlocked(blocked.blocked());
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting.findings());
       case Event.Failed failed -> failed(failed);
     };
+  }
+
+  private static JsonValue stored(Event.Stored stored) {
+    return object(Map.of("event", text("finished"), "path", text(stored.path())));
   }
 
   private static JsonValue failed(Event.Failed failed) {
@@ -771,6 +775,41 @@ final class EventJson {
 
   private static JsonValue findingEvent(String kind, List<Finding> findings) {
     return object(Map.of("event", text(kind), "findings", findings(findings)));
+  }
+
+  /// The shared reader supplies the exact causes and the latest reversible change.
+  private static JsonValue sharedRollbackBlocked(RollbackOutcome.SharedBlocked blocked) {
+    var blockers = new ArrayList<JsonValue>();
+    for (var blocker : blocked.blockers()) {
+      var at =
+          new JsonArray(List.of(number(blocker.x()), number(blocker.y()), number(blocker.z())));
+      blockers.add(
+          object(
+              Map.of(
+                  "receipt_id", text(blocker.receiptId()),
+                  "assembly", text(blocker.assembly()),
+                  "dimension", text(blocker.dimension()),
+                  "at", at,
+                  "cause", text(blocker.cause()),
+                  "owners", strings(List.of()),
+                  "retained", blocker.retained() ? JsonBoolean.TRUE : JsonBoolean.FALSE)));
+    }
+    var finding =
+        object(
+            Map.of(
+                "code", text("AE4408"),
+                "cause", text("blocked_undo"),
+                "message", text(blocked.message())));
+    return object(
+        Map.of(
+            "event",
+            text("refused"),
+            "findings",
+            new JsonArray(List.of(finding)),
+            "blockers",
+            new JsonArray(blockers),
+            "undo_first",
+            blocked.undoFirst().map(EventJson::text).orElse(JsonNull.NULL)));
   }
 
   /// One refusal event carries all dependencies and the latest receipt that must be undone first.

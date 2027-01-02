@@ -319,7 +319,13 @@ public final class OpenedWorld extends WorldView {
 
   /// A scoped read must never choose an assembly by directory order or element name.
   public static OpenedWorld readAssembly(Path directory, String assembly) throws IOException {
-    for (var view : readAll(directory)) {
+    return selectAssembly(readAll(directory), assembly);
+  }
+
+  /// Choose an exact assembly from an already checked inventory.
+  public static OpenedWorld selectAssembly(List<OpenedWorld> views, String assembly)
+      throws Invalid {
+    for (var view : views) {
       if (view.assembly().equals(assembly)) return view;
     }
     throw new UnknownAssembly(assembly);

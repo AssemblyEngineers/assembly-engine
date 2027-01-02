@@ -220,6 +220,7 @@ final class CommandLog {
       case Event.SolveRefused refused -> refused(refused.findings());
       case Event.StaleSolveRefused refused -> refused(refused.findings());
       case Event.RollbackBlocked blocked -> refused(blocked.declined().findings());
+      case Event.SharedRollbackBlocked _ -> refused("a later shared change blocks rollback");
       case Event.ViewFailed failed -> refused(List.of(failed.finding()));
       case Event.Warned warned -> findings(Level.INFO, "warning", warned.findings());
       case Event.Planned planned -> findings(Level.INFO, "warning", planned.findings());

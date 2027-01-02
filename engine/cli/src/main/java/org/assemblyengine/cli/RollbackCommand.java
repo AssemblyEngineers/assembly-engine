@@ -129,6 +129,10 @@ final class RollbackCommand implements SiteCommand, ArgumentOrder.LeadingFlag {
                   : submission.rollBack(
                       receipt, servers, server, found -> events.emit(new Event.Warned(found)));
           return switch (outcome) {
+            case RollbackOutcome.SharedBlocked blocked -> {
+              events.emit(new Event.SharedRollbackBlocked(blocked));
+              yield ExitCode.REFUSED;
+            }
             case RollbackOutcome.RolledBack rolledBack -> {
               events.emit(
                   new Event.RolledBack(

@@ -34,10 +34,7 @@ public final class WorldLayout extends WorldView {
     var views = OpenedWorld.discoverAll(directory);
     var first = views.getFirst();
     if (!first.features().contains(WorldFormat.SHARED_CLAIMS)) return new WorldLayout(first);
-    for (var view : views) {
-      if (view.assembly().equals(assembly)) return view;
-    }
-    throw new UnknownAssembly(assembly);
+    return OpenedWorld.selectAssembly(views, assembly);
   }
 
   /// Settlement acts on the world independently of the assembly that started the publication.

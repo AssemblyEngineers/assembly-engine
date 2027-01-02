@@ -65,7 +65,8 @@ class SharedRollbackTest {
     assertEquals(target.server(), inverse.server());
     assertEquals("amber", inverse.claimEntry().orElseThrow().assembly());
     assertTrue(inverse.indexOnly());
-    assertThrows(Refusal.class, () -> reverse(target));
+    var repeated = assertInstanceOf(RollbackOutcome.Declined.class, reverse(target));
+    assertEquals(RollbackOutcome.Reason.ALREADY_ROLLED_BACK, repeated.reason());
     assertEquals(history, history());
   }
 

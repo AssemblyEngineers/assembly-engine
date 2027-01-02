@@ -31,16 +31,19 @@ import org.assemblyengine.engine.store.FileDurability;
 /// Open a world for submission. The plan or receipt supplies the acting assembly.
 public final class WorldSubmission {
   private final WorldView world;
+  private final List<OpenedWorld> views;
 
-  private WorldSubmission(WorldView world) {
-    this.world = world;
+  /// Keep the inventory that supplied the root until the writer reopens it under the lock.
+  private WorldSubmission(List<OpenedWorld> views) {
+    this.views = views;
+    var first = views.getFirst();
+    world =
+        first.features().contains(WorldFormat.SHARED_CLAIMS) ? first : WorldLayout.checked(first);
   }
 
   /// Any present assembly can open shared history, even after the target has been removed.
   public static WorldSubmission discover(Path directory) throws IOException {
-    var first = OpenedWorld.discoverAll(directory).getFirst();
-    return new WorldSubmission(
-        first.features().contains(WorldFormat.SHARED_CLAIMS) ? first : WorldLayout.checked(first));
+    return new WorldSubmission(OpenedWorld.discoverAll(directory));
   }
 
   /// The server file and the returned paths are relative to this root.
@@ -92,11 +95,7 @@ public final class WorldSubmission {
       throw new Refusal(
           PlanPaths.directory(world, id), Objects.requireNonNull(failure.getMessage()));
     }
-    var acting = WorldLayout.discoverAssembly(root(), assembly);
-    if (!(acting instanceof OpenedWorld opened) || !opened.world().equals(world.world())) {
-      throw new WorldView.Invalid("world.ae", "The world changed. Reopen the world.");
-    }
-    return opened;
+    return OpenedWorld.selectAssembly(views, assembly);
   }
 
   /// A single inverse uses the assembly and dimension recorded in the apply.

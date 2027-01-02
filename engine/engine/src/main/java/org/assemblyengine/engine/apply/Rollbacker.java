@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -222,6 +223,14 @@ public final class Rollbacker {
       String receiptId, String serversFile, String serverName, FileDurability durability)
       throws IOException {
     try (var lock = IndexFiles.sharedLock(opened(), durability)) {
+      var receipts = SharedRollback.receipts(lock);
+      var named = receipts.stream().filter(r -> r.id().equals(receiptId)).findFirst();
+      if (named.isEmpty()) return declined(receiptId, RollbackOutcome.Reason.UNKNOWN_RECEIPT);
+      var target = named.orElseThrow();
+      var reason = declined(receipts, target);
+      if (reason.isPresent() && reason.orElseThrow() != RollbackOutcome.Reason.LATER_STAGE) {
+        return refusal(target, reason.orElseThrow());
+      }
       return reverseShared(lock, receiptId, serversFile, serverName);
     }
   }
@@ -239,22 +248,18 @@ public final class Rollbacker {
       Consumer<RollbackOutcome.StageRolledBack> finished)
       throws IOException {
     try (var lock = IndexFiles.sharedLock(opened(), FileDurability.SYSTEM)) {
-      var pending = history.unsettled();
-      if (pending.isPresent()) return new RollbackOutcome.Refused(List.of(pending.orElseThrow()));
-      var read = history.receipts().checked();
-      if (!(read instanceof Outcome.Done<List<StoredReceipt>>(var receipts))) {
-        return new RollbackOutcome.Refused(Refusals.findings(read));
-      }
+      var receipts = SharedRollback.receipts(lock);
       var named = receipts.stream().filter(r -> r.id().equals(receiptId)).findFirst();
       if (named.isEmpty()) return declined(receiptId, RollbackOutcome.Reason.UNKNOWN_RECEIPT);
       var target = named.orElseThrow();
       var reason = unstaged(target);
       if (reason.isPresent()) return refusal(target, reason.orElseThrow());
-      var stages = doneStages(receipts, target);
+      var stages = sharedDoneStages(receipts, target);
       if (stages.isEmpty()) return refusal(target, declined(receipts, target).orElseThrow());
       var rolledBack = new ArrayList<RollbackOutcome.StageRolledBack>();
       for (var stage : stages) {
         var result = reverseShared(lock, stage.id(), serversFile, serverName);
+        if (result instanceof RollbackOutcome.SharedBlocked blocked) return blocked;
         if (result instanceof RollbackOutcome.Stopped stopped) {
           if (rolledBack.isEmpty()) return stopped;
           return stoppedStages(rolledBack, stopped);
@@ -272,7 +277,10 @@ public final class Rollbacker {
       IndexFiles.SharedLock lock, String receiptId, String serversFile, String serverName)
       throws IOException {
     try {
-      var selection = SharedRollback.select(lock, receiptId);
+      var selection = SharedRollback.inspectLocked(lock, receiptId);
+      if (selection.result() instanceof SharedRollback.Blocked blocked) {
+        return sharedBlocked(blocked);
+      }
       var target = selection.target();
       if (target.indexOnly()) {
         var inverse = selection.offline();
@@ -288,6 +296,25 @@ public final class Rollbacker {
       if (failure.getCause() instanceof Refusal refusal) throw refusal;
       throw failure;
     }
+  }
+
+  /// Keep the shared causes distinct, including refresh boundaries and whole-unit dependencies.
+  private static RollbackOutcome.SharedBlocked sharedBlocked(SharedRollback.Blocked blocked) {
+    var evidence = new ArrayList<RollbackOutcome.SharedBlocker>();
+    for (var blocker : blocked.blockers()) {
+      var at = blocker.at();
+      evidence.add(
+          new RollbackOutcome.SharedBlocker(
+              blocker.receiptId(),
+              blocker.assembly(),
+              blocker.dimension(),
+              at.x(),
+              at.y(),
+              at.z(),
+              blocker.cause().name().toLowerCase(Locale.ROOT),
+              blocker.retained()));
+    }
+    return new RollbackOutcome.SharedBlocked(blocked.message(), evidence, blocked.firstToUndo());
   }
 
   /// The caller checked the whole world under this lock. Use the same live gate, selection, water
@@ -402,6 +429,11 @@ public final class Rollbacker {
     return apply.stage().isPresent()
         ? Optional.empty()
         : Optional.of(RollbackOutcome.Reason.NOT_STAGED);
+  }
+
+  /// An indexed inverse retires its target even when the original still says done.
+  static List<StoredReceipt> sharedDoneStages(List<StoredReceipt> receipts, StoredReceipt target) {
+    return doneStages(StageProgress.surviving(receipts), target);
   }
 
   /// The `done` stage receipts of the named receipt's plan that were sent to the named receipt's

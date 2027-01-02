@@ -134,11 +134,23 @@ class SharedSubmissionCommandTest {
           submit(0, "apply", id));
       var blocked = submit(1, "rollback", FIRST);
       assertTrue(blocked.contains("AE4408") && blocked.contains(SECOND), blocked);
+      var json = submit(1, "--json", "rollback", FIRST);
+      assertTrue(json.contains("\"event\":\"refused\""), json);
+      assertTrue(json.contains("\"code\":\"AE4408\""), json);
+      assertTrue(json.contains("\"blockers\":["), json);
+      assertTrue(json.contains("\"cause\":\"later_stage\""), json);
+      assertTrue(json.contains("\"undo_first\":\"" + SECOND + "\""), json);
       var reversed = submit(0, "--json", "rollback", "--stage", FIRST).lines().toList();
       assertEquals(4, reversed.size());
       assertTrue(reversed.get(1).contains("\"rolls_back\":\"" + SECOND + "\""), reversed::toString);
       assertTrue(reversed.get(2).contains("\"rolls_back\":\"" + FIRST + "\""), reversed::toString);
       assertEquals(4, mod.requests().stream().filter(route -> route.startsWith("POST ")).count());
+      var repeated = submit(1, "--json", "rollback", FIRST);
+      assertTrue(repeated.contains("\"code\":\"AE6009\""), repeated);
+      assertTrue(repeated.contains("\"cause\":\"rolled_back\""), repeated);
+      var unknown = submit(1, "--json", "rollback", "r-000000000099");
+      assertTrue(unknown.contains("\"code\":\"AE6009\""), unknown);
+      assertTrue(unknown.contains("\"cause\":\"unknown\""), unknown);
     }
   }
 

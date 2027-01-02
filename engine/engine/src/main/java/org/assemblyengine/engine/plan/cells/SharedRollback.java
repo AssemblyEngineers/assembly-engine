@@ -238,9 +238,14 @@ public final class SharedRollback {
 
   /// Select the route only after checking the complete history under the caller's lock.
   public static Selection select(IndexFiles.SharedLock lock, String id) throws IOException {
-    var checked = inspect(lock.world(), id);
-    if (checked.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
-    return new Selection(lock, checked);
+    var selection = inspectLocked(lock, id);
+    if (selection.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
+    return selection;
+  }
+
+  /// Keep structured blocker evidence for the command that reports the refusal.
+  public static Selection inspectLocked(IndexFiles.SharedLock lock, String id) throws IOException {
+    return new Selection(lock, inspect(lock.world(), id));
   }
 
   /// Keep the checked states and the lock together until the selected inverse is prepared.
@@ -258,18 +263,28 @@ public final class SharedRollback {
       return checked.target();
     }
 
+    /// The checked decision for the selected receipt.
+    public Result result() {
+      return checked.result();
+    }
+
     /// Select the sent inverse for the caller's protection and server checks.
     public Sent sent() throws IOException {
       if (target().indexOnly()) throw refusal(target().id(), "expected a sent apply");
-      var ready = (Ready) checked.result();
+      var ready = requireReady();
       return new Sent(target(), checked.index(), ready);
+    }
+
+    private Ready requireReady() throws Refusal {
+      if (checked.result() instanceof Blocked blocked) throw new Refusal(blocked.message());
+      return (Ready) checked.result();
     }
 
     /// Commit an inverse of the recorded ownership changes without contacting a server.
     public StoredReceipt offline() throws IOException {
       if (!target().indexOnly()) throw refusal(target().id(), "expected an index-only apply");
       var world = lock.world();
-      var ready = (Ready) checked.result();
+      var ready = requireReady();
       var inverse = ready.claims.inverse(Set.of());
       var receipt =
           new ReceiptStore(world).prepareSharedInverse(target(), ready.serialize(inverse));
@@ -286,8 +301,13 @@ public final class SharedRollback {
     }
   }
 
-  /// Check settlement before loading the index and identifying the unreversed target.
-  private static Checked inspect(OpenedWorld world, String id) throws IOException {
+  /// Read the named receipt's status only after checking settlement and the receipt sequence.
+  public static List<StoredReceipt> receipts(IndexFiles.SharedLock lock) throws IOException {
+    return receipts(lock.world());
+  }
+
+  /// A missing companion is damaged shared evidence, even before the target is identified.
+  private static List<StoredReceipt> receipts(OpenedWorld world) throws IOException {
     try {
       var pending = PendingOperation.read(world);
       if (pending.isPresent()) throw refusal(pending.orElseThrow().path(), "unsettled world");
@@ -298,7 +318,13 @@ public final class SharedRollback {
           SiteDirectory.relative(world.root(), Path.of(missing.getFile())), "missing evidence");
     }
     var store = new ReceiptStore(world);
-    var receipts = checked(store.read(), store.directory());
+    return checked(store.read(), store.directory());
+  }
+
+  /// Check settlement before loading the index and identifying the unreversed target.
+  private static Checked inspect(OpenedWorld world, String id) throws IOException {
+    var store = new ReceiptStore(world);
+    var receipts = receipts(world);
     var index = checked(IndexReader.shared(world, receipts), IndexReader.directory(world));
     HistoryInventory.verifyChecked(world, index, receipts, null);
     var target = target(store, receipts, id);

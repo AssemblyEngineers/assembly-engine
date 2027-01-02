@@ -263,9 +263,7 @@ final class EventSink {
       case Event.RolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
       case Event.StageRolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
       case Event.Checked checked -> checked(checked);
-      case Event.Verified verified ->
-          out.print(
-              "verified: " + verified.records() + " records in " + verified.files() + " files\n");
+      case Event.Verified verified -> verified(verified);
       case Event.Diffed diffed -> diffed(diffed.verdict());
       case Event.Accepted accepted -> accepted(accepted);
       case Event.Rendered rendered -> out.print("rendered: " + rendered.path() + "\n");
@@ -285,9 +283,15 @@ final class EventSink {
       case Event.StaleSolveRefused refused -> staleSolveRefused(refused);
       case Event.Refused refused -> findings(refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
+      case Event.SharedRollbackBlocked blocked ->
+          err.print(Lines.printable(blocked.blocked().message()) + "\n");
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> failed(failed.fault());
     }
+  }
+
+  private void verified(Event.Verified verified) {
+    out.print("verified: " + verified.records() + " records in " + verified.files() + " files\n");
   }
 
   /// Preserve the ordinary finding explanations before showing the checked comparison.

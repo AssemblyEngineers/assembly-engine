@@ -26,6 +26,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.PhysicalReads;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -34,6 +35,7 @@ import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.SnapshotCache;
 import org.assemblyengine.engine.store.StoreReader;
 import org.assemblyengine.engine.store.StoredKind;
+import org.assemblyengine.engine.world.WorldSubmission;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Progress;
@@ -170,6 +172,36 @@ class SharedApplyTest {
       Files.delete(worldLock);
       assertThrows(EngineIoException.class, () -> apply(id, ApplyMode.DRY_RUN));
       assertFalse(Files.exists(worldLock));
+    }
+  }
+
+  @Test
+  void readsDistantHeadersOnlyAtDiscoveryAndLockedPreflight() throws IOException {
+    Files.createDirectory(root.resolve("blue"));
+    Files.writeString(
+        root.resolve("blue/assembly.ae"),
+        """
+        assembly blue { dimension = "minecraft:overworld"
+          bounds = { min = [256,0,0] max = [271,15,15] } }
+        """);
+    var id = publish();
+    var reads = new ArrayList<String>();
+    try (var mod = new ScriptedMod()) {
+      server(mod, true);
+      var result =
+          PhysicalReads.observe(
+              reads,
+              () ->
+                  WorldSubmission.discover(root.resolve("blue"))
+                      .apply(
+                          new DigestPrefix(id.substring(2)),
+                          "servers.json",
+                          "target",
+                          ApplyMode.DRY_RUN,
+                          _ -> {},
+                          (_, _) -> {}));
+      assertInstanceOf(ApplyOutcome.Rehearsed.class, result);
+      assertEquals(2, reads.stream().filter("blue/assembly.ae"::equals).count(), reads::toString);
     }
   }
 

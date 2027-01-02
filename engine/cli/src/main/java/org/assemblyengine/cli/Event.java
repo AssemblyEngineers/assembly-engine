@@ -209,6 +209,9 @@ sealed interface Event {
   /// A refusal with every later apply that still depends on the target.
   record RollbackBlocked(RollbackOutcome.Declined declined) implements Event {}
 
+  /// A shared inverse stopped at a later change or refresh boundary.
+  record SharedRollbackBlocked(RollbackOutcome.SharedBlocked blocked) implements Event {}
+
   /// `ae rollback` succeeded: the rollback receipt is in the site at a path relative to it, the
   /// receipt `rollsBack` is `rolled_back`, and `left` lists the cells that stayed as they are.
   record RolledBack(
