@@ -128,7 +128,11 @@ The help of a finding never shows `\n` in place of a line break. A step with an 
 2. `ae` alone, and the help.
 3. Outside a world, unknown assemblies, the label in `ae explain`, and line breaks in the help of a finding.
 
-`ae world inspect` without `--json`, and the advice `ae fmt` gives for a missing `]`, are separate changes.
+`ae world inspect` without `--json` is a separate change.
+
+## A list without its `]`
+
+Reading stops at the next member or at `}`, and the finding keeps that place, its code and its cause. The explanation says on which line the open list starts, marks its `[` as a related place and says what the `]` belongs before. An open list inside an open list marks both. If a `]` closes the list further on, the mistake is another one and the general explanation stays.
 
 ## Verification
 

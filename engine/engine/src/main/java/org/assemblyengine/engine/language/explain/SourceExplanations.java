@@ -53,6 +53,9 @@ final class SourceExplanations {
       return;
     }
     if (cause == Cause.UNEXPECTED_CHARACTER && !expectation.isEmpty()) {
+      if (expectation.equals(Parser.CLOSING_BRACKET_EXPECTATION)) {
+        unclosedList(at).ifPresent(list -> explainUnclosedList(draft, at, list));
+      }
       return;
     }
 
@@ -227,6 +230,17 @@ final class SourceExplanations {
       return;
     }
 
+    Optional<UnclosedList> list = unclosedList(at);
+    if (list.isPresent()) {
+      UnclosedList left = list.orElseThrow();
+      int line = explainer.line(at.path(), left.brackets().getFirst().start());
+      draft
+          .summary("The list that starts on line " + line + " has no closing `]`.")
+          .fact("open_line", String.valueOf(line));
+      explainUnclosedList(draft, at, left);
+      return;
+    }
+
     String after =
         previous
             .map(token -> " after `" + token.spelling() + "`")
@@ -245,6 +259,25 @@ final class SourceExplanations {
                 : "Delete the invisible character "
                     + shown
                     + "; it often arrives by copying text.");
+  }
+
+  /// The list whose missing `]` explains the failure. It takes the whole file, since a `]` further
+  /// on means that the mistake is another one.
+  private static Optional<UnclosedList> unclosedList(Located at) {
+    return at.document()
+        .flatMap(document ->
+            UnclosedList.at(
+                significantBefore(document, document.source().length()),
+                significantBefore(document, at.offset()).size()));
+  }
+
+  /// Marks where the list starts. No edit is offered, since an item can be missing as well.
+  private static void explainUnclosedList(Draft draft, Located at, UnclosedList list) {
+    for (Token bracket : list.brackets()) {
+      draft.related(
+          Explainer.range(at.path(), bracket.start(), bracket.end()), "This `[` is never closed.");
+    }
+    draft.step(list.repair());
   }
 
   /// A missing closing brace can leave a list separator inside a record. Only offer to remove the

@@ -27,6 +27,9 @@ only if the file parses without it. Explain an extra comma even when another mis
 prevents that edit. In a list, an open row followed by a comma and a new row points to
 a missing closing brace. If the next token leaves the choice unclear, name both possibilities.
 
+For a list without its `]`, reading stops at the next member or at `}`. Mark the `[` and name
+what the `]` belongs before. If the list is closed further on, the mistake is another one.
+
 ## Review
 
 Reviewed against the five points on 2026-10-31. A point marked `partly` is explained under the
@@ -37,6 +40,7 @@ remaining gaps.
 | `syntax-colon` | yes | yes | yes, preferred fix | yes | yes |
 | `syntax-semicolon` | yes | yes | yes, preferred fix | yes | yes |
 | `syntax-unclosed` | yes, at the end with the open brace related | yes | yes, no edit since the place is a choice | yes | yes |
+| `syntax-open-list` | yes, at the next member with the open bracket related | yes | yes, no edit since an item can be missing too | yes | yes |
 | `block-type-typo` | yes | yes | yes, preferred fix | yes, lists the types the file accepts | yes |
 | `kind-not-in-uses` | yes | yes | yes, fix adds the component to `uses` | yes | yes |
 | `member-typo` | yes | yes | yes, one rename clears both findings | yes | yes, the missing member points at the misspelling as its root |
