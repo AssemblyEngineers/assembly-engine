@@ -106,6 +106,161 @@ class SyntaxMessagesConformanceTest {
     assertUnexpectedCharacter("cells grade { area = [1 2] }", new Place.Position(DESIGN, 1, 25));
   }
 
+  @Test
+  void aMemberAfterAnOpenListPointsBackToTheList() {
+    String summary = "The list that starts on line 2 has no closing `]`.";
+    assertUnclosedList(
+        "cells grade {\n  min = [0, 0, 0\n  max = [4, 0, 4]\n}",
+        summary,
+        "Add the missing `]` before `max`.",
+        "2:9");
+    assertUnclosedList(
+        "cells grade {\n  min = [0, 0, 0\n  max = [4, 0, 4\n}",
+        summary,
+        "Add the missing `]` before `max`.",
+        "2:9");
+    assertUnclosedList(
+        "cells grade {\n  min = [0, 0, 0, # corner\n  max = [4, 0, 4]\n}",
+        summary,
+        "Replace the `,` before `max` with `]`.",
+        "2:9");
+    assertUnclosedList(
+        "cells grade {\n  rows = [{ area = 1 },\n  max = 4\n}",
+        summary,
+        "Replace the `,` before `max` with `]`.",
+        "2:10");
+    assertUnclosedList(
+        "cells grade {\n  rows = [{ sides = [1, 2\n    area = 1 }, { area = 2 }]\n}",
+        summary,
+        "Add the missing `]` before `area`.",
+        "2:21");
+  }
+
+  @Test
+  void aListInsideAListMarksEveryOpenBracket() {
+    assertUnclosedList(
+        "cells grade {\n  points = [[0, 1], [2, 3]\n  area = 1\n}",
+        "The list that starts on line 2 has no closing `]`.",
+        "Add the missing `]` before `area`.",
+        "2:12");
+    assertUnclosedList(
+        "cells grade {\n  points = [[0, 1], [2, 3\n  area = 1\n}",
+        "The list that starts on line 2 has no closing `]`.",
+        "Add the missing `]]` before `area`.",
+        "2:12",
+        "2:21");
+    assertUnclosedList(
+        "cells grade {\n  points = [[0, 1],\n    [2, 3\n  area = 1\n}",
+        "The list that starts on line 2 has no closing `]`.",
+        "Add the missing `]]` before `area`.",
+        "2:12",
+        "3:5");
+  }
+
+  @Test
+  void aBlockAfterAnOpenListPointsBackToTheList() {
+    String summary = "The list that starts on line 2 has no closing `]`.";
+    assertUnclosedList(
+        "cells grade {\n  min = [0, 0, 0\n  pulse high { area = 1 }\n}",
+        summary,
+        "Add the missing `]` before `pulse`.",
+        "2:9");
+    assertUnclosedList(
+        "cells grade {\n  min = [0, 0, 0,\n  pulse high { area = 1 }\n}",
+        summary,
+        "Replace the `,` before `pulse` with `]`.",
+        "2:9");
+  }
+
+  @Test
+  void aBraceAfterAnOpenListPointsBackToTheList() {
+    assertUnclosedList(
+        "cells grade {\n  area = [1, 2\n}",
+        "Expected `]` to close the list.",
+        "Add the missing `]` before `}`.",
+        "2:10");
+    assertUnclosedList(
+        "cells grade {\n  area = [1, 2,\n}",
+        "The list that starts on line 2 has no closing `]`.",
+        "Replace the `,` before `}` with `]`.",
+        "2:10");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "cells grade { area = [1, , 2] }",
+        "cells grade { area = [1, , 2\n  max = 4 }",
+        "cells grade { area = [1 2] }",
+        "cells grade { rows = [max = 4] }",
+        "cells grade { rows = [\n  max = 4\n] }",
+        "cells grade { rows = [{ area = 1 }, area = 2 }, { area = 3 }] }",
+        "cells grade { rows = [{ area = 1 }, }] }",
+        "cells grade { rows = [{ sides = [{ x = 1 }, x = 2 }] }, { area = 3 }] }",
+        "cells grade { rows = [{ sides = [ x = 1 }, { x = 2 }] }, { area = 3 }] }",
+        "cells grade {\n  box = [\n    min = [0, 0]\n    max = [1, 1]\n  }\n  area = 1\n}",
+        "cells grade {\n  points = [[0, 1], [2, 3 # last\n  area = 1\n}",
+        "cells grade {\n  min = [0, 0, -\n  max = 4\n}",
+        "cells grade {\n  names = [north, south\n  pulse { area = 1 }\n}",
+        "cells grade {\n  names = [north\n  pulse { area = 1 }\n}",
+        "cells grade {\n  min = [0, 0, 0\n  pulse high\n  area = 1\n}",
+        "cells grade {\n  min = [0, 0, 0\n  pulse 4 { area = 1 }\n}"
+      })
+  void anotherMistakeInsideAListIsNotAMissingBracket(String source) {
+    byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    Explanation explanation = explain(bytes, parse(bytes));
+
+    assertTrue(explanation.summary().contains(" cannot appear here after "), explanation::summary);
+    assertTrue(explanation.related().isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "cells grade {\n  min = [0, 0, 0}\n  max = [4, 0, 4]\n}",
+        "cells grade {\n  rows = [{ area = 1 }, { area = 2 }}\n}"
+      })
+  void aBraceTypedForTheBracketGetsNoAdviceThatKeepsIt(String source) {
+    byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    Explanation explanation = explain(bytes, parse(bytes));
+
+    assertEquals("Expected `]` to close the list.", explanation.summary());
+    assertTrue(explanation.steps().stream().noneMatch(step -> step.text().contains("`]`")));
+    assertTrue(explanation.related().isEmpty());
+  }
+
+  /// Checks an explanation that leaves the finding itself as the grammar places it.
+  ///
+  /// @param brackets the line and column of each bracket the explanation marks
+  private static void assertUnclosedList(
+      String source, String summary, String step, String... brackets) {
+    byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    Finding finding = parse(bytes);
+    Explanation explanation = explain(bytes, finding);
+
+    assertEquals(Cause.UNEXPECTED_CHARACTER, finding.cause());
+    assertEquals(summary, explanation.summary());
+    assertEquals(List.of(step), explanation.steps().stream().map(Explanation.Step::text).toList());
+    assertTrue(explanation.fixes().isEmpty());
+    assertTrue(
+        explanation.facts().contains(new Explanation.Fact("open_line", "2")),
+        explanation.facts().toString());
+    assertEquals(
+        List.of(brackets),
+        explanation.related().stream()
+            .map(related -> position(source, related.range().start()))
+            .toList());
+    explanation
+        .related()
+        .forEach(related -> assertEquals("This `[` is never closed.", related.message()));
+  }
+
+  private static String position(String source, int offset) {
+    String before = source.substring(0, offset);
+    long line = before.chars().filter(character -> character == '\n').count() + 1;
+    return line + ":" + (offset - before.lastIndexOf('\n'));
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"\n", "\r\n"})
   void unclosedStringAtLineBreak(String lineBreak) {

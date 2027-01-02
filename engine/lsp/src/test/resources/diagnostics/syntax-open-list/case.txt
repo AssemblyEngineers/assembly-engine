@@ -1,0 +1,3 @@
+The first corner is missing its closing bracket. Reading stops at the member after it.
+base: one-box
+inputs: none
