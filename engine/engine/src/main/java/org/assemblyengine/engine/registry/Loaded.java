@@ -262,6 +262,7 @@ public record Loaded(
         rule(member));
   }
 
+  /// Keep the target requirements and warning policy together for binding and editor queries.
   private static org.assemblyengine.engine.editor.EditorResult.NameRule rule(Member member) {
     return new org.assemblyengine.engine.editor.EditorResult.NameRule(
         member.elementKinds().map(kinds -> kinds.stream().map(name -> name.text()).toList()),

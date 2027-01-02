@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -201,9 +202,11 @@ final class AspectChecks {
     return !invalid.contains(id);
   }
 
+  /// Compare the kind's declarations with each requirement of the checked definition.
   private void claim(Registration kind, Aspect.Id id, Map<Name, Member.Type> members) {
     if (!defined(kind.component(), kind.name(), "", id)) return;
-    for (var need : definitions.get(id).getFirst().needs()) {
+    var definition = Objects.requireNonNull(definitions.get(id)).getFirst();
+    for (var need : definition.needs()) {
       var actual = members.get(need.member());
       String name = need.member().text();
       if (actual == null) {
