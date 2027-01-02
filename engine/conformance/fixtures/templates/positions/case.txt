@@ -1,0 +1,12 @@
+The four boxes contain 4, 6, 1 and 1 cells. For amber the point at
+index zero and the low corner both originate at [4, 2, 5] on line 9.
+The height originates at 4 on line 7 and the shade at "minecraft:stone"
+on line 1. Both chains start at amber on line 9, then stem on line 7
+and pin on line 1. Changing the height default to 3 makes only amber
+stale. Moving the definitions below the calls keeps every input fresh.
+
+Edit the ordinary clear box to have low corner [-1, 0, 0] and high
+corner [1, 0, 0]. Keep the original size-first form. The edited member
+reads box = { size = [3, 1, 1] at = [-1, 0, 0] }.
+Apply the same edit to the two-corner clear box in ordinary.txt.
+Expect box = { min = [-1, 0, 0] max = [1, 0, 0] }.

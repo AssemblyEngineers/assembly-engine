@@ -1,0 +1,7 @@
+template template wash {
+  template = 5
+}
+template tint = wash {
+  each = 7
+}
+template pale = wash

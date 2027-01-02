@@ -1,0 +1,2 @@
+template pale = wash(n = 4)
+template dark = std_ink

@@ -1,0 +1,5 @@
+The pitch at index 2 originates at 1/2 on line 10, through east
+on line 10, high on line 6 and note on line 1. The count of west
+and east shares 3 on line 6. Refuse editing either through that
+token or by the generated key. Check the source bytes after refusal.
+Before named rows ship expect AE2709 at each on line 7.

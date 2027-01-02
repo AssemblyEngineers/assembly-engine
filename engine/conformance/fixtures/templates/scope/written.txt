@@ -1,0 +1,5 @@
+glint amber = std_stem(name = blue)
+glint blue {
+  box = { min = [1, 0, 0] max = [1, 0, 0] }
+  shade = "minecraft:glass"
+}

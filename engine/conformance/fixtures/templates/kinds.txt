@@ -1,0 +1,22 @@
+component fixture.glint
+kind glint
+member box BOX required
+member shade RESOURCE_ID required
+member points POSITIONS optional
+member weight NUMBER optional
+member tone CHOICE optional soft sharp
+member echo ELEMENT optional
+kind template
+member each INTEGER required
+member template INTEGER optional
+kind chime
+member beats RECORDS optional
+field beats key NAME required defines beat
+field beats parent NAME optional refers beat
+field beats count INTEGER required
+field beats pitch NUMBER optional
+member taps RECORDS optional
+field taps key NAME required open tap
+field taps count INTEGER required
+member marks RECORDS optional
+field marks count INTEGER required

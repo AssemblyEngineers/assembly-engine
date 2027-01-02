@@ -1,0 +1,9 @@
+template pulse leaf { count = 1 }
+template pulse branch {
+  count = 1
+  pulse left = leaf
+  pulse right = leaf
+}
+chime dawn {
+  pulse root = branch
+}

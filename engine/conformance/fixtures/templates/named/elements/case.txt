@@ -1,0 +1,5 @@
+Remove line 5 and compare again with the ordinary file minus its
+second line. The surviving names, order, values and solver inputs
+stay the same. With no recorded neighbor reads, neither becomes
+stale. No instance named tint exists. Before named rows ship expect
+AE2709 at each on line 4.

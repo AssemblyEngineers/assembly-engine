@@ -1,0 +1,16 @@
+Load the calls as main/design.ae and definitions.txt as main/wash.ae. Lock
+library.txt as the design file of a library with prefix std_. Compare
+against the ordinary file with the definitions out of scope. The
+each value of pale originates at 4 in main/design.ae, through wash in
+main/wash.ae and std_ink in the library. The value for dark is the default
+2 in the library. Removing the library leaves both std_ink calls
+unresolved. Adding a template named std_ink in a different assembly
+does not resolve either call.
+
+Package the same library under a component declaring the first API
+level supporting templates. An older ae refuses the component with
+AE8006 before loading it. Lower the declared level by one and check
+the library before publishing and installing with the new ae. Expect
+AE8006 naming the component and required level with a remedy. Check
+that both refusals leave the files unchanged. A plain design needs
+no level declaration.

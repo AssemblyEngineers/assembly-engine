@@ -1,0 +1,13 @@
+template tint {
+  each = 3
+  template = 2
+}
+
+template template ink() {
+  each = 8
+}
+
+template pale = ink
+template dark = ink() {
+  template = 5
+}

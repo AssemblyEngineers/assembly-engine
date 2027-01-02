@@ -1,0 +1,4 @@
+Line 1 has two independent findings. Line 4 is a valid control.
+Line 17 names an ordinary block where a template is required.
+Check the two list conflicts in both directions. On lines 18 through
+20 the failed expansion must produce no missing box or shade findings.

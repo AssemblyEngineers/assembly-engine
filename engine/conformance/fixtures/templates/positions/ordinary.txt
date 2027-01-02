@@ -1,0 +1,20 @@
+glint amber {
+  box = { min = [4, 2, 5] max = [4, 5, 5] }
+  points = [[4, 2, 5], [0, 1, 2]]
+  shade = "minecraft:stone"
+}
+glint blue {
+  box = { min = [-3, 2, 5] max = [-2, 2, 7] }
+  points = [[-3, 2, 5], [0, 1, 2]]
+  shade = "minecraft:glass"
+}
+glint green {
+  box = { min = [4, 9, 5] max = [4, 9, 5] }
+  points = [[4, 9, 5], [0, 1, 2]]
+  shade = "minecraft:stone"
+  weight = 1/2
+}
+glint clear {
+  box = { min = [0, 0, 0] max = [0, 0, 0] }
+  shade = "minecraft:glass"
+}

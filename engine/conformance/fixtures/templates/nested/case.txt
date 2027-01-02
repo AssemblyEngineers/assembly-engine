@@ -1,0 +1,18 @@
+The fifth beat of dawn belongs only to that instance. The high beat
+of each chime has the same pitch token on line 1 and different keys.
+The count of dawn_high_echo at index 1 comes from 4 on line 17.
+Follow dawn on line 17, band on
+line 10, pair on line 6 and note on line 1. The inferred parent points
+to the pulse echo header on line 7.
+
+Have the solver stop with AE8026 at beats[1].pitch for dawn.
+Preserve its report and reason. Link dawn on line 17, the supplied
+1/4 on line 7 and the
+pitch field on line 2. For a stop at beats[0].pitch, use the default
+0.5 on line 1. For a stop at beats[0].parent, there is no value token.
+
+Add the ordinary block `template tint { each = 3 }` to a second file.
+Request an edit to the pitch of dawn_high only, then through the beats
+list, then in a batch with an unrelated ordinary element. Refuse each
+request before nested editing. Compare all buffers byte for byte,
+including the shared pitch token and the ordinary element.

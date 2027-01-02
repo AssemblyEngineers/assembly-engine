@@ -1,0 +1,3 @@
+template template wash(n) = std_ink(n = $n) {
+  template = 5
+}

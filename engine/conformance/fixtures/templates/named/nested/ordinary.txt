@@ -1,0 +1,8 @@
+chime dawn {
+  beats = [
+    { key = dawn_high_west count = 3 pitch = 1/4 },
+    { key = dawn_high_west_echo parent = dawn_high_west count = 1 pitch = 1/4 },
+    { key = dawn_high_east count = 3 pitch = 1/2 },
+    { key = dawn_low count = 2 pitch = 1/4 }
+  ]
+}

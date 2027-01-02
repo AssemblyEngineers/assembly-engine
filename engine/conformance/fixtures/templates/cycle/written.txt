@@ -1,0 +1,4 @@
+template template first = second
+template template second = third
+template template third = first
+template pale = first

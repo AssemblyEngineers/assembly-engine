@@ -1,0 +1,7 @@
+template template ink(n = 2) { each = $n }
+template tint = ink {
+  template = 4
+  each west(n = 7) {}
+  each east {}
+  each north(n = 1) {}
+}

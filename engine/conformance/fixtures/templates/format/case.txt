@@ -1,0 +1,3 @@
+Compare both formatter passes with formatted.txt byte for byte.
+Keep the definition, the comment and the argument order. Compare
+the bound values with ordinary.txt.

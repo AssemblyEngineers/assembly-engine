@@ -1,0 +1,8 @@
+glint amber {
+  box = { min = [-2, 4, 6] max = [-1, 4, 6] }
+  shade = "minecraft:stone"
+}
+glint blue {
+  box = { min = [-1, 4, 6] max = [0, 4, 6] }
+  shade = "minecraft:glass"
+}

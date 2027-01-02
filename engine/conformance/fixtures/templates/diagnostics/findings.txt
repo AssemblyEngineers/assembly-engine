@@ -1,0 +1,24 @@
+AE2700 | 1 $missing
+AE2700 | 1 n
+AE2700 | 2 n
+AE2700 | 3 2 n | 3 1 n
+AE2701 | 5 2 $at | 5 1 $at
+AE2701 | 6 soft | 6 $n
+AE2702 | 7 2 ink
+AE2704 | 8 2 ink | 8 n
+AE2704 | 9 3 n | 9 2 n
+AE2704 | 10 other
+AE2705 | 11 sharp | 11 $n
+AE2706 | 12 2 each | 12 1 each | 12 1 ink
+AE2706 | 13 2 each | 13 1 each | 13 1 ink
+AE2703 | 14 2 ink | 14 1 ink
+AE2703 | 15 missing
+AE2703 | 16 shared.ink
+AE2703 | 17 2 tint
+AE2705 | 18 [1, 2] | 18 $at
+AE2705 | 19 [1, 2.5, 3] | 19 $at
+AE2705 | 20 loud | 20 $t
+AE2706 | 21 pulse | 21 beats | 21 1 band
+AE2706 | 22 beats | 22 pulse | 22 1 band
+AE2005 | 23 1 ink | 23 2 ink
+AE2520 | 24 2 high

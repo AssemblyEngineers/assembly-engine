@@ -1,0 +1,6 @@
+template template ink {
+  each = $missing
+}
+template pale = ink
+template dark = ink
+template tint = absent

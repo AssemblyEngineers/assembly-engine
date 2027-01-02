@@ -1,0 +1,13 @@
+template pulse note(n, p = 1/4) {
+  count = $n
+  pitch = $p
+}
+chime dawn {
+  pulse high = note(n = 3) {
+    each west {
+      pulse echo = note(n = 1)
+    }
+    each east(p = 1/2) {}
+  }
+  pulse low = note(n = 2)
+}

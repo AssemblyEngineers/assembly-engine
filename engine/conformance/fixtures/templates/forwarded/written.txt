@@ -1,0 +1,5 @@
+template template ink(n) {
+  each = $n
+}
+template template wash(p) = ink(n = $p)
+template pale = wash(p = sharp)

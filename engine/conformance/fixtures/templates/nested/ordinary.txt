@@ -1,0 +1,17 @@
+chime dawn {
+  beats = [
+    { key = dawn_high count = 4 pitch = 0.5 },
+    { key = dawn_high_echo parent = dawn_high count = 4 pitch = 1/4 },
+    { key = dawn_high_tail parent = dawn_high count = 2 pitch = 0.5 },
+    { key = dawn_low count = 1 pitch = 0.5 },
+    { key = dawn_end count = 3 pitch = 0.5 }
+  ]
+}
+chime dusk {
+  beats = [
+    { key = dusk_high count = 7 pitch = 0.5 },
+    { key = dusk_high_echo parent = dusk_high count = 7 pitch = 1/4 },
+    { key = dusk_high_tail parent = dusk_high count = 2 pitch = 0.5 },
+    { key = dusk_low count = 1 pitch = 0.5 }
+  ]
+}

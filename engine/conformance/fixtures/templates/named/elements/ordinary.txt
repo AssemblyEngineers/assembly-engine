@@ -1,0 +1,3 @@
+template tint_west { each = 7 template = 4 }
+template tint_east { each = 2 template = 4 }
+template tint_north { each = 1 template = 4 }

@@ -1,0 +1,4 @@
+Compare each pair through planning. The three cells in x order have
+owners amber, blue, blue in the first pair and amber, amber, blue in the
+reversed pair. At [-1, 4, 6] the first plan puts glass and the second
+puts stone. No cell belongs to strip.

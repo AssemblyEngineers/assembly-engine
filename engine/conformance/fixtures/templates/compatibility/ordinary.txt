@@ -1,0 +1,12 @@
+template tint {
+  each = 3
+  template = 2
+}
+
+template pale {
+  each = 8
+}
+template dark {
+  each = 8
+  template = 5
+}

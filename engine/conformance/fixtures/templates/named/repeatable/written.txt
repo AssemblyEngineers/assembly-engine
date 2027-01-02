@@ -1,0 +1,6 @@
+template tap stroke(n) { count = $n }
+chime dawn {
+  tap rim = stroke(n = 1) {
+    each west {}
+  }
+}
