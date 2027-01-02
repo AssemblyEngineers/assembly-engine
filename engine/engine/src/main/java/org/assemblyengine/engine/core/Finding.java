@@ -134,14 +134,7 @@ public sealed interface Finding {
             "finding-matches-catalog",
             code.text() + " with cause " + cause.text() + " and no name");
       }
-      boolean grammar =
-          code == Code.SYNTAX
-              && (cause == Cause.NESTED_TOO_DEEP
-                  || cause == Cause.UNEXPECTED_CHARACTER
-                  || cause == Cause.UNEXPECTED_END);
-      boolean missing = code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION;
-      boolean dimension = code == Code.SYNC_ANSWER && cause == Cause.OTHER_DIMENSION;
-      if (!expectation.isEmpty() && !grammar && !missing && !dimension && !code.templateFinding()) {
+      if (!expectation.isEmpty() && !allowsExpectation(code, cause)) {
         throw new EngineFault(
             "finding-expectation-matches-grammar", code.text() + " with cause " + cause.text());
       }
@@ -151,6 +144,17 @@ public sealed interface Finding {
       if (!advice.isEmpty() && !code.templateFinding()) {
         throw new EngineFault("finding-advice-matches-code", code.text());
       }
+    }
+
+    /// Only these findings may replace the catalog message with a specific expectation.
+    private static boolean allowsExpectation(Code code, Cause cause) {
+      return code.templateFinding()
+          || (code == Code.SYNTAX
+              && (cause == Cause.NESTED_TOO_DEEP
+                  || cause == Cause.UNEXPECTED_CHARACTER
+                  || cause == Cause.UNEXPECTED_END))
+          || (code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION)
+          || (code == Code.SYNC_ANSWER && cause == Cause.OTHER_DIMENSION);
     }
 
     /// A marked finding with catalog guidance.
