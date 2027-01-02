@@ -21,6 +21,8 @@ jobs:
       max-parallel: 3
       matrix:
         include:
+          - part: names
+            tasks: ":engine:test --tests 'org.assemblyengine.engine.language.SiteDirectoryTest' --tests 'org.assemblyengine.engine.world.WorldCreationTest' --tests 'org.assemblyengine.engine.distribution.SiteStoreTest'"
           - part: editor
             # Java on Windows replaces a pattern such as A* with the files it matches, so each one
             # starts with the package.
