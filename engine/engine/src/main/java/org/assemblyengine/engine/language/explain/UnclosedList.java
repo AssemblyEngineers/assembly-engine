@@ -12,7 +12,8 @@ import org.assemblyengine.engine.language.syntax.Tokens.Token;
 /// list, which is not where the mistake is.
 ///
 /// @param brackets the `[` left open, the outer one first
-/// @param next the name of the member after the list, or the `}` of the record around it
+/// @param next the first name of the member or block after the list, or the `}` of the record
+///   around it
 /// @param comma the comma between the last item and `next`, if there is one
 record UnclosedList(List<Token> brackets, Token next, Optional<Token> comma) {
   UnclosedList {
@@ -56,18 +57,27 @@ record UnclosedList(List<Token> brackets, Token next, Optional<Token> comma) {
         : "Add the missing `" + closing() + "`" + place + ".";
   }
 
-  /// The index of the member name or `}` that follows the list, or -1. After a comma a name reads
-  /// as an item, so reading fails only at the `=` behind it.
+  /// The index of the `}` or the first name that follows the list, or -1. After a comma a name
+  /// reads as an item, so reading fails only at the token behind it.
   private static int follower(List<Token> tokens, int failure) {
     if (failure >= tokens.size()) return -1;
-    if (tokens.get(failure).spelling().equals("}") || startsMember(tokens, failure)) return failure;
-    return failure > 0 && startsMember(tokens, failure - 1) ? failure - 1 : -1;
+    if (tokens.get(failure).spelling().equals("}") || startsEntry(tokens, failure)) return failure;
+    return failure > 0 && startsEntry(tokens, failure - 1) ? failure - 1 : -1;
   }
 
-  private static boolean startsMember(List<Token> tokens, int index) {
-    return tokens.get(index).kind() == Tokens.Kind.NAME
-        && index + 1 < tokens.size()
-        && tokens.get(index + 1).spelling().equals("=");
+  /// Whether a member (`name =`) or a nested block (`kind name {`) starts here.
+  private static boolean startsEntry(List<Token> tokens, int index) {
+    if (!isName(tokens, index)) return false;
+    return isSpelled(tokens, index + 1, "=")
+        || (isName(tokens, index + 1) && isSpelled(tokens, index + 2, "{"));
+  }
+
+  private static boolean isName(List<Token> tokens, int index) {
+    return index < tokens.size() && tokens.get(index).kind() == Tokens.Kind.NAME;
+  }
+
+  private static boolean isSpelled(List<Token> tokens, int index, String spelling) {
+    return index < tokens.size() && tokens.get(index).spelling().equals(spelling);
   }
 
   /// Whether the record around the list ends before a `]` closes the list.

@@ -149,6 +149,27 @@ class SyntaxMessagesConformanceTest {
         "Add the missing `]]` before `area`.",
         "2:12",
         "2:21");
+    assertUnclosedList(
+        "cells grade {\n  points = [[0, 1],\n    [2, 3\n  area = 1\n}",
+        "The list that starts on line 2 has no closing `]`.",
+        "Add the missing `]]` before `area`.",
+        "2:12",
+        "3:5");
+  }
+
+  @Test
+  void aBlockAfterAnOpenListPointsBackToTheList() {
+    String summary = "The list that starts on line 2 has no closing `]`.";
+    assertUnclosedList(
+        "cells grade {\n  min = [0, 0, 0\n  pulse high { area = 1 }\n}",
+        summary,
+        "Add the missing `]` before `pulse`.",
+        "2:9");
+    assertUnclosedList(
+        "cells grade {\n  min = [0, 0, 0,\n  pulse high { area = 1 }\n}",
+        summary,
+        "Replace the `,` before `pulse` with `]`.",
+        "2:9");
   }
 
   @Test
