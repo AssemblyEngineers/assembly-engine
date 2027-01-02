@@ -59,6 +59,14 @@ final class SessionEffects {
     site = this.directory;
   }
 
+  /// Whether file and network effects can be observed on this system. The observed methods belong
+  /// to the JDK's Unix file system, so a session on Windows is only compared with its transcript.
+  /// Any other system must pass [#requireRuntime], so that a new JDK cannot silently end the
+  /// observation.
+  static boolean observable() {
+    return !System.getProperty("os.name").startsWith("Windows");
+  }
+
   static void requireRuntime(List<String> command) throws IOException {
     String provider = FileSystems.getDefault().provider().getClass().getName();
     if (Runtime.version().feature() != 25

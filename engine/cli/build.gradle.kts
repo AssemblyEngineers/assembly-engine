@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":lsp"))
     implementation(project(":serve"))
     implementation(libs.picocli)
+    testImplementation(testFixtures(project(":engine")))
     testImplementation(testFixtures(project(":serve")))
     add("conformanceImplementation", testFixtures(project(":engine")))
     add("conformanceImplementation", testFixtures(project(":authoring")))

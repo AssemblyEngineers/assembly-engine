@@ -201,6 +201,7 @@ class SolveCommandTest {
 
   @Test
   void packagedCommandRunsRegisteredSolverAndReleasesOwnership() throws Exception {
+    SourceLauncher.assumeRunnable();
     install();
     Files.writeString(site.resolve("solve-done"), "");
     Path engine = Path.of("..").toAbsolutePath().normalize();

@@ -545,7 +545,8 @@ class SolveGuardConformanceTest {
     var event = review(site, List.of(result), JSON.createObjectNode(), false, selectors(site));
     assertEquals("failed", event.path("event").asString());
     assertEquals("io", event.at("/fault/kind").asString());
-    assertEquals(site.relativize(link).toString(), event.at("/fault/path").asString());
+    assertEquals(
+        site.relativize(link).toString().replace('\\', '/'), event.at("/fault/path").asString());
     assertEquals("Symbolic link in world.", event.at("/fault/message").asString());
     assertEquals(target, Files.readSymbolicLink(link));
     assertTrue(CaseFiles.read(target).isEmpty());

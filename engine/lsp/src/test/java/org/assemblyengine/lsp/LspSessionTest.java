@@ -165,7 +165,9 @@ class LspSessionTest {
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"workspaceFolders\":[{\"uri\":\"file:///first\"},{\"uri\":\"file:///second\"}]}}");
     frame(
         input,
-        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///site\"}}");
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+            + SiteFolder.URI
+            + "\"}}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}");
@@ -197,7 +199,9 @@ class LspSessionTest {
     frame(input, "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"unknown\"}");
     frame(
         input,
-        "{ \"method\": \"initialize\", \"id\": 1, \"params\": {\"rootUri\":\"file:///site\",\"capabilities\":{}}, \"jsonrpc\":\"2.0\" }");
+        "{ \"method\": \"initialize\", \"id\": 1, \"params\": {\"rootUri\":\""
+            + SiteFolder.URI
+            + "\",\"capabilities\":{}}, \"jsonrpc\":\"2.0\" }");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"unknown\"}");
@@ -252,7 +256,9 @@ class LspSessionTest {
     var input = new ByteArrayOutputStream();
     frame(
         input,
-        "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///site\"}}");
+        "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+            + SiteFolder.URI
+            + "\"}}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}");
     frame(input, "{\"broken\":\"\\ud800\"}");
     frame(input, "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}");
@@ -309,7 +315,9 @@ class LspSessionTest {
     var input = new ByteArrayOutputStream();
     frame(
         input,
-        "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///site\"}}");
+        "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+            + SiteFolder.URI
+            + "\"}}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}");
     frame(input, "{\"id\":2,\"jsonrpc\":\"2.0\",\"method\":\"ae/scene/designCells\"}");
     frame(input, "{\"id\":3,\"jsonrpc\":\"2.0\",\"method\":\"ae/scene/tiles\"}");
@@ -355,7 +363,9 @@ class LspSessionTest {
       var client = new LspTransport(clientInput, clientOutput);
       client.write(
           value(
-              "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///site\"}}"));
+              "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+                  + SiteFolder.URI
+                  + "\"}}"));
       var initialize = pool.submit(client::read).get(5, TimeUnit.SECONDS).orElseThrow();
       assertInstanceOf(JsonObject.class, ((ReadResult.Accepted) initialize.body()).value());
 
@@ -431,7 +441,9 @@ class LspSessionTest {
     var input = new ByteArrayOutputStream();
     frame(
         input,
-        "{\"id\":0,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///site\"}}");
+        "{\"id\":0,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"rootUri\":\""
+            + SiteFolder.URI
+            + "\"}}");
     frame(input, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}");
     frame(input, "{\"id\":1,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}");
     frame(input, "{\"id\":10,\"jsonrpc\":\"2.0\",\"method\":\"ae/elements\"}");

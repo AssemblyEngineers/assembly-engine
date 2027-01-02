@@ -36,7 +36,7 @@ class LspRequestIdentityTest {
   private static final JsonObject SHUTDOWN = request(SHUTDOWN_ID, "shutdown");
   private static final JsonObject EXIT = JsonRpc.notification("exit");
   private static final Initialize.Selection SELECTION =
-      Initialize.read(new JsonObject(Map.of("rootUri", new JsonString("file:///site"))))
+      Initialize.read(new JsonObject(Map.of("rootUri", new JsonString(SiteFolder.URI))))
           .orElseThrow();
 
   @ParameterizedTest

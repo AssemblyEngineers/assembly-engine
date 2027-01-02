@@ -9,6 +9,7 @@ import static org.assemblyengine.cli.AcceptanceMatrix.SOLUTION;
 import static org.assemblyengine.cli.AcceptanceMatrix.STORE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -116,9 +117,9 @@ record AcceptanceDiskReplay(PrivateStoreSite site, String capturedStore) {
     var actual = new TreeMap<String, String>();
     try (var entries = Files.walk(site.root())) {
       for (var path : entries.filter(p -> !p.equals(site.root())).toList()) {
-        String relative = site.root().relativize(path).toString();
+        String relative = fixtureName(site.root().relativize(path));
         if (Files.isSymbolicLink(path))
-          actual.put(relative, "link:" + Files.readSymbolicLink(path));
+          actual.put(relative, "link:" + fixtureName(Files.readSymbolicLink(path)));
         else if (Files.isDirectory(path)) actual.put(relative + "/", "directory");
         else actual.put(relative, Files.readString(path));
       }
@@ -136,9 +137,14 @@ record AcceptanceDiskReplay(PrivateStoreSite site, String capturedStore) {
       full.set(entry.getKey(), entry.getValue());
       for (Path parent = Path.of(entry.getKey()).getParent();
           parent != null;
-          parent = parent.getParent()) full.put(parent + "/", "directory");
+          parent = parent.getParent()) full.put(fixtureName(parent) + "/", "directory");
     }
     return full;
+  }
+
+  /// Fixtures separate the parts of a name with a slash on every system.
+  private static String fixtureName(Path path) {
+    return path.toString().replace('\\', '/');
   }
 
   /// Creates a fixture directory or installs the specified file bytes.
@@ -163,7 +169,7 @@ record AcceptanceDiskReplay(PrivateStoreSite site, String capturedStore) {
                 source.getFileName().toString().toUpperCase(java.util.Locale.ROOT));
     Path intermediate = Files.move(source, site.root().resolve("moving"));
     Files.move(intermediate, target);
-    String renamed = site.root().relativize(target).toString();
+    String renamed = fixtureName(site.root().relativize(target));
     for (String key : java.util.List.copyOf(current.propertyNames())) {
       if (key.equals(name) || key.startsWith(name + "/"))
         current.set(renamed + key.substring(name.length()), current.remove(key));
@@ -171,7 +177,7 @@ record AcceptanceDiskReplay(PrivateStoreSite site, String capturedStore) {
     if (link) {
       Path relative = source.getParent().relativize(target);
       Files.createSymbolicLink(source, relative);
-      current.put(name, "link:" + relative);
+      current.put(name, "link:" + fixtureName(relative));
     }
   }
 
@@ -221,6 +227,9 @@ record AcceptanceDiskReplay(PrivateStoreSite site, String capturedStore) {
       denied = JOURNAL + "/manifest";
     if (denied.isEmpty()) return apply(row, action, offer);
     Path target = site.root().resolve(denied);
+    assumeTrue(
+        target.getFileSystem().supportedFileAttributeViews().contains("posix"),
+        "The case makes a file unreadable with Unix file permissions.");
     Set<PosixFilePermission> original = Files.getPosixFilePermissions(target);
     try {
       Files.setPosixFilePermissions(

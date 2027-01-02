@@ -45,7 +45,7 @@ class ToolProjectionTest {
         new JsonObject(
             Map.of(
                 "rootUri",
-                new JsonString("file:///site"),
+                new JsonString(SiteFolder.URI),
                 "capabilities",
                 new JsonObject(
                     Map.of(
@@ -70,7 +70,7 @@ class ToolProjectionTest {
     var change = (JsonObject) document.elements().getFirst();
     assertEquals(
         new JsonObject(
-            Map.of("uri", new JsonString("file:///site/a.ae"), "version", new JsonInteger(7))),
+            Map.of("uri", new JsonString(SiteFolder.URI + "/a.ae"), "version", new JsonInteger(7))),
         change.members().get("textDocument"));
   }
 }

@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
-import picocli.CommandLine.Help.Ansi;
 
 /// Walks the commands of `ae`, so that a command with no heading, no example or an example it
 /// refuses fails here without being listed.
@@ -63,7 +62,7 @@ class HelpExampleTest {
   @Test
   void theHelpOfApplySaysWhenItNeedsAReceiptNote() {
     CommandLine apply = new Ae().commandLine().getSubcommands().get("apply");
-    String help = apply.getUsageMessage(Ansi.OFF).replaceAll("\\s+", " ");
+    String help = CommandsTest.help(apply).replaceAll("\\s+", " ");
 
     String note =
         "A live apply needs a receipt note of the plan, which ae receipt note writes. A dry run"
@@ -73,7 +72,7 @@ class HelpExampleTest {
 
   @Test
   void theHelpOfAeEndsWithTheFirstSteps() {
-    String help = new Ae().commandLine().getUsageMessage(Ansi.OFF);
+    String help = CommandsTest.help(new Ae().commandLine());
 
     assertTrue(help.endsWith("\n\nFirst steps: https://assemblyengine.org/\n"), help);
   }
@@ -81,7 +80,7 @@ class HelpExampleTest {
   /// The commands the help shows after the options, each on one line: its example and, where there
   /// is one, the command that follows.
   private static List<String> examples(CommandLine command) {
-    String help = command.getUsageMessage(Ansi.OFF);
+    String help = CommandsTest.help(command);
     String heading = "\nExample:\n";
     int start = help.indexOf(heading);
     assertTrue(start > 0, help);

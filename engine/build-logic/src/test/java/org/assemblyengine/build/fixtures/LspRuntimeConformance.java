@@ -67,7 +67,9 @@ public final class LspRuntimeConformance {
               + File.pathSeparator
               + command.get(2)
               + File.pathSeparator
-              + engine.resolve("cli/build/library-jars/*"));
+              // Windows has no path with a star in its name.
+              + engine.resolve("cli/build/library-jars")
+              + "/*");
       command.remove(3);
       command.set(3, LegacyEditor.class.getName());
       LspRuntimeReplay.run(
