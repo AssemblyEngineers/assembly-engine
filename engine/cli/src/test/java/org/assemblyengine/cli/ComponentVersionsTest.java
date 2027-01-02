@@ -200,14 +200,19 @@ class ComponentVersionsTest {
 
   private static Session serve(Path site) throws Exception {
     Session session = Session.start(site, "serve", List.of());
-    var opened =
-        session.request(
-            "initialize",
-            "{\"rootUri\":\""
-                + site.toRealPath().toUri()
-                + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}");
-    assertTrue(opened.members().containsKey("result"), opened.toString());
-    return session;
+    try {
+      var opened =
+          session.request(
+              "initialize",
+              "{\"rootUri\":\""
+                  + site.toRealPath().toUri()
+                  + "\",\"initializationOptions\":{\"ae\":{\"worldFormat\":2,\"world\":\"hall\",\"assembly\":\"bay\"}}}");
+      assertTrue(opened.members().containsKey("result"), opened.toString());
+      return session;
+    } catch (Exception | AssertionError failed) {
+      session.close();
+      throw failed;
+    }
   }
 
   private static Path archive(Path site, Path jar) throws IOException {
