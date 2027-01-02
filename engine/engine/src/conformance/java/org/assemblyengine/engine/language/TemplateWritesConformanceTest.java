@@ -186,7 +186,7 @@ class TemplateWritesConformanceTest {
       byte[] bytes,
       EditorResult.Element target,
       List<DesignChange> changes,
-      @Nullable EditorResult.SiteConstraints constraints) {
+      EditorResult.@Nullable SiteConstraints constraints) {
     return new DesignRewrite.Request(
         Map.of(PATH, new EditorResult.Source(bytes)),
         metadata,
