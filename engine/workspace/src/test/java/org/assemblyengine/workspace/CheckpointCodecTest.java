@@ -131,6 +131,25 @@ class CheckpointCodecTest {
   }
 
   @Test
+  void templateAdviceSurvivesTheCheckpointWithoutChangingTheMessage() {
+    String message = "`ink` never uses its input `n`.";
+    var finding =
+        new Finding.Plain(
+            Code.TEMPLATE_INPUT,
+            Cause.UNUSED_INPUT,
+            new Place.Position("main.ae", 1, 1),
+            message,
+            "",
+            List.of(),
+            "Use `$n` in the template or remove the input.");
+    var blocking = new EditorResult.Blocking(false, List.of(finding));
+    var snapshot = new BoundSnapshot("snap", Map.of(), Map.of(), List.of()).reporting(blocking);
+    var restored = CheckpointCodec.read(CheckpointCodec.write(snapshot)).blocking().orElseThrow();
+    assertEquals(blocking, restored);
+    assertEquals(message, restored.findings().getFirst().message());
+  }
+
+  @Test
   void anUnpairedSurrogateOfAFindingIsWrittenAsTheReplacementCharacter() {
     char high = 0xD83D;
     char low = 0xDE00;
