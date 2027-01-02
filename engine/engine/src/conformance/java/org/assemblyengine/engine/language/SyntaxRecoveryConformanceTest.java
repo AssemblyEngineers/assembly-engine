@@ -191,6 +191,23 @@ class SyntaxRecoveryConformanceTest {
   }
 
   @Test
+  void anUnreadCallWithinARowLeavesTheJoinedNameUnavailable() throws IOException {
+    var text =
+        """
+        template chime band {}
+        template pulse note { count : 1 }
+        chime dawn = band { each west { pulse high = note } }
+        owns dawn_west { roles = ["shapes:body"] }
+        owns dawn { roles = ["shapes:body"] }
+        """;
+    var findings = refused(Map.of(A, text.getBytes(UTF_8)));
+    assertEquals(
+        List.of("AE1001", "AE2320"),
+        findings.stream().map(finding -> finding.code().text()).toList());
+    assertEquals(new Place.Position(A, 5, 6), findings.getLast().place());
+  }
+
+  @Test
   void unreadDeclarationsAndTheirCallersAreNotRenameSuggestions() throws IOException {
     for (String source :
         List.of(
