@@ -9,8 +9,14 @@ It covers these folders with everything below them, and the folders between them
 - `.ae-world/bindings`, which an older site does not have
 - `.ae`, which holds the accept lock `solver-store-accept.lock` in both layouts
 - `.ae-world/solver-store-accept.pending`, the journal of an interrupted accept, in an older site `.ae/solver-store-accept.pending`
+- a folder directly in the world in which an accept prepares its files, with a name that starts with `.solver-accept-`
+- the folders of the design files and of other files under `<assembly>/data` that accepting a solve changes, in an older site the same folders of the site
 
-Assembly Studio accepts a solve, `ae` does not. In this contract a command is also an accept in Studio, which writes to `data/stores`, `data/solved`, `.ae-world/bindings`, the journal and the lock.
+`ae` does not accept a solve. An editor that does, such as Assembly Studio, writes to all of these folders except `.ae-world/jobs`. In this contract a command is also each of these actions of an editor:
+
+- accepting a solve
+- undoing or redoing an accepted solve
+- opening a world in which an accept was interrupted, because that restores or finishes the accept
 
 ## The promise
 
@@ -33,17 +39,18 @@ The protection never keeps a second `ae` command from working in the same world.
 
 | Folder | Who uses it |
 | --- | --- |
-| The world, the assembly folder, its `data`, `data/stores` and the stores in it, `data/solved`, `.ae-world`, `.ae-world/bindings`, `.ae` | Any number of commands read them. Accepting a solve writes there under the accept lock. |
-| The journal of an interrupted accept | Only the accept that holds the accept lock writes, replays or deletes it. Other commands look whether it is there. |
+| The world, the assembly folder, its `data`, `data/stores` and the stores in it, `data/solved`, `.ae-world`, `.ae-world/bindings`, `.ae` | Any number of commands read them. Accepting a solve, undoing or redoing it, and restoring an interrupted accept write there under the accept lock. |
+| The journal of an interrupted accept and the folder in which an accept prepares its files | Only an editor that holds the accept lock writes, replays or deletes them. Other commands look whether the journal is there. |
 | `.ae-world/jobs` | Every session keeps its ledger here. Commands create and delete job folders and replace the record of the last stale solve. |
 | `.ae-world/jobs/<job>` and everything below | One command writes there and deletes the folder. A later `ae solve --stale` or `ae check-solve` reads the results of finished jobs. |
 
-Deleting a job's folder is work in `.ae-world/jobs`. The command empties the folder, closes it and then deletes it by its name in the open `jobs` folder, without following a link. If another program prevents that, the folder stays and the result of this command does not change. Two rules keep such a folder from disturbing a later job:
+Deleting a job's folder is work in `.ae-world/jobs`. The command empties the folder, closes it and then deletes it by its name in the open `jobs` folder, without following a link. If another program prevents that, the folder stays and the result of this command does not change. Three rules keep such a folder from disturbing a later job:
 
-- The command leaves its ledger in place as well. The name of a job depends on the number of the ledger, so no later job gets the name of a folder that stayed.
+- The command leaves its ledger in place as well. The name of a job depends on the number of the ledger, so no job of another command or session gets the name of a folder that stayed.
+- The same solve started again in one editor session has the same name. The session empties the folder that stayed before the new job uses it, and refuses the job if it cannot.
 - A command that replaces the result of its own job with a failure report empties the folder and writes the report there. It does not need the folder to be gone first.
 
-No later command deletes a folder that stayed, because it did not start that job.
+No other command deletes a folder that stayed, because it did not start that job.
 
 ## Code that runs during a solve
 
