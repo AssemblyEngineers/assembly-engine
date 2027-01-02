@@ -1,5 +1,6 @@
 package org.assemblyengine.cli;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -82,6 +83,42 @@ class SharedDriftCommandTest {
         accepted);
     assertTrue(Files.exists(index.resolve("accepted/a-000000000001.json")));
     assertEquals("agrees: 0 records\n", run(0, diff));
+  }
+
+  @Test
+  void refusesMissingSiblingEvidenceBeforeChangingTheIndex() throws IOException {
+    for (var name : List.of("receipt.json", "claims.json")) {
+      var file = root.resolve(".ae-world/history/entries/r-000000000001").resolve(name);
+      var original = Files.readAllBytes(file);
+      Files.delete(file);
+      assertDamagedEvidence(file, name.equals("receipt.json") ? "missing" : "must match");
+      Files.write(file, original);
+    }
+  }
+
+  @Test
+  void refusesNoncanonicalSiblingReceiptsBeforeChangingTheIndex() throws IOException {
+    var file = root.resolve(".ae-world/history/entries/r-000000000001/receipt.json");
+    Files.writeString(file, "{}\n");
+    assertDamagedEvidence(file, "not canonical");
+  }
+
+  /// The receipt belongs to amber. A decision for bay must still prove amber's history.
+  private void assertDamagedEvidence(Path file, String reason) throws IOException {
+    var manifest = index.resolve("manifest.json");
+    var before = Files.readAllBytes(manifest);
+    var diff = run(0, "--json index diff --snapshot bda553");
+    assertTrue(diff.contains("\"verdict\":\"not_checked\""), diff);
+    var accept = run(1, "--json index accept-drift --assembly bay --snapshot bda553");
+    assertTrue(accept.contains("\"event\":\"refused\""), accept);
+    for (var result : List.of(diff, accept)) {
+      assertTrue(result.contains("AE4407"), result);
+      assertTrue(result.contains(root.relativize(file).toString().replace('\\', '/')), result);
+      assertTrue(result.contains(reason), result);
+    }
+    assertArrayEquals(before, Files.readAllBytes(manifest));
+    assertFalse(Files.exists(index.resolve("accepted")));
+    assertFalse(Files.exists(index.resolve("pending.json")));
   }
 
   @Test

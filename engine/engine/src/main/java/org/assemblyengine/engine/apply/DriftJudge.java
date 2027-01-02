@@ -213,8 +213,13 @@ public final class DriftJudge {
   public static Outcome<SharedDrift.Decision> acceptShared(
       IndexFiles.SharedLock lock, DigestPrefix prefix) throws IOException {
     var world = lock.world();
-    var pending = PendingOperation.read(world);
-    if (pending.isPresent()) throw new Refusal(pending.orElseThrow().path(), "unsettled world");
+    try {
+      var pending = PendingOperation.read(world);
+      if (pending.isPresent()) throw new Refusal(pending.orElseThrow().path(), "unsettled world");
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      return new Outcome.Refused<>(
+          List.of(HistoryInventory.finding(invalid.path(), invalid.reason())));
+    }
     return switch (judgeShared(world, prefix, lock)) {
       case Outcome.Refused<SharedJudgment> refused -> refused.refusedAs();
       case Outcome.Done<SharedJudgment>(var checked) ->
@@ -228,9 +233,13 @@ public final class DriftJudge {
       throws EngineIoException {
     var judge = new DriftJudge(world);
     var store = judge.history.receipts();
-    var checked = store.checked();
-    if (checked instanceof Outcome.Refused<List<StoredReceipt>> refused) return refused.refusedAs();
-    var receipts = ((Outcome.Done<List<StoredReceipt>>) checked).value();
+    var checked = store.readEvidence();
+    if (checked instanceof Reading.Refused<List<StoredReceipt>> refused) {
+      var problem = refused.refusal();
+      return new Outcome.Refused<>(
+          List.of(HistoryInventory.finding(problem.file().orElseThrow(), problem.reason())));
+    }
+    var receipts = ((Reading.Accepted<List<StoredReceipt>>) checked).value();
     var read = IndexReader.shared(world, receipts);
     if (read instanceof Reading.Refused<IndexView> refused) {
       var problem = refused.refusal();

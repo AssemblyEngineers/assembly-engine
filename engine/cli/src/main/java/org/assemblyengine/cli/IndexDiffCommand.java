@@ -11,7 +11,7 @@ import picocli.CommandLine.Option;
 /// verdict is an answer, so the command finishes with each, and only a fault ends it otherwise.
 @Command(
     name = "diff",
-    description = "Checks the whole world's ownership index for drift against a snapshot.",
+    description = "Answers whether the world's ownership index has drift against a snapshot.",
     preprocessor = ArgumentOrder.Arguments.class)
 final class IndexDiffCommand implements SiteCommand {
   @Option(

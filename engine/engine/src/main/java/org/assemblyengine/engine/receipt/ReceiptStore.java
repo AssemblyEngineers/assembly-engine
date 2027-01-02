@@ -220,12 +220,29 @@ public final class ReceiptStore {
   /// propagate as [EngineIoException].
   public Reading<List<StoredReceipt>> read() throws EngineIoException {
     try {
-      return new Reading.Accepted<>(readStore());
+      return new Reading.Accepted<>(readStore(ReportAt.STORE));
     } catch (Abort e) {
       Refusal refusal = e.refusal();
       if (layout == null) return new Reading.Refused<>(refusal);
       return new Reading.Refused<>(
           new Refusal(refusal.cause(), refusal.reason(), Optional.of(entriesPath)));
+    }
+  }
+
+  /// Shared evidence checks need the offending file rather than the store-wide AE6008 location.
+  public Reading<List<StoredReceipt>> readEvidence() throws EngineIoException {
+    try {
+      return new Reading.Accepted<>(readStore(ReportAt.ENTRY));
+    } catch (EngineIoException failure) {
+      if (!(failure.getCause() instanceof NoSuchFileException)) throw failure;
+      return new Reading.Refused<>(
+          new Refusal(Cause.WRONG_FILES, "is missing", Optional.of(failure.path())));
+    } catch (Abort abort) {
+      var problem = abort.refusal();
+      if (problem.file().isPresent() && !problem.file().orElseThrow().equals(RECEIPTS))
+        return new Reading.Refused<>(problem);
+      return new Reading.Refused<>(
+          new Refusal(problem.cause(), problem.reason(), Optional.of(entriesPath)));
     }
   }
 
@@ -239,14 +256,21 @@ public final class ReceiptStore {
   }
 
   /// Reads receipts in directory order, then checks relationships across the complete store.
-  private List<StoredReceipt> readStore() throws EngineIoException {
+  private List<StoredReceipt> readStore(ReportAt reportAt) throws EngineIoException {
     Path receipts = site.resolve(entriesPath);
     List<String> names = names(receipts);
     var read = new ArrayList<StoredReceipt>();
     for (int i = 0; i < names.size(); i++) {
       String name = names.get(i);
-      checkDirectory(receipts, name, i + 1);
-      read.add(readOne(receipts.resolve(name), name));
+      checkDirectory(receipts, name, i + 1, reportAt);
+      try {
+        read.add(readOne(receipts.resolve(name), name));
+      } catch (Abort abort) {
+        var problem = abort.refusal();
+        if (reportAt == ReportAt.STORE || !problem.file().equals(Optional.of(RECEIPTS))) throw abort;
+        var path = entriesPath + "/" + name + "/" + ReceiptFiles.RECEIPT;
+        throw new Abort(new Refusal(problem.cause(), problem.reason(), Optional.of(path)), abort);
+      }
     }
 
     return checkedBodies(read);
@@ -617,6 +641,11 @@ public final class ReceiptStore {
     List<String> present = entries(directory);
     boolean shared = layout != null && layout.features().contains(WorldFormat.SHARED_CLAIMS);
     boolean allowsClaims = layout != null && shared && !imported(layout, name);
+    if (shared && !present.contains(ReceiptFiles.RECEIPT)) {
+      throw new Abort(
+          new Refusal(
+              Cause.WRONG_FILES, "is missing", Optional.of(shown + "/" + ReceiptFiles.RECEIPT)));
+    }
     boolean expected =
         present.contains(ReceiptFiles.RECEIPT)
             && present.stream()
@@ -667,10 +696,10 @@ public final class ReceiptStore {
   private void checkClaims(String name, Set<String> present, ReceiptIdentity checked) {
     if (present.contains(CLAIMS)
         != checked.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()) {
+      var path = entriesPath + "/" + name + "/claims.json";
       throw new Abort(
-          ReceiptReading.refusal(
-              Cause.WRONG_FILES,
-              entriesPath + "/" + name + "/claims.json must match the receipt declaration"));
+          new Refusal(
+              Cause.WRONG_FILES, path + " must match the receipt declaration", Optional.of(path)));
     }
   }
 
