@@ -884,7 +884,11 @@ class EditorWorkspaceTest {
       initialize(client, capabilities);
       client.write(requestWithoutParams(2, "ae/elements"));
       responseResult(client.read(), 2, JsonObject.class);
-      client.write(openDocument(uri, 1, "group first { item : 1 }\ngroup second { item = }\n"));
+      // The legacy grammar stops at the first slip per file. Keep the unrelated failure in a
+      // separate document so both findings belong to the same compile.
+      String other = site.resolve("second.ae").toUri().toString();
+      client.write(openDocument(uri, 1, "group first { item : 1 }\n"));
+      client.write(openDocument(other, 1, "group second { item = }\n"));
       var range =
           new JsonObject(
               Map.of(
@@ -892,11 +896,14 @@ class EditorWorkspaceTest {
                   "end", EditorWorkspace.position(new Position(2, 0))));
       var params = new JsonObject(Map.of("textDocument", document(uri), "range", range));
       client.write(request(3, "textDocument/codeAction", params));
-      var findings = diagnostics(client.read(), uri, 1).elements();
-      assertEquals(2, findings.size());
+      var notifications = List.of(client.read(), client.read());
+      var findings = published(notifications, uri).elements();
+      assertEquals(1, findings.size());
+      var unrelated = published(notifications, other).elements();
+      assertEquals(1, unrelated.size());
       var fixes = diagnosticFixes(findings.getFirst());
       assertEquals(1, fixes.size());
-      assertTrue(diagnosticFixes(findings.getLast()).isEmpty());
+      assertTrue(diagnosticFixes(unrelated.getFirst()).isEmpty());
       var fix = assertInstanceOf(JsonObject.class, fixes.getFirst()).members();
       assertEquals(optIn ? new JsonString("certain") : null, fix.get("sure"));
       assertEquals(optIn ? 4 : 3, fix.size());
