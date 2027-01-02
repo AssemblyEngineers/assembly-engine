@@ -616,8 +616,7 @@ public final class Planner {
   /// as planning. The result describes this read only. A writer must keep the lock through commit.
   static SharedCells.Checked preflightShared(OpenedWorld opened, String id, int stage)
       throws IOException {
-    return withSharedLocks(
-        opened, (views, acting) -> preflightShared(views, acting, id, stage));
+    return withSharedLocks(opened, (views, acting) -> preflightShared(views, acting, id, stage));
   }
 
   /// The apply caller retains the world lock across server checks and receipt preparation.
@@ -635,6 +634,7 @@ public final class Planner {
         });
   }
 
+  /// Compare the selected rows with the full history while the caller pins the world and snapshot.
   private static SharedCells.Checked preflightShared(
       List<OpenedWorld> views, OpenedWorld acting, String id, int stage) throws IOException {
     return HistoryReads.sharing(

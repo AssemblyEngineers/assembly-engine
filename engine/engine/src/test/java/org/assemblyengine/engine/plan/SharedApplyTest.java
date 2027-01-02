@@ -238,8 +238,7 @@ class SharedApplyTest {
         new SnapshotChunk.Ok(
             new ChunkPos(0, 0), List.of(PlanData.STONE), List.of(new SnapshotChunk.Run(0, 4096)));
     var stone =
-        new Snapshot(
-            world.dimension(), 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
+        new Snapshot(world.dimension(), 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk));
     snapshot = store(StoredKind.SNAPSHOT, stone.toBytes());
     var id = publish();
     var receipt = ReceiptStore.idOf(1);
@@ -247,8 +246,7 @@ class SharedApplyTest {
     try (var mod = new ScriptedMod()) {
       server(mod, true);
       mod.on(
-          "GET /v1/snapshot",
-          new Reply(200, new String(stone.toBytes(), StandardCharsets.UTF_8)));
+          "GET /v1/snapshot", new Reply(200, new String(stone.toBytes(), StandardCharsets.UTF_8)));
       assertEquals(new ApplyOutcome.Applied(id, receipt, path, 0), apply(id, ApplyMode.APPLY));
       assertTrue(mod.requests().stream().anyMatch(route -> route.startsWith("GET /v1/snapshot?")));
       assertTrue(mod.requests().stream().noneMatch(route -> route.startsWith("POST ")));

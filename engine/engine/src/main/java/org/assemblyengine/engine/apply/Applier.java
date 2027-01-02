@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -103,14 +104,10 @@ public final class Applier {
 
   /// The store and its current receipts, under the index lock during a writing apply.
   private record Held(
-      Optional<IndexFiles.Lock> lock,
-      Optional<IndexFiles.SharedLock> shared,
+      IndexFiles.@Nullable Lock lock,
+      IndexFiles.@Nullable SharedLock shared,
       ReceiptStore store,
       List<StoredReceipt> receipts) {
-    Held(Optional<IndexFiles.Lock> lock, ReceiptStore store, List<StoredReceipt> receipts) {
-      this(lock, Optional.empty(), store, receipts);
-    }
-
     /// The same lock and store with later receipts.
     Held withReceipts(List<StoredReceipt> later) {
       return new Held(lock, shared, store, later);
@@ -212,9 +209,8 @@ public final class Applier {
             reached.server(),
             reached.review(),
             finished);
-    Optional<IndexFiles.SharedLock> writer =
-        lock instanceof IndexFiles.SharedLock shared ? Optional.of(shared) : Optional.empty();
-    var held = new Held(Optional.empty(), writer, store, receipts);
+    var writer = lock instanceof IndexFiles.SharedLock shared ? shared : null;
+    var held = new Held(null, writer, store, receipts);
     var preflight = serverChecks(run, stage, List.of());
     if (!(preflight instanceof Outcome.Done<Preflight>(var passed))) return refused(preflight);
     return sendStages(run, reached.info(), held, passed);
@@ -273,6 +269,7 @@ public final class Applier {
     };
   }
 
+  /// Resolve a unique plan name before choosing the reader for its format.
   private Outcome<String> selectPlan(DigestPrefix prefix) throws EngineIoException {
     String typed = PlanReader.ID_PREFIX + prefix.digits();
     var store = history.receipts();
@@ -376,7 +373,7 @@ public final class Applier {
     }
 
     Info latest = done.infos().getOrDefault(run.targetName(), info);
-    return stages(run, latest, new Held(Optional.of(lock), store, done.receipts()));
+    return stages(run, latest, new Held(lock, null, store, done.receipts()));
   }
 
   /// Validates the dry run's receipt view without taking the lock or replaying pending work.
@@ -387,7 +384,7 @@ public final class Applier {
       return refused(read);
     }
 
-    return stages(run, info, new Held(Optional.empty(), store, receipts));
+    return stages(run, info, new Held(null, null, store, receipts));
   }
 
   /// Shares one whole-plan preflight across all selected requests in this run.
@@ -618,9 +615,6 @@ public final class Applier {
     var supports = new RequestSupports(run.families(), plan, stage, directory);
 
     while (true) {
-      if (!sent.isEmpty() && held.shared().isPresent()) {
-        Planner.preflightShared(held.shared().orElseThrow(), plan.planId(), stage.getAsInt());
-      }
       PlanReading.Request request = plan.request(stage).orElseThrow();
       var checked = checkRequest(run, request, info, directory, supports);
       if (!(checked instanceof Outcome.Done<List<Position>>(var external))) {
@@ -686,6 +680,8 @@ public final class Applier {
       supports.landed(request.cells().units());
       stage = OptionalInt.of(following);
       held = held.withReceipts(landed.receipts());
+      var shared = held.shared();
+      if (shared != null) Planner.preflightShared(shared, plan.planId(), following);
     }
   }
 
@@ -739,13 +735,11 @@ public final class Applier {
       List<StoredReceipt.ConfirmChunk> releaseChunks)
       throws IOException {
     ReceiptStore store = held.store();
-    if (held.shared().isPresent()) {
+    var shared = held.shared();
+    if (shared != null) {
       var receipt =
           Planner.refreshShared(
-              held.shared().orElseThrow(),
-              request.planId(),
-              run.targetName(),
-              new ReceiptStore.Review(run.review()));
+              shared, request.planId(), run.targetName(), new ReceiptStore.Review(run.review()));
       if (receipt.isEmpty()) return refuse(planFinding(request.planId(), Cause.EMPTY));
       var id = receipt.orElseThrow().id();
       return new ApplyOutcome.Applied(request.planId(), id, store.directory() + "/" + id, 0);
@@ -825,14 +819,11 @@ public final class Applier {
             transaction.registry(),
             run.families(),
             new ReceiptStore.Review(run.review()));
-    if (held.shared().isPresent()) {
+    var shared = held.shared();
+    if (shared != null) {
       var request = transaction.request();
       return SharedWriter.send(
-              held.shared().orElseThrow(),
-              request.planId(),
-              request.stageNumber(),
-              preparation,
-              run.server())
+              shared, request.planId(), request.stageNumber(), preparation, run.server())
           .map(receipt -> new Landed(receipt, held.receipts()));
     }
     StoredReceipt prepared = prepareReceipt(run, held, transaction, preparation);
@@ -893,7 +884,7 @@ public final class Applier {
           new Outcome.Done<>(
               List.copyOf(
                   IndexFiles.commit(
-                      held.lock().orElseThrow(),
+                      Objects.requireNonNull(held.lock()),
                       site,
                       held.store(),
                       receipts,

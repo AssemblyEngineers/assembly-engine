@@ -27,8 +27,7 @@ public final class RollbackProtections {
       var conflicts = published.conflicts(assembly, dimension, at, Map.of());
       if (!conflicts.isEmpty()) throw new Refusal("AE4407 " + String.join(" ", conflicts));
       if (local.blocksWrite(dimension, row)) {
-        throw new Refusal(
-            "AE4407 " + assembly + " protects " + at + " in " + dimension + ".");
+        throw new Refusal("AE4407 " + assembly + " protects " + at + " in " + dimension + ".");
       }
     }
   }
