@@ -303,22 +303,7 @@ class ClaimHistoryTest {
   void readsOnlyConnectedBodiesAndChecksEveryCompanion() throws IOException {
     var at = new Position(256, 1, 1);
     var far = Chunk.of(DIMENSION, Coordinates.toSync(at));
-    var clear = new Setter("blue.c", PlanData.AIR, Optional.empty(), Standing.AIR);
-    var claim =
-        new Contribution(clear, List.of(at), List.of(), Optional.of(THIRD), Optional.empty());
-    var state =
-        new State(
-            PlanData.STONE,
-            List.of(claim),
-            new Result(PlanData.AIR, Optional.empty(), List.of()),
-            Optional.empty(),
-            Optional.empty());
-    receipt(THIRD, "blue", "done", new HistoryRow(at, Optional.empty(), Optional.of(state)));
-    sent(THIRD, List.of(List.of(new Cell(Coordinates.toSync(at), PlanData.STONE, PlanData.AIR))));
-    install(
-        THIRD,
-        List.of(new ChunkRow(P, hidden), new ChunkRow(at, state)),
-        List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    var state = installDistantClear(at);
     assertEquals(Map.of(P, hidden, at, state), read());
     try (var _ = IndexFiles.planningLock(world);
         var _ = StoreLocks.sharedPlan(world)) {
@@ -351,6 +336,89 @@ class ClaimHistoryTest {
       assertTrue(damagedClaims.getMessage().contains(THIRD + "/claims.json"));
       Files.writeString(ownership.resolve(far.claimsPath()), "damaged");
       assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, Set.of(CHUNK)));
+    }
+  }
+
+  /// Add a separate request with a companion and no numerical span.
+  private State installDistantClear(Position at) throws IOException {
+    var clear = new Setter("blue.c", PlanData.AIR, Optional.empty(), Standing.AIR);
+    var claim =
+        new Contribution(clear, List.of(at), List.of(), Optional.of(THIRD), Optional.empty());
+    var state =
+        new State(
+            PlanData.STONE,
+            List.of(claim),
+            new Result(PlanData.AIR, Optional.empty(), List.of()),
+            Optional.empty(),
+            Optional.empty());
+    receipt(THIRD, "blue", "done", new HistoryRow(at, Optional.empty(), Optional.of(state)));
+    sent(THIRD, List.of(List.of(new Cell(Coordinates.toSync(at), PlanData.STONE, PlanData.AIR))));
+    install(
+        THIRD,
+        List.of(new ChunkRow(P, hidden), new ChunkRow(at, state)),
+        List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 1)));
+    return state;
+  }
+
+  @Test
+  void expandsCheckedHistoryWithoutReopeningBodiesOrCompanions() throws IOException {
+    var at = new Position(256, 1, 1);
+    var far = Chunk.of(DIMENSION, Coordinates.toSync(at));
+    var state = installDistantClear(at);
+    var reads = new ArrayList<Path>();
+    var request = entries.resolve(THIRD).resolve("request.json");
+    var claims = entries.resolve(THIRD).resolve("claims.json");
+    try (var _ = IndexFiles.planningLock(world);
+        var _ = StoreLocks.sharedPlan(world)) {
+      PhysicalHistoryReads.observe(
+          reads,
+          () ->
+              HistoryReads.planning(
+                  world,
+                  () -> {
+                    var history = PlanningHistory.open(world);
+                    var first = history.select(Set.of(P));
+                    assertEquals(Map.of(P, hidden), first.states());
+                    assertEquals(Set.of(CHUNK.path()), first.paths());
+                    assertEquals(
+                        List.of(FIRST, SECOND),
+                        first.receipts().stream().map(StoredReceipt::id).toList());
+                    assertFalse(reads.contains(request));
+                    assertFalse(reads.contains(claims));
+                    var extended = history.select(Set.of(at));
+                    assertEquals(Map.of(P, hidden, at, state), extended.states());
+                    assertEquals(Set.of(CHUNK.path(), far.path()), extended.paths());
+                    assertEquals(extended, history.full());
+                    return extended;
+                  }));
+    }
+    for (var file :
+        List.of(
+            request,
+            claims,
+            entries.resolve(FIRST).resolve("claims.json"),
+            entries.resolve(SECOND).resolve("claims.json"),
+            ownership.resolve(CHUNK.claimsPath()),
+            ownership.resolve(far.claimsPath()),
+            ownership.resolve(CHUNK.path()))) {
+      assertEquals(1, reads.stream().filter(file::equals).count(), file.toString());
+    }
+  }
+
+  @Test
+  void unboundedChecksRefuseDamageOutsideTheFootprint() throws IOException {
+    installDistantClear(new Position(256, 1, 1));
+    Files.writeString(entries.resolve(THIRD).resolve("claims.json"), "damaged");
+    try (var _ = IndexFiles.planningLock(world)) {
+      HistoryReads.planning(
+          world,
+          () -> {
+            var history = PlanningHistory.open(world);
+            assertEquals(Map.of(P, hidden), history.select(Set.of(P)).states());
+            var refused = assertThrows(ClaimDesign.Refusal.class, history::full);
+            assertTrue(refused.getMessage().contains(THIRD + "/claims.json"));
+            return refused;
+          });
     }
   }
 
@@ -391,6 +459,12 @@ class ClaimHistoryTest {
       var seeds = ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts());
       assertEquals(Set.of(CHUNK), seeds);
       assertEquals(Map.of(P, hidden), selected(inventory, heads, seeds));
+      var checked =
+          HistoryReads.planning(world, () -> PlanningHistory.open(world).select(Set.of()));
+      assertEquals(Map.of(P, hidden), checked.states());
+      assertEquals(
+          List.of(FIRST, SECOND, THIRD),
+          checked.receipts().stream().map(StoredReceipt::id).toList());
       assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, Set.of()));
       Files.writeString(entries.resolve(THIRD).resolve("claims.json"), "damaged");
       assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, seeds));
@@ -1681,6 +1755,13 @@ class ClaimHistoryTest {
     install(THIRD, refreshed, List.of(IndexRecord.live(Coordinates.toSync(P), 1, 1, 2)));
     assertEquals(Map.of(P, refreshed), read());
     assertEquals(Map.of(P, refreshed), selected());
+    try (var _ = IndexFiles.planningLock(world)) {
+      var checked =
+          HistoryReads.planning(world, () -> PlanningHistory.open(world).select(Set.of(P)));
+      assertEquals(Map.of(P, refreshed), checked.states());
+      assertEquals(
+          List.of(SECOND, THIRD), checked.receipts().stream().map(StoredReceipt::id).toList());
+    }
   }
 
   @Test

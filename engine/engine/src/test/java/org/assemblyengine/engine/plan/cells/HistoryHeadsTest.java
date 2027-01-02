@@ -134,6 +134,24 @@ class HistoryHeadsTest {
   }
 
   @Test
+  void checksAnEmptyWorldAndAnAcceptanceWithoutTreatingItAsAReceipt() throws IOException {
+    var at = new org.assemblyengine.extension.api.space.Position(1, 1, 1);
+    try (var _ = IndexFiles.planningLock(world)) {
+      var empty =
+          HistoryReads.planning(world, () -> PlanningHistory.open(world).select(Set.of(at)));
+      assertTrue(empty.receipts().isEmpty());
+      assertTrue(empty.states().isEmpty());
+    }
+    accepted();
+    try (var _ = IndexFiles.planningLock(world)) {
+      var checked =
+          HistoryReads.planning(world, () -> PlanningHistory.open(world).select(Set.of(at)));
+      assertEquals(List.of(FIRST), checked.receipts().stream().map(StoredReceipt::id).toList());
+      assertTrue(checked.states().isEmpty());
+    }
+  }
+
+  @Test
   void checksAllMetadataOnceWithoutOpeningSeparateBodies() throws IOException {
     var index = accepted();
     var reads = new ArrayList<Path>();
