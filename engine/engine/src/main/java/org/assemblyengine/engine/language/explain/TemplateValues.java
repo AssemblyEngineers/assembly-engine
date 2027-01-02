@@ -51,7 +51,7 @@ final class TemplateValues {
         (value, field) ->
             field
                 .names()
-                .ifPresent(scope -> names.add(new LocalNameQueries.Written(value, scope))));
+                .ifPresent(scope -> names.add(new LocalNameQueries.Written(path, value, scope))));
     return names.stream().distinct().toList();
   }
 

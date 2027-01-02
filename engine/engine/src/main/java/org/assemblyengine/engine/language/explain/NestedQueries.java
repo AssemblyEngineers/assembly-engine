@@ -29,7 +29,7 @@ final class NestedQueries {
     List<Row> rows() {
       var rows = new ArrayList<Row>();
       rows.add(new Row(block, word, Optional.empty(), ""));
-      collect(kind, block, word, "", rows);
+      rows.addAll(NestedQueries.rows(kind, block, word, ""));
       return rows;
     }
   }
@@ -104,11 +104,21 @@ final class NestedQueries {
   }
 
   /// The row names follow local element identity even when the header has a qualifier.
+  static String prefix(Block root) {
+    String name = root.name().spelling();
+    return root.header().definition() ? "" : name.substring(name.indexOf('.') + 1);
+  }
+
   static List<Row> rows(EditorResult.Kind kind, Block root) {
+    return rows(kind, root, null, prefix(root));
+  }
+
+  /// At a call the definition supplies children under the instance's existing path and parent.
+  static List<Row> rows(
+      EditorResult.Kind kind, Block root, @Nullable NestedBlock parent, String prefix) {
     if (root.children().isEmpty()) return List.of();
     var rows = new ArrayList<Row>();
-    String name = root.name().spelling();
-    collect(kind, root, null, name.substring(name.indexOf('.') + 1), rows);
+    collect(kind, root, parent, prefix, rows);
     return rows;
   }
 
@@ -123,7 +133,8 @@ final class NestedQueries {
       for (var word : kind.nestedBlocks()) {
         if (!word.word().text().equals(child.kind().spelling())) continue;
         if (parent == null ? !word.root() : !word.parents().containsKey(parent.word())) continue;
-        String path = prefix + "_" + child.name().spelling();
+        String path =
+            prefix.isEmpty() ? child.name().spelling() : prefix + "_" + child.name().spelling();
         var field =
             parent == null
                 ? Optional.<Name>empty()

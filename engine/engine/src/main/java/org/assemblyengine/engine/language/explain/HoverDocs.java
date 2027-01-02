@@ -3,7 +3,6 @@ package org.assemblyengine.engine.language.explain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -412,9 +411,8 @@ final class HoverDocs {
 
   /// The hover of a value of type `NAME`.
   private Optional<HoverDoc> localName(String path, Token token) {
-    Document document = Objects.requireNonNull(queries.documents().get(path));
     return LocalNameQueries.selected(queries, path, token.start())
-        .map(selected -> LocalNameQueries.hover(selected, document));
+        .map(selected -> LocalNameQueries.hover(selected, queries.documents()));
   }
 
   /// Describes a record field name, never a token inside one of its values. A field has a hover

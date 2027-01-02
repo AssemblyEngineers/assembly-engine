@@ -951,11 +951,19 @@ public final class EditorQueries {
         .orElse("");
   }
 
-  /// The values of type `NAME` a block writes, when its kind declares any.
+  /// Names visible in this element or definition, with the source of each written token.
   List<LocalNameQueries.Written> localNames(String path, Block block) {
     var kind = registered(path, block);
-    if (kind.isEmpty()) return List.of();
-    var names = new ArrayList<>(LocalNameQueries.written(kind.orElseThrow(), block));
+    var schema =
+        kind.isEmpty() ? nestedSchema(path, block) : Optional.<NestedQueries.Schema>empty();
+    if (kind.isEmpty() && schema.isEmpty()) return List.of();
+    var names =
+        LocalNameQueries.written(
+            templates,
+            path,
+            kind.orElseGet(() -> schema.orElseThrow().kind()),
+            block,
+            schema.map(NestedQueries.Schema::word).orElse(null));
     names.addAll(new TemplateValues(this).localNames(path, block));
     names.sort(Comparator.comparingInt(name -> name.word().start()));
     return names;

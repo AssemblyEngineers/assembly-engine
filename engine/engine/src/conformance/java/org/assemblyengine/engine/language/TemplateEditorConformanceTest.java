@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.language.explain.EditorQueries;
@@ -180,6 +182,92 @@ class TemplateEditorConformanceTest {
     assertEquals(
         List.of("main.blue"),
         queries(text, "").symbols(DESIGN).stream().map(EditorQuery.Symbol::name).toList());
+  }
+
+  @Test
+  void completesAndNavigatesAnInheritedRowInTheCallingElement() throws IOException {
+    String text =
+        """
+        template pulse note(related) { count = 1 parent = $related }
+        template pulse alias(x) = note(related = $x)
+        template chime band { pulse high { count = 1 } }
+        chime dawn = band { pulse low = alias(x = dawn_high) }
+        """;
+    assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text));
+    var query = queries(text, "");
+    int high = text.indexOf("high");
+    int use = text.indexOf("dawn_high");
+    assertEquals(List.of("dawn_high", "dawn_low"), labels(query, DESIGN, use));
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, high, high + 4)), query.definition(DESIGN, use));
+  }
+
+  @Test
+  void resolvesNestedInheritedRowsAtTheirWrittenOriginForEachInstance() throws IOException {
+    String library =
+        """
+        template pulse std_pair { count = 1 pulse echo { count = 2 } }
+        template chime std_band { pulse high = std_pair }
+        """;
+    String text =
+        """
+        template chime band = std_band
+        chime dawn = band { pulse low { count = 1 parent = dawn_high_echo } }
+        chime dusk = band { pulse low { count = 1 parent = dusk_high_echo } }
+        """;
+    assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text, "", library));
+    var query = queries(text, library);
+    int echo = library.indexOf("echo");
+    var origin = new EditorQuery.Range(LIBRARY + "/design.ae", echo, echo + 4);
+    for (String name : List.of("dawn", "dusk")) {
+      String reference = name + "_high_echo";
+      int use = text.indexOf(reference);
+      assertEquals(
+          List.of(name + "_high", name + "_high_echo", name + "_low"), labels(query, DESIGN, use));
+      assertEquals(List.of(origin), query.definition(DESIGN, use));
+      assertEquals(
+          List.of(origin, new EditorQuery.Range(DESIGN, use, use + reference.length())),
+          query.references(DESIGN, use, EditorQuery.Declaration.INCLUDE));
+    }
+  }
+
+  @Test
+  void completesDistinctPathsForRepeatedNestedCallsBeforeTheArgumentIsWritten() throws IOException {
+    String text =
+        """
+        template pulse pair { count = 1 pulse echo { count = 2 } }
+        template pulse note(related) { count = 1 parent = $related }
+        chime dawn { pulse high = pair pulse low = pair pulse end = note(related = dawn_h\
+        """;
+    assertEquals(List.of("dawn_high", "dawn_high_echo"), labels(text));
+    assertEquals(
+        List.of("dawn_end", "dawn_high", "dawn_high_echo", "dawn_low", "dawn_low_echo"),
+        labels(text.substring(0, text.indexOf("dawn_h"))));
+  }
+
+  @Test
+  void stopsFollowingCyclicRowTemplates() throws IOException {
+    String text =
+        """
+        template pulse loop { count = 1 pulse again = loop }
+        chime dawn { pulse high = loop pulse low { parent =\s
+        """;
+    assertEquals(List.of("dawn_high", "dawn_high_again", "dawn_low"), labels(text));
+  }
+
+  @Test
+  void keepsCallerRowsOutOfDefinitionCompletion() throws IOException {
+    String text =
+        """
+        template chime band { pulse high { count = 1 parent = high } }
+        chime dawn = band { pulse low { count = 2 } }
+        """;
+    var query = queries(text, "");
+    int use = text.indexOf("high", text.indexOf("parent"));
+    assertEquals(List.of("high"), labels(query, DESIGN, use));
+    int high = text.indexOf("high");
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, high, high + 4)), query.definition(DESIGN, use));
   }
 
   @Test
