@@ -58,7 +58,7 @@ final class Jar {
   // A block pack's data, read from no other entry.
   private static final String FAMILIES_FILE = "families.json";
   private static final String CLASS = ".class";
-  private static final int TEMPLATE_PATCH = 34;
+  private static final ComponentVersion TEMPLATE_LEVEL = new ComponentVersion(0, 5, 34);
   private static final List<String> MEMBERS = List.of("id", "api", "requires", "exports", "entry");
   private static final List<String> OPTIONAL_MEMBERS =
       List.of("authoring", "studio", "minimumVersions", "compatibleSince");
@@ -488,18 +488,16 @@ final class Jar {
     return templateRefusal(new Level(api.value()), data);
   }
 
-  /// A library's syntax sets a minimum level within the API line the engine accepts.
+  /// The minimum applies even when a segment conflict hides the engine's own API check.
   private static Optional<Refusal> templateRefusal(Level level, Map<String, byte[]> data) {
-    if (!level.accepted()
-        || level.patch() >= TEMPLATE_PATCH
-        || !CarriedLibrary.usesTemplates(data)) {
+    if (level.number().compareTo(TEMPLATE_LEVEL) >= 0 || !CarriedLibrary.usesTemplates(data)) {
       return Optional.empty();
     }
     return Optional.of(
         new Refusal(
             Cause.INVALID_MEMBERS,
-            "Library templates require extension API 0.5."
-                + TEMPLATE_PATCH
+            "Library templates require extension API "
+                + TEMPLATE_LEVEL
                 + " or later. Set api in component.json to that level and rebuild the component."));
   }
 
@@ -592,20 +590,15 @@ final class Jar {
   }
 
   /// An API level that matched its pattern, read as its three numbers.
-  private record Level(long major, long minor, long patch) {
+  private record Level(ComponentVersion number) {
     /// The descriptor has already checked the spelling and the size of each part.
     Level(String text) {
-      this(text.split("\\.", -1));
-    }
-
-    /// Read the three numbers once for both the engine and the library checks.
-    private Level(String[] parts) {
-      this(Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]));
+      this(ComponentVersion.parse(text).orElseThrow());
     }
 
     /// Whether the engine accepts the level.
     boolean accepted() {
-      return Api.accepts(major, minor, patch);
+      return Api.accepts(number.major(), number.minor(), number.patch());
     }
   }
 }
