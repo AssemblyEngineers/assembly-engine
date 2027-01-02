@@ -8,6 +8,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
@@ -23,6 +28,17 @@ import org.jspecify.annotations.Nullable;
 /// history. The head files never supply receipt identities, selection or replay inputs.
 public final class HistoryInventory {
   private HistoryInventory() {}
+
+  /// The shared evidence finding names the damaged file and carries the reader's diagnosis.
+  public static Finding finding(String path, String reason) {
+    return new Finding.Named(
+        Code.SHARED_EVIDENCE,
+        Cause.INVALID_RECORD,
+        new Place.WholeFile(path),
+        path,
+        FindingCells.NONE,
+        reason);
+  }
 
   /// An earlier inverse can have an empty checked selection. Only a missing selection leaves its
   /// affected paths unknown. The selections must come from the checked numerical transitions.

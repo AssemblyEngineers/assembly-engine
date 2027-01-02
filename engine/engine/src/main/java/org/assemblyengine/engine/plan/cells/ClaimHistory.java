@@ -256,7 +256,7 @@ public final class ClaimHistory {
       var chunk =
           Chunk.parseClaims(file.getKey()).orElseThrow(() -> refusal(path, "invalid chunk path"));
       var bytes = staged.get(file.getKey());
-      if (bytes == null) bytes = checked(world, path, file.getValue());
+      if (bytes == null) bytes = checked(world, path, file.getValue(), Use.REPLAY);
       else if (!Fingerprint.of(bytes).text().equals(file.getValue())) {
         throw refusal(path, "wrong staged fingerprint");
       }
@@ -281,7 +281,7 @@ public final class ClaimHistory {
       throws IOException {
     var entry = receipt.claimEntry().orElseThrow();
     String path = store.directory() + "/" + receipt.id() + "/claims.json";
-    byte[] bytes = checked(world, path, entry.fingerprint().orElseThrow());
+    byte[] bytes = checked(world, path, entry.fingerprint().orElseThrow(), Use.REPLAY);
     var writes = new LinkedHashMap<Position, Cell>();
     var request = store.walk(receipt, cell -> writes.put(Coordinates.fromSync(cell.at()), cell));
     if (writes.size() != receipt.request().cellCount())
@@ -308,16 +308,25 @@ public final class ClaimHistory {
     return new Identity(world.world(), dimension, world.features());
   }
 
+  /// The head projection can precede replay. Only replay can release the checked payload.
+  enum Use {
+    HEAD,
+    REPLAY
+  }
+
   /// Check the path and bytes before parsing a companion, including for a failed receipt.
-  static byte[] checked(OpenedWorld world, String path, String expected) throws Refusal {
+  static byte[] checked(OpenedWorld world, String path, String expected, Use use) throws Refusal {
     var file = world.root().resolve(path);
     try {
       OpenedWorld.checkManagedParent(world.root(), file);
       if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
         throw refusal(path, "missing regular file");
       byte[] bytes = HistoryReads.read(file);
-      if (!HistoryReads.fingerprintAndRelease(file, bytes).text().equals(expected))
-        throw refusal(path, "wrong fingerprint");
+      var digest =
+          use == Use.REPLAY
+              ? HistoryReads.fingerprintAndRelease(file, bytes)
+              : Fingerprint.of(bytes);
+      if (!digest.text().equals(expected)) throw refusal(path, "wrong fingerprint");
       return bytes;
     } catch (Refusal e) {
       throw e;

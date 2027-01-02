@@ -140,7 +140,7 @@ final class HistoryHeads {
   private List<HistoryRow> rows(
       StoredReceipt receipt, String dimension, String path, String expected) throws Refusal {
     String file = path + "/claims.json";
-    byte[] bytes = ClaimHistory.checked(world, file, expected);
+    byte[] bytes = ClaimHistory.checked(world, file, expected, ClaimHistory.Use.HEAD);
     var identity = new ClaimFiles.Identity(world.world(), dimension, world.features());
     try {
       return ClaimFiles.readReceipt(

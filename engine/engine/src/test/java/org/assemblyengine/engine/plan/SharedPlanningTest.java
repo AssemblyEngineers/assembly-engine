@@ -5087,6 +5087,20 @@ class SharedPlanningTest {
     assertTrue(refusal.getMessage().contains("AE4407"), refusal.getMessage());
   }
 
+  /// Head projection and claim replay both need the checked receipt's companion.
+  @Test
+  void sharesTheAppliedClaimFileWithHeadVerification() throws IOException {
+    captureStone();
+    var receipt = applyOffline();
+    var claims =
+        root.resolve(new ReceiptStore(acting).directory())
+            .resolve(receipt.id())
+            .resolve("claims.json");
+    var reads = new ArrayList<Path>();
+    PhysicalHistoryReads.observe(reads, this::plan);
+    assertEquals(List.of(claims), reads.stream().filter(claims::equals).toList());
+  }
+
   /// Removing the middle of a column leaves its unplanned top floating. Placement needs the
   /// original request to prove that the top still belongs to the design.
   @Test

@@ -10,13 +10,10 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
-import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
-import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
@@ -49,14 +46,23 @@ final class BuiltElements {
     Optional<Finding> pending = PendingOperation.preflight(layout);
     if (pending.isPresent()) return new Outcome.Refused<>(List.of(pending.get()));
 
+    boolean shared = layout.features().contains(WorldFormat.SHARED_CLAIMS);
     return switch (new ReceiptStore(layout).checked()) {
       case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
       case Outcome.Done<List<StoredReceipt>> receipts ->
-          switch (layout.features().contains(WorldFormat.SHARED_CLAIMS)
+          switch (shared
               ? IndexReader.shared(layout, receipts.value())
               : IndexReader.whole(layout, receipts.value())) {
-            case Reading.Refused<IndexView> refused ->
-                new Outcome.Refused<>(List.of(refused.refusal().finding(Code.INDEX)));
+            case Reading.Refused<IndexView> refused -> {
+              var problem = refused.refusal();
+              yield new Outcome.Refused<>(
+                  List.of(
+                      shared
+                          ? HistoryInventory.finding(
+                              problem.file().orElseGet(() -> IndexReader.directory(layout)),
+                              problem.reason())
+                          : problem.finding(Code.INDEX)));
+            }
             case Reading.Accepted<IndexView> index ->
                 checked(layout, index.value(), receipts.value());
           };
@@ -78,15 +84,7 @@ final class BuiltElements {
     } catch (ClaimDesign.Refusal invalid) {
       String path =
           invalid.path().isPresent() ? invalid.path().orElseThrow() : IndexReader.directory(layout);
-      return new Outcome.Refused<>(
-          List.of(
-              new Finding.Named(
-                  Code.SHARED_EVIDENCE,
-                  Cause.INVALID_RECORD,
-                  new Place.WholeFile(path),
-                  path,
-                  FindingCells.NONE,
-                  invalid.reason())));
+      return new Outcome.Refused<>(List.of(HistoryInventory.finding(path, invalid.reason())));
     } catch (EngineIoException failure) {
       throw failure;
     } catch (IOException failure) {
