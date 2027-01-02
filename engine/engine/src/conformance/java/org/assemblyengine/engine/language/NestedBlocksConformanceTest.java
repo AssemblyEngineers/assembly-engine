@@ -13,12 +13,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonInteger;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.explain.Explainer;
 import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.extension.api.Member;
@@ -245,6 +250,82 @@ class NestedBlocksConformanceTest {
         design.substring(0, fix.range().start()) + fix.text() + design.substring(fix.range().end());
     assertEquals(
         List.of(), TestSites.check(files(repaired.getBytes(StandardCharsets.UTF_8)), KINDS));
+  }
+
+  /// Both edit paths target the same synthetic list while keeping each row's box spelling.
+  @Test
+  void nestedBoxEditsKeepBothFormsAndFieldOrder() {
+    String path = "design.ae";
+    var start = new Place.Position(path, 1, 1);
+    var fields =
+        List.of(
+            new EditorResult.Field(
+                "key",
+                "NAME",
+                false,
+                List.of(),
+                java.util.Optional.of(
+                    new EditorResult.LocalNames("tempo", EditorResult.NameUse.DEFINES))),
+            new EditorResult.Field(
+                "parent",
+                "NAME",
+                true,
+                List.of(),
+                java.util.Optional.of(
+                    new EditorResult.LocalNames("tempo", EditorResult.NameUse.REFERS))),
+            new EditorResult.Field("beats", "INTEGER", List.of()),
+            new EditorResult.Field("bounds", "BOX", true, List.of()));
+    var members =
+        Map.of(
+            "steps",
+            new MemberEdit.Declaration("RECORDS", false, List.of(), fields, List.of(BLOCK)));
+    var source =
+        """
+        sequence dawn {
+          pulse high { beats = 4 bounds = { min = [0, 0, 0] max = [0, 0, 0] } }
+          pulse low { beats = 3 bounds = { size = [1, 1, 1] at = [0, 0, 0] } }
+        }
+        """
+            .getBytes(StandardCharsets.UTF_8);
+    var zero = new JsonInteger(0);
+    var box =
+        new JsonObject(
+            Map.of(
+                "min", new JsonArray(List.of(zero, zero, zero)),
+                "max", new JsonArray(List.of(new JsonInteger(2), zero, zero))));
+    var rows =
+        new JsonArray(
+            List.of(
+                new JsonObject(
+                    Map.of(
+                        "key",
+                        new JsonString("dawn_high"),
+                        "beats",
+                        new JsonInteger(4),
+                        "bounds",
+                        box)),
+                new JsonObject(
+                    Map.of(
+                        "key",
+                        new JsonString("dawn_low"),
+                        "beats",
+                        new JsonInteger(3),
+                        "bounds",
+                        box))));
+    var edit =
+        MemberPrinter.edit(
+            path, source, start, members, "steps", rows, List.of(), Map.of(), Map.of());
+    String text =
+        "[{ key = dawn_high beats = 4 bounds = { at = [0, 0, 0] size = [3, 1, 1] } },"
+            + " { key = dawn_low beats = 3 bounds = { min = [0, 0, 0] max = [2, 0, 0] } }]";
+    var proposal =
+        MemberPrinter.proposal(
+            path, source, start, members, Map.of("steps", text), List.of(), Map.of(), Map.of());
+    for (var result : List.of(edit, proposal)) {
+      var block = assertInstanceOf(MemberEdit.Edited.class, result).block();
+      assertTrue(block.contains("bounds = { min = [0, 0, 0] max = [2, 0, 0] }"), block);
+      assertTrue(block.contains("bounds = { size = [3, 1, 1] at = [0, 0, 0] }"), block);
+    }
   }
 
   private static Explanation explain(String body) {

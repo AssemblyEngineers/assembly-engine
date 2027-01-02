@@ -117,7 +117,45 @@ class BoxFormsConformanceTest {
         definition.replace("span = [1, 1, 0]", "span").replace("[0, 0, 0]", "[2, 0, 0]")
             + "\nglint amber = pin(span = [9223372036854775807, 1, 1])";
     checkFindings(
-        overflow, fixtures.bind(overflow), List.of("AE2004 wrong_type | 2 9223372036854775807"));
+        overflow,
+        fixtures.bind(overflow),
+        List.of(
+            "AE2004 wrong_type | 2 9223372036854775807 | 2 amber | 1 pin | 2 pin"
+                + " | 1 box | 1 size | 1 $span | 1 2"));
+  }
+
+  /// A definition can overflow through a default or an argument even without an instance.
+  @Test
+  void checksKnownSumsOnceInDefinitions() {
+    String definition =
+        "template glint pin(n = 2) { box = { at = [9223372036854775807, 0, 0]"
+            + " size = [$n, 1, 1] } }";
+    for (String source :
+        List.of(definition, definition + "\nglint amber = pin\nglint blue = pin")) {
+      checkFindings(source, fixtures.bind(source), List.of("AE2004 wrong_type | 1 2"));
+    }
+    String call = definition.replace("n = 2", "n") + "\ntemplate glint stem = pin(n = 2)";
+    checkFindings(call, fixtures.bind(call), List.of("AE2004 wrong_type | 2 2"));
+  }
+
+  /// Only the overflowing caller supplies the offending coordinate.
+  @Test
+  void overflowPointsToTheSuppliedCornerAndItsCall() {
+    String source =
+        """
+        template glint pin(at) {
+          box = { at = $at size = [2, 1, 1] }
+          shade = "minecraft:stone"
+        }
+        glint amber = pin(at = [0, 0, 0])
+        glint blue = pin(at = [9223372036854775807, 0, 0])
+        """;
+    checkFindings(
+        source,
+        fixtures.bind(source),
+        List.of(
+            "AE2004 wrong_type | 6 9223372036854775807 | 6 blue | 1 pin | 6 pin"
+                + " | 2 box | 2 at | 2 $at | 2 2"));
   }
 
   /// A one-cell extent at the upper limit needs no intermediate addition of one.

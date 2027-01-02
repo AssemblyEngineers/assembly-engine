@@ -30,7 +30,7 @@ final class BoxEdits {
   }
 
   /// A list edit retains the spelling at each existing row index. New rows use the supplied form.
-  private static Optional<Value> rows(Value held, Value proposed, List<Kinds.Field> fields) {
+  static Optional<Value> rows(Value held, Value proposed, List<Kinds.Field> fields) {
     var boxes =
         fields.stream()
             .filter(field -> field.type() == Kinds.Type.BOX)

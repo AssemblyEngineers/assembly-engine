@@ -124,6 +124,8 @@ final class TemplateInputs {
   private final Written owner;
   private final BiConsumer<Field, WordValue> local;
   private final Map<String, Input> inputs = new LinkedHashMap<>();
+  private final BoxConstraints boxes = new BoxConstraints();
+  private final Map<String, Value> defaults = new LinkedHashMap<>();
 
   /// Keep the first declaration so a duplicate has one related site.
   TemplateInputs(
@@ -207,6 +209,10 @@ final class TemplateInputs {
     }
   }
 
+  void box(RecordValue record) {
+    if (owner.definition()) boxes.add(owner.source(), record);
+  }
+
   /// Check defaults only after collecting all direct and forwarded requirements.
   void finish() {
     for (var input : inputs.values()) {
@@ -221,9 +227,13 @@ final class TemplateInputs {
         input
             .declaration
             .value()
-            .ifPresent(v -> check(input, v, owner.name(), owner.name(), Supply.DEFAULT));
+            .ifPresent(v -> {
+              check(input, v, owner.name(), owner.name(), Supply.DEFAULT);
+              defaults.put(name, v);
+            });
       }
     }
+    boxes.checkDefaults(owner.source(), defaults, sources);
   }
 
   /// An unresolved call still contains written references, but has no type to infer.
@@ -256,6 +266,7 @@ final class TemplateInputs {
   void call(Block block, TemplateInputs target) {
     var call = block.call().orElseThrow();
     var given = new LinkedHashMap<String, Name>();
+    var values = new LinkedHashMap<String, Value>();
     for (var parameter : call.parameters().map(Parameters::items).orElse(List.of())) {
       String name = parameter.name().text();
       var previous = given.putIfAbsent(name, parameter.name());
@@ -277,6 +288,7 @@ final class TemplateInputs {
             mark);
       } else {
         argument(block, target, input, parameter.value().orElseThrow());
+        values.put(name, parameter.value().orElseThrow());
       }
     }
     for (var input : target.inputs.values()) {
@@ -295,6 +307,12 @@ final class TemplateInputs {
             sources.mark(owner.source(), call.name(), "Call"),
             target.declaration(input.declaration));
       }
+    }
+    if (owner.definition()) {
+      var arguments =
+          new BoxConstraints.Arguments(
+              owner.source(), values, target.owner.source(), target.defaults);
+      boxes.inherit(target.boxes, arguments, sources);
     }
   }
 

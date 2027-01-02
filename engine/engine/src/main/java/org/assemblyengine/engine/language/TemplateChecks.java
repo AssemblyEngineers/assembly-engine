@@ -345,6 +345,7 @@ final class TemplateChecks {
         inputs(root).used(record);
         return;
       }
+      inputs(root).box(record);
     }
     var fields =
         List.of(
