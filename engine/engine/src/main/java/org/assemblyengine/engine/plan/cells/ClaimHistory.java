@@ -8,7 +8,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.index.Chunk;
@@ -99,6 +101,37 @@ public final class ClaimHistory {
   static Map<Position, State> read(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
       throws IOException {
     return verify(world, index, receipts, "").current();
+  }
+
+  /// Failures have no head. Add their checked paths to the seeds before closing the selection.
+  static Set<Chunk> failedChunks(OpenedWorld world, IndexView index, List<StoredReceipt> selected)
+      throws IOException {
+    return SelectedHistory.failedChunks(world, index, selected);
+  }
+
+  /// The locked planner supplies checked bodies in receipt order, the complete checked inventory of
+  /// heads and the ordinary prefix length from all metadata. Use full replay if any required
+  /// evidence cannot be bounded. Only the selected chunks in the acting dimension are returned.
+  static Map<Position, State> readSelected(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> selected,
+      List<HistoryHead> heads,
+      HistorySelection selection,
+      int earlierLimit)
+      throws IOException {
+    var history = new ClaimHistory(world, index, null);
+    SelectedHistory.verify(world, index, selected, heads, selection, earlierLimit);
+    var scope =
+        new ClaimReplay.Scope(earlierLimit, selection.ids()::contains, selection.paths()::contains);
+    history.readChunks(Map.of(), scope.paths());
+    var earlier = selected.stream().filter(receipt -> receipt.number() <= earlierLimit).toList();
+    var shared = selected.subList(earlier.size(), selected.size());
+    var replay =
+        new ClaimReplay(world, index, history.store, history.roles, earlier, shared, scope);
+    for (var receipt : shared) history.readReceipt(replay, receipt);
+    replay.check(history.states);
+    return history.states.getOrDefault(world.dimension(), Map.of());
   }
 
   /// Check the same boundary that replay will reconstruct after activation, across all dimensions.
@@ -258,6 +291,11 @@ public final class ClaimHistory {
 
   /// Each companion must identify the dimension and contain only cells in its named chunk.
   void readChunks(Map<String, byte[]> staged) throws Refusal {
+    readChunks(staged, _ -> true);
+  }
+
+  /// Validate every installed companion, retaining only cells that replay must account for.
+  private void readChunks(Map<String, byte[]> staged, Predicate<String> includes) throws Refusal {
     if (!index.exists()) return;
     String directory = IndexReader.directory(world) + "/";
     var files =
@@ -278,7 +316,10 @@ public final class ClaimHistory {
       try {
         var rows = ClaimFiles.readChunk(identity(chunk.dimension()), roles, bytes);
         if (rows.isEmpty()) throw refusal(path, "empty file of applied changes");
-        var cells = states.computeIfAbsent(chunk.dimension(), _ -> new TreeMap<>());
+        var cells =
+            includes.test(chunk.path())
+                ? states.computeIfAbsent(chunk.dimension(), _ -> new TreeMap<>())
+                : new TreeMap<Position, State>();
         for (var row : rows) {
           if (!chunk.holds(Coordinates.toSync(row.at()))
               || cells.putIfAbsent(row.at(), row.state()) != null) {
