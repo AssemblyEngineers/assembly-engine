@@ -182,7 +182,10 @@ final class StandaloneWorker {
       reader.end();
     }
     if (end instanceof JobEnd.Ended) {
-      answer(output, Map.of("cancelled", JsonNull.NULL));
+      // After a cancel the command waits for this process to exit, which writes the log. Waiting
+      // for
+      // the log here as well would only take time from the limit for a cancel.
+      send(output, Map.of("cancelled", JsonNull.NULL));
       return false;
     }
     Reported reported;
