@@ -256,7 +256,7 @@ public sealed interface Finding {
             Cause.UNLISTED_SUPERTYPE,
             Cause.UNLISTED_MEMBER,
             Cause.RUN_DEPENDENT);
-    private static final Set<Cause> ASPECT_CAUSES =
+    private static final Set<Cause> REGISTRATION_DETAILS =
         Set.of(
             Cause.ASPECT_MEMBER_TYPE,
             Cause.ASPECT_OWNER,
@@ -266,6 +266,13 @@ public sealed interface Finding {
             Cause.EMPTY_ASPECT,
             Cause.MISSING_ASPECT_MEMBER,
             Cause.MISSING_ASPECT_REQUIREMENT,
+            Cause.SOCKET_DUPLICATE,
+            Cause.SOCKET_EARLY,
+            Cause.SOCKET_MISSING,
+            Cause.SOCKET_OWNER,
+            Cause.SOCKET_REQUIREMENT,
+            Cause.SOCKET_TYPE,
+            Cause.SOCKET_WORD,
             Cause.UNKNOWN_ASPECT);
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
@@ -308,7 +315,7 @@ public sealed interface Finding {
           || jarRefusal(code, cause)
           || code == Code.COMPONENT_REMOVAL
           || (code == Code.LOCK_COMPONENT && componentCause(cause))
-          || (code == Code.REGISTRATION && ASPECT_CAUSES.contains(cause))
+          || (code == Code.REGISTRATION && REGISTRATION_DETAILS.contains(cause))
           || carriesCellReason(code);
     }
 
