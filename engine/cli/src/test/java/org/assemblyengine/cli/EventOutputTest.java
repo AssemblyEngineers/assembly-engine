@@ -267,7 +267,8 @@ class EventOutputTest {
             removed: sample.chime 1.2.0 sha256:aa
             removed: sample.pulse sha256:bb
             library removed: sample.chime sha256:cc
-            the next plan takes out: bell, tower.clock
+            blocks stay in the world: bell, tower.clock
+            to take them out, roll back the apply that built them before you apply another plan
             left in place: .ae-world/components/data/sample.chime
             left in place: solution/bay.bell.json
             """,

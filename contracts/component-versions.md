@@ -87,6 +87,8 @@ With `--replace`, a run may change the library locked under an ID when all of th
 
 The library then came with the component, so it changes with it. The lock names the library the new jar carries. If the new jar carries none, the lock no longer names a library under that ID. Jars, libraries and the lock are written in the existing order, with the lock last, so a refused or interrupted run leaves the old lock and everything it names in place. The directory of the old library stays, as the old jar does.
 
+Replacing changes nothing in the world, and what is built can still be rolled back. The next plan writes what the new library gives. Where it moves or leaves out an element, the old blocks stay unless the design sets their cells, as after an edit of a design file. AE5009 refuses that plan when the new library leaves out an element it protects.
+
 When only the last condition fails, somebody edited the library where it is stored. The new lock would stop using that directory and the edit would be lost from the design without a word. The run refuses with AE8007 `fingerprint_mismatch` at the directory, as a load of the world does, and leaves the edit as it is. With `--replace` the finding says what happened and how to go on.
 
 > The files of the library sample.chime in <directory> were edited, and this update would stop using them. Copy your changes to a library of your own under another ID, give its elements other names, then delete that directory and repeat this command.
@@ -142,7 +144,7 @@ When no component is locked under the library's ID, the second sentence is "Remo
 
 `built`: the ownership index of the world records blocks under a role of the component. The prefix of a role's name is the last segment of the ID of the component that registers it, and no two locked components share that segment. Taking such blocks out can need the component, for example to put back the ground, and the finding that protects a built element from being planned away comes from it too. The index covers every dimension of the world. The finding names the elements in code point order.
 
-> The world still has blocks of sample.chime, built by the elements bell and tower. Add sample.chime to uses in world.ae again. If these elements are still in a design, take them out. Plan and apply, then remove sample.chime from uses and repeat this command.
+> The world still has blocks of sample.chime, built by the elements bell and tower. Add sample.chime to uses in world.ae again. If these elements are still in a design, take them out. Plan and apply, then remove sample.chime from uses and repeat this command. These steps leave the blocks in the world. To take them out too, first roll back the apply that built them.
 
 With one element the text says "the element bell" and "If this element is still in a design, take it out." While `uses` in `world.ae` still names the ID, the sentence that adds it again is left out.
 
@@ -162,7 +164,7 @@ An index or a receipt that cannot be read, or a change that is still pending, re
 
 `lock_changed`: the lock changed while the command ran.
 
-The elements a library declares leave the design with the library. Their blocks stay in the world until the next plan takes them out, as for elements deleted from a design file. This does not refuse, because the plan shows the change before anything happens. The result names the library, and each element the library declares that the ownership index still records blocks of, in code point order. Those blocks belong to components that stay, since `built` refuses the others. When a design file of the library cannot be read, the result names the library alone.
+The elements a library declares leave the design with the library. Their blocks stay in the world, and the next plan that is applied gives up the record of them, as for elements deleted from a design file. When AE5009 protects such an element, that plan is refused until the library is back or a downgrade block names the element. The removal itself does not refuse, because the lock can name the library again until a plan is applied. To take the blocks out, roll back the apply that built them before another plan is applied. That undoes everything the apply built, and the next plan writes again what the design still has. The result names the library, and each element the library declares that the ownership index still records blocks of, in code point order. Those blocks belong to components that stay, since `built` refuses the others. When a design file of the library cannot be read, the result names the library alone.
 
 The command takes the lock that `ae component add` takes, and looks at the library's place and the lock's bytes again just before it writes. The new lock must also load at least as well as the old one: a finding that a load of the world gives with the new lock and not with the old one refuses the run. A finding on two releases that do not fit is the same finding when it has the same cause, consumer and provider. Its suggested command lists all components with such findings, so it changes when one of them leaves.
 
@@ -171,7 +173,8 @@ Solved data of the component's elements under `data/solved/` and its private sto
 ```text
 removed: sample.chime 2.0.0 sha256:<jar>
 library removed: sample.chime sha256:<library>
-the next plan takes out: arch, pier
+blocks stay in the world: arch, pier
+to take them out, roll back the apply that built them before you apply another plan
 left in place: bay/data/solved/bell.dat
 left in place: bay/data/stores/sample.chime/
 ```

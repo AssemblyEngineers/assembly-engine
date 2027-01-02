@@ -568,15 +568,17 @@ final class EventSink {
         .orElseGet(() -> "library removed: " + library.id() + " " + library.from());
   }
 
-  /// Draws each component and library that left the lock, then the elements that leave the world
-  /// with the next plan, then each path that stays for the person to delete.
+  /// Draws each component and library that left the lock, then the elements that left the design
+  /// and whose blocks still stand, then each path that stays for the person to delete.
   private void componentsGone(ComponentsRemoved done) {
     done.removed()
         .forEach(component ->
             out.print("removed: " + component.id() + " " + lockedJar(component.jar()) + "\n"));
     done.libraries().forEach(library -> out.print(libraryLine(library) + "\n"));
     if (!done.withdrawn().isEmpty()) {
-      out.print("the next plan takes out: " + String.join(", ", done.withdrawn()) + "\n");
+      out.print("blocks stay in the world: " + String.join(", ", done.withdrawn()) + "\n");
+      out.print(
+          "to take them out, roll back the apply that built them before you apply another plan\n");
     }
     done.left().forEach(path -> out.print("left in place: " + path + "\n"));
   }
