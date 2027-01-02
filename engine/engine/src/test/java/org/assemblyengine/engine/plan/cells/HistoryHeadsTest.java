@@ -1,0 +1,259 @@
+package org.assemblyengine.engine.plan.cells;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexAcceptance;
+import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.plan.PlanData;
+import org.assemblyengine.engine.plan.compose.PlanCell.Role;
+import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Position;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/// Check the exact canonical records against the independent history fixtures.
+class HistoryHeadsTest {
+  private static final String FIRST = "r-000000000001";
+  private static final String SECOND = "r-000000000002";
+  private static final String DIMENSION = "minecraft:overworld";
+  private static final String PRINT = "sha256:" + "0".repeat(64);
+  private static final Map<String, Role> ROLES =
+      Map.of("test:soil", new Role("test:soil", "earth", false));
+  @TempDir Path root;
+  private Path entries;
+  private List<String> fixture;
+  private ReceiptStore store;
+  private HistoryHeads heads;
+
+  @BeforeEach
+  void setup() throws IOException {
+    Files.writeString(root.resolve("world.ae"), "world hall { format = 2 language = 1 }");
+    var assembly = Files.createDirectories(root.resolve("amber"));
+    Files.writeString(
+        assembly.resolve("assembly.ae"),
+        "assembly amber { dimension = \"minecraft:overworld\" bounds = { min = [0,0,0] max = [15,15,15] } }");
+    var directory = Files.createDirectories(root.resolve(".ae-world"));
+    Files.writeString(
+        directory.resolve("format.json"),
+        "{\"features\":[\"shared_claims\"],\"format\":2,\"world\":\"hall\"}");
+    var world = OpenedWorld.readAssembly(root, "amber");
+    store = new ReceiptStore(world);
+    heads = new HistoryHeads(world, ROLES);
+    entries = Files.createDirectories(directory.resolve("history/entries"));
+    fixture = lines("heads");
+  }
+
+  private static List<String> lines(String name) throws IOException {
+    return Files.readAllLines(
+        Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", name + ".jsonl"));
+  }
+
+  private List<StoredReceipt> checked() throws IOException {
+    return switch (store.read()) {
+      case Reading.Accepted<List<StoredReceipt>> accepted -> accepted.value();
+      case Reading.Refused<List<StoredReceipt>> refused ->
+          throw new AssertionError(refused.refusal());
+    };
+  }
+
+  private HistoryHead apply() throws IOException {
+    return heads.receipt(checked().getFirst(), HistoryHeads.Transition.APPLY).orElseThrow();
+  }
+
+  private void first() throws IOException {
+    var directory = Files.createDirectories(entries.resolve(FIRST));
+    Files.writeString(directory.resolve("request.json"), fixture.getFirst());
+    Files.writeString(directory.resolve("receipt.json"), fixture.get(1));
+    Files.writeString(directory.resolve("claims.json"), lines("first").get(1));
+  }
+
+  @Test
+  void derivesBothCanonicalHeadsAndChecksTheManifestFingerprints() throws IOException {
+    first();
+    var receipt = apply();
+    assertEquals("heads/r-000000000001.json", receipt.path());
+    assertArrayEquals(fixture.get(2).getBytes(UTF_8), receipt.bytes());
+    var digest =
+        new Fingerprint("sha256:2aae69816cb60931ca35cea33e3d7eff4e405f50bd4f706568a0198ad58ca0e1");
+    assertEquals(digest, receipt.fingerprint());
+    receipt.verify(fixture.get(2).getBytes(UTF_8), digest);
+    var acceptance = heads.acceptance(1, acceptance());
+    assertEquals("heads/a-000000000001.json", acceptance.path());
+    assertArrayEquals(fixture.get(6).getBytes(UTF_8), acceptance.bytes());
+    assertEquals(
+        "sha256:4d24083c76f8e253e6f4c5b7acc901ded9f1fce6ab967a3f6dddae5b8e9edffd",
+        acceptance.fingerprint().text());
+  }
+
+  /// Build the checked acceptance model with a different manifest digest to test its exclusion.
+  private IndexAcceptance acceptance() {
+    var value =
+        assertInstanceOf(
+            ReadResult.Accepted.class, CanonicalJson.read(fixture.get(5).getBytes(UTF_8)));
+    var object = assertInstanceOf(JsonObject.class, value.value());
+    var claims = assertInstanceOf(JsonArray.class, object.members().get("claims"));
+    var retired =
+        new IndexAcceptance.Accepted(
+            new Position(1, 1, 1),
+            List.of(),
+            "amber.a",
+            PlanData.DIRT,
+            new Content.Plain("minecraft:granite", Map.of()),
+            "test:soil",
+            FIRST);
+    return new IndexAcceptance(
+        PRINT,
+        DIMENSION,
+        FIRST,
+        List.of(retired),
+        Fingerprint.of("snapshot".getBytes(UTF_8)).text(),
+        3,
+        Optional.of(claims));
+  }
+
+  @Test
+  void rejectsChangedFieldsEvenWithARecomputedDigest() throws IOException {
+    first();
+    var expected = apply();
+    var head = fixture.get(2);
+    for (var changed :
+        List.of(
+            head + "\n",
+            head.replace("hall", "room"),
+            head.replace("overworld", "nether"),
+            head.replace("\"dependencies\":[", "\"dependencies\":[],\"extra\":["),
+            head.replace("true", "false"),
+            head.replace("apply", "rollback"))) {
+      var bytes = changed.getBytes(UTF_8);
+      assertThrows(ClaimDesign.Refusal.class, () -> expected.verify(bytes, Fingerprint.of(bytes)));
+    }
+    assertThrows(
+        ClaimDesign.Refusal.class, () -> expected.verify(expected.bytes(), new Fingerprint(PRINT)));
+    Files.writeString(entries.resolve(FIRST).resolve("claims.json"), lines("first").get(1) + "\n");
+    assertThrows(ClaimDesign.Refusal.class, this::apply);
+  }
+
+  @Test
+  void ordinaryRequestAndRecordedSupportsEstablishCompletePathsWithoutClaims() throws IOException {
+    first();
+    var directory = entries.resolve(FIRST);
+    Files.delete(directory.resolve("claims.json"));
+    var receipt =
+        fixture
+            .get(1)
+            .replaceFirst("\"claims\":\"[^\"]+\",\"features\":\\[\"shared_claims\"\\],", "")
+            .replace("\"world\":", "\"supports\":[[-1,0,-513]],\"world\":")
+            .replace("\"format\":", "\"confirm_chunks\":[[2,0],[10,0]],\"format\":")
+            .replaceFirst("\"request\":", "\"release_chunks\":[[-1,0]],\"request\":");
+    Files.writeString(directory.resolve("receipt.json"), receipt);
+    var head = apply();
+    assertTrue(head.complete());
+    assertTrue(head.claims().isEmpty());
+    assertEquals(
+        List.of(
+            "minecraft/overworld/r.-1.0/c.-1.0.own",
+            "minecraft/overworld/r.0.0/c.0.0.own",
+            "minecraft/overworld/r.0.0/c.10.0.own",
+            "minecraft/overworld/r.0.0/c.2.0.own"),
+        head.chunks());
+    assertEquals(
+        List.of("minecraft/overworld/r.-1.-2/c.-1.-33.own", "minecraft/overworld/r.0.0/c.0.0.own"),
+        head.dependencies());
+    var ordinary = acceptance();
+    var retired =
+        heads.acceptance(
+            1,
+            new IndexAcceptance(
+                PRINT, DIMENSION, FIRST, ordinary.records(), ordinary.snapshot(), ordinary.tick()));
+    assertTrue(retired.complete());
+    assertEquals(List.of("minecraft/overworld/r.0.0/c.0.0.own"), retired.chunks());
+    assertTrue(retired.dependencies().isEmpty());
+  }
+
+  @Test
+  void earlierInverseUsesItsCheckedSelectionAndLeavesTheApplyStable() throws IOException {
+    first();
+    var first = entries.resolve(FIRST);
+    Files.delete(first.resolve("claims.json"));
+    var body =
+        fixture
+            .get(1)
+            .replaceFirst("\"claims\":\"[^\"]+\",\"features\":\\[\"shared_claims\"\\],", "")
+            .replaceFirst("\"request\":", "\"release_chunks\":[[4,0]],\"request\":");
+    var file = first.resolve("receipt.json");
+    Files.writeString(file, body);
+    var before = apply();
+    Files.writeString(
+        file,
+        body.replace("\"state\":\"done\",\"world\":", "\"state\":\"rolled_back\",\"world\":")
+            .replace("\"assembly\":", "\"ae_version\":\"1\",\"assembly\":"));
+    var inverse = Files.createDirectories(entries.resolve(SECOND));
+    Files.writeString(
+        inverse.resolve("receipt.json"),
+        "{\"assembly\":\"amber\",\"dimension\":\"minecraft:overworld\",\"format\":2,"
+            + "\"index\":{\"after\":\""
+            + PRINT
+            + "\"},\"kind\":\"rollback\","
+            + "\"left\":[{\"at\":[1,1,1],\"cause\":\"changed\"}],\"plan_id\":\"p-0000000000000001\","
+            + "\"receipt_id\":\""
+            + SECOND
+            + "\",\"rolls_back\":\""
+            + FIRST
+            + "\","
+            + "\"server\":\"test\",\"state\":\"done\",\"world\":\"hall\"}");
+    var receipts = checked();
+    assertEquals(before, apply());
+    var target = Optional.of(receipts.getFirst());
+    var rollback = receipts.getLast();
+    var unresolved = new HistoryHeads.Transition(target, Optional.empty());
+    var unknown = heads.receipt(rollback, unresolved).orElseThrow();
+    assertFalse(unknown.complete());
+    assertEquals(List.of("minecraft/overworld/r.0.0/c.0.0.own"), unknown.dependencies());
+    assertEquals(unknown.dependencies(), unknown.chunks());
+    var selected =
+        heads
+            .receipt(
+                rollback,
+                new HistoryHeads.Transition(
+                    target, Optional.of(Set.of(new Chunk(DIMENSION, 4, 0)))))
+            .orElseThrow();
+    assertTrue(selected.complete());
+    assertEquals(
+        List.of("minecraft/overworld/r.0.0/c.0.0.own", "minecraft/overworld/r.0.0/c.4.0.own"),
+        selected.chunks());
+    assertTrue(selected.request().isEmpty());
+    assertThrows(
+        ClaimDesign.Refusal.class, () -> heads.receipt(rollback, HistoryHeads.Transition.APPLY));
+    assertTrue(
+        heads
+            .receipt(rollback.withStatus(new StoredReceipt.Status.Prepared()), unresolved)
+            .isEmpty());
+    assertTrue(
+        heads
+            .receipt(rollback.withStatus(new StoredReceipt.Status.FailedUnanswered()), unresolved)
+            .isEmpty());
+  }
+}

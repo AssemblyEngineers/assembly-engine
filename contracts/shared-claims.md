@@ -742,7 +742,7 @@ with the `sha256:` prefix. Derive the exact members from checked evidence.
 | `format`, `world` | 2 and the checked world name, including for imported history |
 | `id`, `kind` | The record ID and `apply`, `rollback` or `acceptance` |
 | `dimension` | The request dimension, the offline receipt dimension or the acceptance dimension |
-| `complete` | True for a shared receipt with its checked claim file or a shared acceptance with inline claim rows. False for earlier records without that evidence |
+| `complete` | True when checked evidence establishes both path lists in full, independently of whether the record has claim rows |
 | `body` | Fingerprint of the canonical record projection below |
 | `claims`, `request` | Exact fingerprints of the receipt's `claims.json` and `request.json`, respectively, or null for each absent file. Both are null for an acceptance |
 | `chunks`, `dependencies` | The two path lists below, including empty lists |
@@ -778,8 +778,14 @@ or a path with no surviving file. Keep a path in both lists when applicable.
   unit supplies no additional positions.
 
 At activation derive a head for every earlier indexed change from the
-checked history. Keep the old record bytes. Include all known paths for
-incomplete records and keep reading those bodies in full. Preserve existing
+checked history. Keep the old record bytes. An ordinary apply can establish
+its paths through the request, recorded supports, confirmations, releases
+and numerical spans. An ordinary acceptance lists its retired records.
+For an earlier inverse check the target, the whole skipped units and the
+spans the inverse actually changed. A target's confirmation and release
+chunks alone cannot identify which spans an inverse reopened after a
+partial selection. If the checked transition leaves affected paths unknown,
+set `complete` to false and include all known paths. Preserve existing
 refusals for gaps. A missing shared record cannot become incomplete.
 An unwritten index has no manifest or heads. A first indexed change starts
 from an empty list. Worlds without `shared_claims` have no heads.
