@@ -134,7 +134,7 @@ public final class SnapshotStore {
   /// prune runs while it stores.
   public Outcome<FetchedSnapshot> fetchSnapshot(
       String serversFile, String serverName, SnapshotBox box) throws EngineIoException {
-    if (otherDimension(box.dimension())) return wrongDimension();
+    if (otherDimension(box.dimension())) return wrongDimension(box.dimension());
     try (StoreLocks.Fetch lock = StoreLocks.fetch(site, paths)) {
       return lock.keeping(fetchSnapshot(serversFile, serverName, box, lock::beforeStore));
     }
@@ -206,7 +206,7 @@ public final class SnapshotStore {
       TileListener listener,
       Duration idle)
       throws EngineIoException {
-    if (otherDimension(request.dimension())) return wrongDimension();
+    if (otherDimension(request.dimension())) return wrongDimension(request.dimension());
     try (StoreLocks.Fetch lock = StoreLocks.fetch(site, paths)) {
       var tiled = new TiledFetch(site, paths, idle);
       return lock.keeping(tiled.fetch(serversFile, serverName, request, listener, lock));
@@ -330,8 +330,17 @@ public final class SnapshotStore {
     return dimension == null ? !paths.equals(StorePaths.SITE) : !dimension.equals(requested);
   }
 
-  private static <T> Outcome<T> wrongDimension() {
-    return refusal(new Finding.Plain(Code.SYNC_ANSWER, Cause.OTHER_DIMENSION, Place.NONE));
+  /// Refuse before contacting the server, naming the option that selects the assembly's dimension.
+  private <T> Outcome<T> wrongDimension(String requested) {
+    String message =
+        dimension == null
+            ? "Check the assembly header before fetching --dimension " + requested + "."
+            : "You asked for --dimension "
+                + requested
+                + ". Use --dimension "
+                + dimension
+                + " for this assembly.";
+    return refusal(new Finding.Plain(Code.SYNC_ANSWER, Cause.OTHER_DIMENSION, Place.NONE, message));
   }
 
   /// Reads the one file a snapshot selector named, a manifest with every tile it lists, and gives
@@ -504,7 +513,14 @@ public final class SnapshotStore {
       }
       case Reading.Accepted<T>(var read) -> {
         if (read instanceof StoredSnapshot snapshot && otherDimension(snapshot.dimension())) {
-          yield wrongDimension();
+          String message =
+              "The server returned a snapshot of "
+                  + snapshot.dimension()
+                  + " for --dimension "
+                  + dimension
+                  + ", the assembly's dimension.";
+          yield refusal(
+              new Finding.Plain(Code.SYNC_ANSWER, Cause.OTHER_DIMENSION, Place.NONE, message));
         }
         yield new Outcome.Done<>(new Written<>(install(kind, digest, body, beforeStore), read));
       }

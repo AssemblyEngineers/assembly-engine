@@ -1,0 +1,88 @@
+package test.lattice.authoring;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import org.assemblyengine.authoring.api.Authoring;
+import org.assemblyengine.authoring.api.AuthoringRegistry;
+import org.assemblyengine.authoring.api.Job;
+import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.Problem;
+import org.assemblyengine.authoring.api.Solution;
+import org.assemblyengine.authoring.api.SolverDeclaration;
+import org.assemblyengine.authoring.api.Stopped;
+import org.assemblyengine.extension.api.Element;
+import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.space.BlockState;
+import org.assemblyengine.extension.api.space.Position;
+
+/// The solvers of the synthetic worlds. Each asks the world about the ground its element stands on,
+/// so that accepting a solution has saved answers to check again.
+public final class Entry implements Authoring {
+  @Override
+  public void register(AuthoringRegistry registry) {
+    registry.solver(
+        new SolverDeclaration(new Name("lay"), List.of(new Name("node")), Entry::lay));
+    registry.solver(
+        new SolverDeclaration(new Name("cover"), List.of(new Name("face")), Entry::cover));
+  }
+
+  /// Reads the sixteen blocks under a node's pad and records the digests its lowerer compares.
+  private static Outcome lay(Problem problem, Job job) {
+    Element element = problem.element();
+    int x = (int) element.integer(new Name("x"));
+    int z = (int) element.integer(new Name("z"));
+    for (int dz = 0; dz < 4; dz++) {
+      for (int dx = 0; dx < 4; dx++) {
+        if (!"minecraft:stone".equals(problem.world().block(x + dx, 64, z + dz))) {
+          return new Stopped("no ground", List.of());
+        }
+      }
+    }
+    var payload = new ByteArrayOutputStream();
+    append(payload, element.digest());
+    append(payload, element.digestOf(new Name("at")));
+    for (String side : List.of("west", "north")) {
+      if (element.has(new Name(side))) append(payload, element.digestOf(new Name(side)));
+    }
+    return solution(payload.toByteArray());
+  }
+
+  /// Asks about one edit of the whole surface of a slope: every other block of it cleared and the
+  /// rest replaced.
+  private static Outcome cover(Problem problem, Job job) {
+    Element element = problem.element();
+    long x = element.integer(new Name("x"));
+    long side = element.integer(new Name("side"));
+    var sand = new BlockState("minecraft:sand", java.util.Map.of());
+    var removed = new ArrayList<Position>();
+    var replaced = new HashMap<Position, BlockState>();
+    for (long z = 0; z < side; z++) {
+      for (long dx = 0; dx < side; dx++) {
+        var top = new Position(x + dx, 64 + z / 8, z);
+        if (((dx + z) & 1) == 0) {
+          removed.add(top);
+        } else {
+          replaced.put(top, sand);
+        }
+      }
+    }
+    problem.stranded(removed, replaced);
+    var payload = new ByteArrayOutputStream();
+    append(payload, element.digest());
+    return solution(payload.toByteArray());
+  }
+
+  private static void append(ByteArrayOutputStream bytes, ByteBuffer more) {
+    byte[] copy = new byte[more.remaining()];
+    more.duplicate().get(copy);
+    bytes.writeBytes(copy);
+  }
+
+  private static Outcome solution(byte[] payload) {
+    return new Solution(
+        new Name("solved"), ByteBuffer.wrap(payload), "laid", List.of(), List.of());
+  }
+}

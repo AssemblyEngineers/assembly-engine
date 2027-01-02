@@ -85,7 +85,7 @@ public sealed interface Finding {
     PENDING_SOLVE
   }
 
-  /// The finding's message: a specific grammar expectation or the filled catalog template.
+  /// The finding's message: a specific expectation or the filled catalog template.
   default String message() {
     return switch (this) {
       case Plain plain -> plain.expectation().isEmpty() ? messageWithCause() : plain.expectation();
@@ -115,7 +115,7 @@ public sealed interface Finding {
   /// file. An uncertain interval can guide advice but cannot authorize a trial.
   record SyntaxBlock(String digest, int start, int end, boolean proven) {}
 
-  /// A finding that does not name a catalog part, and may specify a grammar expectation.
+  /// A finding that does not name a catalog part, and may specify an expectation.
   ///
   /// @param expectation the message that replaces the catalog's, empty for the catalog's own
   /// @param detail what exactly is wrong in a refused `servers.json`, for a person to read below
@@ -132,9 +132,9 @@ public sealed interface Finding {
       String advice,
       Optional<SyntaxBlock> syntaxBlock)
       implements Finding {
-    /// Checks that the code takes the cause, that only a file that cannot be read and a command
-    /// line that leaves something out have an expectation, and that only `servers.json` has a
-    /// detail.
+    /// Checks that the code takes the cause, that only a grammar error, missing option, template
+    /// finding or snapshot dimension mismatch has an expectation, and that only `servers.json` has
+    /// a detail.
     public Plain {
       marks = List.copyOf(marks);
       if (code.named() || !code.causes().contains(cause)) {
@@ -142,13 +142,7 @@ public sealed interface Finding {
             "finding-matches-catalog",
             code.text() + " with cause " + cause.text() + " and no name");
       }
-      boolean grammar =
-          code == Code.SYNTAX
-              && (cause == Cause.NESTED_TOO_DEEP
-                  || cause == Cause.UNEXPECTED_CHARACTER
-                  || cause == Cause.UNEXPECTED_END);
-      boolean missing = code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION;
-      if (!expectation.isEmpty() && !grammar && !missing && !code.templateFinding()) {
+      if (!expectation.isEmpty() && !allowsExpectation(code, cause)) {
         throw new EngineFault(
             "finding-expectation-matches-grammar", code.text() + " with cause " + cause.text());
       }
@@ -158,6 +152,17 @@ public sealed interface Finding {
       if (!advice.isEmpty() && !code.templateFinding()) {
         throw new EngineFault("finding-advice-matches-code", code.text());
       }
+    }
+
+    /// Only these findings may replace the catalog message with a specific expectation.
+    private static boolean allowsExpectation(Code code, Cause cause) {
+      return code.templateFinding()
+          || (code == Code.SYNTAX
+              && (cause == Cause.NESTED_TOO_DEEP
+                  || cause == Cause.UNEXPECTED_CHARACTER
+                  || cause == Cause.UNEXPECTED_END))
+          || (code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION)
+          || (code == Code.SYNC_ANSWER && cause == Cause.OTHER_DIMENSION);
     }
 
     /// Recovery evidence accompanies the finding through terminal and editor projections. It does

@@ -648,7 +648,7 @@ final class StaleComponents {
   }
 
   /// Compiles the source into a new directory, with the options the other generated components use.
-  private static Path compile(Map<String, String> sources) throws IOException {
+  static Path compile(Map<String, String> sources) throws IOException {
     Path classes = Files.createTempDirectory("chain-classes");
     var units = new ArrayList<JavaFileObject>();
     for (var source : new TreeMap<>(sources).entrySet()) {
@@ -682,7 +682,8 @@ final class StaleComponents {
     return classes;
   }
 
-  private static List<FixtureZip.Entry> classes(Path directory) throws IOException {
+  /// The class files of a directory as entries of a jar, in a fixed order.
+  static List<FixtureZip.Entry> classes(Path directory) throws IOException {
     var entries = new ArrayList<FixtureZip.Entry>();
     try (Stream<Path> walk = Files.walk(directory)) {
       for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {

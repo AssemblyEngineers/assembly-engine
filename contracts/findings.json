@@ -1062,10 +1062,10 @@
     "owner": "kernel",
     "severity": "error",
     "downgradable": false,
-    "causes": ["invalid_chunks", "invalid_members", "not_canonical"],
+    "causes": ["invalid_chunks", "invalid_members", "not_canonical", "other_dimension"],
     "message": "The answer of the server cannot be stored: {cause}.",
-    "remedy": "Check that the server runs the sync mod of this engine's protocol version and that nothing sits between the engine and the mod.",
-    "explanation": "The snapshot store keeps a 200 answer only when its own reader would accept the file, so an answer that is not canonical JSON, does not match the stored file's schema or lists its chunks wrongly is not stored. A frame of the stream of a tiled fetch is judged the same way, as the bytes of its line, and must also hold biomes on each ok chunk and at most 2,112 chunks; a frame whose lowest y or height is not that of the tiles the fetch holds is invalid_members, and the tiles stored before a frame that is refused stay. The mod breaks the protocol in each of these cases. An answer that is neither a 200 nor a refusal of the protocol with its own status is AE6005 unexpected_status, as it is for every other read of the mod.",
+    "remedy": "For a request with other_dimension, use --dimension with the assembly's dimension from ae world inspect. For a refused answer, check that the server runs the sync mod of this engine's protocol version and that nothing sits between the engine and the mod.",
+    "explanation": "For other_dimension, ae fetch snapshot refuses a box or regions in another dimension than the assembly's before contacting the server. It also refuses a snapshot the server returns in another dimension. The snapshot store keeps a 200 answer only when its own reader would accept the file, so an answer that is not canonical JSON, does not match the stored file's schema or lists its chunks wrongly is not stored. A frame of the stream of a tiled fetch is judged the same way, as the bytes of its line, and must also hold biomes on each ok chunk and at most 2,112 chunks; a frame whose lowest y or height is not that of the tiles the fetch holds is invalid_members, and the tiles stored before a frame that is refused stay. The mod breaks the protocol in each case of a refused 200 answer. An answer that is neither a 200 nor a refusal of the protocol with its own status is AE6005 unexpected_status, as it is for every other read of the mod.",
     "example": "ae fetch registry --servers ../servers.json --server main\n"
   },
   "AE6003": {
