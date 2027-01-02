@@ -672,7 +672,15 @@ recovery without the plan. Missing or inconsistent declarations are
 AE4407. Only a format 2 receipt with `shared_claims` and its checked
 claim file may record a failed index-only change.
 
-At apply, compare the result exactly with the checked plan. When reading
+At apply, compare the result exactly with the checked plan. For a first
+claim with a write, resolve its original to the request's observed
+expectation if the only change is turned soil or leaf distance. Keep
+the earlier original for an existing claim. A later release restores
+the saved original. A later stage reads the committed state, and failed
+proposals leave it alone. A claim can change without a write when the
+visible block differs only by one of these game changes. Validate the
+inverse against the named request's exact preimage and the reversed rows.
+When reading
 history, require the highest standing, eligible shares and a winner that
 could have won among the recorded contenders. Check ordinary ranking and
 file order first. A yield can settle only a conflict among the highest

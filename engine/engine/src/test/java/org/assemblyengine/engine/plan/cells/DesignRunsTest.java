@@ -149,7 +149,7 @@ class DesignRunsTest {
   }
 
   @Test
-  void aCellThatDiffersOnlyInAPropertyTheMaskNamesIsInPlaceWithThePlannedContent() {
+  void snowyGrassIsInPlaceWithThePlannedContentWithOrWithoutAMask() {
     var at = new Position(0, 0, 0);
     var snapshot = holding(Map.of(at, new Content.Plain(GRASS.block(), Map.of("snowy", "true"))));
     var lawn = element("lawn", GRASS.block(), at, at);
@@ -165,8 +165,7 @@ class DesignRunsTest {
               .design()
               .get();
 
-      // The content is the planned one, with `snowy` false as the family's default, whatever the
-      // world holds; only the mask decides whether the cell is in place.
+      // Keep the design's default even when the snapshot has snow above the grass.
       var expected =
           new DesignCells.Owned(
               0,
@@ -178,7 +177,7 @@ class DesignRunsTest {
               Map.of("snowy", "false"),
               "lawn",
               false,
-              mask.equals(masked));
+              true);
       assertEquals(List.of(expected), design.runs());
     }
   }

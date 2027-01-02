@@ -46,6 +46,7 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexSites;
 import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.core.ContentEquality.GameChange;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
@@ -58,9 +59,11 @@ import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.ChunkStatus;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.sync.protocol.Equality;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Info;
+import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Parsed;
 import org.assemblyengine.sync.protocol.Place;
 import org.assemblyengine.sync.protocol.Position;
@@ -376,6 +379,14 @@ class VerifierTest {
         .toList();
   }
 
+  private static Verification.Differs differences(
+      Landing landing, long count, Verification verdict) {
+    var differs = assertInstanceOf(Verification.Differs.class, verdict);
+    assertEquals(landing.planId(), differs.planId());
+    assertEquals(count, differs.cellsDiffering());
+    return differs;
+  }
+
   // The finding of a verdict of not checked when it has exactly one.
   private static Finding onlyFinding(Verification verdict) {
     List<Finding> findings = assertInstanceOf(Verification.NotChecked.class, verdict).findings();
@@ -541,7 +552,7 @@ class VerifierTest {
 
     // The claim's record is still live, but its rollback is done, so the index is
     // behind the store and the cell is judged.
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -556,7 +567,7 @@ class VerifierTest {
 
     Verification verdict = verify(landing.receiptId(), copy);
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -571,7 +582,7 @@ class VerifierTest {
 
     Verification verdict = verify(landing.receiptId(), copy);
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -599,7 +610,7 @@ class VerifierTest {
     landing.world().set(FLOOR, new Content.Plain("minecraft:gravel", Map.of()));
     String copy = storeCopy(landing.world().snapshot(1728100));
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verify(landing.receiptId(), copy));
+    differences(landing, 1, verify(landing.receiptId(), copy));
 
     wroteOver(landing, true, FLOOR);
     Map<String, String> files = siteFiles();
@@ -618,7 +629,7 @@ class VerifierTest {
     landing.world().set(POST, DIRT);
     String third = storeCopy(landing.world().snapshot(1728100));
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verify(landing.receiptId(), third));
+    differences(landing, 1, verify(landing.receiptId(), third));
   }
 
   @Test
@@ -663,7 +674,7 @@ class VerifierTest {
 
     Verification verdict = verify(landing.receiptId(), copy);
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -677,7 +688,7 @@ class VerifierTest {
 
     Verification verdict = verify(landing.receiptId(), copy);
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -944,6 +955,105 @@ class VerifierTest {
   }
 
   @Test
+  void countsLeafDistanceAndSnowyOnlyWhenTheReceiptDoesNotMaskThem() {
+    var leaf = new Content.Plain("minecraft:oak_leaves", Map.of("distance", "7"));
+    var nearer = new Content.Plain(leaf.block(), Map.of("distance", "1"));
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    var snowy = new Content.Plain(grass.block(), Map.of("snowy", "true"));
+    var unmasked = new Equality(Map.of());
+    var masked =
+        new Equality(
+            Map.of(
+                leaf.block(), new Mask(List.of("distance"), List.of(), List.of()),
+                grass.block(), new Mask(List.of(), List.of(), List.of(), List.of("snowy"))));
+    assertEquals(GameChange.LEAVES, Verifier.reportableChange(unmasked, nearer, leaf));
+    assertEquals(GameChange.SOIL, Verifier.reportableChange(unmasked, snowy, grass));
+    assertEquals(GameChange.NONE, Verifier.reportableChange(masked, nearer, leaf));
+    assertEquals(GameChange.NONE, Verifier.reportableChange(masked, snowy, grass));
+  }
+
+  @Test
+  void reportsAcceptedGameChangesSeparatelyEvenWhenAnotherCellDiffers() throws IOException {
+    var none = new Registry.States(Map.of(), Map.of());
+    var leaves =
+        new Registry.States(
+            Map.of(
+                "distance", List.of("1", "7"),
+                "persistent", List.of("true", "false"),
+                "waterlogged", List.of("true", "false")),
+            Map.of("distance", "7", "persistent", "true", "waterlogged", "false"));
+    var registry =
+        new Registry(
+            "1.20.1",
+            Map.of("minecraft", "1.20.1"),
+            Map.of(
+                "minecraft:air", family(none),
+                "minecraft:dirt", family(none),
+                "minecraft:oak_leaves", family(leaves),
+                "minecraft:stone", family(none)));
+    sandbox.on("GET /v1/registry", answer(registry.toBytes()));
+    write("floor.ae", FLOOR_ELEMENT.replace("minecraft:stone", "minecraft:oak_leaves"));
+    write("post.ae", POST_ELEMENT.replace("minecraft:stone", "minecraft:dirt"));
+    var landing = land();
+    var world = landing.world();
+    world.set(
+        FLOOR,
+        new Content.Plain(
+            "minecraft:oak_leaves",
+            Map.of("distance", "1", "persistent", "true", "waterlogged", "false")));
+    world.set(POST, new Content.Plain("minecraft:grass_block", Map.of("snowy", "false")));
+    var copy = storeCopy(world.snapshot(1728100));
+    var landed = assertInstanceOf(Verification.Landed.class, verify(landing.receiptId(), copy));
+    assertEquals(new Verification.GameChanges(1, 1), landed.gameChanges());
+
+    world.set(
+        new Position(0, 0, 0),
+        new Content.Plain(
+            "minecraft:oak_leaves",
+            Map.of("distance", "1", "persistent", "false", "waterlogged", "false")));
+    var changed = storeCopy(world.snapshot(1728100));
+    var differs = differences(landing, 1, verify(landing.receiptId(), changed));
+    assertEquals(landed.gameChanges(), differs.gameChanges());
+    assertEquals(
+        "false", differs.groups().getFirst().difference().found().properties().get("persistent"));
+  }
+
+  @Test
+  void capsGroupsAndCellsIndependentlyAfterCountingEveryOccurrence() throws IOException {
+    write("floor.ae", FLOOR_ELEMENT.replace("[1, 0, 0]", "[15, 0, 15]"));
+    Files.delete(site.resolve("post.ae"));
+    var landing = land();
+    var world = landing.world();
+    for (int x = 0; x < 16; x++) {
+      for (int z = 0; z < 16; z++) {
+        world.set(new Position(x, 0, z), AIR);
+      }
+    }
+    for (int z = 0; z < 17; z++) {
+      world.set(
+          new Position(z / 16, 0, z % 16),
+          new Content.Plain("minecraft:stone", Map.of("variant", "v" + z)));
+    }
+    var copy = storeCopy(world.snapshot(1728100));
+    var differs = differences(landing, 256, verify(landing.receiptId(), copy));
+    assertEquals(16, differs.groups().size());
+    assertEquals(2, differs.groupsOmitted());
+    assertEquals(16, differs.cells().size());
+    assertEquals(240, differs.cellsOmitted());
+    var largest = differs.groups().getFirst();
+    assertEquals(239, largest.count());
+    assertEquals("minecraft:air", largest.difference().found().block());
+    assertEquals(1, largest.first().x());
+    assertEquals(1, largest.first().z());
+    assertEquals(0, differs.groups().get(1).first().x());
+    assertEquals(0, differs.groups().get(1).first().z());
+    assertEquals(14, differs.groups().getLast().first().z());
+    assertEquals(2, differs.cells().getLast().at().x());
+    assertEquals(0, differs.cells().getLast().at().z());
+    assertEquals(differs, verify(landing.receiptId(), copy));
+  }
+
+  @Test
   void aCopyOfTheFetchedSnapshotWithOneCellChangedBackIsADifference() throws IOException {
     Landing landing = land();
     landing.world().set(FLOOR, AIR);
@@ -952,7 +1062,7 @@ class VerifierTest {
     Verification verdict = verify(landing.receiptId(), copy);
 
     // The verdict names the applied plan.
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -964,7 +1074,7 @@ class VerifierTest {
 
     Verification verdict = verify(landing.receiptId(), copy);
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -977,7 +1087,7 @@ class VerifierTest {
     Verification verdict = verify(landing.receiptId(), copy);
 
     // The same block with other properties is other content.
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -988,7 +1098,14 @@ class VerifierTest {
     Verification verdict = verify(landing.receiptId(), stale);
 
     // A difference outranks a snapshot read before the apply finished.
-    assertEquals(new Verification.Differs(landing.planId(), 3), verdict);
+    var differs = differences(landing, 3, verdict);
+    var group = differs.groups().getFirst();
+    assertEquals(3, group.count());
+    assertEquals("minecraft:stone", group.difference().expected().block());
+    assertEquals("minecraft:air", group.difference().found().block());
+    assertEquals(0, group.first().x());
+    assertEquals(0, group.first().y());
+    assertEquals(0, group.first().z());
   }
 
   @Test
@@ -1003,7 +1120,7 @@ class VerifierTest {
 
     Verification verdict = verify(landing.receiptId(), copy);
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -1015,7 +1132,7 @@ class VerifierTest {
 
     Verification verdict = verify(landing.receiptId(), copy);
 
-    assertEquals(new Verification.Differs(landing.planId(), 1), verdict);
+    differences(landing, 1, verdict);
   }
 
   @Test
@@ -1261,7 +1378,7 @@ class VerifierTest {
     String dug = storeCopy(landing.world().snapshot(1728200));
 
     // The shelf cell differs, so the verdict is the cell's.
-    assertEquals(new Verification.Differs(landing.planId(), 1), verify(landing.receiptId(), dug));
+    differences(landing, 1, verify(landing.receiptId(), dug));
   }
 
   // The snapshot of the sandbox with a beam of dirt at `BEAM`, which the shelf stands on.

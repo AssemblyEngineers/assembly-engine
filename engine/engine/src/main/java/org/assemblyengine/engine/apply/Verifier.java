@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +16,10 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.apply.server.NotPutBack;
 import org.assemblyengine.engine.command.BuildCheck;
 import org.assemblyengine.engine.command.DigestPrefix;
@@ -99,11 +103,80 @@ public final class Verifier {
 
   /// What the snapshot shows of the applied plan's cells.
   ///
-  /// @param differing the count of cells read that hold other content than the plan writes
+  /// @param differences the differing writes, grouped by their expected and found states
   /// @param unread the count of cells the snapshot does not read
   /// @param claimed the count of cells a later scoped claim retains, which are not compared
   /// @param judged the count of cells that are not claimed
-  private record Comparison(long differing, long unread, long claimed, long judged) {}
+  /// @param changes the accepted leaf distance and soil changes
+  private record Comparison(
+      Differences differences,
+      long unread,
+      long claimed,
+      long judged,
+      Verification.GameChanges changes) {}
+
+  /// Count every mismatch, retaining only the first coordinates that could enter the sample. A
+  /// group's final rank is known only after the last write has been compared.
+  private static final class Differences {
+    private static final int LIMIT = 16;
+    private static final Comparator<org.assemblyengine.extension.api.space.Position> BY_COORDINATE =
+        Comparator.comparingLong(org.assemblyengine.extension.api.space.Position::x)
+            .thenComparingLong(org.assemblyengine.extension.api.space.Position::y)
+            .thenComparingLong(org.assemblyengine.extension.api.space.Position::z);
+    private static final Comparator<Verification.Group> BY_GROUP =
+        Comparator.comparingLong(Verification.Group::count)
+            .reversed()
+            .thenComparing(group -> group.difference().expected().block(), CodePointOrder.INSTANCE)
+            .thenComparing(group -> group.difference().found().block(), CodePointOrder.INSTANCE)
+            .thenComparing(Verification.Group::first, BY_COORDINATE);
+
+    /// Every occurrence of one pair contributes to its count, but only the first can be sampled.
+    private static final class Occurrences {
+      private long count;
+      private final NavigableSet<org.assemblyengine.extension.api.space.Position> first =
+          new TreeSet<>(BY_COORDINATE);
+
+      void add(org.assemblyengine.extension.api.space.Position at) {
+        count++;
+        first.add(at);
+        if (first.size() > LIMIT) first.pollLast();
+      }
+    }
+
+    private final Map<Verification.Difference, Occurrences> pairs = new LinkedHashMap<>();
+    private long total;
+
+    /// Group the states without retaining block entity data.
+    void add(org.assemblyengine.extension.api.space.Position at, Content expected, Content found) {
+      var difference =
+          new Verification.Difference(
+              new Verification.State(expected.block(), expected.properties()),
+              new Verification.State(found.block(), found.properties()));
+      pairs.computeIfAbsent(difference, _ -> new Occurrences()).add(at);
+      total++;
+    }
+
+    /// Rank the full counts before choosing the groups and their cell sample.
+    Verification.Differs report(String planId, Verification.GameChanges changes) {
+      var groups =
+          pairs.entrySet().stream()
+              .map(entry ->
+                  new Verification.Group(
+                      entry.getKey(), entry.getValue().count, entry.getValue().first.first()))
+              .sorted(BY_GROUP)
+              .limit(LIMIT)
+              .toList();
+      var cells =
+          groups.stream()
+              .flatMap(group ->
+                  Objects.requireNonNull(pairs.get(group.difference())).first.stream()
+                      .map(at -> new Verification.Cell(group.difference(), at)))
+              .limit(LIMIT)
+              .toList();
+      return new Verification.Differs(
+          planId, total, groups, pairs.size() - groups.size(), cells, changes);
+    }
+  }
 
   /// Checks the named apply receipt against the snapshot selected by its prefix. A landed verdict
   /// requires coverage of the judged writes in the request's dimension. For a sent request the
@@ -317,8 +390,8 @@ public final class Verifier {
       throws EngineIoException {
     PlanReading.Request request = matched.request();
     Comparison comparison = compare(request, snapshot, matched.equality(), claimed);
-    if (comparison.differing() > 0) {
-      return new Verification.Differs(applied.planId(), comparison.differing());
+    if (comparison.differences().total > 0) {
+      return comparison.differences().report(applied.planId(), comparison.changes());
     }
 
     var causes = new ArrayList<Cause>();
@@ -348,7 +421,7 @@ public final class Verifier {
 
     long floating = unshownFloating(whole, request, snapshot);
     return floating > 0
-        ? new Verification.Floating(applied.planId(), floating)
+        ? new Verification.Floating(applied.planId(), floating, comparison.changes())
         : landed(applied, comparison);
   }
 
@@ -358,7 +431,7 @@ public final class Verifier {
         comparison.claimed() == 0
             ? Optional.empty()
             : Optional.of(new Verification.Claims(comparison.claimed(), comparison.judged()));
-    return new Verification.Landed(applied.planId(), List.of(), claims);
+    return new Verification.Landed(applied.planId(), List.of(), claims, comparison.changes());
   }
 
   /// A later scoped claim excuses a write only if the current index still carries the build's
@@ -473,7 +546,9 @@ public final class Verifier {
       Set<Position> claimed) {
     var view = WorldFaults.view(snapshot);
     boolean sameDimension = snapshot.dimension().equals(request.dimension());
-    long differing = 0;
+    var differences = new Differences();
+    long leaves = 0;
+    long soil = 0;
     long unread = 0;
     long claims = 0;
     long judged = 0;
@@ -490,14 +565,34 @@ public final class Verifier {
             sameDimension && view.knows(new Box(at, at)) ? view.contentAt(at) : Optional.empty();
         if (held.isEmpty()) {
           unread++;
-        } else if (!ContentEquality.holds(
-            equality, held.get(), cell.write(), request.cells().air(cell.at()))) {
-          differing++;
+          continue;
+        }
+        Content found = held.orElseThrow();
+        switch (reportableChange(equality, found, cell.write())) {
+          case LEAVES -> leaves++;
+          case SOIL -> soil++;
+          case NONE -> {
+            if (!ContentEquality.holds(
+                equality, found, cell.write(), request.cells().air(cell.at()))) {
+              differences.add(at, cell.write(), found);
+            }
+          }
         }
       }
     }
 
-    return new Comparison(differing, unread, claims, judged);
+    return new Comparison(
+        differences, unread, claims, judged, new Verification.GameChanges(leaves, soil));
+  }
+
+  /// A change already hidden by the receipt's masks contributes nothing to the game counts.
+  static ContentEquality.GameChange reportableChange(
+      Equality equality, Content found, Content wanted) {
+    var change = ContentEquality.gameChange(found, wanted);
+    return change != ContentEquality.GameChange.NONE
+            && ContentEquality.matchesMasks(equality, found, wanted)
+        ? ContentEquality.GameChange.NONE
+        : change;
   }
 
   /// A verdict of not checked: one `AE6010` for each cause, named by the receipt and placed at its

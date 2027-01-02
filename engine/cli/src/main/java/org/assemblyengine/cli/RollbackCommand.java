@@ -140,7 +140,8 @@ final class RollbackCommand implements SiteCommand, ArgumentOrder.LeadingFlag {
                       rolledBack.rolledBack(),
                       rolledBack.path(),
                       rolledBack.cells(),
-                      rolledBack.left()));
+                      rolledBack.left(),
+                      rolledBack.soil()));
               yield ExitCode.FINISHED;
             }
             case RollbackOutcome.StagesRolledBack staged -> {
@@ -187,6 +188,7 @@ final class RollbackCommand implements SiteCommand, ArgumentOrder.LeadingFlag {
             rolledBack.rolledBack(),
             rolledBack.path(),
             rolledBack.cells(),
-            rolledBack.left()));
+            rolledBack.left(),
+            rolledBack.soil()));
   }
 }

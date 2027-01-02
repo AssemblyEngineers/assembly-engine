@@ -44,7 +44,7 @@ public final class ClaimHistory {
   private final Map<String, Map<Position, State>> states = new TreeMap<>();
 
   /// Only retain the requested plan's surviving applies, after checking the full chain.
-  record Commit(StoredReceipt receipt, ClaimFiles.Receipt claims) {}
+  record Commit(StoredReceipt receipt, ClaimFiles.Receipt claims, Set<Position> writes) {}
 
   /// Proposals include failed and reversed applies. Only surviving commits advance a stage.
   record Verified(Map<Position, State> current, List<Commit> commits, List<Commit> proposals) {}
@@ -249,19 +249,19 @@ public final class ClaimHistory {
     var commits = new TreeMap<String, Commit>();
     var proposals = new ArrayList<Commit>();
     for (var receipt : shared) {
-      var claims = readReceipt(replay, receipt, Use.REPLAY);
+      var commit = readReceipt(replay, receipt, Use.REPLAY);
       boolean selected =
           receipt.kind() instanceof StoredReceipt.Kind.Apply
               && planId.equals(receipt.planId())
               && receipt.claimEntry().orElseThrow().assembly().equals(assembly);
-      if (selected) proposals.add(new Commit(receipt, claims));
+      if (selected) proposals.add(commit);
       if (!(receipt.status() instanceof StoredReceipt.Status.Done)
           || receipt.indexAfter().isEmpty()) continue;
       // A committed inverse can precede the update to its target's status.
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback) {
         commits.remove(rollback.rollsBack());
       } else if (selected) {
-        commits.put(receipt.id(), new Commit(receipt, claims));
+        commits.put(receipt.id(), commit);
       }
     }
     replay.check(states);
@@ -387,7 +387,7 @@ public final class ClaimHistory {
   }
 
   /// Check the complete receipt evidence and advance replay only for an indexed change.
-  private ClaimFiles.Receipt readReceipt(ClaimReplay replay, StoredReceipt receipt, Use use)
+  private Commit readReceipt(ClaimReplay replay, StoredReceipt receipt, Use use)
       throws IOException {
     var entry = receipt.claimEntry().orElseThrow();
     String path = store.directory() + "/" + receipt.id() + "/claims.json";
@@ -407,8 +407,9 @@ public final class ClaimHistory {
       if (rollback != null && receipt.indexAfter().isPresent()) {
         rollback.record(receipt, request.dimension(), claims, writes.keySet());
       }
+      var positions = Set.copyOf(writes.keySet());
       replay.accept(path, receipt, request.dimension(), claims, writes);
-      return claims;
+      return new Commit(receipt, claims, positions);
     } catch (Abort | IllegalArgumentException e) {
       throw refusal(path, String.valueOf(e.getMessage()));
     }

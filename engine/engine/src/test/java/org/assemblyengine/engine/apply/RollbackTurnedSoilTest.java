@@ -95,6 +95,22 @@ class RollbackTurnedSoilTest {
   }
 
   @Test
+  void aSandboxUsesTheObservedLeafDistanceAndRestoresTheOriginalBlock() throws IOException {
+    var written = plain("minecraft:oak_leaves", Map.of("distance", "7", "persistent", "true"));
+    var observed = plain("minecraft:oak_leaves", Map.of("distance", "1", "persistent", "true"));
+    applied(List.of(List.of(cell(0, STONE, written))));
+
+    try (var sandbox = siteFiles.doneSandbox(SECOND, 1)) {
+      sandbox.on(SNAPSHOT, snapshot(json(observed)));
+      assertInstanceOf(RollbackOutcome.RolledBack.class, siteFiles.rollBack(FIRST));
+      assertEquals(List.of(List.of(cell(0, observed, STONE))), sent(sandbox).units());
+      assertEquals(1, reads(sandbox));
+    }
+
+    receiptFiles.assertStoreReads();
+  }
+
+  @Test
   void anyOtherBlockInASoilCellFailsAsBefore() throws IOException {
     applied(List.of(List.of(cell(0, AIR, GRASS))));
 

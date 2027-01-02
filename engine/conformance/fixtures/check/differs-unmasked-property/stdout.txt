@@ -1,1 +1,2 @@
 differs: r-000000000001, plan p-ae35425a2615aed3, cells differing: 1
+1 x minecraft:oak_fence[east=true,north=false,south=false,waterlogged=false,west=true] expected, minecraft:oak_fence[east=true,north=true,south=false,waterlogged=true,west=true] found, first at 2, 0, 1

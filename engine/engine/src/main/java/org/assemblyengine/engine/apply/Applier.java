@@ -57,6 +57,7 @@ import org.assemblyengine.engine.sync.SyncAnswer;
 import org.assemblyengine.engine.sync.SyncClient;
 import org.assemblyengine.sync.protocol.Box;
 import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Info;
 import org.assemblyengine.sync.protocol.Mask;
 import org.assemblyengine.sync.protocol.Position;
@@ -128,7 +129,11 @@ public final class Applier {
       PlanReading.Request request,
       List<StoredReceipt.ConfirmChunk> releaseChunks,
       Registry registry,
-      List<Position> supports) {}
+      List<Position> supports,
+      Map<Position, Content> observed) {}
+
+  /// The external supports and changed preimages found before preparing the selected request.
+  private record CheckedRequest(List<Position> supports, Map<Position, Content> observed) {}
 
   /// The new receipt after its ownership merge and the receipt list the next stage sees.
   private record Landed(StoredReceipt receipt, List<StoredReceipt> receipts) {}
@@ -627,7 +632,7 @@ public final class Applier {
     while (true) {
       PlanReading.Request request = plan.request(stage).orElseThrow();
       var checked = checkRequest(run, request, info, directory, supports);
-      if (!(checked instanceof Outcome.Done<List<Position>>(var external))) {
+      if (!(checked instanceof Outcome.Done<CheckedRequest>(var reads))) {
         return stopped(plan, sent, Refusals.findings(checked));
       }
 
@@ -665,7 +670,11 @@ public final class Applier {
 
       var transaction =
           new Transaction(
-              request, preflight.releaseChunks(), preflight.registry().registry(), external);
+              request,
+              preflight.releaseChunks(),
+              preflight.registry().registry(),
+              reads.supports(),
+              reads.observed());
       Outcome<Landed> sending = send(run, info, held, transaction);
       if (!(sending instanceof Outcome.Done<Landed>(var landed))) {
         return stopped(plan, sent, Refusals.findings(sending));
@@ -695,8 +704,8 @@ public final class Applier {
     }
   }
 
-  /// Check live confirmations and earlier supports under the same masks used for the request.
-  private static Outcome<List<Position>> checkRequest(
+  /// Check live confirmations, earlier supports and eligible preimages before preparing a receipt.
+  private static Outcome<CheckedRequest> checkRequest(
       Run run, PlanReading.Request request, Info info, String directory, RequestSupports supports)
       throws EngineIoException {
     Map<String, Mask> masks = readMasks(run.families(), request, info);
@@ -705,7 +714,9 @@ public final class Applier {
 
     List<Position> external = supports.external(request);
     refusals = supports.checkEarlier(run.server(), request, external, masks);
-    return refusals.isEmpty() ? new Outcome.Done<>(external) : new Outcome.Refused<>(refusals);
+    if (!refusals.isEmpty()) return new Outcome.Refused<>(refusals);
+    return WriteRead.check(request, run.server(), masks, directory)
+        .map(observed -> new CheckedRequest(external, observed));
   }
 
   /// The masks that the reads before a request compare under. A server that takes `predicted` is
@@ -828,7 +839,8 @@ public final class Applier {
             RequestMasks.Form.of(info),
             transaction.registry(),
             run.families(),
-            new ReceiptStore.Review(run.review()));
+            new ReceiptStore.Review(run.review()),
+            transaction.observed());
     var shared = held.shared();
     if (shared != null) {
       var request = transaction.request();
@@ -842,17 +854,24 @@ public final class Applier {
     return switch (Submission.run(
         run.server(), prepared, request, Info.Profile.LEGACY, held.store().directory())) {
       case Submission.Result.Open open -> new Outcome.Refused<>(open.findings());
-      case Submission.Result.Ended ended -> completed(held, prepared, ended, transaction);
+      case Submission.Result.Ended ended -> completed(run, held, prepared, ended, transaction);
     };
   }
 
   /// Completes the receipt with the end the transaction had and merges it when it is done. The
   /// stage landed only when the end gave no finding and the merge was not refused.
   private Outcome<Landed> completed(
-      Held held, StoredReceipt prepared, Submission.Result.Ended ended, Transaction transaction)
+      Run run,
+      Held held,
+      StoredReceipt prepared,
+      Submission.Result.Ended ended,
+      Transaction transaction)
       throws EngineIoException {
     StoredReceipt completed = held.store().complete(prepared, ended.status());
-    var findings = new ArrayList<>(ended.findings());
+    var findings =
+        new ArrayList<>(
+            WriteRead.settled(
+                run.server(), transaction.request().dimension(), completed, ended.findings()));
     List<StoredReceipt> merged = held.receipts();
     if (completed.status() instanceof StoredReceipt.Status.Done) {
       var current = new ArrayList<>(held.receipts());

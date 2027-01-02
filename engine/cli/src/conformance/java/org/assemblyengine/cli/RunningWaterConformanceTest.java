@@ -65,11 +65,13 @@ class RunningWaterConformanceTest {
     var engine = engine(site.root());
     var digest = new DigestPrefix(snapshot);
     Verification check = engine.check(FIRST, digest);
-    assertEquals(
-        row[3].equals("landed")
-            ? new Verification.Landed(plan, List.of())
-            : new Verification.Differs(plan, 1),
-        check);
+    if (row[3].equals("landed")) {
+      assertEquals(new Verification.Landed(plan, List.of()), check);
+    } else {
+      var differs = assertInstanceOf(Verification.Differs.class, check);
+      assertEquals(plan, differs.planId());
+      assertEquals(1, differs.cellsDiffering());
+    }
     long drift = Long.parseLong(row[4]);
     assertEquals(
         drift == 0

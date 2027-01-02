@@ -19,16 +19,27 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Outcome;
+import org.assemblyengine.engine.ownership.ReceiptPlan;
+import org.assemblyengine.engine.plan.PlanData;
+import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.sync.protocol.ChunkPos;
+import org.assemblyengine.sync.protocol.ChunkStatus;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.sync.protocol.Failure;
 import org.assemblyengine.sync.protocol.FailureCode;
 import org.assemblyengine.sync.protocol.Place;
 import org.assemblyengine.sync.protocol.Position;
 import org.assemblyengine.sync.protocol.Progress;
 import org.assemblyengine.sync.protocol.RefusalCode;
+import org.assemblyengine.sync.protocol.Snapshot;
+import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,6 +60,144 @@ class ApplyEligibilityReceiptTest {
     servers = new ApplyServers(files);
 
     planId = plans.plan("minecraft:stone");
+  }
+
+  @Test
+  void recordsTheObservedSoilWithoutChangingThePlan() throws IOException {
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    var dirt = new Content.Plain("minecraft:dirt", Map.of());
+    planId = plans.publish(ground(grass), PlanData.registry().blocks());
+    var plan = files.readPlan(planId);
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.agreeing(
+          plans.registry,
+          sandbox,
+          live,
+          state(planId + ":" + id(1), 2, 202, 2, new Progress.Done(3)));
+      sandbox.on("GET /v1/snapshot", ApplyReplies.answer(ground(dirt)));
+      assertInstanceOf(ApplyOutcome.Applied.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+      var store = new ReceiptStore(site);
+      var receipt = ((Outcome.Done<List<StoredReceipt>>) store.checked()).value().getFirst();
+      assertTrue(ReceiptPlan.match(store, receipt, plan).isPresent());
+      for (var unit : store.request(receipt).units()) {
+        for (var cell : unit) {
+          assertEquals(dirt, cell.expect());
+          assertEquals(ApplySnapshots.STONE, cell.write());
+        }
+      }
+      assertEquals(plan.cells(), files.readPlan(planId).cells());
+      assertEquals(grass, plan.cells().units().getFirst().getFirst().expect());
+    }
+  }
+
+  @Test
+  void refusesAPlayerBlockBeforeSubmittingAndNamesIt() throws IOException {
+    planId = plans.publish(ground(PlanData.DIRT), PlanData.registry().blocks());
+    var placed = new Content.Plain("minecraft:oak_planks", Map.of());
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.agreeing(plans.registry, sandbox, live);
+      sandbox.on("GET /v1/snapshot", ApplyReplies.answer(ground(placed)));
+      var refused =
+          assertInstanceOf(
+              ApplyOutcome.Refused.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+      assertTrue(refused.findings().getFirst().message().contains("minecraft:oak_planks"));
+      assertFalse(sandbox.requests().stream().anyMatch(r -> r.startsWith("POST ")));
+      assertFalse(Files.exists(site.resolve("receipts")));
+    }
+  }
+
+  @Test
+  void aSecondRunReadsAgainAfterASettledFailure() throws IOException {
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    var dirt = new Content.Plain("minecraft:dirt", Map.of());
+    planId = plans.publish(ground(grass), PlanData.registry().blocks());
+    var failure =
+        new Failure(
+            FailureCode.EXPECTATION_FAILED,
+            "A cell changed.",
+            List.of(new Place.AtCell(new Position(0, 0, 0))),
+            0);
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.agreeing(
+          plans.registry,
+          sandbox,
+          live,
+          state(planId + ":" + id(1), 2, 202, 0, new Progress.Failed(failure, 3, List.of())));
+      sandbox.on(
+          "GET /v1/snapshot",
+          ApplyReplies.answer(ground(grass)),
+          ApplyReplies.answer(ground(dirt)));
+      var refused =
+          assertInstanceOf(
+              ApplyOutcome.Refused.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+      var message = refused.findings().getFirst().message();
+      assertTrue(message.contains("minecraft:dirt"));
+      assertTrue(message.contains("Run the same apply again"));
+      assertEquals(1, sandbox.requests().stream().filter(r -> r.startsWith("POST ")).count());
+      assertTrue(files.receipt(id(1)).contains("\"state\":\"failed\""));
+    }
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.agreeing(
+          plans.registry,
+          sandbox,
+          live,
+          state(planId + ":" + id(2), 2, 202, 2, new Progress.Done(4)));
+      sandbox.on("GET /v1/snapshot", ApplyReplies.answer(ground(dirt)));
+      assertInstanceOf(ApplyOutcome.Applied.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+      var store = new ReceiptStore(site);
+      var receipt = ((Outcome.Done<List<StoredReceipt>>) store.checked()).value().getLast();
+      assertEquals(id(2), receipt.id());
+      assertEquals(dirt, store.request(receipt).units().getFirst().getFirst().expect());
+    }
+  }
+
+  private static Snapshot ground(Content content) {
+    return ApplySnapshots.snapshotOf(
+        new Snapshot.Area(0, 0, 1, 1),
+        List.of(ApplySnapshots.layered(new ChunkPos(0, 0), content)));
+  }
+
+  @Test
+  void aSkippedRestorationDoesNotAdviseApplyingAgain() throws IOException {
+    var message = skippedRestoration(ground(ApplySnapshots.STONE));
+    assertTrue(message.contains("minecraft:stone"));
+  }
+
+  @Test
+  void aMissingChunkExplainsWhyTheObservedBlockIsUnknown() throws IOException {
+    var missing =
+        ApplySnapshots.snapshotOf(
+            new Snapshot.Area(0, 0, 1, 1),
+            List.of(new SnapshotChunk.Missing(new ChunkPos(0, 0), ChunkStatus.UNSAFE)));
+    var message = skippedRestoration(missing);
+    assertTrue(message.contains("The snapshot did not contain a readable block"));
+  }
+
+  private String skippedRestoration(Snapshot observed) throws IOException {
+    var at = new Position(0, 0, 0);
+    var failure =
+        new Failure(
+            FailureCode.EXPECTATION_FAILED, "A cell changed.", List.of(new Place.AtCell(at)), 0);
+    try (var sandbox = new ScriptedMod();
+        var live = new ScriptedMod()) {
+      servers.agreeing(
+          plans.registry,
+          sandbox,
+          live,
+          state(planId + ":" + id(1), 2, 202, 1, new Progress.Failed(failure, 3, List.of(at))));
+      sandbox.on("GET /v1/snapshot", ApplyReplies.answer(observed));
+      var refused =
+          assertInstanceOf(
+              ApplyOutcome.Refused.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+      var message = refused.findings().getFirst().message();
+      assertFalse(message.contains("Run the same apply again"));
+      assertEquals(List.of("AE6007 expectation_failed", "AE6019 changed"), refusal(refused));
+      return message;
+    }
   }
 
   @Test
@@ -152,9 +301,13 @@ class ApplyEligibilityReceiptTest {
                   0,
                   new Progress.Failed(failure, 1728001, List.of())));
 
-      assertEquals(
-          List.of("AE6007 expectation_failed"),
-          refusal(apply(site, planId, "sandbox", ApplyMode.APPLY)));
+      var refused =
+          assertInstanceOf(
+              ApplyOutcome.Refused.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
+      assertEquals(List.of("AE6007 expectation_failed"), refusal(refused));
+      var message = refused.findings().getFirst().message();
+      assertTrue(message.contains("The current block could not be read."));
+      assertTrue(message.contains("unexpected_status"));
 
       String receipt = files.receipt("r-000000000001");
       assertTrue(receipt.contains("\"state\":\"failed\""));

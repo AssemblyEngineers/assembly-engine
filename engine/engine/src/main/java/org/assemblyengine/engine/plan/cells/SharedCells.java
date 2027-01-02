@@ -27,6 +27,7 @@ import org.assemblyengine.engine.plan.compose.ConfirmCell;
 import org.assemblyengine.engine.plan.compose.ConflictCell;
 import org.assemblyengine.engine.plan.compose.PlanCell;
 import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.plan.directory.PlanReader;
 import org.assemblyengine.engine.plan.directory.PlanReading;
@@ -54,14 +55,38 @@ public final class SharedCells {
     var result = row.after().map(State::result);
     var owner = result.flatMap(Result::owner);
     if (comparison.writes()) {
-      var shares = result.map(Result::coOwners).orElse(List.of());
-      return Optional.of(
-          new WriteCell(at, comparison.snapshot(), comparison.built(), owner, shares));
+      return Optional.of(write(comparison));
     }
     if (owner.isPresent() && !row.before().map(State::result).equals(result)) {
       return Optional.of(new ConfirmCell(at, comparison.snapshot(), owner.orElseThrow()));
     }
     return Optional.empty();
+  }
+
+  /// Keep the exact owner and shares when reconstructing a write from the checked result.
+  private static WriteCell write(Comparison comparison) {
+    var row = comparison.row();
+    var result = row.after().map(State::result);
+    return new WriteCell(
+        row.at(),
+        comparison.snapshot(),
+        comparison.built(),
+        result.flatMap(Result::owner),
+        result.map(Result::coOwners).orElse(List.of()));
+  }
+
+  /// Earlier plans can include a write where a new plan would confirm the cell. Reconstruct that
+  /// write from the row and compare it exactly, including ownership and both contents.
+  static boolean matchesCell(
+      Comparison comparison, @org.jspecify.annotations.Nullable PlanCell actual) {
+    if (actual instanceof WriteCell
+        && !comparison.blocked()
+        && comparison.contenders().isEmpty()
+        && ContentEquality.gameChange(comparison.snapshot(), comparison.built())
+            != ContentEquality.GameChange.NONE) {
+      return write(comparison).equals(actual);
+    }
+    return cell(comparison).equals(Optional.ofNullable(actual));
   }
 
   /// The verified plan and every row, including empty lookups used by the coverage check.
@@ -73,7 +98,8 @@ public final class SharedCells {
       Checked checked,
       IndexView index,
       List<StoredReceipt> history,
-      OptionalInt stage)
+      OptionalInt stage,
+      List<List<org.assemblyengine.sync.protocol.Cell>> units)
       throws IOException {
     var plan = checked.plan();
     var request = plan.request(stage);
@@ -84,15 +110,16 @@ public final class SharedCells {
     current(acting, checked, index, history, number);
     var changes = ClaimPreflight.changes(checked, number);
     var writes = new TreeMap<Position, org.assemblyengine.sync.protocol.Cell>();
-    for (var unit : request.orElseThrow().cells().units()) {
+    for (var unit : units) {
       for (var cell : unit) {
         var at = Coordinates.fromSync(cell.at());
         if (writes.put(at, cell) != null)
           throw new ClaimDesign.Refusal("AE4407 " + plan.planId() + " Repeated write at " + at);
       }
     }
-    ClaimReplay.checkWrites(plan.planId(), changes, writes);
-    return id -> ClaimPreflight.evidence(acting, checked, changes, id);
+    var observed = ClaimPreflight.withObservedOriginals(changes, writes);
+    ClaimReplay.checkWrites(plan.planId(), observed, writes);
+    return id -> ClaimPreflight.evidence(acting, checked, observed, id);
   }
 
   /// The full replay binds every live owner and share to its state, even for earlier receipts.
@@ -376,7 +403,7 @@ public final class SharedCells {
     if (!comparison.row().yields().equals(row.yields())) throw new ChangedYield(row.at());
     if (!comparison.row().equals(row)
         || (comparison.blocked() && !plan.blocking())
-        || !cell(comparison).equals(Optional.ofNullable(actual))) {
+        || !matchesCell(comparison, actual)) {
       throw new IllegalArgumentException("Inconsistent shared comparison at " + row.at());
     }
   }

@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.language.Yields;
 import org.assemblyengine.engine.plan.cells.ClaimComposition.Initial;
@@ -19,8 +21,12 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.compose.Composition;
 import org.assemblyengine.engine.plan.compose.Lowered.Standing;
 import org.assemblyengine.engine.plan.compose.PlanCell;
+import org.assemblyengine.engine.plan.compose.WriteCell;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
+import org.assemblyengine.world.Coordinates;
 import org.junit.jupiter.api.Test;
 
 /// Synthetic dab and pin claims at P and R from the shared-claims fixtures.
@@ -381,6 +387,96 @@ class ClaimCompositionTest {
       assertEquals("AE3004", conflict.issues().getFirst().code());
       assertTrue(conflict.blocked());
     }
+  }
+
+  @Test
+  void confirmsLeavesWhenOnlyDistanceChanged() {
+    var held = new Content.Plain("minecraft:oak_leaves", Map.of("distance", "1"));
+    var intended = new Content.Plain("minecraft:oak_leaves", Map.of("distance", "7"));
+    var comparison =
+        compose()
+            .compare(
+                P,
+                0,
+                "amber",
+                Set.of("amber.a"),
+                List.of(dab("amber.a", intended, 1)),
+                new Initial(held, Optional.empty()));
+    assertFalse(comparison.writes());
+    assertEquals(intended, comparison.built());
+    assertEquals(held, comparison.row().after().orElseThrow().original());
+  }
+
+  @Test
+  void olderSharedWritesKeepTheirExactContentsAndOwnership() {
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    var dirt = block("dirt");
+    var leaves = new Content.Plain("minecraft:oak_leaves", Map.of("distance", "7"));
+    var near = new Content.Plain("minecraft:oak_leaves", Map.of("distance", "1"));
+    for (var pair : List.of(List.of(grass, dirt), List.of(leaves, near))) {
+      var from = pair.getFirst();
+      var to = pair.getLast();
+      var claim = dab("amber.a", to, 1);
+      var comparison =
+          compose()
+              .compare(
+                  P,
+                  0,
+                  "amber",
+                  Set.of("amber.a"),
+                  List.of(claim),
+                  new Initial(from, Optional.empty()));
+      var owner = claim.setter().owner();
+      assertFalse(comparison.writes());
+      assertTrue(SharedCells.matchesCell(comparison, new WriteCell(P, from, to, owner, List.of())));
+      assertFalse(
+          SharedCells.matchesCell(
+              comparison, new WriteCell(P, from, to, Optional.empty(), List.of())));
+      assertFalse(
+          SharedCells.matchesCell(
+              comparison, new WriteCell(P, from, to, owner, List.of("blue.b"))));
+      assertFalse(
+          SharedCells.matchesCell(comparison, new WriteCell(P, from, STONE, owner, List.of())));
+    }
+  }
+
+  @Test
+  void anOlderWriteCanObserveItsTargetAsTheOriginal() throws ClaimDesign.Refusal {
+    var grass = new Content.Plain("minecraft:grass_block", Map.of("snowy", "false"));
+    var dirt = block("dirt");
+    var comparison =
+        compose()
+            .compare(
+                P, 0, "amber", Set.of("amber.a"), List.of(A), new Initial(grass, Optional.empty()));
+    var writes = new TreeMap<Position, Cell>();
+    writes.put(P, new Cell(Coordinates.toSync(P), dirt, dirt));
+    var observed = ClaimPreflight.withObservedOriginals(List.of(comparison.row()), writes);
+    assertEquals(dirt, observed.getFirst().after().orElseThrow().original());
+    ClaimReplay.checkWrites("plan", observed, writes);
+    assertTrue(writes.isEmpty());
+    writes.put(P, new Cell(Coordinates.toSync(P), grass, dirt));
+    assertThrows(
+        ClaimDesign.Refusal.class, () -> ClaimReplay.checkWrites("plan", observed, writes));
+
+    // Grass grew back after the apply. Its inverse still restores the observed dirt.
+    var inverse =
+        new StoredReceipt(
+            "r-000000000002",
+            new StoredReceipt.Kind.Rollback("r-000000000001", List.of()),
+            "p-0123456789abcdef",
+            "sandbox",
+            new StoredReceipt.Request.Sent(
+                "p-0123456789abcdef:r-000000000002", 1, 610, Fingerprint.of(new byte[0]).text()),
+            new StoredReceipt.Status.Prepared(),
+            Optional.empty());
+    var reversed = ClaimPreflight.resolve(observed, "r-000000000001").getFirst().reversed();
+    writes.put(P, new Cell(Coordinates.toSync(P), grass, dirt));
+    ClaimReplay.checkProposal("receipt", inverse, List.of(reversed), writes);
+    assertTrue(writes.isEmpty());
+    writes.put(P, new Cell(Coordinates.toSync(P), grass, grass));
+    assertThrows(
+        ClaimDesign.Refusal.class,
+        () -> ClaimReplay.checkProposal("receipt", inverse, List.of(reversed), writes));
   }
 
   @Test

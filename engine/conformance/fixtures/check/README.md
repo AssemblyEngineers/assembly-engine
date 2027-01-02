@@ -109,9 +109,35 @@ The shapes of `fmt` hold, with these check events:
 | `finished`, differs by a physical finding | `physical_findings`, `plan_id` (the receipt's), `receipt_id`, `verdict` (`differs`) |
 | `finished`, not checked | `findings`, `receipt_id`, `verdict` (`not_checked`) |
 
-Without `--json`, a check prints one line for landed or differs, and the finding lines and then
+The table describes the default JSON format. With `--json --events 2`, every finished check also
+has the five report members in `contracts/json-events.md`. Each group gives `expected`, `found`,
+`count` and `first`. Each cell gives `expected`, `found` and `at`. A state has `block` and
+`properties`, with no block entity
+data. A difference in data alone counts and adds `data_differs: true` to the group and cell.
+
+Group differing writes by the pair of states the plan wrote and the snapshot holds. Order
+groups by decreasing count, then by expected block ID, found block ID and the least coordinate
+of the group. Compare IDs in code point order and coordinates numerically by x, y, z. Order cells
+by group, then by coordinate. The first coordinate of each group is `first`. Give at most 16
+groups and 16 cells, each limit applied independently. Give `groups_omitted` and `cells_omitted`
+even when the respective counts of omitted entries are zero. The totals include every differing
+write. A claimed, unread or confirmed cell contributes to neither list.
+
+Without `--json`, a check prints a verdict line for landed or differs, and the finding lines and then
 `not checked: <receipt-id>` for not checked. The line of a landed verdict with a claimed written
-cell ends with `, cells claimed: <c>, cells judged: <j>`.
+cell includes `, cells claimed: <c>, cells judged: <j>`.
+
+After a cell difference, give one line per reported group in the order above, as
+`<count> x <expected> expected, <found> found, first at <x>, <y>, <z>`. Give properties
+in key order in brackets after the block ID, without brackets for an empty set. Append
+` (same block, different contents)` for a difference in data alone. When there are omitted
+groups, follow the last line with `<n> more groups omitted`.
+
+Count writes that match solely by the leaf distance or turned soil rule separately from
+differences. For a landed or differs verdict with at least one such change, append
+`, <total> cells changed by the game itself (leaves <l>, soil <s>)` to the verdict line.
+With `--json --events 2`, include `game_changes` with counts `leaves` and `soil` in the
+finished event, including both counts even when zero.
 
 ## Cells that could not be put back
 

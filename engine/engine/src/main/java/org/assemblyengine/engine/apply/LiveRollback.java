@@ -14,7 +14,6 @@ import org.assemblyengine.engine.command.RollbackOutcome.LeftCell;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
-import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.receipt.WaterWrites;
@@ -33,8 +32,8 @@ import org.assemblyengine.world.snapshot.SnapshotView;
 /// a cell may no longer hold what the apply wrote, and the mod would fail the whole transaction for
 /// it. This reads the cells of the apply's request first, so that the rollback sends only those
 /// that still hold it. A unit is left whole, since its cells change together in one tick. Water
-/// that ran into a marked air write and soil that turned into another still hold it, and are
-/// expected as read; a sandbox reads only the cells where that can happen.
+/// that ran into a marked air write, turned soil and recalculated leaf distance still hold it. A
+/// sandbox reads only the cells where that can happen.
 final class LiveRollback {
   private static final Comparator<LeftCell> ORDER =
       Comparator.comparingLong(LeftCell::y)
@@ -45,7 +44,7 @@ final class LiveRollback {
 
   /// The two possible selections from one read. The server's info comes after the read so its tick
   /// can set the expiry. A proven inverse admits water wherever the apply wrote air or water, but
-  /// checks every other cell against the apply's write, which turned soil no longer holds.
+  /// checks every other cell against the apply's write under the request masks.
   ///
   /// @param left what the exact inverse leaves
   /// @param expectations what the exact inverse expects as read
@@ -57,19 +56,19 @@ final class LiveRollback {
       return water == RollbackWater.AVAILABLE ? new Readback(withWater, Map.of(), withWater) : this;
     }
 
-    /// Only turned soil can make the proven inverse leave more cells. A tie goes to the proven
+    /// A game change can make the proven inverse leave more cells. A tie goes to the proven
     /// inverse, which admits water that arrives between the read and the write.
     boolean exactLeavesFewer() {
       return left.size() < withWater.size();
     }
   }
 
-  /// What the reads found: the cells that hold other content than the apply wrote, those whose soil
-  /// turned, and whether a cell has no content the server can vouch for.
+  /// The cells that differ, those needing a fresh expectation, and whether a cell has no content
+  /// the server can vouch for.
   private static final class Reads {
     private final Set<Position> changed = new LinkedHashSet<>();
     private final Set<Position> waterChanges = new LinkedHashSet<>();
-    private final Set<Position> turned = new LinkedHashSet<>();
+    private final Set<Position> gameChanges = new LinkedHashSet<>();
     private final Map<Position, Content> expectations = new LinkedHashMap<>();
     private boolean unknown;
   }
@@ -101,29 +100,27 @@ final class LiveRollback {
           var left = leftUnits(request, reads.changed, places);
           var unproven = new LinkedHashSet<>(reads.changed);
           unproven.removeAll(reads.waterChanges);
-          unproven.addAll(reads.turned);
+          unproven.addAll(reads.gameChanges);
           var withWater =
               unproven.equals(reads.changed) ? left : leftUnits(request, unproven, places);
           return new Readback(left, reads.expectations, withWater);
         });
   }
 
-  /// A sandbox needs only the marked cells and those the apply wrote soil in. Other cells keep the
-  /// original expectation, and the server still checks the entire request. It sends every cell or
-  /// none, so a turned cell, which a proven inverse could only leave, keeps it on the exact one.
+  /// A sandbox reads marked cells and writes of soil or leaves. It sends every cell or none, so a
+  /// change requiring a fresh expectation selects the exact inverse.
   static Outcome<Readback> sandbox(
       Servers.Server target, StoredReceipt applied, TransactionRequest request, String directory)
       throws EngineIoException {
     var marked = marked(request, applied.sentRequest().runningWater());
     var selected =
         cells(request).stream()
-            .filter(
-                cell -> marked.contains(cell.at()) || ContentEquality.isTurningSoil(cell.write()))
+            .filter(cell -> marked.contains(cell.at()) || ContentEquality.canChange(cell.write()))
             .toList();
     return read(target, applied, request, request.masks(), selected, marked, directory)
         .map(reads ->
             new Readback(
-                List.of(), reads.expectations, leftUnits(request, reads.turned, Set.of())));
+                List.of(), reads.expectations, leftUnits(request, reads.gameChanges, Set.of())));
   }
 
   /// Both paths use the same reading for comparison and for the expectation sent to the server.
@@ -209,14 +206,13 @@ final class LiveRollback {
       Optional<Content> held = view.knows(new Box(at, at)) ? view.contentAt(at) : Optional.empty();
       if (held.isEmpty()) {
         reads.unknown = true;
-      } else {
-        Air air = marked.contains(cell.at()) ? Air.RUNNING_WATER : Air.EXACT;
-        if (ContentEquality.holds(equality, held.get(), cell.write(), air)) {
-          if (air == Air.RUNNING_WATER && ContentEquality.admitsWater(held.get(), cell.write())) {
-            reads.expectations.put(cell.at(), held.get());
-          }
-        } else if (ContentEquality.admitsTurnedSoil(held.get(), cell.write())) {
-          reads.turned.add(cell.at());
+      } else if (marked.contains(cell.at())
+          && ContentEquality.admitsWater(held.get(), cell.write())) {
+        reads.expectations.put(cell.at(), held.get());
+      } else if (!ContentEquality.matchesMasks(equality, held.get(), cell.write())) {
+        if (ContentEquality.gameChange(held.get(), cell.write())
+            != ContentEquality.GameChange.NONE) {
+          reads.gameChanges.add(cell.at());
           reads.expectations.put(cell.at(), held.get());
         } else {
           reads.changed.add(cell.at());

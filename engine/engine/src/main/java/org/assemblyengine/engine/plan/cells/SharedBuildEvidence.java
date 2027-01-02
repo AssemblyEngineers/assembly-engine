@@ -90,8 +90,7 @@ public record SharedBuildEvidence(
             .orElseThrow(() -> ClaimHistory.refusal(receipt.id(), "Missing applied changes."));
     var apply = (StoredReceipt.Kind.Apply) receipt.kind();
     var changes = ClaimPreflight.changes(checked, apply.stage().orElse(0));
-    if (checked.plan().blocking()
-        || !ClaimPreflight.resolve(changes, receipt.id()).equals(commit.claims().rows())) {
+    if (checked.plan().blocking() || !ClaimPreflight.matches(changes, commit)) {
       throw ClaimHistory.refusal(receipt.id(), "Evidence differs from the checked stage.");
     }
     return new HistoricalPlan(checked.plan(), commit.claims().rows());

@@ -11,6 +11,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
@@ -78,9 +79,9 @@ public record ReceiptPlan(PlanReading.Request request, Equality equality) {
     return view.releaseChunks(releases);
   }
 
-  /// Matches the dimension, atomic unit boundaries and ordered cells, including both contents of
-  /// every cell. The masks govern later world comparisons. An unsent receipt can establish only
-  /// that the dimension matches and the selected request has no write units.
+  /// Match the dimension, atomic units and ordered cells. A request can record an observed soil or
+  /// leaf state in place of the planned expectation. An unsent receipt can establish only that the
+  /// dimension matches and the selected request has no write units.
   public static Optional<Map<String, Mask>> requestMasks(
       ReceiptStore store, StoredReceipt receipt, String dimension, List<List<Cell>> units)
       throws EngineIoException {
@@ -122,8 +123,20 @@ public record ReceiptPlan(PlanReading.Request request, Equality equality) {
       this.expected = expected;
     }
 
+    /// Only a game change can replace the planned expectation. The rest of the cell must match.
     private void accept(Cell sent) {
-      equal = equal && expected.hasNext() && expected.next().equals(sent);
+      if (!equal || !expected.hasNext()) {
+        equal = false;
+        return;
+      }
+      var planned = expected.next();
+      equal =
+          planned.equals(sent)
+              || (planned.at().equals(sent.at())
+                  && planned.write().equals(sent.write())
+                  && planned.runningWaterOf().equals(sent.runningWaterOf())
+                  && ContentEquality.gameChange(sent.expect(), planned.expect())
+                      != ContentEquality.GameChange.NONE);
     }
 
     private boolean matched() {

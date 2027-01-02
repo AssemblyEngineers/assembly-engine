@@ -10,14 +10,20 @@ import static org.assemblyengine.engine.apply.ApplySnapshots.STONE;
 import static org.assemblyengine.engine.apply.ApplySnapshots.snapshotRoute;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
 import org.assemblyengine.engine.command.ApplyMode;
 import org.assemblyengine.engine.command.ApplyOutcome;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.plan.PlanData;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
+import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.ChunkPos;
 import org.assemblyengine.sync.protocol.ChunkStatus;
@@ -30,6 +36,7 @@ import org.assemblyengine.sync.protocol.Registry;
 import org.assemblyengine.sync.protocol.Snapshot;
 import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.sync.protocol.TransactionRequest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -42,6 +49,27 @@ class StageSupportContinuityTest {
   private static final Position LEVER = new Position(1, 0, 1);
 
   @TempDir Path site;
+
+  @Test
+  void anEarlierSoilSupportReportsTheBlockThatReplacedIt() throws IOException {
+    copyLeverSite();
+    var plan = new ApplyFiles(site).readPlan(PLAN);
+    var supports = new RequestSupports(List.of(), plan, OptionalInt.empty(), ".");
+    supports.landed(List.of(List.of(new Cell(WALL, AIR, PlanData.GRASS))));
+    var request = plan.request(OptionalInt.of(1)).orElseThrow();
+    try (var sandbox = new ScriptedMod()) {
+      var target = new Servers.Server(sandbox.port(), "sandbox-key", true, List.of());
+      var world = new WorldImage(initialSnapshot());
+      world.set(WALL, PlanData.DIRT);
+      sandbox.on("GET /v1/snapshot", answer(world.snapshot(1728100)));
+      assertTrue(supports.checkEarlier(target, request, List.of(WALL), Map.of()).isEmpty());
+      world.set(WALL, STONE);
+      sandbox.on("GET /v1/snapshot", answer(world.snapshot(1728101)));
+      var failure = supports.checkEarlier(target, request, List.of(WALL), Map.of()).getFirst();
+      assertEquals(Cause.STAGE_SUPPORT_CHANGED, failure.cause());
+      assertTrue(failure.message().contains("At [1, 0, 2] the block is minecraft:stone."));
+    }
+  }
 
   @ParameterizedTest
   @EnumSource(ApplyMode.class)

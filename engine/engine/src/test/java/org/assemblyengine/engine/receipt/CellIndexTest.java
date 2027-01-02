@@ -256,6 +256,31 @@ class CellIndexTest {
   }
 
   @Test
+  void onlyTheDistanceOfAWrittenLeafMayChangeInTheInverseExpectation() {
+    var at = new Position(0, 0, 0);
+    var leaf =
+        new Content.Plain("minecraft:oak_leaves", Map.of("distance", "1", "persistent", "true"));
+    var apply =
+        new TransactionRequest(
+            PLAN + ":" + NAMED,
+            "minecraft:overworld",
+            1728600,
+            Map.of(),
+            List.of(List.of(new Cell(at, AIR, leaf))));
+    var index = new CellIndex(NAMED, apply, 1);
+    var changed =
+        new Content.Plain("minecraft:oak_leaves", Map.of("distance", "7", "persistent", "true"));
+    var inverse = withUnits(List.of(List.of(new Cell(at, changed, AIR))));
+    assertEquals(Optional.empty(), index.check(ROLLBACK, inverse, List.of(), List.of(0)));
+
+    var different =
+        new Content.Plain("minecraft:oak_leaves", Map.of("distance", "7", "persistent", "false"));
+    var foreign = withUnits(List.of(List.of(new Cell(at, different, AIR))));
+    assertEquals(
+        "R-RCPT-35", ruleOf(index.check(ROLLBACK, foreign, List.of(), List.of(0)).orElseThrow()));
+  }
+
+  @Test
   void aSoilExpectationNeedsASoilWrittenByTheApply() {
     var at = new Position(0, 0, 0);
     var apply =

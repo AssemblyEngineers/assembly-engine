@@ -112,7 +112,10 @@ public final class SharedWriter {
       case Submission.Result.Open open -> new Outcome.Refused<>(open.findings());
       case Submission.Result.Ended ended -> {
         var completed = store.complete(receipt, ended.status());
-        if (!ended.findings().isEmpty()) yield new Outcome.Refused<>(ended.findings());
+        if (!ended.findings().isEmpty()) {
+          yield new Outcome.Refused<>(
+              WriteRead.settled(server, lock.world().dimension(), completed, ended.findings()));
+        }
         yield new Outcome.Done<>(Planner.publishSharedWrite(lock, completed));
       }
     };

@@ -164,10 +164,9 @@ class ApplyBlockPackTest {
 
   private static final Content SNOW_LAYER =
       new Content.Plain("minecraft:snow", Map.of("layers", "1"));
-  private static final Content DIRT = new Content.Plain("minecraft:dirt", Map.of());
   private static final Content SNOWED_GRASS =
       new Content.Plain("minecraft:grass_block", Map.of("snowy", "true"));
-  // Turns the grass block at the origin to dirt and clears the snow layer on it.
+  // Replaces the grass block at the origin with stone and clears the snow layer on it.
   private static final String SNOWED =
       """
       cells floor {
@@ -175,7 +174,7 @@ class ApplyBlockPackTest {
           min = [0, 0, 0]
           max = [0, 0, 0]
         }
-        block = "minecraft:dirt"
+        block = "minecraft:stone"
       }
       cells cleared {
         box = {
@@ -205,8 +204,8 @@ class ApplyBlockPackTest {
         new Snapshot(
             "minecraft:overworld", 1728000, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(chunk)),
         Map.of(
-            "minecraft:dirt",
-            blocks.get("minecraft:dirt"),
+            "minecraft:stone",
+            blocks.get("minecraft:stone"),
             "minecraft:grass_block",
             blocks.get("minecraft:grass_block"),
             "minecraft:snow",
@@ -244,10 +243,11 @@ class ApplyBlockPackTest {
           live,
           state(planId + ":" + id(1), 2, 202, 2, new Progress.Done(2)),
           state(planId + ":" + id(2), 2, 202, 2, new Progress.Done(3)));
-      // The apply wrote dirt, which the game turns by itself, so the rollback reads the cell.
+      // The preflight sees the snow before the transaction takes the layer away.
       sandbox.on(
           "GET /v1/snapshot",
-          RollbackLiveReplies.snapshot("{\"block\":\"minecraft:dirt\",\"properties\":{}}"));
+          RollbackLiveReplies.snapshot(
+              "{\"block\":\"minecraft:grass_block\",\"properties\":{\"snowy\":\"true\"}}"));
 
       assertInstanceOf(ApplyOutcome.Applied.class, apply(site, planId, "sandbox", ApplyMode.APPLY));
       assertInstanceOf(
@@ -258,11 +258,13 @@ class ApplyBlockPackTest {
       var ground = new Position(0, 0, 0);
       assertEquals(
           List.of(
-              new Cell(snow, SNOW_LAYER, ApplySnapshots.AIR), new Cell(ground, SNOWED_GRASS, DIRT)),
+              new Cell(snow, SNOW_LAYER, ApplySnapshots.AIR),
+              new Cell(ground, SNOWED_GRASS, ApplySnapshots.STONE)),
           sentCells(sandbox, 0));
       assertEquals(
           List.of(
-              new Cell(ground, DIRT, SNOWED_GRASS), new Cell(snow, ApplySnapshots.AIR, SNOW_LAYER)),
+              new Cell(ground, ApplySnapshots.STONE, SNOWED_GRASS),
+              new Cell(snow, ApplySnapshots.AIR, SNOW_LAYER)),
           sentCells(sandbox, 1));
     }
   }

@@ -50,6 +50,38 @@ The exit status of a plan that is blocked still changes in form 2, and its event
 
 In form 2 a fix in `explanation.fixes` that a syntax check has tested has the member `sure`, with the value `certain` or `likely` as [Syntax recovery](syntax-recovery.md) defines them. Any other fix has no such member. Form 1 never has it.
 
+## A finished check
+
+Form 1 retains the existing check events. Form 2 adds five members to each
+`finished` event of `ae check`, including a verdict of `not_checked`.
+
+| Member | Value |
+|---|---|
+| `groups` | Up to 16 distinct pairs of expected and found states, each with `expected`, `found`, `count` and `first` |
+| `cells` | Up to 16 differing writes, each with `expected`, `found` and `at` |
+| `groups_omitted` | Number of distinct pairs beyond the group limit |
+| `cells_omitted` | Number of differing writes beyond the cell limit |
+| `game_changes` | Object with integer counts `leaves` and `soil` |
+
+Each state contains `block` and `properties`. The expected state is the plan's write.
+The found state is what the snapshot holds. A change in block entity data alone
+counts as a difference and adds `data_differs: true` to its group and cells. The
+event carries neither the data nor its fingerprint.
+
+Group mismatches by the reported pair. Sort by decreasing count, then by expected
+block ID, found block ID and first coordinate. Compare IDs in code point order.
+Coordinates are integer arrays in x, y, z order. Use ascending numeric order by
+x, then y, then z to pick the first coordinate and order the cells in each group.
+List cells in group order. Apply the two limits independently after counting every
+mismatch. The number of listed cells plus `cells_omitted` equals `cells_differing`
+for a cell difference.
+
+Count writes accepted by the leaf distance and turned soil rules separately from
+mismatches. These counts can accompany a landed, physical difference or cell
+difference verdict. A verdict of `not_checked` reports zero changes. Use empty
+arrays and zero counts when there are no entries. A claimed, unread or confirmed
+cell contributes to none of these counts.
+
 ## Verification
 
 Run one command in form 1 with the option and without it and compare the bytes. Build several hundred elements, add one, and plan again: the text and the event of form 2 have the same length as for a handful of elements, apart from the digits of the count. Cover a renamed element, an element that repeats the blocks of another and an element that sets no cells. Cover each refusal above.

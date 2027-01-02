@@ -11,6 +11,7 @@ import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.SyncClient;
@@ -34,7 +35,8 @@ enum RollbackWater {
   AVAILABLE,
   /// A proven inverse would have to leave more cells for turned soil, so the inverse goes with the
   /// expectations as read.
-  SOIL_TURNED;
+  SOIL_TURNED,
+  LEAF_DISTANCE;
 
   /// Only the proven inverse needs the version preference on submission.
   Info.Profile profile() {
@@ -49,7 +51,7 @@ enum RollbackWater {
       return new Outcome.Done<>(NONE);
     }
     if (readback.exactLeavesFewer()) {
-      return new Outcome.Done<>(SOIL_TURNED);
+      return new Outcome.Done<>(exactReason(readback));
     }
     if (!info.takesRunningWater()) {
       return new Outcome.Done<>(OLDER_MOD);
@@ -84,6 +86,12 @@ enum RollbackWater {
     return new Outcome.Done<>(same ? AVAILABLE : MISSING);
   }
 
+  private static RollbackWater exactReason(LiveRollback.Readback readback) {
+    return readback.expectations().values().stream().anyMatch(ContentEquality::isTurningSoil)
+        ? SOIL_TURNED
+        : LEAF_DISTANCE;
+  }
+
   /// Only a 0.4.0 run that had to give up the relaxed inverse reports a fallback.
   void warn(Rollbacker.Undo undo, Consumer<List<Finding>> warned) {
     if (this == MISSING || this == TOO_LARGE) {
@@ -97,7 +105,8 @@ enum RollbackWater {
   List<Finding> findings(Rollbacker.Undo undo, StoredReceipt completed, List<Finding> original) {
     // A receipt mark or a water write establishes that the apply had water beyond its marked path.
     boolean markedOnly = this != AVAILABLE && this != SOIL_TURNED;
-    if (this == TOO_LARGE || (markedOnly && !undo.cells().hasWater())) {
+    // A leaf change alone cannot justify the soil finding or a warning about the mod version.
+    if (this == LEAF_DISTANCE || this == TOO_LARGE || (markedOnly && !undo.cells().hasWater())) {
       return original;
     }
     if (!(completed.status() instanceof StoredReceipt.Status.Failed failed)
@@ -115,7 +124,7 @@ enum RollbackWater {
           case AVAILABLE, SOIL_TURNED -> Cause.CHANGED;
           case OLDER_MOD -> Cause.TOO_OLD;
           case MISSING -> Cause.NO_RECORD;
-          case NONE, TOO_LARGE ->
+          case NONE, TOO_LARGE, LEAF_DISTANCE ->
               throw new IllegalStateException("a rollback with no eligible cell reported one");
         };
     var findings = new ArrayList<>(original);

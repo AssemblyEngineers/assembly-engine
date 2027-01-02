@@ -1,1 +1,2 @@
 differs: r-000000000001, plan p-a12b7133f1e03897, cells differing: 1
+1 x minecraft:chest[facing=north,type=single,waterlogged=false] expected, minecraft:chest[facing=north,type=single,waterlogged=false] found, first at 1, 0, 0 (same block, different contents)

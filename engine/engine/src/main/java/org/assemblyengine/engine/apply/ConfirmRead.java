@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.apply;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.ContentEquality;
@@ -34,6 +36,7 @@ final class ConfirmRead {
   private static final class Elements {
     private final SortedSet<String> differing = new TreeSet<>(CodePointOrder.INSTANCE);
     private final SortedSet<String> unknown = new TreeSet<>(CodePointOrder.INSTANCE);
+    private final Map<String, String> observations = new LinkedHashMap<>();
 
     SortedSet<String> differing() {
       return differing;
@@ -85,6 +88,10 @@ final class ConfirmRead {
         elements.unknown().add(cell.element());
       } else if (!holds(equality, held.get(), cell.from(), plan.air(cell.at()))) {
         elements.differing().add(cell.element());
+        if (ContentEquality.canChange(cell.from())) {
+          elements.observations.putIfAbsent(
+              cell.element(), WriteRead.observation(cell.at(), held.orElseThrow()));
+        }
       }
     }
   }
@@ -105,7 +112,14 @@ final class ConfirmRead {
     var findings = new ArrayList<Finding>();
     for (String element : refused) {
       if (elements.differing().contains(element)) {
-        findings.add(new Finding.Named(Code.CONFIRM, Cause.DIFFERS, place, element));
+        findings.add(
+            new Finding.Named(
+                Code.CONFIRM,
+                Cause.DIFFERS,
+                place,
+                element,
+                FindingCells.NONE,
+                elements.observations.getOrDefault(element, "")));
       }
       if (elements.unknown().contains(element)) {
         findings.add(new Finding.Named(Code.CONFIRM, Cause.UNKNOWN_CONTENT, place, element));

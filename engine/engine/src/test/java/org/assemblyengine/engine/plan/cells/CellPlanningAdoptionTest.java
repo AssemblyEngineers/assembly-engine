@@ -381,7 +381,7 @@ class CellPlanningAdoptionTest {
   }
 
   @Test
-  void aCellHoldingTheBlockInAnotherStateIsPlannedNotTakenAsInPlace() {
+  void aSnowyGrassBlockIsInPlaceWhenOnlySnowyDiffers() {
     var snowy = new Content.Plain("minecraft:grass_block", Map.of("snowy", "true"));
     var snapshot =
         PlanData.snapshot(
@@ -397,10 +397,9 @@ class CellPlanningAdoptionTest {
     var grass =
         element("grass", "minecraft:grass_block", new Position(0, 0, 0), new Position(0, 0, 0));
 
-    // The block matches but the state does not, so a planner that compared only the block would
-    // call the cell in place and refuse the element as unchanged.
-    assertEquals(
-        List.of(write(new Position(0, 0, 0), snowy, GRASS, "grass")), cells(plan(snapshot, grass)));
+    var planned = plan(snapshot, grass);
+    assertEquals(List.of("AE5007 nothing_written grass"), described(planned));
+    assertEquals(List.of(), planned.cells());
   }
 
   @Test

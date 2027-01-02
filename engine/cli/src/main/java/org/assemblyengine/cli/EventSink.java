@@ -263,9 +263,7 @@ final class EventSink {
           Event.StagesRolledBack _ -> {}
       case Event.ComponentsMet met -> componentsMet(met.done());
       case Event.ComponentsGone gone -> componentsGone(gone.done());
-      case Event.Finished finished ->
-          out.print(
-              "files: " + finished.files() + ", rewritten: " + finished.rewritten().size() + "\n");
+      case Event.Finished finished -> formatted(finished);
       case Event.FixFinished finished -> fixed(finished);
       case Event.Stored stored -> stored(stored);
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
@@ -278,8 +276,10 @@ final class EventSink {
       case Event.Applied applied -> out.print("applied: " + applied.path() + "\n");
       case Event.StageApplied applied -> out.print("applied: " + applied.path() + "\n");
       case Event.Rehearsed rehearsed -> out.print("dry run passed: " + rehearsed.planId() + "\n");
-      case Event.RolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
-      case Event.StageRolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
+      case Event.RolledBack rolledBack ->
+          rolledBack(rolledBack.path(), rolledBack.left(), rolledBack.soil());
+      case Event.StageRolledBack rolledBack ->
+          rolledBack(rolledBack.path(), rolledBack.left(), rolledBack.soil());
       case Event.Checked checked -> checked(checked);
       case Event.Verified verified -> verified(verified);
       case Event.Diffed diffed -> diffed(diffed.verdict());
@@ -307,6 +307,10 @@ final class EventSink {
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> failed(failed.fault());
     }
+  }
+
+  private void formatted(Event.Finished finished) {
+    out.print("files: " + finished.files() + ", rewritten: " + finished.rewritten().size() + "\n");
   }
 
   private void verified(Event.Verified verified) {
@@ -550,17 +554,20 @@ final class EventSink {
   /// A content as its block, its properties in the order of their names inside brackets when it has
   /// any, and its payload after a space when it has one.
   private static String content(Queried.Content content) {
-    var text = new StringBuilder(content.block());
-    if (!content.properties().isEmpty()) {
-      var named = new TreeMap<String, String>(CodePointOrder.INSTANCE);
-      named.putAll(content.properties());
-      text.append(
-          named.entrySet().stream()
-              .map(property -> property.getKey() + "=" + property.getValue())
-              .collect(Collectors.joining(",", "[", "]")));
-    }
+    var text = new StringBuilder(state(content.block(), content.properties()));
     content.payload().ifPresent(payload -> text.append(" payload=").append(payload));
     return text.toString();
+  }
+
+  /// The block ID followed by any properties in key order.
+  private static String state(String block, Map<String, String> properties) {
+    if (properties.isEmpty()) return block;
+    var named = new TreeMap<String, String>(CodePointOrder.INSTANCE);
+    named.putAll(properties);
+    return block
+        + named.entrySet().stream()
+            .map(property -> property.getKey() + "=" + property.getValue())
+            .collect(Collectors.joining(",", "[", "]"));
   }
 
   /// Draws what prune removed as one line for each file, in the order it removes them, or one line
@@ -652,16 +659,20 @@ final class EventSink {
     declined.undoFirst().ifPresent(id -> out.print("Undo " + id + " first.\n"));
   }
 
-  /// Draws a rollback that ended done as one line, then one line for each cell it left.
-  private void rolledBack(String path, List<RollbackOutcome.LeftCell> left) {
+  /// Give the soil reminder after the receipt and any cells left behind.
+  private void rolledBack(
+      String path, List<RollbackOutcome.LeftCell> left, RollbackOutcome.Soil soil) {
     out.print("rolled back: " + path + "\n");
     for (RollbackOutcome.LeftCell cell : left) {
       left(cell.x(), cell.y(), cell.z(), cell.cause().text());
     }
+    if (soil == RollbackOutcome.Soil.PRESENT) {
+      out.print(
+          "Soil beside the build may keep turning between dirt, grass and mycelium for a while.\n");
+    }
   }
 
-  /// Draws the verdict of `ae check` as one line, after the finding lines of a verdict of not
-  /// checked.
+  /// Give the verdict before the groups of differing writes.
   private void checked(Event.Checked checked) {
     String receipt = checked.receiptId();
     checked
@@ -696,17 +707,17 @@ final class EventSink {
                 .map(claims ->
                     ", cells claimed: " + claims.claimed() + ", cells judged: " + claims.judged())
                 .orElse("");
-        out.print("landed: " + receipt + ", plan " + landed.planId() + claimed + skipped + "\n");
+        out.print(
+            "landed: "
+                + receipt
+                + ", plan "
+                + landed.planId()
+                + claimed
+                + skipped
+                + gameChanges(landed.gameChanges())
+                + "\n");
       }
-      case Verification.Differs differs ->
-          out.print(
-              "differs: "
-                  + receipt
-                  + ", plan "
-                  + differs.planId()
-                  + ", cells differing: "
-                  + differs.cellsDiffering()
-                  + "\n");
+      case Verification.Differs differs -> differences(receipt, differs);
       case Verification.Floating floating ->
           out.print(
               "differs: "
@@ -715,11 +726,59 @@ final class EventSink {
                   + floating.planId()
                   + ", physical findings: "
                   + floating.physicalFindings()
+                  + gameChanges(floating.gameChanges())
                   + "\n");
       case Verification.NotChecked notChecked -> {
         findings(notChecked.findings());
         out.print("not checked: " + receipt + "\n");
       }
+    }
+  }
+
+  /// Show admitted game changes separately from actual mismatches.
+  private static String gameChanges(Verification.GameChanges changes) {
+    if (changes.total() == 0) return "";
+    return ", "
+        + changes.total()
+        + " cells changed by the game itself (leaves "
+        + changes.leaves()
+        + ", soil "
+        + changes.soil()
+        + ")";
+  }
+
+  /// Give the full count, followed by the groups and any omitted group count.
+  private void differences(String receipt, Verification.Differs differs) {
+    out.print(
+        "differs: "
+            + receipt
+            + ", plan "
+            + differs.planId()
+            + ", cells differing: "
+            + differs.cellsDiffering()
+            + gameChanges(differs.gameChanges())
+            + "\n");
+    for (var group : differs.groups()) {
+      var pair = group.difference();
+      var first = group.first();
+      String data = pair.dataDiffers() ? " (same block, different contents)" : "";
+      out.print(
+          group.count()
+              + " x "
+              + state(pair.expected().block(), pair.expected().properties())
+              + " expected, "
+              + state(pair.found().block(), pair.found().properties())
+              + " found, first at "
+              + first.x()
+              + ", "
+              + first.y()
+              + ", "
+              + first.z()
+              + data
+              + "\n");
+    }
+    if (differs.groupsOmitted() > 0) {
+      out.print(differs.groupsOmitted() + " more groups omitted\n");
     }
   }
 

@@ -2378,6 +2378,39 @@ class SharedPlanningTest {
     return new Reply(200, new String(read.toBytes(), java.nio.charset.StandardCharsets.UTF_8));
   }
 
+  /// The first claim saves the soil observed at apply for the eventual release.
+  @Test
+  void releasesTheOriginalObservedAtTheFirstClaim() throws IOException {
+    capture(PlanData.GRASS);
+    var id = publish();
+    var preparation =
+        new ApplyPreparation(
+            "sandbox",
+            610,
+            RequestMasks.Form.WITHOUT_PREDICTED,
+            PlanData.supported(),
+            List.of(),
+            new ReceiptStore.Review(Optional.empty()),
+            Map.of(Coordinates.toSync(P), PlanData.DIRT));
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)));
+      var applied =
+          SharedWriter.send(
+              acting, id, OptionalInt.empty(), preparation, "servers.json", FileDurability.SYSTEM);
+      assertInstanceOf(Outcome.Done.class, applied);
+    }
+    var store = new ReceiptStore(acting);
+    var receipt = receipts().getFirst();
+    assertEquals(PlanData.DIRT, store.request(receipt).units().getFirst().getFirst().expect());
+    captureStone();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var release = plan();
+    assertEquals(PlanData.DIRT, release.units().getFirst().getFirst().to());
+  }
+
   /// A turned soil observation changes the inverse expectation without changing its claim file.
   @Test
   void preservesTheRecordedSoilWhenTheLiveBlockTurns() throws IOException {

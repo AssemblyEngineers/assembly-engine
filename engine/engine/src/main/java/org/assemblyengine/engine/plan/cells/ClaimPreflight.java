@@ -20,10 +20,13 @@ import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.PlanRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
+import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.receipt.StoredReceipt.ConfirmChunk;
 import org.assemblyengine.extension.api.space.Position;
+import org.assemblyengine.sync.protocol.Cell;
+import org.assemblyengine.sync.protocol.Content;
 import org.assemblyengine.world.Coordinates;
 
 /// Resolve only the changes proved by the committed prefix of this plan.
@@ -117,8 +120,7 @@ final class ClaimPreflight {
             .releaseChunks()
             .equals(releases(request.dimension(), request.releases().names(), before))
         || !plan.declared().roles().entrySet().containsAll(proposal.claims().roles().entrySet())
-        || !resolve(changes.getOrDefault(apply.stage().orElse(0), List.of()), receipt.id())
-            .equals(proposal.claims().rows())) {
+        || !matches(changes.getOrDefault(apply.stage().orElse(0), List.of()), proposal)) {
       throw new Refusal("AE4407 " + receipt.id() + " Evidence differs from the checked stage.");
     }
   }
@@ -146,11 +148,10 @@ final class ClaimPreflight {
   static void bind(List<PlanRow> changes, ClaimHistory.Commit commit, Map<Position, State> expected)
       throws Refusal {
     var id = commit.receipt().id();
-    var rows = resolve(changes, id);
-    if (!rows.equals(commit.claims().rows())) {
+    if (!matches(changes, commit)) {
       throw new Refusal("AE4407 " + id + " Recorded changes differ from the checked stage.");
     }
-    for (var row : rows) {
+    for (var row : commit.claims().rows()) {
       if (row.after().isPresent()) expected.put(row.at(), row.after().orElseThrow());
       else expected.remove(row.at());
     }
@@ -158,15 +159,76 @@ final class ClaimPreflight {
 
   /// The same resolution supplies the proposed receipt and checks a committed stage.
   static List<HistoryRow> resolve(List<PlanRow> changes, String id) {
+    return resolve(changes, id, Map.of());
+  }
+
+  /// A first claim that writes a cell saves the observed preimage for its eventual release.
+  static List<PlanRow> withObservedOriginals(List<PlanRow> changes, Map<Position, Cell> writes) {
+    var result = new ArrayList<PlanRow>(changes.size());
+    for (var row : changes) {
+      var write = writes.get(row.at());
+      if (row.before().isEmpty() && write != null && row.after().isPresent()) {
+        var state = row.after().orElseThrow();
+        if (ContentEquality.gameChange(write.expect(), state.original())
+            != ContentEquality.GameChange.NONE) {
+          var after =
+              new State(
+                  write.expect(), state.claims(), state.result(), state.legacy(), state.refresh());
+          row =
+              new PlanRow(
+                  row.at(),
+                  row.stage(),
+                  row.design(),
+                  row.intended(),
+                  row.yields(),
+                  row.before(),
+                  Optional.of(after));
+        }
+      }
+      result.add(row);
+    }
+    return List.copyOf(result);
+  }
+
+  /// Replay already proved that a first claim's original equals the request's preimage. Only those
+  /// preimages may replace the plan's originals, and only for the two game changes.
+  static boolean matches(List<PlanRow> changes, ClaimHistory.Commit commit) {
+    var originals = new TreeMap<Position, Content>();
+    var rows = commit.claims().rows();
+    if (rows.size() != changes.size()) return false;
+    for (int i = 0; i < rows.size(); i++) {
+      var planned = changes.get(i);
+      var recorded = rows.get(i);
+      if (!commit.writes().contains(planned.at())
+          || planned.before().isPresent()
+          || planned.after().isEmpty()
+          || recorded.after().isEmpty()) {
+        continue;
+      }
+      var original = planned.after().orElseThrow().original();
+      var observed = recorded.after().orElseThrow().original();
+      if (ContentEquality.gameChange(observed, original) != ContentEquality.GameChange.NONE) {
+        originals.put(planned.at(), observed);
+      }
+    }
+    return resolve(changes, commit.receipt().id(), originals).equals(rows);
+  }
+
+  /// Resolve the recorded original alongside the sources and refresh markers for this receipt.
+  static List<HistoryRow> resolve(
+      List<PlanRow> changes, String id, Map<Position, Content> originals) {
     return changes.stream()
         .map(row ->
             new HistoryRow(
-                row.at(), row.before(), row.after().map(state -> resolve(row, state, id))))
+                row.at(),
+                row.before(),
+                row.after().map(state -> resolve(row, state, id, originals))))
         .toList();
   }
 
   /// Keep surviving sources and refresh markers. Only a newly closed gap takes this receipt.
-  private static State resolve(PlanRow row, State state, String id) {
+  private static State resolve(
+      PlanRow row, State state, String id, Map<Position, Content> originals) {
     var claims =
         state.claims().stream()
             .map(claim ->
@@ -182,7 +244,8 @@ final class ClaimPreflight {
             .toList();
     var refresh =
         row.before().flatMap(State::legacy).isPresent() ? Optional.of(id) : state.refresh();
-    return new State(state.original(), claims, state.result(), state.legacy(), refresh);
+    var original = originals.getOrDefault(row.at(), state.original());
+    return new State(original, claims, state.result(), state.legacy(), refresh);
   }
 
   /// Check every selected lookup, including empty positions, and the whole release by name.
