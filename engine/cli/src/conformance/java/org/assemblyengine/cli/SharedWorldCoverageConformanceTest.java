@@ -269,24 +269,22 @@ class SharedWorldCoverageConformanceTest {
   }
 
   private void batch() throws IOException {
-    var request = JSON.createObjectNode().put("id", "one").put("site", root.toString());
-    var args = request.putArray("args");
-    args.add("plan").add("--assembly").add("bay");
-    args.add("--snapshot").add(snapshot).add("--registry").add(registry);
-    var result = execute("batch", (request + "\n").getBytes(UTF_8), false);
-    if (result.status() != 0) {
-      record("batch", result);
-      return;
+    // Closing the input cancels the session. Keep the pipe open until the reply arrives.
+    try (var session = new BatchConformanceTest.Batch(temporary)) {
+      session.request(
+          "one",
+          root,
+          List.of("plan", "--assembly", "bay", "--snapshot", snapshot, "--registry", registry));
+      var reply = session.reply();
+      assertEquals("one", reply.path("id").asString(), reply::toString);
+      assertTrue(reply.has("status"), reply::toString);
+      record(
+          "batch",
+          new CaseFiles.Run(
+              reply.path("status").asInt(),
+              reply.path("stdout").asString(),
+              reply.path("stderr").asString()));
     }
-    var reply = JSON.readTree(result.out());
-    assertEquals("one", reply.path("id").asString(), result::printed);
-    assertTrue(reply.has("status"), result::printed);
-    record(
-        "batch",
-        new CaseFiles.Run(
-            reply.path("status").asInt(),
-            reply.path("stdout").asString(),
-            reply.path("stderr").asString()));
   }
 
   private void server(String name, String words) throws IOException {

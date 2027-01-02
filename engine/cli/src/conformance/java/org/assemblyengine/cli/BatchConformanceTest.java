@@ -358,7 +358,7 @@ class BatchConformanceTest {
   }
 
   /// The protocol uses stdout alone. Stderr is kept independently for unexpected process faults.
-  private static final class Batch implements AutoCloseable {
+  static final class Batch implements AutoCloseable {
     private final Process process;
     private final BufferedReader replies;
     private final Path error;
