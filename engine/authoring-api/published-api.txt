@@ -1,4 +1,4 @@
-version 0.2.20
+version 0.2.21
 module org.assemblyengine.authoring.api: Java 25
 module org.assemblyengine.authoring.api: exports org.assemblyengine.authoring.api
 module org.assemblyengine.authoring.api: requires java.base
@@ -271,6 +271,28 @@ org.assemblyengine.authoring.api.OverlayStyle: public static final org.assemblye
 org.assemblyengine.authoring.api.OverlayStyle: public static final org.assemblyengine.authoring.api.OverlayStyle WARNING
 org.assemblyengine.authoring.api.OverlayStyle: public static org.assemblyengine.authoring.api.OverlayStyle valueOf(java.lang.String)
 org.assemblyengine.authoring.api.OverlayStyle: public static org.assemblyengine.authoring.api.OverlayStyle[] values()
+org.assemblyengine.authoring.api.OwnBlocks: public interface extends java.lang.Object permits org.assemblyengine.authoring.api.OwnBlocksComplete, org.assemblyengine.authoring.api.OwnBlocksUnavailable
+org.assemblyengine.authoring.api.OwnBlocksComplete: public boolean equals(java.lang.Object)
+org.assemblyengine.authoring.api.OwnBlocksComplete: public final record(java.util.List<org.assemblyengine.extension.api.space.Position> positions) extends java.lang.Record implements org.assemblyengine.authoring.api.OwnBlocks
+org.assemblyengine.authoring.api.OwnBlocksComplete: public int hashCode()
+org.assemblyengine.authoring.api.OwnBlocksComplete: public java.lang.String toString()
+org.assemblyengine.authoring.api.OwnBlocksComplete: public java.util.List<org.assemblyengine.extension.api.space.Position> positions()
+org.assemblyengine.authoring.api.OwnBlocksComplete: public void <init>(java.util.List<org.assemblyengine.extension.api.space.Position>)
+org.assemblyengine.authoring.api.OwnBlocksReason: constants NO_SNAPSHOT, STORE, OUTSIDE_CAPTURE, EVIDENCE
+org.assemblyengine.authoring.api.OwnBlocksReason: public enum extends java.lang.Enum<org.assemblyengine.authoring.api.OwnBlocksReason>
+org.assemblyengine.authoring.api.OwnBlocksReason: public static final org.assemblyengine.authoring.api.OwnBlocksReason EVIDENCE
+org.assemblyengine.authoring.api.OwnBlocksReason: public static final org.assemblyengine.authoring.api.OwnBlocksReason NO_SNAPSHOT
+org.assemblyengine.authoring.api.OwnBlocksReason: public static final org.assemblyengine.authoring.api.OwnBlocksReason OUTSIDE_CAPTURE
+org.assemblyengine.authoring.api.OwnBlocksReason: public static final org.assemblyengine.authoring.api.OwnBlocksReason STORE
+org.assemblyengine.authoring.api.OwnBlocksReason: public static org.assemblyengine.authoring.api.OwnBlocksReason valueOf(java.lang.String)
+org.assemblyengine.authoring.api.OwnBlocksReason: public static org.assemblyengine.authoring.api.OwnBlocksReason[] values()
+org.assemblyengine.authoring.api.OwnBlocksUnavailable: public boolean equals(java.lang.Object)
+org.assemblyengine.authoring.api.OwnBlocksUnavailable: public final record(org.assemblyengine.authoring.api.OwnBlocksReason reason, java.util.Optional<org.assemblyengine.extension.api.space.Position> cell) extends java.lang.Record implements org.assemblyengine.authoring.api.OwnBlocks
+org.assemblyengine.authoring.api.OwnBlocksUnavailable: public int hashCode()
+org.assemblyengine.authoring.api.OwnBlocksUnavailable: public java.lang.String toString()
+org.assemblyengine.authoring.api.OwnBlocksUnavailable: public java.util.Optional<org.assemblyengine.extension.api.space.Position> cell()
+org.assemblyengine.authoring.api.OwnBlocksUnavailable: public org.assemblyengine.authoring.api.OwnBlocksReason reason()
+org.assemblyengine.authoring.api.OwnBlocksUnavailable: public void <init>(org.assemblyengine.authoring.api.OwnBlocksReason, java.util.Optional<org.assemblyengine.extension.api.space.Position>)
 org.assemblyengine.authoring.api.Pick: public boolean equals(java.lang.Object)
 org.assemblyengine.authoring.api.Pick: public final record(org.assemblyengine.extension.api.Name name, java.util.List<org.assemblyengine.extension.api.Name> kinds, int min, int max, java.util.Optional<org.assemblyengine.extension.api.Aspect$Id> aspect) extends java.lang.Record
 org.assemblyengine.authoring.api.Pick: public int hashCode()
@@ -323,6 +345,7 @@ org.assemblyengine.authoring.api.Problem: public default java.util.Optional<org.
 org.assemblyengine.authoring.api.Problem: public default java.util.Optional<org.assemblyengine.extension.api.space.BlockState> defaultBlockState(java.lang.String)
 org.assemblyengine.authoring.api.Problem: public default java.util.Set<org.assemblyengine.extension.api.space.Position> ownBlocks(java.util.List<org.assemblyengine.extension.api.space.Position>)
 org.assemblyengine.authoring.api.Problem: public default org.assemblyengine.authoring.api.Lowering lower(java.util.List<org.assemblyengine.extension.api.lowering.Form>)
+org.assemblyengine.authoring.api.Problem: public default org.assemblyengine.authoring.api.OwnBlocks ownBlocks()
 org.assemblyengine.authoring.api.Problem: public default org.assemblyengine.authoring.api.ProposedView proposed(org.assemblyengine.authoring.api.DesignEdit$Members)
 org.assemblyengine.authoring.api.Problem: public default org.assemblyengine.extension.api.Name firstUnused(java.util.List<org.assemblyengine.extension.api.Name>)
 org.assemblyengine.authoring.api.Problem: public default void predictLinks(org.assemblyengine.authoring.api.DesignLink, java.util.List<org.assemblyengine.extension.api.Name>)
