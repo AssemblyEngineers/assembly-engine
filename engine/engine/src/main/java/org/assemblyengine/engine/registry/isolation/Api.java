@@ -19,7 +19,7 @@ public final class Api {
   static final long MINOR = 5;
 
   /// The patch of the API level.
-  static final long PATCH = 37;
+  static final long PATCH = 38;
 
   /// The packages of the API, which every component's class loader takes from the class loader that
   /// defines the engine's own API, and which no component's jar may hold a class of.
@@ -133,7 +133,11 @@ public final class Api {
     allowed.put(
         "java.util.Optional",
         new Listed(
-            Set.of("empty:()Ljava/util/Optional;", "of:(Ljava/lang/Object;)Ljava/util/Optional;")));
+            Set.of(
+                "empty:()Ljava/util/Optional;",
+                "isPresent:()Z",
+                "of:(Ljava/lang/Object;)Ljava/util/Optional;",
+                "orElse:(Ljava/lang/Object;)Ljava/lang/Object;")));
 
     // What reads the bytes of a data file, which `Element.dataFile` gives as a read-only buffer.
     // The buffer's other members would move its position or give the array behind it, which a
