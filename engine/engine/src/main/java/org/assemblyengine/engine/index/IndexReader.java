@@ -38,6 +38,8 @@ import org.assemblyengine.engine.plan.directory.DirectoryTree;
 import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.reader.Refusal;
+import org.assemblyengine.engine.receipt.ReceiptIdentity;
+import org.assemblyengine.engine.receipt.ReceiptMetadata;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.schema.Tree;
@@ -165,7 +167,7 @@ public final class IndexReader {
       Set<Integer> elements, Set<Integer> roles, Set<Integer> scopedRoles, Set<Long> merged) {
 
     /// What the manifest and the receipts of the store make known.
-    static Known of(IndexManifest manifest, List<StoredReceipt> receipts) {
+    static Known of(IndexManifest manifest, List<? extends ReceiptIdentity> receipts) {
       Set<Integer> elements = new TreeSet<>(manifest.elements().values());
       Set<Integer> roles = ids(manifest.roles().values().stream());
       Set<Integer> scopedRoles =
@@ -173,7 +175,7 @@ public final class IndexReader {
       Set<Long> merged =
           receipts.stream()
               .filter(Known::mergedApply)
-              .map(StoredReceipt::number)
+              .map(ReceiptIdentity::number)
               .collect(Collectors.toCollection(TreeSet::new));
 
       return new Known(elements, roles, scopedRoles, merged);
@@ -186,7 +188,7 @@ public final class IndexReader {
 
     /// Whether a record may name the receipt: an apply that is `done` or `rolled_back`, with
     /// `index`.
-    private static boolean mergedApply(StoredReceipt receipt) {
+    private static boolean mergedApply(ReceiptIdentity receipt) {
       boolean ended =
           receipt.status() instanceof StoredReceipt.Status.Done
               || receipt.status() instanceof StoredReceipt.Status.RolledBack;
@@ -220,6 +222,27 @@ public final class IndexReader {
 
   /// The checked inputs to a shared history replay, before comparison with the head projections.
   public record Inventory(List<StoredReceipt> receipts, IndexView index) {}
+
+  /// Planning checks the complete index against declarations before selecting receipt bodies.
+  public record PlanningInventory(List<ReceiptMetadata> receipts, IndexView index) {}
+
+  /// Require both trees and the complete index before planning can choose any request bodies.
+  public static Reading<PlanningInventory> planningInventory(WorldView layout)
+      throws EngineIoException {
+    if (!layout.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected shared_claims.");
+    var reader = new IndexReader(layout.root(), layout, Heads.REQUIRED);
+    var store = new ReceiptStore(layout);
+    try {
+      reader.pending();
+      reader.checkTree(reader.indexPath);
+      reader.checkTree(store.directory());
+      var receipts = store.planningMetadata();
+      return reader.whole(receipts).map(index -> new PlanningInventory(receipts, index));
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
 
   /// Check both file trees before reading any receipt, acceptance or manifest bytes. The caller
   /// must still replay the checked bodies and compare the resulting heads under the world lock.
@@ -341,7 +364,8 @@ public final class IndexReader {
   }
 
   /// A full read checks every file named by the manifest, including retired records.
-  private Reading<IndexView> whole(List<StoredReceipt> receipts) throws EngineIoException {
+  private Reading<IndexView> whole(List<? extends ReceiptIdentity> receipts)
+      throws EngineIoException {
     return whole(receipts, null);
   }
 
@@ -378,7 +402,8 @@ public final class IndexReader {
   }
 
   /// Recovery uses the same ownership checks with the journal's proposed files in view.
-  private Reading<IndexView> whole(List<StoredReceipt> receipts, @Nullable Proposed proposed)
+  private Reading<IndexView> whole(
+      List<? extends ReceiptIdentity> receipts, @Nullable Proposed proposed)
       throws EngineIoException {
     try {
       if (proposed == null) pending();
@@ -440,7 +465,7 @@ public final class IndexReader {
   /// The pending acceptance can already be installed. Exclude it from the prior sequence and
   /// require its exact bytes at the next number, whether staged or installed.
   private List<IndexAcceptance> proposedAcceptances(
-      List<StoredReceipt> receipts, List<String> paths, Proposed proposed)
+      List<? extends ReceiptIdentity> receipts, List<String> paths, Proposed proposed)
       throws EngineIoException {
     if (proposed.acceptance().isEmpty()) return acceptances(receipts, paths);
     var path = proposed.acceptance().orElseThrow();
@@ -464,7 +489,7 @@ public final class IndexReader {
 
   /// The installed manifest is either the exact proposed one or the previous checked manifest.
   private void checkPrevious(
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances,
       IndexManifest proposed,
       Proposed change)
@@ -507,7 +532,7 @@ public final class IndexReader {
   /// Even after installation the retained bytes must match the preceding history. An installed
   /// proposal also proves that every named destination has reached its final state.
   private IndexManifest previousManifest(
-      List<StoredReceipt> prior, List<IndexAcceptance> acceptances, Proposed change)
+      List<? extends ReceiptIdentity> prior, List<IndexAcceptance> acceptances, Proposed change)
       throws EngineIoException {
     var path = site.resolve(manifestPath);
     var before = change.before().orElse(null);
@@ -829,8 +854,8 @@ public final class IndexReader {
   /// The acceptance files at the paths, in code point order, which is the order of their numbers.
   /// They are numbered 1 to their count with no gap, and each is canonical JSON that keeps its
   /// schema and names a receipt that has an index.
-  private List<IndexAcceptance> acceptances(List<StoredReceipt> receipts, List<String> paths)
-      throws EngineIoException {
+  private List<IndexAcceptance> acceptances(
+      List<? extends ReceiptIdentity> receipts, List<String> paths) throws EngineIoException {
     long imported =
         layout == null
             ? 0
@@ -868,7 +893,10 @@ public final class IndexReader {
 
   /// The acceptance file at the path, whose `receipt` names a receipt that has an index.
   private IndexAcceptance acceptance(
-      List<StoredReceipt> receipts, String path, IndexScope scope, Map<String, String> inventory)
+      List<? extends ReceiptIdentity> receipts,
+      String path,
+      IndexScope scope,
+      Map<String, String> inventory)
       throws EngineIoException {
     String shown = indexPath + "/" + path;
     byte[] bytes = read(site.resolve(shown), shown);
@@ -896,21 +924,22 @@ public final class IndexReader {
   /// An index with no manifest is the empty one, whose `files` lists nothing, so a chunk file
   /// without a manifest is a chunk file `files` does not list; and a receipt that has an index with
   /// no manifest is refused.
-  private IndexManifest manifest(List<StoredReceipt> receipts, List<IndexAcceptance> acceptances)
+  private IndexManifest manifest(
+      List<? extends ReceiptIdentity> receipts, List<IndexAcceptance> acceptances)
       throws EngineIoException {
     return manifest(receipts, acceptances, read(site.resolve(manifestPath), manifestPath));
   }
 
   /// A proposed manifest must pass the same checks as an installed one.
   private IndexManifest manifest(
-      List<StoredReceipt> receipts, List<IndexAcceptance> acceptances, byte[] bytes)
+      List<? extends ReceiptIdentity> receipts, List<IndexAcceptance> acceptances, byte[] bytes)
       throws EngineIoException {
     return manifest(receipts, acceptances, bytes, null);
   }
 
   /// During activation the original scope may already have been removed.
   private IndexManifest manifest(
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances,
       byte[] bytes,
       @Nullable Fingerprint removedScope)
@@ -950,7 +979,7 @@ public final class IndexReader {
   private String previousFingerprint(
       IndexManifest manifest,
       String print,
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances) {
     var world = layout;
     if (world == null || manifest.claims().isEmpty()) return print;
@@ -993,7 +1022,7 @@ public final class IndexReader {
   }
 
   /// The manifest of an index that has none, which no receipt may have left an index at.
-  private IndexManifest emptyManifest(List<StoredReceipt> receipts) {
+  private IndexManifest emptyManifest(List<? extends ReceiptIdentity> receipts) {
     if (layout != null
         && (layout.historyPrefix().flatMap(WorldView.LegacyHistory::manifest).isPresent()
             || !Files.notExists(
@@ -1061,7 +1090,7 @@ public final class IndexReader {
   private void vouchedFor(
       IndexManifest manifest,
       String print,
-      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> receipts,
       List<IndexAcceptance> acceptances) {
     if (layout != null) {
       var latest =

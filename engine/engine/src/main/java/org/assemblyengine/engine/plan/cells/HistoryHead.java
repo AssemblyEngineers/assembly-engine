@@ -8,14 +8,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.reader.Abort;
+import org.assemblyengine.engine.schema.Tree;
 
 /// A head is a projection of one checked change. Its two path lists can overlap.
 record HistoryHead(
@@ -76,6 +82,74 @@ record HistoryHead(
 
   IndexManifest.Head pair() {
     return new IndexManifest.Head(id, fingerprint());
+  }
+
+  /// The ordered manifest supplies the expected identity, never the file's own id.
+  static HistoryHead parse(String path, byte[] bytes, String world, String id, Kind kind)
+      throws Refusal {
+    if (!(CanonicalJson.read(bytes) instanceof ReadResult.Accepted(var value)))
+      throw ClaimHistory.refusal(path, "noncanonical history head");
+    try {
+      var root =
+          Tree.of(value, Cause.INVALID_MEMBERS, path)
+              .object(
+                  List.of(
+                      "format",
+                      "world",
+                      "id",
+                      "kind",
+                      "dimension",
+                      "complete",
+                      "chunks",
+                      "dependencies",
+                      "body",
+                      "claims",
+                      "request"),
+                  List.of());
+      if (root.member("format").integer() != 2
+          || !world.equals(root.member("world").string())
+          || !id.equals(root.member("id").string())
+          || !kind.text.equals(root.member("kind").string()))
+        throw root.mismatch("does not identify the expected history change");
+      var dimension = root.member("dimension").resourceId();
+      if (!Chunk.directories(dimension)) throw root.mismatch("has an unsafe dimension");
+      var head =
+          new HistoryHead(
+              world,
+              id,
+              kind,
+              dimension,
+              root.member("complete").bool(),
+              paths(root.member("chunks"), dimension),
+              paths(root.member("dependencies"), dimension),
+              new Fingerprint(root.member("body").string()),
+              optional(root.member("claims")),
+              optional(root.member("request")));
+      if (!Arrays.equals(bytes, head.bytes())) throw root.mismatch("is not canonical");
+      return head;
+    } catch (Abort | IllegalArgumentException e) {
+      throw ClaimHistory.refusal(path, String.valueOf(e.getMessage()));
+    }
+  }
+
+  private static Optional<Fingerprint> optional(Tree node) {
+    return node.value() instanceof JsonNull
+        ? Optional.empty()
+        : Optional.of(new Fingerprint(node.string()));
+  }
+
+  /// Every path must use the canonical numerical spelling in the recorded dimension.
+  private static List<String> paths(Tree node, String dimension) {
+    var paths = node.array().stream().map(Tree::string).toList();
+    String previous = "";
+    for (var path : paths) {
+      var chunk = Chunk.parse(path).orElseThrow(() -> node.mismatch("has an invalid chunk path"));
+      if (!chunk.dimension().equals(dimension)
+          || CodePointOrder.INSTANCE.compare(previous, path) >= 0)
+        throw node.mismatch("must list distinct chunks of this dimension in code point order");
+      previous = path;
+    }
+    return paths;
   }
 
   /// Compare the whole canonical payload to independently derived bytes. Even a matching manifest

@@ -13,14 +13,18 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.history.PendingOperation;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexAcceptance;
 import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
+import org.assemblyengine.engine.reader.Abort;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptMetadata;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +32,109 @@ import org.jspecify.annotations.Nullable;
 /// history. The head files never supply receipt identities, selection or replay inputs.
 public final class HistoryInventory {
   private HistoryInventory() {}
+
+  /// This inventory is only an input to selection. It does not prove any omitted transition.
+  record Planning(IndexView index, List<ReceiptMetadata> receipts, List<HistoryHead> heads) {}
+
+  /// Under the world lock and one planning read scope, establish the record order and every
+  /// declaration before opening any indexed request or separate claim file.
+  static Planning planning(OpenedWorld world) throws IOException {
+    try {
+      var pending = PendingOperation.planningJournal(world);
+      if (pending.isPresent())
+        throw ClaimHistory.refusal(pending.orElseThrow().path(), "unsettled operation");
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      throw ClaimHistory.refusal(invalid.path(), invalid.reason());
+    }
+    var directory = IndexReader.directory(world);
+    var inventory = checked(IndexReader.planningInventory(world), directory);
+    var index = inventory.index();
+    var receipts = inventory.receipts();
+    var claims = new ClaimHistory(world, index, null);
+    int prefix = claims.prefix(receipts);
+    claims.readChunks(Map.of());
+    var codec = new HistoryHeads(world, ClaimHistory.roles(index));
+    var heads = new LinkedHashMap<String, HistoryHead>();
+    var pairs = listed(index);
+    int accepted = 0;
+    boolean sharedAcceptance = false;
+    for (var receipt : receipts) {
+      if (receipt.indexAfter().isEmpty()) {
+        try {
+          claims.failed(receipt);
+        } catch (Abort abort) {
+          throw ClaimHistory.refusal(receipt.id(), abort.refusal().reason());
+        }
+        continue;
+      }
+      var kind =
+          receipt.kind() instanceof StoredReceipt.Kind.Apply
+              ? HistoryHead.Kind.APPLY
+              : HistoryHead.Kind.ROLLBACK;
+      var head = readHead(world, pairs, heads.size(), receipt.id(), kind);
+      codec.check(head, receipt, heads);
+      heads.put(receipt.id(), head);
+      while (accepted < index.acceptances().size()) {
+        var acceptance = index.acceptances().get(accepted);
+        if (!acceptance.receipt().equals(receipt.id())) break;
+        if (acceptance.claims().isEmpty() && (receipt.number() > prefix || sharedAcceptance))
+          throw ClaimHistory.refusal(
+              directory + "/" + IndexAcceptance.path(accepted + 1),
+              "missing shared acceptance evidence");
+        sharedAcceptance |= acceptance.claims().isPresent();
+        var expected = codec.acceptance(++accepted, acceptance);
+        var actual = readHead(world, pairs, heads.size(), expected.id(), expected.kind());
+        if (!expected.equals(actual))
+          throw ClaimHistory.refusal(actual.path(), "history head differs from acceptance");
+        heads.put(actual.id(), actual);
+      }
+    }
+    if (heads.size() != pairs.size() || accepted != index.acceptances().size())
+      throw ClaimHistory.refusal(directory + "/manifest.json", "unmatched history transition");
+    checkSpans(index, heads, receipts);
+    return new Planning(index, receipts, List.copyOf(heads.values()));
+  }
+
+  /// Match the next pair before reading the file named by the checked record.
+  private static HistoryHead readHead(
+      OpenedWorld world,
+      List<IndexManifest.Head> pairs,
+      int position,
+      String id,
+      HistoryHead.Kind kind)
+      throws Refusal {
+    var directory = IndexReader.directory(world);
+    if (position >= pairs.size() || !pairs.get(position).id().equals(id))
+      throw ClaimHistory.refusal(directory + "/manifest.json", "unexpected history head order");
+    var path = directory + "/heads/" + id + ".json";
+    var bytes =
+        ClaimHistory.checked(
+            world, path, pairs.get(position).fingerprint().text(), ClaimHistory.Use.HEAD);
+    return HistoryHead.parse(path, bytes, world.world(), id, kind);
+  }
+
+  /// Surviving numerical endpoints independently establish paths even for unread requests.
+  private static void checkSpans(
+      IndexView index, Map<String, HistoryHead> heads, List<ReceiptMetadata> receipts)
+      throws Refusal {
+    var applies = new LinkedHashMap<Long, HistoryHead>();
+    for (var receipt : receipts)
+      if (receipt.indexAfter().isPresent()) applies.put(receipt.number(), heads.get(receipt.id()));
+    for (var chunk : index.chunks().entrySet()) {
+      for (var record : chunk.getValue()) {
+        checkSpan(applies, record.since(), chunk.getKey());
+        if (record.until() != 0) checkSpan(applies, record.until(), chunk.getKey());
+      }
+    }
+  }
+
+  /// The index has already checked that the endpoint names an indexed apply.
+  private static void checkSpan(Map<Long, HistoryHead> heads, long number, String path)
+      throws Refusal {
+    var head = heads.get(number);
+    if (head == null || !head.chunks().contains(path))
+      throw ClaimHistory.refusal(path, "missing numerical history path");
+  }
 
   /// The shared evidence finding names the damaged file and carries the reader's diagnosis.
   public static Finding finding(String path, String reason) {

@@ -68,29 +68,9 @@ final class CrossReceiptRules {
   static Optional<Refusal> against(
       StoredReceipt rollback, StoredReceipt named, Requests requests, Orders orders)
       throws EngineIoException {
-    String names = "rolls_back names " + named.id() + ", which ";
-    if (CodePointOrder.INSTANCE.compare(named.id(), rollback.id()) >= 0) {
-      return broken(rollback, names + "does not have a lower id");
-    }
-    if (!(named.kind() instanceof StoredReceipt.Kind.Apply)) {
-      return broken(rollback, names + "is not an apply receipt");
-    }
-
-    boolean undoable =
-        named.status() instanceof StoredReceipt.Status.Done
-            || named.status() instanceof StoredReceipt.Status.RolledBack;
-    if (!undoable) {
-      return broken(rollback, names + "is not done or rolled_back");
-    }
-
+    var link = link(rollback, named);
+    if (link.isPresent()) return link;
     String rolledBack = named.id() + ", the receipt it rolls back";
-    if (!rollback.planId().equals(named.planId())) {
-      return broken(rollback, "plan_id is not the plan id of " + rolledBack);
-    }
-    if (rollback.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()
-        && !rollback.server().equals(named.server())) {
-      return broken(rollback, "server is not the server of " + rolledBack);
-    }
     List<RollbackOutcome.LeftCell> left =
         rollback.kind() instanceof StoredReceipt.Kind.Rollback kind ? kind.left() : List.of();
     // A rollback of a receipt that sent no transaction sends none either, and they are in one
@@ -132,14 +112,71 @@ final class CrossReceiptRules {
     return index.check(rollback.id(), requests.of(rollback), left, order);
   }
 
+  /// The link can be checked before either request is opened.
+  private static Optional<Refusal> link(ReceiptIdentity rollback, ReceiptIdentity named) {
+    String names = "rolls_back names " + named.id() + ", which ";
+    if (CodePointOrder.INSTANCE.compare(named.id(), rollback.id()) >= 0) {
+      return broken(rollback, names + "does not have a lower id");
+    }
+    if (!(named.kind() instanceof StoredReceipt.Kind.Apply)) {
+      return broken(rollback, names + "is not an apply receipt");
+    }
+
+    boolean undoable =
+        named.status() instanceof StoredReceipt.Status.Done
+            || named.status() instanceof StoredReceipt.Status.RolledBack;
+    if (!undoable) {
+      return broken(rollback, names + "is not done or rolled_back");
+    }
+
+    String rolledBack = named.id() + ", the receipt it rolls back";
+    if (!rollback.planId().equals(named.planId())) {
+      return broken(rollback, "plan_id is not the plan id of " + rolledBack);
+    }
+    if (rollback.claimEntry().flatMap(StoredReceipt.ClaimEntry::fingerprint).isPresent()
+        && !rollback.server().equals(named.server())) {
+      return broken(rollback, "server is not the server of " + rolledBack);
+    }
+    return Optional.empty();
+  }
+
+  /// An imported apply keeps its original bytes even after a later world inverse commits.
+  static Optional<Refusal> metadata(List<ReceiptMetadata> receipts, long imported) {
+    var byId = new LinkedHashMap<String, ReceiptMetadata>();
+    for (var receipt : receipts) {
+      byId.put(receipt.id(), receipt);
+      if (!(receipt.kind() instanceof StoredReceipt.Kind.Rollback inverse)) continue;
+      var target = byId.get(inverse.rollsBack());
+      if (target == null) return broken(receipt, "missing earlier apply " + inverse.rollsBack());
+      var broken = link(receipt, target);
+      if (broken.isPresent()) return broken;
+      if (!receipt
+          .claimEntry()
+          .orElseThrow()
+          .assembly()
+          .equals(target.claimEntry().orElseThrow().assembly()))
+        return broken(receipt, "wrong assembly for " + target.id());
+      if (target.offlineDimension().isPresent()
+          && (!target.offlineDimension().equals(receipt.offlineDimension())
+              || !inverse.left().isEmpty()))
+        return broken(receipt, "inconsistent offline inverse of " + target.id());
+      if (receipt.indexAfter().isPresent()
+          && !(receipt.status() instanceof StoredReceipt.Status.Done
+              && (target.status() instanceof StoredReceipt.Status.RolledBack
+                  || (target.number() <= imported && receipt.number() > imported))))
+        return broken(receipt, "inconsistent committed inverse of " + target.id());
+    }
+    return states(receipts, byId);
+  }
+
   /// A receipt is `rolled_back` only when a done rollback names it, and no two rollbacks that have
   /// not failed name one receipt.
   private static Optional<Refusal> states(
-      List<StoredReceipt> receipts, Map<String, StoredReceipt> byId) {
+      List<? extends ReceiptIdentity> receipts, Map<String, ? extends ReceiptIdentity> byId) {
     Set<String> undone = new LinkedHashSet<>();
     Map<String, String> named = new LinkedHashMap<>();
 
-    for (StoredReceipt receipt : receipts) {
+    for (var receipt : receipts) {
       if (!(receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback)) {
         continue;
       }
@@ -162,7 +199,7 @@ final class CrossReceiptRules {
       }
     }
 
-    for (StoredReceipt receipt : byId.values()) {
+    for (var receipt : byId.values()) {
       boolean rolledBack = receipt.status() instanceof StoredReceipt.Status.RolledBack;
       if (rolledBack && !undone.contains(receipt.id())) {
         return broken(receipt, "its status is rolled_back, but no done rollback receipt names it");
@@ -173,7 +210,7 @@ final class CrossReceiptRules {
   }
 
   /// The refusal found at the receipt, whose reason names any other receipt it involves.
-  private static Optional<Refusal> broken(StoredReceipt at, String reason) {
+  private static Optional<Refusal> broken(ReceiptIdentity at, String reason) {
     return Optional.of(ReceiptReading.disagreement(at.id(), reason));
   }
 }

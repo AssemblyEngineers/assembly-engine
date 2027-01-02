@@ -265,6 +265,19 @@ final class ClaimReplay {
   }
 
   /// Check the full request before publishing a proposal or advancing the chain.
+  static void checkProposal(
+      String path, StoredReceipt receipt, List<HistoryRow> rows, Map<Position, Cell> writes)
+      throws Refusal {
+    boolean inverse = receipt.kind() instanceof StoredReceipt.Kind.Rollback;
+    if (!inverse && rows.isEmpty()) throw refusal(path, "missing changed rows");
+    if (!receipt.indexOnly()) checkWater(path, receipt, rows, writes);
+    if (!inverse) {
+      for (var row : rows)
+        checkApply(path, receipt.id(), receipt.claimEntry().orElseThrow().assembly(), row);
+    }
+    checkWrites(path, rows, writes, inverse ? Direction.INVERSE : Direction.APPLY);
+  }
+
   static void checkWrites(String path, List<? extends Transition> rows, Map<Position, Cell> writes)
       throws Refusal {
     checkWrites(path, rows, writes, Direction.APPLY);

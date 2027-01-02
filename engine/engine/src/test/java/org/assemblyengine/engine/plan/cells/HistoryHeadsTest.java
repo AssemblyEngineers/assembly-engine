@@ -22,6 +22,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.conversion.evidence.PhysicalHistoryReads;
 import org.assemblyengine.engine.index.Chunk;
 import org.assemblyengine.engine.index.ChunkFile;
@@ -122,6 +123,179 @@ class HistoryHeadsTest {
     try (var _ = IndexFiles.planningLock(world)) {
       return HistoryInventory.read(world, Map.of());
     }
+  }
+
+  private HistoryInventory.Planning planning(List<Path> reads) throws IOException {
+    try (var _ = IndexFiles.planningLock(world)) {
+      return PhysicalHistoryReads.observe(
+          reads, () -> HistoryReads.planning(world, () -> HistoryInventory.planning(world)));
+    }
+  }
+
+  @Test
+  void checksAllMetadataOnceWithoutOpeningSeparateBodies() throws IOException {
+    var index = accepted();
+    var reads = new ArrayList<Path>();
+    var checked = planning(reads);
+    assertEquals(
+        List.of(FIRST, IndexAcceptance.id(1)),
+        checked.heads().stream().map(HistoryHead::id).toList());
+    assertEquals(
+        List.of(
+            entries.resolve(FIRST).resolve("receipt.json"),
+            index.resolve(IndexAcceptance.path(1)),
+            index.resolve("manifest.json"),
+            index.resolve("heads/" + FIRST + ".json"),
+            index.resolve("heads/" + IndexAcceptance.id(1) + ".json")),
+        reads);
+    for (var name : List.of("request.json", "claims.json")) {
+      var file = entries.resolve(FIRST).resolve(name);
+      var original = Files.readString(file);
+      Files.writeString(file, original.replace("minecraft:dirt", "minecraft:gold"));
+      reads.clear();
+      assertEquals(checked.heads(), planning(reads).heads());
+      assertFalse(reads.contains(file));
+      refused();
+      Files.writeString(file, original);
+    }
+  }
+
+  @Test
+  void checksNumericalAndCompanionFilesEvenBeforeSelection() throws IOException {
+    live();
+    var index = world.store().resolve("ownership");
+    var chunk = Chunk.of(DIMENSION, new Position(1, 1, 1));
+    var reads = new ArrayList<Path>();
+    planning(reads);
+    for (var path : List.of(chunk.path(), chunk.claimsPath())) {
+      var file = index.resolve(path);
+      assertEquals(1, reads.stream().filter(file::equals).count());
+      var bytes = Files.readAllBytes(file);
+      Files.writeString(file, "damaged");
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+      Files.write(file, bytes);
+    }
+  }
+
+  @Test
+  void refusesMissingExtraAndLinkedEvidenceWithoutReadingBodies() throws IOException {
+    var index = accepted();
+    var directory = entries.resolve(FIRST);
+    for (var file :
+        List.of(
+            directory.resolve("request.json"),
+            directory.resolve("claims.json"),
+            directory.resolve("receipt.json"),
+            index.resolve("heads/" + FIRST + ".json"),
+            index.resolve(IndexAcceptance.path(1)))) {
+      var outside = Files.move(file, root.resolve("outside"));
+      var reads = new ArrayList<Path>();
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(reads));
+      Files.createSymbolicLink(file, outside);
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(reads));
+      Files.delete(file);
+      Files.move(outside, file);
+      assertFalse(reads.contains(directory.resolve("request.json")));
+      assertFalse(reads.contains(directory.resolve("claims.json")));
+    }
+    Files.writeString(directory.resolve("extra.json"), "{}");
+    assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+  }
+
+  @Test
+  void refusesReboundHeadsWithInvalidDeclarationsAndPaths() throws IOException {
+    var index = accepted();
+    var original = fixture.get(2);
+    var fingerprint = Fingerprint.of(original.getBytes(UTF_8)).text();
+    for (var changed :
+        List.of(
+            original + "\n",
+            original.replace("hall", "other"),
+            original.replace("apply", "rollback"),
+            original.replace("minecraft:overworld", "minecraft:nether"),
+            original.replace("r.0.0/c.0.0.own", "r.0.0/c.00.0.own"),
+            original.replace(
+                "r.0.0/c.0.0.own", "r.0.0/c.0.0.own\",\"minecraft/overworld/r.0.0/c.0.0.own"),
+            original.replace("\"complete\":true", "\"complete\":false"),
+            original.replaceFirst("sha256:[0-9a-f]{64}", PRINT),
+            original.replaceFirst("\"request\":\"[^\"]+\"", "\"request\":null"),
+            original.replaceFirst("\"claims\":\"[^\"]+\"", "\"claims\":null"))) {
+      Files.writeString(index.resolve("heads/" + FIRST + ".json"), changed);
+      replaceManifest(
+          index,
+          fixture.get(7).replace(fingerprint, Fingerprint.of(changed.getBytes(UTF_8)).text()));
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()), changed);
+    }
+  }
+
+  @Test
+  void refusesPendingDecisionsBeforeOpeningHistory() throws IOException {
+    var index = accepted();
+    for (var marker :
+        List.of(
+            index.resolve("pending.json"),
+            world.store().resolve(".publish-pending"),
+            world.store().resolve(".protection-shares-pending"))) {
+      Files.writeString(marker, "{}");
+      var reads = new ArrayList<Path>();
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(reads));
+      assertTrue(reads.isEmpty());
+      assertEquals("{}", Files.readString(marker));
+      Files.delete(marker);
+    }
+  }
+
+  @Test
+  void checksEarlierInverseLinksAndNormalizesTheRolledBackBody() throws IOException {
+    earlierReceipts("4,0");
+    var reads = new ArrayList<Path>();
+    var declarations = PhysicalHistoryReads.observe(reads, store::planningMetadata);
+    assertEquals(
+        List.of(
+            entries.resolve(FIRST).resolve("receipt.json"),
+            entries.resolve(SECOND).resolve("receipt.json")),
+        reads);
+    assertEquals(apply().body(), declarations.getFirst().body());
+    assertEquals(Optional.of(DIMENSION), declarations.getLast().offlineDimension());
+    var file = entries.resolve(SECOND).resolve("receipt.json");
+    var original = Files.readString(file);
+    for (var changed :
+        List.of(
+            original.replace(FIRST, SECOND),
+            original.replace("amber", "blue"),
+            original.replace("p-0000000000000001", "p-0000000000000002"))) {
+      Files.writeString(file, changed);
+      assertThrows(org.assemblyengine.engine.reader.Abort.class, store::planningMetadata);
+    }
+  }
+
+  @Test
+  void checksFailedProposalsAndRefusesUnsettledReceipts() throws IOException {
+    first();
+    var directory = entries.resolve(FIRST);
+    var file = directory.resolve("receipt.json");
+    var failed =
+        fixture
+            .get(1)
+            .replaceFirst("\"index\":\\{[^}]+\\},", "")
+            .replaceFirst("\"result\":\\{[^}]+\\},", "")
+            .replace("\"state\":\"done\"", "\"state\":\"failed\"");
+    Files.writeString(file, failed);
+    var reads = new ArrayList<Path>();
+    assertTrue(planning(reads).heads().isEmpty());
+    assertEquals(3, reads.size());
+    for (var name : List.of("request.json", "claims.json")) {
+      var path = directory.resolve(name);
+      assertTrue(reads.contains(path));
+      var original = Files.readString(path);
+      Files.writeString(path, "{}");
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+      Files.writeString(path, original);
+    }
+    Files.writeString(file, failed.replace("\"failed\"", "\"prepared\""));
+    assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+    Files.writeString(file, fixture.get(1).replaceFirst("\"index\":\\{[^}]+\\},", ""));
+    assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
   }
 
   /// Reuse the independently pinned final manifest and acceptance, then restore the live index.
@@ -451,6 +625,7 @@ class HistoryHeadsTest {
             manifest.replace("\"heads\":[" + first + "," + second + "],", ""))) {
       replaceManifest(index, changed);
       refused();
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
     }
   }
 
