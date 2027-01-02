@@ -145,6 +145,47 @@ class WholeOwnershipTest {
   }
 
   @Test
+  void aCoOwnerAtTheBoundaryCannotExcuseALaterPrimaryWrite() throws IOException {
+    var site = new OriginalSite(root);
+    var shared =
+        new WriteCell(
+            FIRST, PlanData.AIR, PlanData.STONE, write(FIRST, "other").owner(), List.of(TARGET));
+    var first = site.plan(DIMENSION, List.of(shared), List.of(), List.of(), 0);
+    site.apply(first.request(OptionalInt.empty()).orElseThrow(), Map.of(), 1);
+    var saved = store(_ -> Optional.of(PlanData.STONE)).whole(TARGET);
+    assertEquals(List.of(), saved.positions());
+
+    var replacement = PlanData.write(FIRST, PlanData.STONE, PlanData.DIRT, TARGET);
+    var next = site.plan(DIMENSION, List.of(replacement), List.of(), List.of(), 0);
+    site.apply(next.request(OptionalInt.empty()).orElseThrow(), Map.of(), 1);
+    var later = store(_ -> Optional.of(PlanData.DIRT));
+    assertEquals(List.of(FIRST), later.whole(TARGET).positions());
+    assertFalse(later.matchesWhole(TARGET, saved.saved(), () -> next.origin().model()));
+  }
+
+  @Test
+  void rollbackOfAnAdoptionCannotEraseTheShareAtTheBoundary() throws IOException {
+    var site = new OriginalSite(root);
+    var empty = store(_ -> Optional.of(PlanData.STONE)).whole(TARGET);
+    var adopted =
+        new ConfirmCell(FIRST, PlanData.STONE, new PlanCell.Owner(TARGET, PlanCell.Role.BASE));
+    var first = site.plan(DIMENSION, List.of(), List.of(adopted), List.of(), 0);
+    site.apply(first.request(OptionalInt.empty()).orElseThrow(), Map.of(), 0);
+    var saved = store(_ -> Optional.of(PlanData.STONE)).whole(TARGET);
+    assertEquals(List.of(), saved.positions());
+    assertEquals(1, assertInstanceOf(WholeOwnership.Complete.class, saved.saved()).through());
+
+    site.undo(1, List.of());
+    var replacement = PlanData.write(FIRST, PlanData.STONE, PlanData.DIRT, TARGET);
+    var next = site.plan(DIMENSION, List.of(replacement), List.of(), List.of(), 0);
+    site.apply(next.request(OptionalInt.empty()).orElseThrow(), Map.of(), 1);
+    var later = store(_ -> Optional.of(PlanData.DIRT));
+    assertEquals(List.of(FIRST), later.whole(TARGET).positions());
+    assertFalse(later.matchesWhole(TARGET, saved.saved(), () -> next.origin().model()));
+    assertTrue(later.matchesWhole(TARGET, empty.saved(), () -> next.origin().model()));
+  }
+
+  @Test
   void aMaskedChangeKeepsThePositionButChangesItsObservedState() throws IOException {
     var site = new OriginalSite(root);
     var log = new Content.Plain("minecraft:oak_log", Map.of("axis", "x"));
