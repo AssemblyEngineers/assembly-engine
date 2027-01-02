@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
@@ -68,10 +69,16 @@ public final class SharedPlanCommand {
               ? SharedPlanning.preview(planner, snapshot, registry, stage)
               : SharedPlanning.publish(planner, snapshot, registry, stage, beforeWrite);
       return switch (response) {
-        case SharedPlanning.Preview(var id, var findings, var review) ->
-            report(new Reviewed(id, Optional.empty(), findings, review));
+        case SharedPlanning.Preview(var id, var findings, var review, var unchanged) ->
+            report(new Reviewed(id, Optional.empty(), findings, review, unchanged));
         case SharedPlanning.Published(var plan, var review) ->
-            report(new Reviewed(plan.planId(), Optional.of(plan.path()), plan.findings(), review));
+            report(
+                new Reviewed(
+                    plan.planId(),
+                    Optional.of(plan.path()),
+                    plan.findings(),
+                    review,
+                    plan.unchanged()));
         case SharedPlanning.Refused refused -> refusal(refused);
         case SharedPlanning.Checked _ -> throw new IllegalStateException("Expected a new plan.");
       };
@@ -100,12 +107,17 @@ public final class SharedPlanCommand {
         true,
         refusal.findings(),
         new JsonObject(fields),
-        ScalarText.printable(refusal.message()) + "\n");
+        ScalarText.printable(refusal.message()) + "\n",
+        Set.of());
   }
 
   /// Only a published comparison has a directory.
   private record Reviewed(
-      String id, Optional<String> path, List<Finding> findings, Review review) {}
+      String id,
+      Optional<String> path,
+      List<Finding> findings,
+      Review review,
+      Set<Finding> unchanged) {}
 
   /// Both renderings use the same comparison and publication status.
   private static SharedPlanReport report(Reviewed plan) {
@@ -118,7 +130,8 @@ public final class SharedPlanCommand {
         .ifPresentOrElse(
             value -> fields.put("path", new JsonString(value)),
             () -> fields.put("preview", JsonBoolean.TRUE));
-    return new SharedPlanReport(false, plan.findings(), new JsonObject(fields), text(plan));
+    return new SharedPlanReport(
+        false, plan.findings(), new JsonObject(fields), text(plan), plan.unchanged());
   }
 
   /// Keep the diagnostics and proposed cells in the comparison's order.
@@ -236,6 +249,12 @@ public final class SharedPlanCommand {
           .append('\n');
     }
     if (review.blocking()) out.append("This plan blocks apply.\n");
+    int unchanged = plan.unchanged().size();
+    if (unchanged > 0) {
+      out.append("unchanged: ")
+          .append(unchanged)
+          .append(unchanged == 1 ? " element\n" : " elements\n");
+    }
     out.append(plan.path().map(value -> "planned: " + value).orElse("preview: " + plan.id()))
         .append('\n');
     return out.append("Run ").append(review.next()).append('\n').toString();

@@ -206,14 +206,19 @@ final class EventSink {
 
   /// Writes an event as the bytes of its canonical JSON and a line feed.
   private void json(Event event) {
-    Event shown =
-        form == EventForm.SECOND && event instanceof Event.Planned planned
-            ? planned.counted()
-            : event;
+    Event shown = form == EventForm.SECOND ? counted(event) : event;
     var encoded = EventJson.of(shown, form);
     if (explanations != null) encoded = explanations.addTo(shown, encoded);
     out.writeBytes(CanonicalJson.write(encoded));
     out.print("\n");
+  }
+
+  private static Event counted(Event event) {
+    return switch (event) {
+      case Event.Planned planned -> planned.counted();
+      case Event.SharedPlan shared -> new Event.SharedPlan(shared.report().counted());
+      default -> event;
+    };
   }
 
   private void settled(Event.Settled settled) {
@@ -309,7 +314,7 @@ final class EventSink {
 
   /// Preserve the ordinary finding explanations before showing the checked comparison.
   private void sharedPlan(Event.SharedPlan shared) {
-    findings(shared.report().findings());
+    findings(shared.report().counted().findings());
     out.print(shared.report().text());
   }
 

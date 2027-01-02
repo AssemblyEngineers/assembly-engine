@@ -18,6 +18,7 @@ import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
@@ -98,6 +99,67 @@ class SharedSubmissionCommandTest {
               .contains("\"assembly\":\"loft\""));
       assertEquals(2, mod.requests().stream().filter(route -> route.startsWith("POST ")).count());
     }
+  }
+
+  @Test
+  void countsOnlyTheRecordedElementOnAReplannedSharedAssembly() throws IOException {
+    var header = root.resolve("loft/assembly.ae");
+    Files.writeString(header, Files.readString(header).replace("[0,0,0]", "[0,-1,0]"));
+    var cells = root.resolve("loft/cells.ae");
+    var tile =
+        "cells tile { box = { min = [1,-1,1] max = [1,-1,1] } block = \"minecraft:stone\" }";
+    Files.writeString(cells, tile);
+    var id = plan();
+    try (var mod = new ScriptedMod()) {
+      server(mod, id);
+      mod.on("GET /v1/snapshot", firstChunk());
+      assertEquals("applied: " + RECEIPTS + FIRST + "\n", submit(0, "apply", id));
+    }
+    Files.writeString(
+        cells,
+        tile
+            + "\n"
+            + tile.replace("tile", "step").replace("[1,-1,1]", "[2,-1,1]")
+            + "\n"
+            + "downgrade tile { code = \"AE5009\" reason = \"The tile stays as it is.\" }");
+    var args =
+        List.of("plan", "--assembly", "loft", "--snapshot", "bda553", "--registry", "0fd2c7");
+    var explicit = new ArrayList<>(List.of("--json"));
+    explicit.addAll(args);
+    var first = run(0, explicit);
+    explicit.addAll(1, List.of("--events", "1"));
+    assertEquals(first, run(0, explicit));
+    explicit.set(2, "2");
+    var second = run(0, explicit);
+    var original = finished(first).members();
+    var counted = finished(second).members();
+    assertFalse(original.containsKey("unchanged"));
+    assertEquals(new JsonInteger(1), counted.get("unchanged"));
+    assertEquals(original.get("review"), counted.get("review"));
+    assertEquals(original.get("plan_id"), counted.get("plan_id"));
+    var warnings = ((JsonArray) original.get("findings")).elements();
+    assertEquals(3, warnings.size(), first);
+    var remaining = ((JsonArray) counted.get("findings")).elements();
+    assertEquals(2, remaining.size(), second);
+    assertTrue(warnings.containsAll(remaining), first);
+    var warning = ((JsonObject) remaining.getFirst()).members();
+    assertEquals(new JsonString("AE5007"), warning.get("code"));
+    assertEquals(new JsonString("loft.step"), warning.get("name"));
+    assertEquals(new JsonString("nothing_written"), warning.get("cause"));
+    var stale = ((JsonObject) remaining.getLast()).members();
+    assertEquals(new JsonString("AE5470"), stale.get("code"));
+    assertEquals(new JsonString("not_raised"), stale.get("cause"));
+    var text = run(0, args);
+    assertTrue(text.contains("AE5470"), text);
+    assertTrue(text.contains("loft.step wrote nothing"), text);
+    assertFalse(text.contains("loft.tile wrote nothing"), text);
+    assertTrue(text.contains("unchanged: 1 element\nplanned: .ae-world/plans/"), text);
+  }
+
+  private static JsonObject finished(String output) {
+    var last = output.lines().toList().getLast();
+    var result = CanonicalJson.read(last.getBytes(StandardCharsets.UTF_8));
+    return (JsonObject) ((ReadResult.Accepted) result).value();
   }
 
   @Test

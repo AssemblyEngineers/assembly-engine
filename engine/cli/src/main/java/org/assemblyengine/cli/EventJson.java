@@ -42,9 +42,17 @@ final class EventJson {
   /// The event as a JSON value in this form. Only a finished plan differs between the forms.
   static JsonValue of(Event event, EventForm form) {
     var first = of(event);
-    if (form == EventForm.FIRST || !(event instanceof Event.Planned planned)) return first;
+    if (form == EventForm.FIRST) return first;
+    int unchanged =
+        switch (event) {
+          case Event.Planned planned -> planned.unchanged().size();
+          case Event.SharedPlan shared when !shared.report().refused() ->
+              shared.report().unchanged().size();
+          default -> -1;
+        };
+    if (unchanged < 0) return first;
     var members = new LinkedHashMap<>(((JsonObject) first).members());
-    members.put("unchanged", number(planned.unchanged().size()));
+    members.put("unchanged", number(unchanged));
     return new JsonObject(members);
   }
 

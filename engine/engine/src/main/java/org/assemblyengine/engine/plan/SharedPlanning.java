@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.SortedMap;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Planned;
@@ -33,7 +34,8 @@ final class SharedPlanning {
   sealed interface Response permits Preview, Published, Checked, Refused {}
 
   /// The prospective ID identifies the bytes under review. Only a published plan can be applied.
-  record Preview(String planId, List<Finding> findings, Review review) implements Response {}
+  record Preview(String planId, List<Finding> findings, Review review, Set<Finding> unchanged)
+      implements Response {}
 
   /// The published directory and the review of the comparison that produced it.
   record Published(Planned plan, Review review) implements Response {}
@@ -68,7 +70,8 @@ final class SharedPlanning {
       var comparison = planner.previewShared(snapshot, registry, stage);
       var files = comparison.files();
       var next = planCommand(comparison, stage);
-      return new Preview(files.planId(), files.findings(), review(comparison, next));
+      return new Preview(
+          files.planId(), files.findings(), review(comparison, next), comparison.local().unchanged());
     });
   }
 
