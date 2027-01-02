@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.registry;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -54,6 +55,39 @@ class TemplateLibraryTest {
     Files.write(installed, jar);
     Files.write(site.resolve("ae.lock"), lock);
     assertTemplateRefusal(ComponentRegistry.load(site));
+  }
+
+  @Test
+  void aSharedSegmentCannotHideTheLevelDuringRepair() throws IOException {
+    byte[] jar = archive("0.5.32", "tune.ae", DEFINITION);
+    byte[] before = pinWithSharedSegment(jar);
+    assertTemplateRefusal(add(jar));
+    assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
+    assertFalse(Files.exists(site.resolve(".ae/libraries")));
+  }
+
+  @Test
+  void aSharedSegmentStillAllowsRepairOfAnOrdinaryLibrary() throws IOException {
+    byte[] jar = archive("0.5.32", "tune.ae", "template tint {}");
+    pinWithSharedSegment(jar);
+    assertInstanceOf(Outcome.Done.class, add(jar));
+    assertTrue(Files.readString(site.resolve("ae.lock")).contains("sample.music"));
+    assertTrue(Files.exists(site.resolve(".ae/libraries")));
+  }
+
+  private byte[] pinWithSharedSegment(byte[] jar) throws IOException {
+    var fingerprint = Fingerprint.of(jar);
+    Path installed = site.resolve(Jar.path(fingerprint));
+    Files.createDirectories(installed.getParent());
+    Files.write(installed, jar);
+    byte[] lock =
+        """
+        {"components":{"sample.music":"%s","other.music":"%s"},"libraries":{}}
+        """
+            .formatted(fingerprint.text(), Fingerprint.of(new byte[0]).text())
+            .getBytes(UTF_8);
+    Files.write(site.resolve("ae.lock"), lock);
+    return lock;
   }
 
   @Test
