@@ -259,6 +259,28 @@
     },
     "example": "structure_type arch {\n  guides = [{ name = deck rise = 0 }]\n  braces = [{ from = rib to = deck }]\n}\n"
   },
+  "AE2530": {
+    "name": "bind.element_reference",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["unknown_element", "wrong_kind"],
+    "message": "The element reference {name} cannot be used: {cause}.",
+    "remedy": "Choose an existing element of an accepted kind.",
+    "explanation": "The field requires an existing element. unknown_element means the assembly has no element of that name. wrong_kind means its kind is outside the field's accepted list. Each written reference is checked separately. For a default of the wrong kind the finding points to the enclosing element.",
+    "example": "song dawn { source = peal }"
+  },
+  "AE2540": {
+    "name": "bind.open_name",
+    "owner": "kernel",
+    "severity": "warning",
+    "downgradable": false,
+    "causes": ["undefined_name"],
+    "message": "Nothing in the scope defines {name}.",
+    "remedy": "Check the spelling against the names defined in this scope.",
+    "explanation": "The field requests a warning when an open name has no matching definition in the assembly or its effective kits. The extension may intentionally accept a word with no match.",
+    "example": "song dawn { from = bright }"
+  },
   "AE2600": {
     "name": "bind.kit_entry",
     "owner": "kernel",

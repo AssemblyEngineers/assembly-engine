@@ -170,7 +170,8 @@ public final class Explainer {
       case KIT_ENTRY, KIT_BLOCK, KIT_NAME, KIT_SECTION, KIT_PART, KIT_SURFACE -> {}
       case CONFLICT -> conflict(draft);
       case OVERLAPPING_PROTECTIONS, TAKEN_FROM_SOLVED -> {}
-      case VIEW_OUTSIDE_BOUNDS, LOCAL_NAME -> {}
+      case LOCAL_NAME, ELEMENT_REFERENCE, OPEN_NAME -> FieldAdvice.name(this, draft, at);
+      case VIEW_OUTSIDE_BOUNDS -> {}
       case PHYSICAL_COMPONENT, PHYSICAL_FLOATING_BUILD -> {}
       case PHYSICAL_FALLING, PHYSICAL_LEAF, ORIGINAL_GRAVITY_ORDER -> {}
       case PHYSICAL_SEAM, PHYSICAL_SUPPORT, PHYSICAL_MISSING_SEAM -> {}
@@ -312,13 +313,13 @@ public final class Explainer {
   /// @param fields the fields the author can write here, in declaration order
   /// @param row the block that supplies this record, when it uses the nested spelling
   record RecordContext(
-      String member, List<EditorResult.Field> fields, Optional<NestedQueries.Row> row) {
+      String member, List<EditorResult.Field> fields, Optional<NestedQueries.Row> row, String phrase) {
     /// What the finding is about, inside a sentence.
     String owner(Block block) {
       if (row.isPresent()) {
         return "the block " + label(row.orElseThrow().block()) + " of " + label(block);
       }
-      return "a record of `" + member + "` of " + label(block);
+      return phrase + " of " + label(block);
     }
 
     /// What the finding is about, as the subject that starts a sentence.
@@ -356,8 +357,11 @@ public final class Explainer {
         queries.recordFields(at.path(), at.block().orElseThrow()).get(member.name().spelling());
     if (fields == null || at.offset() < member.name().end()) return Optional.empty();
 
+    String name = member.name().spelling();
+    var singular = queries.presentation(at.path(), block).flatMap(p -> p.member(name).text("singular"));
     return opening(at, member).shape().equals(around)
-        ? Optional.of(new RecordContext(member.name().spelling(), fields, Optional.empty()))
+        ? Optional.of(new RecordContext(name, fields, Optional.empty(),
+            org.assemblyengine.engine.language.FieldNames.row(name, singular)))
         : Optional.empty();
   }
 
@@ -377,7 +381,7 @@ public final class Explainer {
         row.fields(kind(at.path(), block).orElseThrow()).stream()
             .filter(field -> !row.inferred(field.name()))
             .toList();
-    return Optional.of(new RecordContext(row.word().member().text(), fields, at.row()));
+    return Optional.of(new RecordContext(row.word().member().text(), fields, at.row(), ""));
   }
 
   /// The nearest open delimiter identifies the particular record, even among identical siblings.

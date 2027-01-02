@@ -361,10 +361,29 @@ public record EditorResult(
       List<Group> groups,
       BlockStates blockStates,
       Map<String, String> libraryIds,
-      Optional<Aspects> aspects) {
+      Optional<Aspects> aspects,
+      Map<String, List<String>> kitNames) {
+    /// Registration metadata before the effective kits are read.
+    public Metadata(
+        List<Kind> kinds,
+        Map<String, List<String>> libraries,
+        List<String> blockIds,
+        List<Group> groups,
+        BlockStates blockStates,
+        Map<String, String> libraryIds,
+        Optional<Aspects> aspects) {
+      this(kinds, libraries, blockIds, groups, blockStates, libraryIds, aspects, Map.of());
+    }
+
+    /// Names contributed by the successfully parsed kits of this assembly.
+    public Metadata withKitNames(Map<String, List<String>> names) {
+      return new Metadata(kinds, libraries, blockIds, groups, blockStates, libraryIds, aspects, names);
+    }
+
     /// Copies the captured metadata, including each library's uses.
     public Metadata {
       Objects.requireNonNull(aspects, "aspects");
+      kitNames = Map.copyOf(copyLists(kitNames));
       libraryIds = Map.copyOf(libraryIds);
       Objects.requireNonNull(blockStates, "blockStates");
       kinds = List.copyOf(kinds);
@@ -565,7 +584,8 @@ public record EditorResult(
       Set<String> kits,
       Optional<PeerPlace> peerPlace,
       Optional<ReferenceDeclaration> referencePlace,
-      List<NestedBlock> nestedBlocks) {
+      List<NestedBlock> nestedBlocks,
+      Map<String, NameRule> rules) {
     /// Copies the parts, keeping the members in declaration order.
     public Kind {
       members = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(members));
@@ -581,6 +601,7 @@ public record EditorResult(
       names = Map.copyOf(names);
       kits = Set.copyOf(kits);
       nestedBlocks = List.copyOf(nestedBlocks);
+      rules = Map.copyOf(rules);
       if (peerPlace.isPresent() && referencePlace.isPresent()) {
         throw new IllegalArgumentException("a kind has only one place");
       }
@@ -588,6 +609,30 @@ public record EditorResult(
           && !PeerPlaceShape.fits(peerPlace.orElseThrow(), members, optional)) {
         throw new IllegalArgumentException("peer place does not match the kind");
       }
+    }
+
+    /// A kind without additional name requirements.
+    public Kind(
+        String component,
+        String name,
+        Map<String, String> members,
+        List<Feature> features,
+        List<KindRead> reads,
+        Optional<KindDocs> docs,
+        Set<String> optional,
+        Map<String, List<String>> choices,
+        Map<String, List<Field>> fields,
+        Optional<Set<String>> solved,
+        Map<String, List<String>> peerAreas,
+        Presentation presentation,
+        Map<String, LocalNames> names,
+        Set<String> kits,
+        Optional<PeerPlace> peerPlace,
+        Optional<ReferenceDeclaration> referencePlace,
+        List<NestedBlock> nestedBlocks) {
+      this(
+          component, name, members, features, reads, docs, optional, choices, fields, solved,
+          peerAreas, presentation, names, kits, peerPlace, referencePlace, nestedBlocks, Map.of());
     }
 
     /// A kind without alternate record spellings.
@@ -997,11 +1042,18 @@ public record EditorResult(
       String type,
       boolean optional,
       List<String> choices,
-      Optional<LocalNames> names) {
+      Optional<LocalNames> names,
+      NameRule rule) {
     /// Copies the choices.
     public Field {
       choices = List.copyOf(choices);
       Objects.requireNonNull(names, "names");
+    }
+
+    /// A field without an additional name requirement.
+    public Field(
+        String name, String type, boolean optional, List<String> choices, Optional<LocalNames> names) {
+      this(name, type, optional, choices, names, NameRule.NONE);
     }
 
     /// A field that holds no local name.
@@ -1015,13 +1067,22 @@ public record EditorResult(
     }
   }
 
+  /// An absent kind list leaves existence optional. An empty list requires any existing element.
+  public record NameRule(Optional<List<String>> kinds, boolean warn) {
+    public static final NameRule NONE = new NameRule(Optional.empty(), false);
+
+    public NameRule {
+      kinds = kinds.map(List::copyOf);
+    }
+  }
+
   /// What an element does with the name a member or a field of type `NAME` holds.
   public enum NameUse {
     /// The value defines the name in its scope.
     DEFINES,
     /// The value refers to a name the same element defines in the scope.
     REFERS,
-    /// The value is in the scope and nothing looks it up.
+    /// The value can match definitions in other elements and their kits.
     OPEN
   }
 

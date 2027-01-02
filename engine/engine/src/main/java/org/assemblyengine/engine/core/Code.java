@@ -44,6 +44,8 @@ public enum Code {
   CHOICE("AE2500", "The value of {member} is not one of its choices: {cause}."),
   SETTINGS_BLOCK("AE2510", "The settings block {name} cannot be used: {cause}."),
   LOCAL_NAME("AE2520", "The name {name} cannot be used in this element: {cause}."),
+  ELEMENT_REFERENCE("AE2530", "The element reference {name} cannot be used: {cause}."),
+  OPEN_NAME("AE2540", "Nothing in the scope defines {name}."),
   KIT_ENTRY("AE2600", "The kit entry {name} cannot be used: {cause}."),
   KIT_BLOCK("AE2601", "The block {name} cannot be used in a kit: {cause}."),
   KIT_NAME("AE2602", "The kit does not declare {name}: {cause}."),
@@ -208,7 +210,8 @@ public enum Code {
 
   /// Whether the catalog gives the code the severity `warning`, which never blocks a plan.
   public boolean warning() {
-    return this == RENDER_VIEW
+    return this == OPEN_NAME
+        || this == RENDER_VIEW
         || this == PLAN_DOWNGRADE
         || this == PLAN_UNCHANGED
         || this == PLAN_FILL_SKIPPED

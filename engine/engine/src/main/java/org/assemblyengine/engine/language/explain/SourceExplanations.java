@@ -674,7 +674,7 @@ final class SourceExplanations {
     Optional<Explainer.RecordContext> record =
         kind == Cause.MISSING ? explainer.recordAtBrace(at) : explainer.recordAtField(at);
     if (record.isPresent()) {
-      recordField(draft, block, record.orElseThrow(), name, kind);
+      recordField(draft, at, block, record.orElseThrow(), name, kind);
       return;
     }
 
@@ -704,7 +704,14 @@ final class SourceExplanations {
     Map<String, EditorResult.LocalNames> names =
         explainer.kind(at.path(), block).map(EditorResult.Kind::names).orElse(Map.of());
     if (kind == Cause.UNKNOWN) {
-      unknownMember(draft, at, owner, name, declared, names);
+      var available = new LinkedHashMap<>(declared);
+      if (!inBox) {
+        block.members().forEach(member -> available.remove(member.name().spelling()));
+        explainer.kind(at.path(), block).ifPresent(found ->
+            NestedQueries.rows(found, block).forEach(row -> available.remove(row.word().member().text())));
+      }
+      unknownMember(draft, at, owner, name, available, names,
+          explainer.queries().choices(at.path(), block));
     } else if (inBox) {
       boxCorner(explainer, draft, at, block, owner, name, kind);
     } else if (kind == Cause.MISSING) {
@@ -822,7 +829,7 @@ final class SourceExplanations {
   /// A field of a record in a list that is unknown, missing or repeated. The record is the one the
   /// finding is placed in, and its fields are the ones its member declares.
   private static void recordField(
-      Draft draft, Block block, Explainer.RecordContext record, String name, Cause cause) {
+      Draft draft, Located at, Block block, Explainer.RecordContext record, String name, Cause cause) {
     var declared = new LinkedHashMap<String, String>();
     record.fields().forEach(field -> declared.put(field.name(), field.type()));
     String owner = record.subject(block);
@@ -837,6 +844,24 @@ final class SourceExplanations {
         .fact("declared_fields", describe(declared));
 
     if (cause == Cause.UNKNOWN) {
+      if (at.member().isPresent()) {
+        var member = at.member().orElseThrow();
+        if (record.row().isPresent()) {
+          record.row().orElseThrow().block().members()
+              .forEach(field -> declared.remove(field.name().spelling()));
+        } else {
+          var before = member.value().stream().filter(token -> token.start() < at.offset()).toList();
+          int start = EditorQueries.openRecord(before);
+          if (start >= 0) EditorQueries.assignedFields(member.value(), start).forEach(declared::remove);
+        }
+        var nearest = Near.single(name, declared.keySet());
+        if (nearest.isPresent()) {
+          String field = nearest.orElseThrow();
+          draft.summary(owner + " has no field `" + name + "`. Did you mean `" + field + "`?")
+              .step("Write `" + field + "`.");
+          return;
+        }
+      }
       draft
           .summary(
               owner + " has no field `" + name + "`; it takes only " + describe(declared) + ".")
@@ -893,7 +918,8 @@ final class SourceExplanations {
       String owner,
       String name,
       Map<String, String> declared,
-      Map<String, EditorResult.LocalNames> names) {
+      Map<String, EditorResult.LocalNames> names,
+      Map<String, List<String>> choices) {
     Optional<String> near = Near.single(name, declared.keySet());
     String takes = declared.isEmpty() ? "no members" : "only " + describe(declared);
     draft.summary(owner + " has no member `" + name + "`; it takes " + takes + ".");
@@ -903,6 +929,16 @@ final class SourceExplanations {
     if (near.isPresent() && at.token().isPresent()) {
       Token token = at.token().orElseThrow();
       String fixed = near.orElseThrow();
+      var words = choices.getOrDefault(fixed, List.of());
+      if (!words.isEmpty() && at.member().isPresent()) {
+        var value = at.member().orElseThrow().value();
+        String written = value.isEmpty() ? "" : value.getFirst().spelling();
+        if (!words.contains(written)) {
+          draft.summary(owner + " has no member `" + name + "`. Did you mean `" + fixed + "`?")
+              .step("Write `" + fixed + "` and choose " + FieldAdvice.values(written, words) + ".");
+          return;
+        }
+      }
       draft
           .summary(
               owner

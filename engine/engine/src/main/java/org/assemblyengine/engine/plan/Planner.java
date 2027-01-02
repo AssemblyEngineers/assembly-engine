@@ -980,6 +980,10 @@ public final class Planner {
             compiling.stored().registry(),
             declarationsOf(compiling.components().families()),
             layout);
+    if (editor && !kits.kits().isEmpty()) {
+      metadata = metadata.withKitNames(
+          org.assemblyengine.engine.language.FieldNames.kitNames(kits.kits().values()));
+    }
     return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);
   }
 
@@ -1042,12 +1046,28 @@ public final class Planner {
     Optional<LazyDesign> design =
         editor ? built.lowered().map(_ -> retainDesign(built.design())) : Optional.empty();
     return new SiteCompilation(
-        built.outcome(),
+        withWarnings(built.outcome(), source, editor),
         built.solved(),
         Optional.of(compiled),
         built.lowered(),
         editorCells,
         design);
+  }
+
+  /// An open name can be judged only after every effective kit has been read. Its warning
+  /// belongs to the command's diagnostics, outside the placement and downgrade checks.
+  private static Outcome<CompiledPlan> withWarnings(
+      Outcome<CompiledPlan> outcome, InspectedSources source, boolean editor) {
+    var warnings = org.assemblyengine.engine.language.FieldNames.warnings(
+        source.inspection().open(), source.kits().values());
+    if (warnings.isEmpty()) return outcome;
+    if (outcome instanceof Outcome.Done<CompiledPlan> done) {
+      return new Outcome.Done<>(done.value().withWarnings(warnings));
+    }
+    if (!editor) return outcome;
+    var findings = new ArrayList<>(((Outcome.Refused<CompiledPlan>) outcome).findings());
+    findings.addAll(warnings);
+    return new Outcome.Refused<>(SiteCheck.ordered(findings));
   }
 
   /// Qualify before checkpointing, so replacement compilers see the same ownership and conflicts.

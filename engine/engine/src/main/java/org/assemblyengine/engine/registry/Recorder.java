@@ -856,6 +856,19 @@ final class Recorder implements Registry {
     }
   }
 
+  /// Check record fields too, since a component may opt in only inside a row.
+  boolean usesFieldNames() {
+    return accepted.values().stream()
+        .flatMap(kind -> kind.members().stream())
+        .anyMatch(Recorder::usesFieldNames);
+  }
+
+  private static boolean usesFieldNames(Member member) {
+    return member.elementKinds().isPresent()
+        || member.warnOnUnmatchedName()
+        || member.fields().stream().anyMatch(Recorder::usesFieldNames);
+  }
+
   /// The element kinds this component registered and the registry accepted, each once, by name.
   SortedMap<String, Kind> accepted() {
     return Collections.unmodifiableSortedMap(accepted);

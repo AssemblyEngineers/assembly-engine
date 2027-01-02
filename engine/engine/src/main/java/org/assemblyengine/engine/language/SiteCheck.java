@@ -71,13 +71,25 @@ public final class SiteCheck {
       Optional<Site> boundSite,
       Optional<List<BoundElement>> elements,
       List<EditorResult.Setting> settings,
-      Optional<List<String>> uses) {
+      Optional<List<String>> uses,
+      List<FieldNames.Open> open) {
+    /// An inspection before the assembly's kits have been checked.
+    public Inspection(
+        List<Finding> findings,
+        Optional<Site> boundSite,
+        Optional<List<BoundElement>> elements,
+        List<EditorResult.Setting> settings,
+        Optional<List<String>> uses) {
+      this(findings, boundSite, elements, settings, uses, List.of());
+    }
+
     /// Keeps the bound model separate from findings that prevent lowering.
     public Inspection {
       findings = List.copyOf(findings);
       elements = elements.map(List::copyOf);
       settings = List.copyOf(settings);
       uses = uses.map(List::copyOf);
+      open = List.copyOf(open);
     }
 
     /// Only a site that passed form checks can proceed to lowering.
@@ -226,7 +238,8 @@ public final class SiteCheck {
         Optional.of(Sites.of(bound)),
         Optional.of(elements),
         settings,
-        Optional.of(bound.uses()));
+        Optional.of(bound.uses()),
+        bound.open());
   }
 
   /// The element blocks in source order, retaining the ranges of the exact parsed bytes.

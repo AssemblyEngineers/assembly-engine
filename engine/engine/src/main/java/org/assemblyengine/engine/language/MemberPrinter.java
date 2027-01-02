@@ -286,7 +286,8 @@ public final class MemberPrinter {
                     Kinds.Type.valueOf(field.type()),
                     field.optional(),
                     field.choices(),
-                    field.names().map(MemberPrinter::localNames)))
+                    field.names().map(MemberPrinter::localNames),
+                    field.rule()))
             .toList();
     return new Kinds.Declared(
         Kinds.Type.valueOf(declaration.type()),
@@ -295,7 +296,9 @@ public final class MemberPrinter {
         fields,
         false,
         declaration.names().map(MemberPrinter::localNames),
-        false);
+        false,
+        Optional.empty(),
+        declaration.rule());
   }
 
   /// Use the same scope and direction when checking references in the original and edited rows.

@@ -213,19 +213,20 @@ final class ValueExplanations {
                     .choices(at.path(), at.block().orElseThrow())
                     .getOrDefault(value.name(), List.of()));
     if (words.isEmpty()) return;
-    String listed = String.join(", ", words.stream().map(word -> "`" + word + "`").toList());
+    String written = at.token().orElseThrow().spelling();
+    String listed = FieldAdvice.values(written, words);
     draft
         .summary(
             "`"
                 + value.name()
                 + "` of "
                 + value.owner()
-                + " takes one of "
+                + " takes "
                 + listed
                 + ", but it holds "
                 + value.actual()
                 + ".")
-        .step("Write `" + value.name() + " = ` and one of those words.");
+        .step(FieldAdvice.step(written, words, "Choose a word from the field's choices."));
   }
 
   /// The member types that take a string, where a word is the wrong spelling and quotes are the
