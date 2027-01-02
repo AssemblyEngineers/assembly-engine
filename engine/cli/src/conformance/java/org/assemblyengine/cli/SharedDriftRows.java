@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.function.BiConsumer;
 import org.assemblyengine.engine.apply.ScriptedMod;
@@ -40,13 +41,16 @@ record SharedDriftRows(
   }
 
   void sharedCell() throws IOException {
-    // Activation kept only bay's visible owner. Refresh its claims before loft overlaps it.
-    apply("bay", 0);
     placeLoftStone(0);
+    Files.writeString(
+        site.root().resolve("world.ae"), "\nyields loft { to = [bay] }\n", StandardOpenOption.APPEND);
+    // Refresh the visible owner before applying loft's hidden claim at the same cell.
+    apply("bay", 0);
     apply("loft", 0);
     String air = site.laterSnapshot(List.of());
     var before = run(0, "index diff --snapshot " + air);
-    assertTrue(before.out().contains("contributors bay.base, loft.floor"), before::printed);
+    assertTrue(
+        before.out().contains("assembly bay, contributors bay.base, loft.floor"), before::printed);
     var refused = run(1, "index accept-drift --assembly loft --snapshot " + air);
     assertTrue(refused.out().contains("AE4410"), refused::printed);
     assertTrue(refused.out().contains("bay.base, loft.floor"), refused::printed);
