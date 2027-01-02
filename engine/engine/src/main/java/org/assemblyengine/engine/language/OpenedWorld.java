@@ -32,6 +32,9 @@ public final class OpenedWorld extends WorldView {
           + "<name> is a name you choose for the design.";
 
   public static final String READ_ONLY =
+      "This world uses shared claims. Some commands are unavailable.";
+
+  private static final String UNSUPPORTED_SHARED =
       "This command doesn't work yet in a world with several assemblies. "
           + "Run ae world inspect to see the assemblies.";
 
@@ -347,7 +350,7 @@ public final class OpenedWorld extends WorldView {
   private static OpenedWorld writable(List<OpenedWorld> views) throws Invalid {
     var view = views.getFirst();
     if (view.features().contains(WorldFormat.SHARED_CLAIMS)) {
-      throw new Invalid(FORMAT, READ_ONLY);
+      throw new Invalid(FORMAT, UNSUPPORTED_SHARED);
     }
     return view;
   }

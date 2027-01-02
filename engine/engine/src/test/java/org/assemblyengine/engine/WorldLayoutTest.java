@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonArray;
+import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.ReadResult;
@@ -361,7 +362,10 @@ class WorldLayoutTest {
     assertEquals(features, fields.get("features"));
     assertEquals(features, engine.get("features"));
     assertEquals(new JsonArray(List.of()), engine.get("write"));
-    assertEquals(new JsonString(OpenedWorld.READ_ONLY), fields.get("reason"));
+    assertEquals(
+        new JsonString("This world uses shared claims. Some commands are unavailable."),
+        fields.get("reason"));
+    assertEquals(JsonNull.NULL, fields.get("settlement"));
     var assemblies = ((JsonArray) fields.get("assemblies")).elements();
     assertEquals(2, assemblies.size());
     assertEquals(
