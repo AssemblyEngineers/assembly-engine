@@ -162,6 +162,7 @@ final class StopPlaces {
     return new Place.Position(path, at.line(), at.column());
   }
 
+  /// Send the written range with both endpoints in the worker's position convention.
   private static Map<String, JsonValue> range(SourceRange range) {
     var fields = new LinkedHashMap<String, JsonValue>();
     fields.put("path", new JsonString(range.start().path()));
@@ -196,17 +197,18 @@ final class StopPlaces {
       var link = ((JsonObject) value).members();
       int index = number(Objects.requireNonNull(link.get("index")));
       var stop = (JsonObject) stops.get(index);
-      places.add(related(context, link, stop.members().get("reason")));
+      places.add(related(context, link, Objects.requireNonNull(stop.members().get("reason"))));
       if (link.get("related") instanceof JsonArray related) {
         for (var mark : related.elements()) {
           var fields = ((JsonObject) mark).members();
-          places.add(related(context, fields, fields.get("message")));
+          places.add(related(context, fields, Objects.requireNonNull(fields.get("message"))));
         }
       }
     }
     return Optional.of(new Captured(context, List.copyOf(places)));
   }
 
+  /// Recover offsets against the same source bytes that supplied the worker's positions.
   private static Explanation.Related related(
       FindingContext context, Map<String, JsonValue> fields, JsonValue message) {
     String path = ((JsonString) Objects.requireNonNull(fields.get("path"))).value();
@@ -215,7 +217,7 @@ final class StopPlaces {
             path,
             offset(context, path, Objects.requireNonNull(fields.get("start"))),
             offset(context, path, Objects.requireNonNull(fields.get("end"))));
-    return new Explanation.Related(range, ((JsonString) Objects.requireNonNull(message)).value());
+    return new Explanation.Related(range, ((JsonString) message).value());
   }
 
   private static int offset(FindingContext context, String path, JsonValue value) {
