@@ -1,8 +1,11 @@
 package org.assemblyengine.engine.plan;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.index.IndexReader;
@@ -10,9 +13,12 @@ import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.ElementWrites;
+import org.assemblyengine.engine.plan.cells.ClaimCoverage;
 import org.assemblyengine.engine.reader.Reading;
+import org.assemblyengine.engine.receipt.ReceiptIdentity;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
+import org.assemblyengine.extension.api.space.Position;
 import org.jspecify.annotations.Nullable;
 
 /// The receipts and the ownership index of one compile. A saved solve may have to ask them before
@@ -21,6 +27,7 @@ final class StoreReads implements ElementWrites.Reads {
   private final Path site;
   private final @Nullable WorldView layout;
   private final IndexMode mode;
+  private final ClaimCoverage.@Nullable Planning planning;
   private @Nullable Outcome<List<StoredReceipt>> checked;
   private @Nullable Part judged;
   private @Nullable IndexView whole;
@@ -38,6 +45,7 @@ final class StoreReads implements ElementWrites.Reads {
     this.site = site;
     layout = null;
     mode = IndexMode.SCOPED;
+    planning = null;
   }
 
   StoreReads(WorldView layout) {
@@ -46,9 +54,19 @@ final class StoreReads implements ElementWrites.Reads {
 
   /// A shared comparison needs the entire index even when a solver asks for one dimension.
   StoreReads(WorldView layout, IndexMode mode) {
+    this(layout, mode, null);
+  }
+
+  StoreReads(WorldView layout, ClaimCoverage.Planning planning) {
+    this(layout, IndexMode.WHOLE, planning);
+    whole = planning.index();
+  }
+
+  private StoreReads(WorldView layout, IndexMode mode, ClaimCoverage.@Nullable Planning planning) {
     this.site = layout.root();
     this.layout = layout;
     this.mode = mode;
+    this.planning = planning;
   }
 
   /// The final ownership checks require fresh receipts and index records.
@@ -62,10 +80,36 @@ final class StoreReads implements ElementWrites.Reads {
   Outcome<List<StoredReceipt>> checked() throws EngineIoException {
     var read = checked;
     if (read == null) {
-      read = (layout == null ? new ReceiptStore(site) : new ReceiptStore(layout)).checked();
+      read = planning == null
+          ? (layout == null ? new ReceiptStore(site) : new ReceiptStore(layout)).checked()
+          : fullHistory(planning);
       checked = read;
     }
     return read;
+  }
+
+  /// A saved solve can ask by name or history prefix. Keep its checked exception through the
+  /// ownership callback so the planner reports a damaged file even if the solve returns stale.
+  private static Outcome<List<StoredReceipt>> fullHistory(ClaimCoverage.Planning planning) {
+    try {
+      return new Outcome.Done<>(planning.full());
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
+  }
+
+  /// Placement only needs the cells it checks and the acting assembly's earlier live positions.
+  Outcome<List<StoredReceipt>> forPlacement(Set<Position> cells) throws EngineIoException {
+    if (planning == null) return checked();
+    try {
+      return new Outcome.Done<>(planning.placement(cells));
+    } catch (IOException failure) {
+      throw new UncheckedIOException(failure);
+    }
+  }
+
+  List<? extends ReceiptIdentity> sequence(List<StoredReceipt> receipts) {
+    return planning == null ? receipts : planning.sequence();
   }
 
   @Override

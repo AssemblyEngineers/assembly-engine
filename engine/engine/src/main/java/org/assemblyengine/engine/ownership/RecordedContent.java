@@ -24,6 +24,8 @@ import org.assemblyengine.engine.ownership.OwnershipHistory.Written;
 import org.assemblyengine.engine.plan.compose.PlanCell.Air;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
+import org.assemblyengine.engine.receipt.ReceiptIdentity;
+import org.assemblyengine.engine.receipt.ReceiptMetadata;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.sync.protocol.Cell;
@@ -132,7 +134,7 @@ public final class RecordedContent {
       SnapshotTiles snapshot,
       List<IndexRecord> records)
       throws EngineIoException {
-    return gone(new ReceiptStore(site), receipts, view, snapshot, records);
+    return gone(new ReceiptStore(site), receipts, receipts, view, snapshot, records);
   }
 
   /// Checks drift against the world history that established these records.
@@ -143,13 +145,27 @@ public final class RecordedContent {
       SnapshotTiles snapshot,
       List<IndexRecord> records)
       throws EngineIoException {
-    return gone(new ReceiptStore(layout), receipts, view, snapshot, records);
+    return gone(layout, receipts, receipts, view, snapshot, records);
+  }
+
+  /// A shared plan needs checked bodies for the records it judges, but any indexed inverse can
+  /// invalidate the snapshot. Use the complete checked sequence for that question.
+  public static Set<IndexRecord> gone(
+      WorldView layout,
+      List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> sequence,
+      IndexView view,
+      SnapshotTiles snapshot,
+      List<IndexRecord> records)
+      throws EngineIoException {
+    return gone(new ReceiptStore(layout), receipts, sequence, view, snapshot, records);
   }
 
   /// A later rollback can invalidate the snapshot even after its ownership records disappear.
   private static Set<IndexRecord> gone(
       ReceiptStore store,
       List<StoredReceipt> receipts,
+      List<? extends ReceiptIdentity> sequence,
       IndexView view,
       SnapshotTiles snapshot,
       List<IndexRecord> records)
@@ -165,7 +181,7 @@ public final class RecordedContent {
     // A rollback takes its records out of the index, so no record says that it may have changed
     // the cells after the snapshot.
     boolean rolledBackSince =
-        receipts.stream()
+        sequence.stream()
             .anyMatch(receipt ->
                 receipt.kind() instanceof StoredReceipt.Kind.Rollback
                     && receipt.indexAfter().isPresent()
@@ -199,8 +215,9 @@ public final class RecordedContent {
   /// transaction reached `done`. The reader accepts a receipt with `index` only when it is `done`,
   /// or `rolled_back` after it was. An index-only receipt sent no transaction, so it never finished
   /// at a tick a snapshot could precede.
-  public static boolean finishedBy(StoredReceipt receipt, long snapshotTick) {
-    if (receipt.indexOnly()) {
+  public static boolean finishedBy(ReceiptIdentity receipt, long snapshotTick) {
+    if (receipt instanceof StoredReceipt stored && stored.indexOnly()
+        || receipt instanceof ReceiptMetadata metadata && metadata.request().isEmpty()) {
       return false;
     }
 

@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -156,6 +157,7 @@ public final class Planner {
   private final ComponentRegistry.Session editorComponents;
   private final SnapshotCache editorSnapshots;
   private Map<String, byte[]> proposed = Map.of();
+  private boolean fullHistory;
 
   /// A planner for the site directory, run by the engine build `engineBuild`
   /// ([EngineBuild#current]).
@@ -558,12 +560,21 @@ public final class Planner {
     return (views, acting) -> {
       var planner =
           new Planner(acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
+      planner.fullHistory = fullHistory;
       var comparison =
           HistoryReads.planning(
               acting,
               () -> planner.compileShared(views, acting, snapshot, registry, stage, publication));
       return work.finish(comparison);
     };
+  }
+
+  /// Compare selection and full replay against the same shared inputs in tests.
+  Planner fullHistoryForTest() {
+    var planner =
+        new Planner(Objects.requireNonNull(layout), engineBuild, editorComponents, editorSnapshots);
+    planner.fullHistory = true;
+    return planner;
   }
 
   /// Recheck the directory before trusting its sibling. Only the checked rows select candidates.
@@ -796,7 +807,8 @@ public final class Planner {
       OptionalInt stage,
       PublicationRead publication)
       throws IOException {
-    requireSettled(views);
+    var history = ClaimCoverage.planning(acting);
+    if (fullHistory) history.full();
     var published = publication.read(new SharedPublication(acting, FileDurability.SYSTEM));
     var inputs = StoredInputs.load(new SnapshotStore(acting), snapshot, registry);
     if (inputs instanceof Outcome.Refused<StoredInputs.Loaded> refused)
@@ -810,7 +822,7 @@ public final class Planner {
       var binding =
           solvedBinding(
               source.inspection(), source.metadata(), compiled, compiling.components(), acting);
-      var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+      var reads = new StoreReads(acting, history);
       var prepared =
           prepareCells(compiling, compiled, source.data(), source.kits(), binding, reads);
       var families = declarationsOf(compiling.components().families());
@@ -823,17 +835,12 @@ public final class Planner {
                   prepared.declared().rules().settings())
               .requireFresh(acting)
               .captured(capture.inputs());
-      var history = checkedHistory(acting, reads);
-      var index = checkedIndex(acting, reads, history);
       var candidates = new TreeMap<String, ProtectionShare>(CodePointOrder.INSTANCE);
       candidates.put(acting.assembly(), ProtectionShare.from(acting.assembly(), compiled));
       var projection =
-          ClaimCoverage.project(
+          history.project(
               views,
-              acting,
               design,
-              index,
-              history,
               view -> {
                 var candidate =
                     new Planner(
@@ -844,7 +851,7 @@ public final class Planner {
                     ProtectionShare.from(view.assembly(), candidate.input().site()));
                 return candidate;
               });
-      var claims = ClaimPlan.compare(projection, design, index);
+      var claims = ClaimPlan.compare(projection, design, history.index());
       var writes =
           claims.cells().stream()
               .filter(WriteCell.class::isInstance)
@@ -873,6 +880,8 @@ public final class Planner {
           claims,
           units,
           published.unplannedCandidates(candidates.keySet()));
+    } catch (UncheckedIOException failure) {
+      throw failure.getCause();
     }
   }
 
@@ -2416,7 +2425,7 @@ public final class Planner {
     compiled.extensions().forEach(extension -> names.add(elementIdentity(extension.name())));
     var scope = new IndexReader.PlanScope(chunks.values(), compiled.dimension(), names);
 
-    return switch (reads.checked()) {
+    return switch (reads.forPlacement(cells)) {
       case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
       case Outcome.Done<List<StoredReceipt>> read ->
           switch (reads.forPlan(read.value(), scope)) {
@@ -2460,6 +2469,7 @@ public final class Planner {
                           layout,
                           components.takeOuts(),
                           read.value(),
+                          reads.sequence(read.value()),
                           index.value(),
                           snapshot,
                           names,

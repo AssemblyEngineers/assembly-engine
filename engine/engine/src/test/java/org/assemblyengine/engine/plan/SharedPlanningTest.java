@@ -5297,6 +5297,57 @@ class SharedPlanningTest {
     compareHistorySelection(Set.of(cyan), true);
   }
 
+  /// A rollback can affect the snapshot boundary without reaching the comparison's positions.
+  @Test
+  void leavesADisconnectedApplyAndInverseUnread() throws IOException {
+    var amberSnapshot = snapshot;
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      applyFar(mod);
+      var target = receipts().getFirst();
+      mod.on("GET /v1/info", serverInfo())
+          .on(
+              "POST /v1/transactions",
+              writeResult(target.planId() + ":" + ReceiptStore.idOf(2), 202, new Progress.Done(4)));
+      assertInstanceOf(RollbackOutcome.RolledBack.class, reverse(acting, FileDurability.SYSTEM));
+    }
+    selectAssembly("amber");
+    snapshot = amberSnapshot;
+    compareHistorySelection(Set.of(), false);
+  }
+
+  /// The narrowed assembly still has a hidden contribution outside its new bounds.
+  @Test
+  void selectsAHiddenReleaseWithoutItsFormerNeighborsHeader() throws IOException {
+    String visible;
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      visible = applyFar(mod);
+    }
+    header("blue", 256, 0);
+    dab("blue", 256, 1, "dirt");
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [far] }");
+    selectAssembly("blue");
+    var captured =
+        new Snapshot(
+            acting.dimension(), 0, 0, 16, new Snapshot.Area(16, 0, 1, 1), List.of(capturedDab(16)));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
+    var hidden = applyOffline();
+    Files.delete(root.resolve("far/assembly.ae"));
+    Files.delete(root.resolve("far/dabs.ae"));
+    Files.delete(root.resolve("far"));
+    write("world.ae", "world hall { format = 2 language = 1 }");
+    header("blue", 0, 0);
+    Files.delete(root.resolve("blue/dabs.ae"));
+    selectAssembly("blue");
+    var selected = Set.of(visible, hidden.id());
+    var deletion = selectedReads(selected, this::plan);
+    assertEquals(List.of(new Position(256, 1, 1)), deletion.coverage().footprint());
+    assertEquals(List.of("blue.b"), deletion.claims().releases());
+    assertTrue(deletion.units().isEmpty());
+    compareHistorySelection(selected, true);
+  }
+
   /// Keep the damaged file present with its original size and modification time.
   private static void damageByte(Path file) throws IOException {
     var modified = Files.getLastModifiedTime(file);
