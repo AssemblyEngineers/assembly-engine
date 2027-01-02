@@ -276,7 +276,7 @@ public final class Engine {
   private Planner planner() throws EngineIoException {
     return layout == null
         ? new Planner(site, EngineBuild.current(), editorComponents, editorSnapshots)
-        : new Planner(layout, EngineBuild.current(), editorComponents, editorSnapshots);
+        : new Planner(layout.compileView(), EngineBuild.current(), editorComponents, editorSnapshots);
   }
 
   private SnapshotStore snapshots() {

@@ -88,7 +88,7 @@ final class SolveChanges {
   /// Reopen the world and compare the original disk capture with the same buffers and selectors.
   /// The staged overlay must never hide a changed write target.
   void verifyInputs(WorldLayout layout, List<SolveReview.Entry> entries) throws IOException {
-    var current = WorldLayout.open(site);
+    var current = layout.reopenForSolve(site);
     current.checkSolveAcceptance();
     if (!layout.features().equals(current.features())
         || !layout.world().equals(current.world())

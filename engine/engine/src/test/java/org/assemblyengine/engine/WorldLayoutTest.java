@@ -86,7 +86,39 @@ class WorldLayoutTest {
     var unchecked = new WorldView(validated) {};
     assertThrows(IllegalArgumentException.class, () -> PendingOperation.read(unchecked));
     assertThrows(IllegalArgumentException.class, () -> WorldLayout.checked(unchecked));
+    assertThrows(IllegalArgumentException.class, () -> WorldLayout.forSolve(unchecked));
     assertThrows(WorldView.Invalid.class, () -> WorldLayout.open(root));
+  }
+
+  @Test
+  void solvingRequiresOneCheckedAssemblyAndCannotAuthorizeOrdinaryPublication() throws IOException {
+    assertTrue(WorldLayout.discoverAssembly(root, "bay") instanceof WorldLayout);
+    write("amber/assembly.ae", ASSEMBLY.replace("bay", "amber"));
+    write(IDENTITY, FORMAT.replace("[]", "[\"shared_claims\"]"));
+    var view = WorldLayout.discoverAssembly(root.resolve("amber"), "bay");
+    assertEquals("bay", view.assembly());
+    assertTrue(view instanceof OpenedWorld);
+    assertThrows(WorldView.Invalid.class, () -> WorldLayout.discoverAssembly(root, "other"));
+    var solver = WorldLayout.forSolve(view);
+    assertThrows(
+        org.assemblyengine.engine.core.EngineIoException.class,
+        () -> OpenedWorld.requireWritable(solver));
+    assertEquals("bay", WorldLayout.capturedForSolve(root, Set.of("world.ae", HEADER)).assembly());
+    for (var headers :
+        List.of(
+            Set.of(HEADER),
+            Set.of("world.ae"),
+            Set.of("world.ae", "../assembly.ae"),
+            Set.of("world.ae", "other/assembly.ae"),
+            Set.of("world.ae", "bay/sub/assembly.ae"),
+            Set.of("world.ae", HEADER, "amber/assembly.ae"))) {
+      assertThrows(WorldView.Invalid.class, () -> WorldLayout.capturedForSolve(root, headers));
+    }
+    Files.delete(root.resolve(HEADER));
+    assertThrows(WorldView.Invalid.class, () -> solver.reopenForSolve(root));
+    assertThrows(
+        WorldView.Invalid.class,
+        () -> WorldLayout.capturedForSolve(root, Set.of("world.ae", HEADER)));
   }
 
   @Test
