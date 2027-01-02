@@ -14,6 +14,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonNull;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.index.IndexManifest;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 
 /// A head is a projection of one checked change. Its two path lists can overlap.
@@ -71,6 +72,10 @@ record HistoryHead(
 
   Fingerprint fingerprint() {
     return Fingerprint.of(bytes());
+  }
+
+  IndexManifest.Head pair() {
+    return new IndexManifest.Head(id, fingerprint());
   }
 
   /// Compare the whole canonical payload to independently derived bytes. Even a matching manifest
