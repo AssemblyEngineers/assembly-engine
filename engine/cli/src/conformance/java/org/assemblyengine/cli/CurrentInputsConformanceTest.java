@@ -176,13 +176,13 @@ class CurrentInputsConformanceTest {
   }
 
   @Test
-  void theGuardReplaysTheExactStalePrerequisiteBeyondAMarkedBridge() throws IOException {
+  void theGuardReplaysTheExactStalePrerequisiteBeyondAMarkedReader() throws IOException {
     requestAddition(
-        "bridge",
-        "copy bridge { source = counter offset = 1 }\n",
-        List.of("counter", "bridge", "request", "first"));
+        "middle",
+        "copy middle { source = counter offset = 1 }\n",
+        List.of("counter", "middle", "request", "first"));
     var result =
-        batch(List.of("request"), List.of("bridge", "counter", "first", "request", "second"));
+        batch(List.of("request"), List.of("counter", "first", "middle", "request", "second"));
     assertEquals(
         JSON.readTree("[{\"element\":\"bay.first\",\"blockedBy\":\"bay.request\"}]"),
         result.path("deferred"));
@@ -192,7 +192,7 @@ class CurrentInputsConformanceTest {
             Files.readString(site.resolve(".ae-world/jobs").resolve(job).resolve("evidence.json")));
     var deferred = proof.path("acceptance").path("deferred").get(0);
     assertEquals("bay.counter", deferred.path("blocked").asString());
-    batch(List.of("counter", "bridge", "request", "first", "second"), List.of());
+    batch(List.of("counter", "middle", "request", "first", "second"), List.of());
     batch(List.of(), List.of());
   }
 
