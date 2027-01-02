@@ -30,6 +30,39 @@ public interface Registry {
     throw new UnsupportedOperationException("this registry cannot register aspects");
   }
 
+  /// Opens a socket owned by this component. Keep the returned view with the registered work and
+  /// read it only after the load succeeds.
+  ///
+  /// @param <T> the exported interface
+  /// @param socket the declaration exported by this component
+  /// @return the offers for this load
+  /// @throws NullPointerException when the socket is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  /// @throws UnsupportedOperationException when this registry cannot register sockets
+  /// @since 0.5.38
+  default <T> Offers<T> socket(Socket<T> socket) {
+    java.util.Objects.requireNonNull(socket, "a socket is null");
+    throw new UnsupportedOperationException("this registry cannot register sockets");
+  }
+
+  /// Offers an implementation under a word unique within the socket. The socket may open later in
+  /// the same load. A provider other than the owner must require the owner directly.
+  ///
+  /// @param <T> the exported interface
+  /// @param socket the owner's declaration
+  /// @param word the local name of the offer
+  /// @param implementation the provider's implementation
+  /// @throws NullPointerException when any argument is null
+  /// @throws IllegalStateException when the component's `register` has returned
+  /// @throws UnsupportedOperationException when this registry cannot register sockets
+  /// @since 0.5.38
+  default <T> void offer(Socket<T> socket, Name word, T implementation) {
+    java.util.Objects.requireNonNull(socket, "a socket is null");
+    java.util.Objects.requireNonNull(word, "an offer needs a word");
+    java.util.Objects.requireNonNull(implementation, "an offer needs an implementation");
+    throw new UnsupportedOperationException("this registry cannot register sockets");
+  }
+
   /// Registers an element kind with a conservative bound for nearby peer queries. A registry
   /// without support for places registers the kind alone, so its elements count as near everything.
   ///

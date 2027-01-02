@@ -2,6 +2,10 @@
 
 ## After Assembly Engine 0.7.0
 
+Components that open a socket or offer an implementation require the first release of
+`ae` carrying extension API 0.5.38. Set `"api": "0.5.38"` in `component.json` and rebuild
+before publishing. Older engines refuse the component with `AE8006` before loading it.
+
 Libraries that use named `each` rows require the first release of `ae` carrying extension
 API 0.5.37. Set `"api": "0.5.37"` in `component.json` and rebuild before publishing.
 Older engines refuse the component with `AE8006` before loading it. The new engine also
