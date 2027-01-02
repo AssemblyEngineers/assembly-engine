@@ -60,7 +60,8 @@ class TemplateLibraryTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"0.0.0", "0.4.0", "0.4.999999999", "0.5.32", "0.5.33", "0.5.34", "0.5.35"})
+  @ValueSource(
+      strings = {"0.0.0", "0.4.0", "0.4.999999999", "0.5.32", "0.5.33", "0.5.34", "0.5.35"})
   void aSharedSegmentCannotHideTheLevelDuringRepair(String api) throws IOException {
     byte[] jar = archive(api, "tune.ae", DEFINITION);
     byte[] before = pinWithSharedSegment(jar);
