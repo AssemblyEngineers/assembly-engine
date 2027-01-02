@@ -136,6 +136,15 @@ class UpdateNoticeTest {
   }
 
   @Test
+  void aSettingsLinkThatLeadsNowhereTurnsItOff() throws IOException {
+    Files.createDirectories(settings().getParent());
+    Files.createSymbolicLink(settings(), temporary.resolve("not mounted"));
+
+    assertEquals(Optional.empty(), line(DAY));
+    assertEquals(0, requests.get());
+  }
+
+  @Test
   void aCheckFileThatCannotBeReadCountsAsMissing() throws IOException {
     Files.createDirectories(check().getParent());
     Files.writeString(check(), "{\"day\":\"2027-01-01\"}");
@@ -182,14 +191,25 @@ class UpdateNoticeTest {
             new UserFolders(
                 home.resolve("Library/Application Support/Assembly Engine"),
                 home.resolve("Library/Caches/Assembly Engine"))),
-        UserFolders.of("Mac OS X", home, Map.of("XDG_CACHE_HOME", "/cache")));
+        UserFolders.of("Mac OS X", "/home/sam", Map.of("XDG_CACHE_HOME", "/cache")));
     assertEquals(
         Optional.of(
             new UserFolders(
                 home.resolve(".config/assembly-engine"), Path.of("/cache/assembly-engine"))),
         UserFolders.of(
-            "Linux", home, Map.of("XDG_CACHE_HOME", "/cache", "XDG_CONFIG_HOME", "relative")));
-    assertEquals(Optional.empty(), UserFolders.of("Linux", Path.of(""), Map.of()));
+            "Linux",
+            "/home/sam",
+            Map.of("XDG_CACHE_HOME", "/cache", "XDG_CONFIG_HOME", "relative")));
+    assertEquals(Optional.empty(), UserFolders.of("Linux", "", Map.of()));
+  }
+
+  @Test
+  void aNameThatCannotBeAPathGivesNoFolders() {
+    String name = "/home/\0";
+    assertEquals(Optional.empty(), UserFolders.of("Mac OS X", name, Map.of()));
+    assertEquals(Optional.empty(), UserFolders.of("Linux", name, Map.of()));
+    assertEquals(
+        Optional.empty(), UserFolders.of("Linux", "/home/sam", Map.of("XDG_CACHE_HOME", name)));
   }
 
   private Path settings() {

@@ -287,7 +287,12 @@ export JDK_JAVA_OPTIONS='"-Duser.home=$work/a home"'
 copy='$versions/$(basename "$name" .tar.gz)'
 exec "\$copy/libexec/ae-java" "\$copy/jdk/bin/java" "\$copy/lib" "\$@"
 END
-chmod +x "$work/ae-at-home"
+cat >"$work/ae-with-error-file" <<END
+#!/bin/sh
+exec "$work/ae-at-home" "\$@" 2>"$work/errors.txt"
+END
+chmod +x "$work/ae-at-home" "$work/ae-with-error-file"
+ae_on_terminal=$work/ae-at-home
 
 # Runs ae in a pipe, or with a terminal as its input, output and error output. What it said is in
 # said.txt, without what the terminal and Java add.
@@ -300,9 +305,9 @@ in_pipe() {
 on_terminal() {
   printf '$ %s (on a terminal)\n' "$*" >>"$report"
   if [ "$(uname)" = Darwin ]; then
-    clean env "$releases" script -q /dev/null "$work/ae-at-home" "$@" </dev/null >"$work/raw.txt"
+    clean env "$releases" script -q /dev/null "$ae_on_terminal" "$@" </dev/null >"$work/raw.txt"
   else
-    clean env "$releases" script -qec "$work/ae-at-home $*" /dev/null </dev/null >"$work/raw.txt"
+    clean env "$releases" script -qec "$ae_on_terminal $*" /dev/null </dev/null >"$work/raw.txt"
   fi || fail "$* failed on a terminal: $(cat "$work/raw.txt")"
   said
 }
@@ -335,6 +340,11 @@ checked=$(find "$work/a home" -name update-check.json)
 rm "$checked"
 in_pipe --version
 same "a command in a pipe" "$(cat "$work/said.txt")" "ae $version"
+ae_on_terminal=$work/ae-with-error-file
+on_terminal --version
+ae_on_terminal=$work/ae-at-home
+same "a command with its errors in a file" "$(cat "$work/said.txt")" "ae $version"
+same "the file with the errors" "$(grep -v '^NOTE: Picked up JDK_JAVA_OPTIONS' "$work/errors.txt")" ""
 on_terminal update --notice off
 on_terminal --version
 same "a command with the notice off" "$(cat "$work/said.txt")" "ae $version"

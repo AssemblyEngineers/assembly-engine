@@ -68,9 +68,7 @@ final class UpdateCommand implements SiteCommand {
           ReleasesFile.in(System.getenv()),
           Main.atTerminal(),
           UserFolders.of(
-              System.getProperty("os.name"),
-              Path.of(System.getProperty("user.home")),
-              System.getenv()));
+              System.getProperty("os.name"), System.getProperty("user.home"), System.getenv()));
     }
   }
 

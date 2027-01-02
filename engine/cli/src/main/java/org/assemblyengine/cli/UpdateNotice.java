@@ -3,6 +3,8 @@ package org.assemblyengine.cli;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
@@ -75,8 +77,8 @@ record UpdateNotice(UserFolders folders) {
     if (!new Finished(arguments, status, terminals, System.getenv()).takesNotice()) {
       return Optional.empty();
     }
-    var around = UpdateCommand.Surroundings.ofProcess();
     try {
+      var around = UpdateCommand.Surroundings.ofProcess();
       return around
           .folders()
           .flatMap(folders ->
@@ -85,8 +87,9 @@ record UpdateNotice(UserFolders folders) {
                   .flatMap(releases ->
                       new UpdateNotice(folders)
                           .line(around.copy().get(), around.running(), releases, today())));
-    } catch (UncheckedIOException _) {
-      // The system has no resources left for a client. The command still worked.
+    } catch (UncheckedIOException | InvalidPathException _) {
+      // The system has no resources left for a client, or Java cannot express the folder of this
+      // copy as a path. The command still worked.
       return Optional.empty();
     }
   }
@@ -135,9 +138,10 @@ record UpdateNotice(UserFolders folders) {
     }
   }
 
-  /// A file that cannot be read may be there to turn the notice off, so it does.
+  /// A file that cannot be read may be there to turn the notice off, so it does. A link that leads
+  /// nowhere is such a file.
   private boolean on() {
-    if (Files.notExists(settings())) return true;
+    if (Files.notExists(settings(), LinkOption.NOFOLLOW_LINKS)) return true;
     return member(settings(), SETTINGS, SWITCH).filter(JsonBoolean.TRUE::equals).isPresent();
   }
 
