@@ -25,6 +25,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.SharedPlanReport;
 import org.assemblyengine.engine.world.WorldPlanning;
@@ -72,7 +73,7 @@ class SharedPlanCommandTest {
   void publishesThePreviewedStagesForTheSelectedAssembly() throws IOException {
     sharedWorld(root);
     yieldBay();
-    var selected = WorldPlanning.discover(root.resolve("bay"), "loft");
+    var selected = WorldLayout.discoverAssembly(root.resolve("bay"), "loft");
     var preview =
         WorldPlanning.run(
             selected,

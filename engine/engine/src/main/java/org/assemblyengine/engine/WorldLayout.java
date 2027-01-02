@@ -37,8 +37,7 @@ public final class WorldLayout extends WorldView {
     for (var view : views) {
       if (view.assembly().equals(assembly)) return view;
     }
-    throw new Invalid(
-        "world.ae", "The world has no assembly named " + assembly + ". Run ae world inspect.");
+    throw new UnknownAssembly(assembly);
   }
 
   /// Settlement acts on the world independently of the assembly that started the publication.

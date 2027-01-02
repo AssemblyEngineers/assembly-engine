@@ -322,7 +322,7 @@ public final class OpenedWorld extends WorldView {
     for (var view : readAll(directory)) {
       if (view.assembly().equals(assembly)) return view;
     }
-    throw new Invalid(ASSEMBLY, "Unknown assembly " + assembly + ".");
+    throw new UnknownAssembly(assembly);
   }
 
   /// Only a single direct assembly header in the capture can select a live assembly. Never resolve
@@ -425,15 +425,14 @@ public final class OpenedWorld extends WorldView {
     var names = Set.copyOf(assemblies.stream().map(Headers.Assembly::name).toList());
     if (!world.yields().isEmpty()) {
       if (!formats.values().iterator().next().features().contains(WorldFormat.SHARED_CLAIMS)) {
-        throw new Invalid(
-            WORLD,
+        throw new InvalidYield(
             Yields.invalidRule(
                 world.yields().getFirst().loser(), "this rule requires multiple assemblies"));
       }
       try {
         Yields.checkNames(world.yields(), names);
       } catch (IllegalArgumentException invalid) {
-        throw new Invalid(WORLD, Objects.requireNonNull(invalid.getMessage()));
+        throw new InvalidYield(Objects.requireNonNull(invalid.getMessage()));
       }
     }
     if (paths.size() > 1

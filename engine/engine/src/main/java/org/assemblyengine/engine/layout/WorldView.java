@@ -107,7 +107,7 @@ public abstract class WorldView {
   public record LegacyPlan(Optional<String> manifest) {}
 
   /// Refuses with the offending world-relative path before a caller opens any store for writing.
-  public static sealed class Invalid extends IOException permits NoWorld, UnknownAssembly {
+  public static sealed class Invalid extends IOException permits NoWorld, UnknownAssembly, InvalidYield {
     private static final long serialVersionUID = 1L;
     private final String path;
     private final transient @Nullable Finding finding;
@@ -160,6 +160,16 @@ public abstract class WorldView {
     /// Identify the missing assembly in the world header.
     public UnknownAssembly(String assembly) {
       super("world.ae", "The world has no assembly named " + assembly + ". Run ae world inspect.");
+    }
+  }
+
+  /// A yield diagnostic can name private assembly declarations from the world header.
+  public static final class InvalidYield extends Invalid {
+    private static final long serialVersionUID = 1L;
+
+    /// Keep the full reason for the command output only.
+    public InvalidYield(String reason) {
+      super("world.ae", reason);
     }
   }
 

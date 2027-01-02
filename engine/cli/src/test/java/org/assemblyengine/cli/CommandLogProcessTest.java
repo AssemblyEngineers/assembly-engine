@@ -89,6 +89,20 @@ class CommandLogProcessTest {
   }
 
   @Test
+  void keepsUnknownYieldNamesOutOfTheSharedWorldLog() throws IOException, InterruptedException {
+    var site = temp.resolve("site");
+    SharedPlanCommandTest.sharedWorld(site);
+    var header = site.resolve("world.ae");
+    Files.writeString(header, Files.readString(header) + "\nyields bay { to = [" + PRIVATE + "] }\n");
+    var refusal = runIn(site, logs(), EARLY, ("--json " + PLAN).split(" ", -1));
+    assertEquals(1, refusal.status(), refusal.err());
+    assertTrue(refusal.out().contains(PRIVATE), refusal.out());
+    var log = log(Path.of(logs()));
+    assertTrue(log.contains("a yield in world.ae is invalid"), log);
+    assertFalse(log.contains(PRIVATE), log);
+  }
+
+  @Test
   void recordsTheSharedPlanOutcomeWithoutQuotingReviewData()
       throws IOException, InterruptedException {
     var site = temp.resolve("site");
