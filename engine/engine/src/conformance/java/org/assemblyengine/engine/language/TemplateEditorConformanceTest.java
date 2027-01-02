@@ -227,7 +227,7 @@ class TemplateEditorConformanceTest {
     assertEquals(List.of("n"), labels(query, DESIGN, text.indexOf("n = 1")));
     var fields = List.of("parent", "pitch", "pulse");
     assertEquals(fields, labels(query, DESIGN, text.indexOf("each west") - 1));
-    assertEquals(fields, labels(query, DESIGN, text.indexOf("} } }") + 2));
+    assertEquals(fields, labels(query, DESIGN, text.indexOf("} } }") + 1));
   }
 
   @Test
