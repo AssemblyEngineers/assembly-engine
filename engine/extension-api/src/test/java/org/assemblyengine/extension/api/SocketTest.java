@@ -8,8 +8,11 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+/// Declaration checks and the behavior of a registry without socket support.
 class SocketTest {
+  /// An interface supplied by the opener.
   public interface Tone {
+    /// The pitch the provider supplies.
     long pitch();
   }
 
@@ -44,6 +47,6 @@ class SocketTest {
     assertThrows(NullPointerException.class, () -> registry.socket(null));
     assertThrows(NullPointerException.class, () -> registry.offer(null, word, tone));
     assertThrows(NullPointerException.class, () -> registry.offer(socket, null, tone));
-    assertThrows(NullPointerException.class, () -> registry.offer(socket, word, null));
+    assertThrows(NullPointerException.class, () -> registry.offer(socket, word, (Tone) null));
   }
 }

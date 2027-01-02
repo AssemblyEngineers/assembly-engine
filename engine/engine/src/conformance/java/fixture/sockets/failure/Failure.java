@@ -5,6 +5,7 @@ import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Registry;
 
+/// Offers sharp successfully and fails when the lowerer asks for its pitch.
 public final class Failure implements Component, Tone {
   @Override
   public void register(Registry registry) {

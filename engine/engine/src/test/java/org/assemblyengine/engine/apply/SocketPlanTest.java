@@ -34,6 +34,7 @@ import org.assemblyengine.sync.protocol.Snapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/// Checks what the offers contribute to the published plan and executes it without their jars.
 class SocketPlanTest {
   private final Registry registry = PlanData.registry();
   @TempDir Path root;
@@ -88,6 +89,7 @@ class SocketPlanTest {
     }
   }
 
+  /// Keeps the design and stored inputs fixed and checks the two cells contributed by the offers.
   private Planned plan(Path world, String first, String second) throws IOException {
     var files = new ApplyFiles(world);
     files.write(".ae-world/format.json", "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
@@ -122,6 +124,7 @@ class SocketPlanTest {
     return store(world, "snapshots", snapshot.toBytes());
   }
 
+  /// Stores the input under its digest so the planner can select it by prefix.
   private static DigestPrefix store(Path world, String kind, byte[] bytes) throws IOException {
     String digest = Fingerprint.of(bytes).digits();
     Path directory = Files.createDirectories(world.resolve(".ae-world").resolve(kind));
@@ -129,6 +132,7 @@ class SocketPlanTest {
     return new DigestPrefix(digest);
   }
 
+  /// Both scripted servers acknowledge the two-cell request under the given receipt.
   private void serve(ScriptedMod sandbox, ScriptedMod live, String plan, int receipt)
       throws IOException {
     String key = plan + ":" + ApplyReplies.id(receipt);
