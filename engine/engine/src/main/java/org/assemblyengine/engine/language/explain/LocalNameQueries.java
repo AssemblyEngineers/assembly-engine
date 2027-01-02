@@ -66,7 +66,7 @@ final class LocalNameQueries {
       Block block,
       @Nullable NestedBlock parent) {
     var written = new ArrayList<Written>();
-    if (parent == null) members(path, kind, block, written);
+    if (parent == null) members(path, kind, block, written, Contribution.ALL);
     var rows = NestedQueries.rows(kind, block, parent, NestedQueries.prefix(block));
     for (var row : rows) {
       for (var field : row.fields(kind)) {
@@ -90,17 +90,29 @@ final class LocalNameQueries {
     return written;
   }
 
+  /// Only the defining sites of an inherited body belong to the caller's lookup.
+  private enum Contribution {
+    ALL,
+    DEFINITIONS
+  }
+
   private static void members(
-      String path, EditorResult.Kind kind, Block block, List<Written> written) {
+      String path,
+      EditorResult.Kind kind,
+      Block block,
+      List<Written> written,
+      Contribution contribution) {
     for (Member member : block.members()) {
       String name = member.name().spelling();
       EditorResult.LocalNames names = kind.names().get(name);
       if (names != null
+          && (contribution == Contribution.ALL || names.use() == EditorResult.NameUse.DEFINES)
           && member.value().size() == 1
           && member.value().getFirst().kind() == Tokens.Kind.NAME) {
         written.add(new Written(path, member.value().getFirst(), names));
       }
-      records(path, member.value(), kind.fields().getOrDefault(name, List.of()), written);
+      records(
+          path, member.value(), kind.fields().getOrDefault(name, List.of()), written, contribution);
     }
   }
 
@@ -138,6 +150,9 @@ final class LocalNameQueries {
       var children = NestedQueries.rows(kind, source.block(), body.parent(), body.prefix());
       remaining -= children.size() + 1;
       if (remaining < 0) return;
+      if (body.parent() == null) {
+        members(source.path(), kind, source.block(), written, Contribution.DEFINITIONS);
+      }
       for (var row : children) {
         for (var field : row.fields(kind)) {
           if (!field.name().equals(row.word().nameField().text())) continue;
@@ -170,7 +185,11 @@ final class LocalNameQueries {
   /// Adds the values of the name fields that the records of a list assign, leaving out whatever is
   /// nested further and an assignment whose value is not written yet.
   private static void records(
-      String path, List<Token> value, List<EditorResult.Field> fields, List<Written> written) {
+      String path,
+      List<Token> value,
+      List<EditorResult.Field> fields,
+      List<Written> written,
+      Contribution contribution) {
     int depth = 0;
     for (int i = 0; i < value.size(); i++) {
       String text = value.get(i).spelling();
@@ -183,6 +202,8 @@ final class LocalNameQueries {
         fields.stream()
             .filter(field -> field.name().equals(text))
             .flatMap(field -> field.names().stream())
+            .filter(names ->
+                contribution == Contribution.ALL || names.use() == EditorResult.NameUse.DEFINES)
             .findFirst()
             .ifPresent(names -> written.add(new Written(path, word, names)));
       }

@@ -256,12 +256,31 @@ class TemplateEditorConformanceTest {
   }
 
   @Test
+  void completesLiteralRowsInheritedThroughAnAliasAndFindsTheirWrittenKeys() throws IOException {
+    String library =
+        """
+        template chime std_band(p) {
+          beats = [{ key = high count = 1 }, { key = low parent = $p count = 2 }]
+        }
+        """;
+    String text = "template chime band(p) = std_band(p = $p)\nchime dawn = band(p = high)";
+    assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text, "", library));
+    int use = text.lastIndexOf("high");
+    assertEquals(List.of("high", "low"), labels(text.substring(0, use), library));
+    int key = library.indexOf("high");
+    assertEquals(
+        List.of(new EditorQuery.Range(LIBRARY + "/design.ae", key, key + 4)),
+        queries(text, library).definition(DESIGN, use));
+  }
+
+  @Test
   void keepsCallerRowsOutOfDefinitionCompletion() throws IOException {
     String text =
         """
         template chime band { pulse high { count = 1 parent = high } }
         chime dawn = band { pulse low { count = 2 } }
         """;
+    assertInstanceOf(Outcome.Done.class, new TemplateFixtures().bind(text));
     var query = queries(text, "");
     int use = text.indexOf("high", text.indexOf("parent"));
     assertEquals(List.of("high"), labels(query, DESIGN, use));
