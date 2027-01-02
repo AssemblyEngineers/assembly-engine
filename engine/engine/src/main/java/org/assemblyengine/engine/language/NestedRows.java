@@ -10,6 +10,7 @@ import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.engine.language.BuiltIn.Field;
@@ -37,17 +38,20 @@ final class NestedRows {
   private final List<NestedBlock> words;
   private final List<Field> members;
   private final List<Finding> findings;
+  private final TemplateSources sources;
   private final Set<String> written = new LinkedHashSet<>();
   private final Set<String> paths = new LinkedHashSet<>();
   private final Map<String, List<Row>> rows = new LinkedHashMap<>();
 
   /// Collect rows for one element, retaining the order of its first block for each list.
   private NestedRows(
-      SourceText source, List<NestedBlock> words, List<Field> members, List<Finding> findings) {
+      SourceText source, List<NestedBlock> words, List<Field> members, List<Finding> findings,
+      TemplateSources sources) {
     this.source = source;
     this.words = words;
     this.members = members;
     this.findings = findings;
+    this.sources = sources;
   }
 
   /// The ordinary spelling passes through unchanged, including declarations that allow blocks.
@@ -57,10 +61,16 @@ final class NestedRows {
       List<NestedBlock> words,
       List<Field> fields,
       List<Finding> findings) {
+    return expand(source, block, words, fields, findings, new TemplateSources(findings));
+  }
+
+  static Expansion expand(
+      SourceText source, Block block, List<NestedBlock> words, List<Field> fields,
+      List<Finding> findings, TemplateSources sources) {
     if (block.body().entries().stream().noneMatch(Block.class::isInstance)) {
       return new Expansion(block, Map.of());
     }
-    return new NestedRows(source, words, fields, findings).expand(block);
+    return new NestedRows(source, words, fields, findings, sources).expand(block);
   }
 
   /// A written list and blocks for the same member conflict at the later spelling.
@@ -85,12 +95,13 @@ final class NestedRows {
     rows.forEach((name, list) -> {
       int offset = list.getFirst().value().offset();
       var values = list.stream().map(Row::value).toList();
-      entries.add(new Member(new Name(offset, name), new ListValue(offset, List.copyOf(values))));
+      var value = sources.copy(values.getFirst(), new ListValue(offset, List.copyOf(values)));
+      entries.add(new Member(new Name(offset, name), value));
       origins.put(name, list.stream().map(Row::source).toList());
     });
     var body = new RecordValue(block.body().offset(), entries);
     return new Expansion(
-        new Block(block.type(), block.name(), body, block.end()), Map.copyOf(origins));
+        sources.copy(block, new Block(block.type(), block.name(), body, block.end())), Map.copyOf(origins));
   }
 
   /// Visit a parent before its children. Comparing the complete path also catches collisions where
@@ -112,9 +123,13 @@ final class NestedRows {
     }
     String path = prefix + "_" + child.name().text();
     if (!paths.add(path)) {
-      findings.add(
-          new Finding.Named(
-              Code.LOCAL_NAME, Cause.DUPLICATE_NAME, position(child.name().offset()), path));
+      var chain = sources.chain(child.name());
+      if (chain == null) {
+        findings.add(new Finding.Named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, position(child.name().offset()), path));
+      } else {
+        sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path,
+            List.of(new Origin("Nested name", chain.token())));
+      }
       return;
     }
     rows.computeIfAbsent(member, _ -> new ArrayList<>())
@@ -124,7 +139,7 @@ final class NestedRows {
     }
   }
 
-  private static boolean permitted(NestedBlock word, @Nullable NestedBlock parent) {
+  static boolean permitted(NestedBlock word, @Nullable NestedBlock parent) {
     return parent == null ? word.root() : word.parents().containsKey(parent.word());
   }
 
@@ -132,10 +147,10 @@ final class NestedRows {
   private Row row(
       Block child, NestedBlock word, @Nullable NestedBlock parent, String prefix, String path) {
     var fields = new ArrayList<Member>();
-    fields.add(inferred(word.nameField().text(), child.name().offset(), path));
+    fields.add(inferred(word.nameField().text(), child.name(), path));
     if (parent != null) {
       String name = Objects.requireNonNull(word.parents().get(parent.word())).text();
-      fields.add(inferred(name, child.type().offset(), prefix));
+      fields.add(inferred(name, child.type(), prefix));
     }
     var supplied = fields.stream().map(field -> field.name().text()).toList();
     for (Member member : Shapes.members(child.body())) {
@@ -149,11 +164,16 @@ final class NestedRows {
     var ordered = ordered(word, fields);
     var origins = new LinkedHashMap<String, Place.Position>();
     for (var field : ordered) {
-      origins.put(field.name().text(), position(field.value().offset()));
+      origins.put(field.name().text(), sources.position(source, field.value(), field.value().offset()));
     }
-    return new Row(
-        new RecordValue(child.type().offset(), List.copyOf(ordered)),
-        new RowSource(position(child.type().offset()), position(child.end()), origins));
+    var value = sources.copy(child, new RecordValue(child.type().offset(), List.copyOf(ordered)));
+    var chain = sources.chain(child);
+    if (chain == null) {
+      return new Row(value, new RowSource(position(child.type().offset()), position(child.end()), origins));
+    }
+    sources.name(chain.token(), path);
+    sources.name(sources.chain(child.name()).token(), path);
+    return new Row(value, new RowSource(chain.token().start(), chain.token().end(), origins));
   }
 
   /// Keep unknown and repeated fields for ordinary binding to diagnose at their written tokens.
@@ -178,8 +198,9 @@ final class NestedRows {
     return ordered;
   }
 
-  private static Member inferred(String field, int offset, String text) {
-    return new Member(new Name(offset, field), new WordValue(offset, text));
+  private Member inferred(String field, Name token, String text) {
+    int offset = token.offset();
+    return new Member(new Name(offset, field), sources.copy(token, new WordValue(offset, text)));
   }
 
   private Place.Position position(int offset) {

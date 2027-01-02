@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.core;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -24,6 +25,11 @@ public sealed interface Finding {
 
   /// Where the finding is.
   Place place();
+
+  /// Exact ranges, primary first, when the finding has written evidence.
+  default List<Origin> marks() {
+    return List.of();
+  }
 
   /// The cells of the world the finding is about, none for most findings.
   default FindingCells cells() {
@@ -108,12 +114,13 @@ public sealed interface Finding {
   /// @param expectation the message that replaces the catalog's, empty for the catalog's own
   /// @param detail what exactly is wrong in a refused `servers.json`, for a person to read below
   ///   the message, empty for other findings; the message and the protocols leave it out
-  record Plain(Code code, Cause cause, Place place, String expectation, String detail)
+  record Plain(Code code, Cause cause, Place place, String expectation, String detail, List<Origin> marks)
       implements Finding {
     /// Checks that the code takes the cause, that only a file that cannot be read and a command
     /// line that leaves something out have an expectation, and that only `servers.json` has a
     /// detail.
     public Plain {
+      marks = List.copyOf(marks);
       if (code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
             "finding-matches-catalog",
@@ -125,13 +132,17 @@ public sealed interface Finding {
                   || cause == Cause.UNEXPECTED_CHARACTER
                   || cause == Cause.UNEXPECTED_END);
       boolean missing = code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION;
-      if (!expectation.isEmpty() && !grammar && !missing) {
+      if (!expectation.isEmpty() && !grammar && !missing && !code.templateFinding()) {
         throw new EngineFault(
             "finding-expectation-matches-grammar", code.text() + " with cause " + cause.text());
       }
       if (!detail.isEmpty() && code != Code.SERVERS_FILE) {
         throw new EngineFault("finding-detail-matches-code", code.text());
       }
+    }
+
+    public Plain(Code code, Cause cause, Place place, String expectation, String detail) {
+      this(code, cause, place, expectation, detail, List.of());
     }
 
     /// A finding with no detail.
@@ -164,7 +175,8 @@ public sealed interface Finding {
       FindingCells cells,
       String reason,
       Propagation propagation,
-      String provider)
+      String provider,
+      List<Origin> marks)
       implements Finding {
     private static final Set<Cause> CLASS_SCAN_CAUSES =
         Set.of(
@@ -191,6 +203,7 @@ public sealed interface Finding {
     /// taken from a solved element or a default of the wrong kind has a reason, and that only a
     /// lowering dependency was propagated.
     public Named {
+      marks = List.copyOf(marks);
       if (!code.named() || !code.causes().contains(cause)) {
         throw new EngineFault(
             "finding-matches-catalog", code.text() + " with cause " + cause.text() + " and a name");
@@ -278,6 +291,12 @@ public sealed interface Finding {
           || cause == Cause.INVALID_PROVIDER_FLOOR
           || cause == Cause.PROVIDER_TOO_OLD
           || cause == Cause.CONSUMER_TOO_OLD;
+    }
+
+    public Named(
+        Code code, Cause cause, Place place, String name, FindingCells cells, String reason,
+        Propagation propagation, String provider) {
+      this(code, cause, place, name, cells, reason, propagation, provider, List.of());
     }
 
     /// A named finding without a separate provider on a release edge.

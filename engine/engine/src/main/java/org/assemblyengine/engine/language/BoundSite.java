@@ -20,7 +20,8 @@ record BoundSite(
     List<BoundFile> files,
     List<String> uses,
     Map<String, Map<String, Site.Default>> defaults,
-    List<FieldNames.Open> open) {
+    List<FieldNames.Open> open,
+    ExpansionIndex expansion) {
   BoundSite {
     uses = List.copyOf(uses);
     defaults = Map.copyOf(defaults);

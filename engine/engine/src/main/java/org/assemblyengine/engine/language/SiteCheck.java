@@ -257,7 +257,7 @@ public final class SiteCheck {
 
     BoundSite bound = ((Outcome.Done<BoundSite>) binding).value();
     var ends = BindingProjection.ends(bound.files());
-    List<BoundElement> elements = elements(bound.files(), ends, layout);
+    List<BoundElement> elements = elements(bound, ends, layout);
     List<EditorResult.Setting> settings = BindingProjection.settings(bound.files(), ends);
     List<Finding> form = FormCheck.check(bound);
     return new Inspection(
@@ -271,9 +271,9 @@ public final class SiteCheck {
 
   /// The element blocks in source order, retaining the ranges of the exact parsed bytes.
   private static List<BoundElement> elements(
-      List<BoundFile> files, Map<String, Map<Integer, Integer>> ends, @Nullable WorldView layout) {
+      BoundSite bound, Map<String, Map<Integer, Integer>> ends, @Nullable WorldView layout) {
     var elements = new ArrayList<BoundElement>();
-    for (BoundFile file : files) {
+    for (BoundFile file : bound.files()) {
       SourceText source = file.parsed().source();
       for (BoundFile.Classified classified : file.blocks()) {
         String component;
@@ -310,7 +310,7 @@ public final class SiteCheck {
                 position(source, block.name().offset()),
                 position(source, nameEnd),
                 BindingProjection.members(
-                    source, classified, Objects.requireNonNull(ends.get(source.path())))));
+                    source, classified, tokens, bound.expansion().origins(block.name().text()))));
       }
     }
     return List.copyOf(elements);

@@ -19,11 +19,8 @@ token is group at columns 19 through 23 inclusive for sample_20
 and columns 20 through 24 inclusive for sample_200. The related
 token is group on line 1 at columns 16 through 20 inclusive.
 
-100,000 units
-AE2708 | 5023 group | 1 group
-
-1,000,000 units
-AE2708 | 5203 group | 1 group
+The two entries of findings.txt give the 100,000 and 1,000,000 unit
+refusals in that order.
 
 For a row boundary put the literal marks list directly in an ordinary chime
 and add one pulse from a template as a sibling. Use 9,999 marks and

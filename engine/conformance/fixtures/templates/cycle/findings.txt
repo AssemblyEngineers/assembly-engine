@@ -1,1 +1,1 @@
-AE2702 | 3 first | 1 second | 2 third
+AE2702 cycle | 3 first | 1 second | 2 third

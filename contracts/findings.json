@@ -347,6 +347,116 @@
     "explanation": "The role supplies the full block at height 1. empty_surface marks an empty surfaces record or an empty list. invalid_height marks a height outside the open interval from 0 to 1. duplicate_height marks a repeated exact height. duplicate_state marks a block that repeats an earlier variant or the full block after taking registry defaults. invalid_request marks a query with an invalid path, name, height or stack size at the start of the file.",
     "example": "kit sample { version = 2 roles = { top = \"demo:solid\" } legend = {} surfaces = { top = [] } }"
   },
+  "AE2700": {
+    "name": "bind.template_input",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate_input", "unknown_input", "unused_input"],
+    "message": "The template input cannot be used: {cause}.",
+    "remedy": "Keep one declaration for each input. Use the input in the template or remove it.",
+    "explanation": "The second declaration, unknown reference or unused declaration is marked in the template.",
+    "example": "template cells column(n) { block = $material }"
+  },
+  "AE2701": {
+    "name": "bind.template_type",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["conflict", "invalid_default"],
+    "message": "The template input has an invalid type: {cause}.",
+    "remedy": "Give incompatible uses separate inputs. Supply a default of the required type or remove it.",
+    "explanation": "Every use, including one through a call, constrains the same input. The conflicting use or default links to the requirement.",
+    "example": "template cells column(at = soft) { box = { at = $at size = [1, 2, 1] } }"
+  },
+  "AE2702": {
+    "name": "bind.template_cycle",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["cycle"],
+    "message": "The template uses itself.",
+    "remedy": "Replace one of the linked calls with a block that ends the cycle.",
+    "explanation": "The closing call links to the preceding calls on the cycle in order.",
+    "example": "template cells column = column"
+  },
+  "AE2703": {
+    "name": "bind.template_call",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["unknown_template", "wrong_type"],
+    "message": "The template cannot be used here: {cause}.",
+    "remedy": "Choose a visible template of the required kind.",
+    "explanation": "The call names no visible definition or names one that supplies another kind.",
+    "example": "cells amber = missing"
+  },
+  "AE2704": {
+    "name": "bind.template_argument",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate", "missing", "unknown_input"],
+    "message": "The template argument cannot be used: {cause}.",
+    "remedy": "Give each required input once. Use a declared input name or remove the argument.",
+    "explanation": "The call lacks a required input, repeats an argument or names an undeclared input.",
+    "example": "cells amber = column(at = [0, 0, 0], at = [1, 0, 0])"
+  },
+  "AE2705": {
+    "name": "bind.template_value",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["wrong_type"],
+    "message": "The supplied value does not meet the template's requirements.",
+    "remedy": "Supply a value that meets the linked field's requirements.",
+    "explanation": "The argument value is marked at the call that supplied it, with the use that requires its type.",
+    "example": "cells amber = column(at = soft)"
+  },
+  "AE2706": {
+    "name": "bind.template_override",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate"],
+    "message": "The template already supplies this field or argument.",
+    "remedy": "Remove this assignment or make the value an input.",
+    "explanation": "The later assignment links to the original assignment and its owner. A list and nested blocks can supply the same member only separately.",
+    "example": "cells amber = column { box = { min = [0, 0, 0] max = [0, 0, 0] } }"
+  },
+  "AE2707": {
+    "name": "bind.template_row",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["duplicate_name", "duplicate_element"],
+    "message": "The row name conflicts with another name: {cause}.",
+    "remedy": "Give the row a distinct name or change the block name and update references.",
+    "explanation": "A repeated row or a generated name that collides with another declaration links to the first origin.",
+    "example": "cells amber = column { each west {} each west {} }"
+  },
+  "AE2708": {
+    "name": "bind.template_limit",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["limit"],
+    "message": "The expansion exceeds a limit: {cause}.",
+    "remedy": "Reduce the number of instances or the size of the templates.",
+    "explanation": "The crossing call links to its definition. The limits cover rows per element, visits, blocks and records per instance, nesting and total units per compile.",
+    "example": "cells amber = column"
+  },
+  "AE2709": {
+    "name": "bind.template_each",
+    "owner": "kernel",
+    "severity": "error",
+    "downgradable": false,
+    "causes": ["not_accepted"],
+    "message": "This block cannot use `each`.",
+    "remedy": "Use named rows only in a template instance with a unique block name.",
+    "explanation": "Named rows are reserved. The first each keyword marks the unavailable form.",
+    "example": "cells amber = column { each west {} }"
+  },
   "AE3001": {
     "name": "form.outside_bounds",
     "owner": "kernel",

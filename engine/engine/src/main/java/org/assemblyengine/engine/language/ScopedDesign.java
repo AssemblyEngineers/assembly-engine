@@ -32,11 +32,17 @@ final class ScopedDesign {
   private final ElementScope scope;
   private final SourceText source;
   private final List<Finding> findings;
+  private final TemplateSources sources;
 
   ScopedDesign(ElementScope scope, SourceText source, List<Finding> findings) {
+    this(scope, source, findings, new TemplateSources(findings));
+  }
+
+  ScopedDesign(ElementScope scope, SourceText source, List<Finding> findings, TemplateSources sources) {
     this.scope = scope;
     this.source = source;
     this.findings = findings;
+    this.sources = sources;
   }
 
   /// A declaration's block type determines whether its second word is an element identity.
@@ -65,10 +71,10 @@ final class ScopedDesign {
     Name name = written.name();
     if (name.text().contains(".")) {
       String local = local(name.text(), name.offset(), position);
-      name = new Name(name.offset(), local);
+      name = sources.copy(name, new Name(name.offset(), local));
     }
-    return new Block(
-        written.type(), name, record(written.body(), fields, fields, nested), written.end());
+    return sources.copy(written, new Block(
+        written.type(), name, record(written.body(), fields, fields, nested), written.end()));
   }
 
   /// Walk by the declaration, retaining comments and positions for extension member digests.
@@ -92,17 +98,17 @@ final class ScopedDesign {
                 .findFirst();
         if (row.isPresent()) {
           entries.add(
-              new Block(
+              sources.copy(child, new Block(
                   child.type(),
                   child.name(),
                   record(child.body(), row.orElseThrow().fields(), outer, nested),
-                  child.end()));
+                  child.end())));
           continue;
         }
       }
       entries.add(entry);
     }
-    return new RecordValue(body.offset(), entries);
+    return sources.copy(body, new RecordValue(body.offset(), entries));
   }
 
   /// Only element references take a qualifier, including fields in declared record lists.
@@ -119,7 +125,7 @@ final class ScopedDesign {
           entries.add(record(record, field.fields(), List.of(), List.of()));
         else entries.add(entry);
       }
-      return new ListValue(list.offset(), entries);
+      return sources.copy(list, new ListValue(list.offset(), entries));
     }
     if (value instanceof RecordValue record && field.kind() == Kind.PROPERTIES) {
       for (Member property : Shapes.members(record)) {
@@ -132,7 +138,7 @@ final class ScopedDesign {
   /// Keep bare words and opaque strings unchanged.
   private WordValue word(WordValue word, Position position) {
     if (!word.text().contains(".")) return word;
-    return new WordValue(word.offset(), local(word.text(), word.offset(), position));
+    return sources.copy(word, new WordValue(word.offset(), local(word.text(), word.offset(), position)));
   }
 
   /// A foreign qualifier or a dotted local name fails at the written token.

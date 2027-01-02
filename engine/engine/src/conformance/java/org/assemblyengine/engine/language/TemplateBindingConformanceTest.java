@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
@@ -24,8 +26,8 @@ class TemplateBindingConformanceTest {
     return (BoundSite) assertInstanceOf(Outcome.Done.class, result, result.toString()).value();
   }
 
-  private static List<Finding> refused(Outcome<BoundSite> result) {
-    if (result instanceof Outcome.Refused<BoundSite> failure) return failure.findings();
+  private static List<Finding> refused(Outcome<?> result) {
+    if (result instanceof Outcome.Refused<?> failure) return failure.findings();
     throw new AssertionError("Expected a refusal");
   }
 
@@ -46,6 +48,59 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void publicInspectionProjectsCrossFileValuesAndPreservesElementOrder() throws IOException {
+    var inspection = fixtures.inspect(read("files/written"), read("files/definitions"), read("files/library"));
+    assertEquals(List.of(), inspection.findings());
+    var elements = inspection.elements().orElseThrow();
+    assertEquals(List.of("main.pale", "main.dark"), elements.stream().map(SiteCheck.BoundElement::name).toList());
+    assertEquals("main/wash.ae", elements.getFirst().members().get("template").start().path());
+    var each = elements.getLast().members().get("each");
+    assertEquals(".ae/libraries/" + "a".repeat(64) + "/design.ae", each.start().path());
+    assertEquals(each.start().column() + 1, each.end().column());
+  }
+
+  @Test
+  void substitutionsCanFillCoordinatesAndWholePositionsWithoutChangingTheDefinition() {
+    String design = """
+        template glint dot(at, height = 4) {
+          box = { min = $at max = [5, $height, 6] }
+          points = [$at, [5, $height, 6]]
+          shade = "minecraft:stone"
+        }
+        glint amber = dot(at = [2, 2, 3])
+        glint blue = dot(at = [1, 3, 4], height = 5)
+        """;
+    var site = bound(fixtures.bind(design));
+    var amber = site.expansion().origins("amber");
+    assertEquals(amber.get("box.min").token(), amber.get("points[0]").token());
+    assertEquals(amber.get("box.max[1]").token(), amber.get("points[1][1]").token());
+    assertEquals(1, amber.get("box.max[1]").token().start().line());
+    assertEquals(7, site.expansion().origins("blue").get("box.max[1]").token().start().line());
+    assertEquals(List.of("amber"), site.expansion().names(amber.get("").token()));
+    assertEquals(List.of(design), site.files().stream().filter(file -> file.parsed().source().path().equals("main/design.ae"))
+        .map(file -> file.parsed().source().spelling(0, file.parsed().source().length())).toList());
+  }
+
+  @Test
+  void aLiteralNameCannotCaptureOneFromAnInstance() {
+    String design = """
+        template chime band { beats = [{ key = high count = 2 parent = outside }] }
+        chime dawn = band {}
+        """;
+    check(design, List.of("AE2520 undefined_name | 1 outside"));
+  }
+
+  @Test
+  void declarationCollisionsHaveOnePrimaryAndAllRelatedNames() {
+    check("""
+        template template ink { each = 1 }
+        template pale = ink
+        template pale = ink
+        template pale { each = 3 }
+        """, List.of("AE2005 duplicate_name | 2 pale | 3 pale | 4 pale"));
+  }
+
+  @Test
   void eachCopyPreservesItsOwnSources() throws IOException {
     var site = bound(fixtures.bind(read("nested/written")));
     var dawn = site.expansion().origins("dawn");
@@ -57,6 +112,9 @@ class TemplateBindingConformanceTest {
     assertEquals(dawn.get("beats[0].pitch").token(), dusk.get("beats[0].pitch").token());
     assertFalse(dawn.containsKey("beats[0].parent"));
     assertEquals(range(7, 3, 8), dawn.get("beats[1].parent").token());
+    assertEquals("Row", dawn.get("beats[1].pitch").origins().getFirst().label());
+    assertEquals(List.of("dawn_high_echo", "dusk_high_echo"),
+        site.expansion().names(dawn.get("beats[1]").token()));
     assertTrue(dawn.get("beats[1].count").origins().stream()
         .map(origin -> origin.range().start().line()).toList().containsAll(List.of(17, 10, 6, 1, 7)));
   }
@@ -80,8 +138,9 @@ class TemplateBindingConformanceTest {
         library.replace("(target)", "").replace("$target", "blue")
             .replace("(name)", "").replace("(target = $name)", ""),
         library.replace("(target)", "(target = blue)"))) {
-      var findings = refused(fixtures.bind(design, "", changed));
-      assertEquals(1, findings.size());
+      String calls = changed.contains("$target") ? design : design.replace("(name = blue)", "");
+      var findings = refused(fixtures.bind(calls, "", changed));
+      assertEquals(1, findings.size(), findings.toString());
       assertTrue(((Place.Position) findings.getFirst().place()).path().startsWith(".ae/libraries/"));
     }
   }
@@ -96,9 +155,10 @@ class TemplateBindingConformanceTest {
     for (int i = 0; i < lines.size(); i++) {
       String line = String.valueOf(i + 1);
       check("\n".repeat(i) + lines.get(i),
-          findings.stream().filter(finding -> finding.startsWith(finding.substring(0, 6) + " | " + line + " ")).toList());
+          findings.stream().filter(finding -> finding.split(" \\| ")[1].startsWith(line + " ")).toList());
     }
-    check(read("named/elements/written"), List.of("AE2709 | 4 each"));
+    check(read("named/elements/written"), List.of("AE2709 not_accepted | 4 each"));
+    check(read("named/repeatable/written"), read("named/repeatable/findings").lines().toList());
   }
 
   private void check(String source, List<String> expected) {
@@ -107,12 +167,17 @@ class TemplateBindingConformanceTest {
       bound(result);
       return;
     }
-    var actual = refused(result);
+    checkFindings(source, result, expected);
+  }
+
+  static void checkFindings(String source, Outcome<?> result, List<String> expected) {
+    var actual = refused(result).stream().sorted(Comparator.comparingInt(
+        finding -> ((Place.Position) finding.place()).line())).toList();
     assertEquals(expected.size(), actual.size(), source + actual);
     for (int i = 0; i < expected.size(); i++) {
       String[] sites = expected.get(i).split(" \\| ");
       var finding = actual.get(i);
-      assertEquals(sites[0], finding.code().text(), source);
+      assertEquals(sites[0], finding.code().text() + " " + finding.cause().text(), source);
       var ranges = new ArrayList<SourceRange>();
       for (int j = 1; j < sites.length; j++) ranges.add(site(source, sites[j]));
       assertEquals(ranges.getFirst().start(), finding.place(), source);
@@ -128,7 +193,7 @@ class TemplateBindingConformanceTest {
     String text = source.lines().toList().get(line - 1);
     int occurrence = numbered ? Integer.parseInt(words[1]) : 1;
     int at = -1;
-    var match = java.util.regex.Pattern.compile("(?<![a-z_0-9$])" + java.util.regex.Pattern.quote(token)
+    var match = Pattern.compile("(?<![a-z_0-9$])" + Pattern.quote(token)
         + "(?![a-z_0-9])").matcher(text);
     for (int i = 0; i < occurrence; i++) {
       assertTrue(match.find(), spec);
