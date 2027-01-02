@@ -48,9 +48,19 @@ final class TemplateExpansion {
 
   static boolean needed(Block block) {
     return block.declaration().isPresent() || block.call().isPresent()
-        || block.body().entries().stream().anyMatch(entry ->
+        || needed(block.body());
+  }
+
+  private static boolean needed(Value value) {
+    if (value instanceof ListValue list) return list.items().stream().anyMatch(TemplateExpansion::needed);
+    return value instanceof RecordValue record && record.entries().stream().anyMatch(entry ->
             entry instanceof Each
+                || entry instanceof Member member && needed(member.value())
                 || entry instanceof Block child && needed(child));
+  }
+
+  boolean failedElement(String name) {
+    return graph.failedElement(name);
   }
 
   void expand() {

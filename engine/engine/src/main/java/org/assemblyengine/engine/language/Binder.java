@@ -410,13 +410,13 @@ public final class Binder {
         var fields = declared(component, type);
         var expanded =
             NestedRows.expand(source, block, kinds.nestedBlocks(component, type), fields, findings, sources);
-        sources.index(expanded.block());
+        sources.index(expanded.block(), true);
         Members members = extensionMembers(source, expanded.block(), fields);
         blocks.add(
             new BoundFile.Classified.Extension(
                 expanded.block(), type, component, members, expanded.sources()));
       } else {
-        sources.index(block);
+        sources.index(block, kind != BuiltIn.OWNS && kind != BuiltIn.DOWNGRADE);
         Members members = checkMembers(source, block.body(), kind.fields(), block.type().offset());
         blocks.add(new BoundFile.Classified.Kernel(block, kind, members));
       }
@@ -716,8 +716,8 @@ public final class Binder {
       case ELEMENT, ELEMENTS -> checkElement(source, field, member);
       case SLOT -> taken(MemberChecks.name(source, member, Site.MemberValue.SlotValue::new));
       case NAME -> taken(MemberChecks.name(source, member, Site.MemberValue.NameValue::new));
-      case DATA_FILE -> taken(MemberChecks.dataFile(source, member, kinds, dataFile));
-      case KIT_DATA_FILE -> taken(MemberChecks.kitFile(source, member, kinds, dataFile));
+      case DATA_FILE -> taken(MemberChecks.dataFile(sources.supplying(source, member.value()), member, kinds, dataFile));
+      case KIT_DATA_FILE -> taken(MemberChecks.kitFile(sources.supplying(source, member.value()), member, kinds, dataFile));
       case SOLVED_DATA_FILE -> {
         findings.add(
             new Finding.Named(
@@ -919,7 +919,7 @@ public final class Binder {
       String element = owned.block().name().text();
       if (elements.contains(element)) {
         byElement.computeIfAbsent(element, _ -> new ArrayList<>()).add(owned);
-      } else {
+      } else if (!failedElement(element)) {
         Place place = Positions.at(owned.source(), owned.block().name().offset());
         findings.add(new Finding.Named(Code.OWNS, Cause.UNKNOWN_ELEMENT, place, element));
       }
@@ -939,6 +939,10 @@ public final class Binder {
   /// Checks every `allows` value of a protection that is a list, once every element of the design
   /// files is known. A name that no element has would let nothing through while reading as if it
   /// did, which is also what an element deleted from under its protection leaves behind.
+  private boolean failedElement(String name) {
+    return expansion != null && expansion.failedElement(name);
+  }
+
   private void allowances() {
     for (FileBlock held : protections) {
       for (Member member : Shapes.members(held.block().body())) {
@@ -963,7 +967,7 @@ public final class Binder {
       if (!(item instanceof WordValue word)) {
         continue;
       }
-      if (!elements.contains(word.text())) {
+      if (!elements.contains(word.text()) && !failedElement(word.text())) {
         protection(source, Cause.UNKNOWN_ELEMENT, word.offset(), protection);
       }
       if (!seen.add(word.text())) {
@@ -1037,7 +1041,7 @@ public final class Binder {
       SourceText source = downgrade.source();
       Block block = downgrade.block();
       String element = block.name().text();
-      boolean known = elements.contains(element) || ofDeletedElement(block);
+      boolean known = elements.contains(element) || failedElement(element) || ofDeletedElement(block);
       if (!known) {
         Place place = Positions.at(source, block.name().offset());
         findings.add(new Finding.Named(Code.DOWNGRADE, Cause.UNKNOWN_ELEMENT, place, element));

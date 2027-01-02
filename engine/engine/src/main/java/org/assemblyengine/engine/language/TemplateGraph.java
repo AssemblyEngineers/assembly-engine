@@ -14,6 +14,10 @@ import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Each;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.Name;
 
 /// Resolve all calls before expanding. The graph itself contains only written nodes.
@@ -45,6 +49,7 @@ final class TemplateGraph {
   final Map<Block, Edge> calls = new IdentityHashMap<>();
   final Set<Written> invalid = Collections.newSetFromMap(new IdentityHashMap<>());
   final TemplateSources sources;
+  private final Kinds kinds;
   private final Map<String, Written> definitions = new LinkedHashMap<>();
   private final Map<Written, List<Edge>> edges = new IdentityHashMap<>();
   private final Map<String, List<Written>> declarations = new LinkedHashMap<>();
@@ -53,19 +58,23 @@ final class TemplateGraph {
 
   TemplateGraph(List<Parsed> files, Binder binder) {
     this.sources = binder.sources();
+    this.kinds = binder.kinds();
     for (Parsed file : files) {
       for (Block block : file.blocks()) {
         var written = new Written(file.source(), block);
         roots.add(written);
         if (written.definition()) definitions.putIfAbsent(written.name(), written);
-        var kind = BuiltIn.of(block.type().text());
-        if (kind.isPresent() && List.of(BuiltIn.OWNS, BuiltIn.DOWNGRADE, BuiltIn.SETTINGS)
-            .contains(kind.orElseThrow())) continue;
         String local = written.definition() ? written.name() : binder.localElement(written.name());
         declarations.computeIfAbsent(local, _ -> new ArrayList<>()).add(written);
       }
     }
-    for (var group : declarations.values()) {
+    for (var entry : declarations.entrySet()) {
+      var group = entry.getValue();
+      if (!definitions.containsKey(entry.getKey())) {
+        group.removeIf(w -> BuiltIn.of(w.block().type().text())
+            .filter(k -> k == BuiltIn.OWNS || k == BuiltIn.DOWNGRADE || k == BuiltIn.SETTINGS)
+            .isPresent());
+      }
       if (group.size() > 1 && group.stream().anyMatch(w -> TemplateExpansion.needed(w.block()))) {
         sources.named(Code.DUPLICATE_ELEMENT, Cause.DUPLICATE_NAME, binder.localElement(group.getFirst().name()),
             group.stream().map(w -> w.mark(sources)).toList());
@@ -79,7 +88,16 @@ final class TemplateGraph {
 
   private void collect(Written root, Block block) {
     block.call().ifPresent(call -> resolve(root, block, call.name()));
-    for (var entry : block.body().entries()) {
+    collect(root, block.body());
+  }
+
+  private void collect(Written root, Value value) {
+    if (value instanceof ListValue list) {
+      for (var item : list.items()) collect(root, item);
+    }
+    if (!(value instanceof RecordValue record)) return;
+    for (var entry : record.entries()) {
+      if (entry instanceof Member member) collect(root, member.value());
       if (entry instanceof Block child) collect(root, child);
       if (entry instanceof Each each) {
         if (!namedRows.add(root)) return;
@@ -94,7 +112,7 @@ final class TemplateGraph {
   private void resolve(Written root, Block block, Name name) {
     var target = definitions.get(name.text());
     var mark = sources.mark(root.source(), name, "Call");
-    if (target == null || name.text().contains(".")) {
+    if (target == null || name.text().contains(".") || !visible(root.source(), target)) {
       sources.finding(Code.TEMPLATE_CALL, Cause.UNKNOWN_TEMPLATE,
           "There is no template named `" + name.text() + "` here.", mark);
       invalid.add(root);
@@ -157,12 +175,24 @@ final class TemplateGraph {
     return edges.getOrDefault(written, List.of()).stream().anyMatch(e -> invalid.contains(e.target()));
   }
 
-  boolean visibleElement(SourceText source, String name, Kinds kinds) {
+  private boolean visible(SourceText source, Written target) {
     var library = kinds.library(source.path());
+    return library.isEmpty() || kinds.library(target.source().path()).equals(library);
+  }
+
+  boolean failedElement(String name) {
+    return declarations.getOrDefault(name, List.of()).stream()
+        .anyMatch(w -> element(w) && usesTemplates(w));
+  }
+
+  private static boolean element(Written declaration) {
+    return !declaration.definition() && BuiltIn.of(declaration.block().type().text())
+        .filter(kind -> kind != BuiltIn.CELLS).isEmpty();
+  }
+
+  boolean visibleElement(SourceText source, String name) {
     for (var declaration : declarations.getOrDefault(name, List.of())) {
-      if (declaration.definition() || BuiltIn.of(declaration.block().type().text())
-          .filter(kind -> kind != BuiltIn.CELLS).isPresent()) continue;
-      if (library.isEmpty() || kinds.library(declaration.source().path()).equals(library)) return true;
+      if (element(declaration) && visible(source, declaration)) return true;
     }
     return false;
   }

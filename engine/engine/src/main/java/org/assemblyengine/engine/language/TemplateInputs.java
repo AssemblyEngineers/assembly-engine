@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Origin;
@@ -97,13 +98,15 @@ final class TemplateInputs {
   private final TemplateSources sources;
   private final Binder binder;
   private final Written owner;
+  private final BiConsumer<Field, WordValue> local;
   private final Map<String, Input> inputs = new LinkedHashMap<>();
 
-  TemplateInputs(TemplateGraph graph, Binder binder, Written owner) {
+  TemplateInputs(TemplateGraph graph, Binder binder, Written owner, BiConsumer<Field, WordValue> local) {
     this.graph = graph;
     this.sources = graph.sources;
     this.binder = binder;
     this.owner = owner;
+    this.local = local;
     for (var parameter : parameters(owner.block().declaration().flatMap(d -> d.parameters()))) {
       String name = parameter.name().text();
       var first = inputs.putIfAbsent(name, new Input(parameter));
@@ -164,6 +167,25 @@ final class TemplateInputs {
     }
   }
 
+  /// An unresolved call still contains written references, but has no type to infer.
+  void unresolved(Block block) {
+    for (var argument : parameters(block.call().orElseThrow().parameters())) {
+      used(argument.value().orElseThrow());
+    }
+  }
+
+  private void used(Value value) {
+    if (value instanceof Placeholder placeholder) {
+      var input = inputs.get(placeholder.text());
+      if (input != null) input.used = true;
+      else sources.finding(Code.TEMPLATE_INPUT, Cause.UNKNOWN_INPUT,
+          "`" + owner.name() + "` has no input named `" + placeholder.text() + "`.",
+          value(owner.source(), placeholder, "Use"));
+    } else if (value instanceof ListValue list) {
+      list.items().forEach(this::used);
+    }
+  }
+
   void call(Block block, TemplateInputs target) {
     var call = block.call().orElseThrow();
     var given = new LinkedHashMap<String, Name>();
@@ -212,14 +234,18 @@ final class TemplateInputs {
   }
 
   private void check(Input input, Value value, String instance, String template, boolean defaultValue) {
+    boolean checkedElement = false;
     for (var use : input.uses) {
       if (!valid(use, value)) {
         bad(input, value, instance, template, defaultValue, use);
         return;
       }
-      if (use.field().kind() == Kind.ELEMENT && value instanceof WordValue word) {
-        element(word);
-        return;
+      if (value instanceof WordValue word) {
+        if (!checkedElement && use.field().kind() == Kind.ELEMENT) {
+          element(word);
+          checkedElement = true;
+        }
+        if (owner.definition() && use.field().names().isPresent()) local.accept(use.field(), word);
       }
     }
   }
@@ -235,7 +261,7 @@ final class TemplateInputs {
 
   void element(WordValue word) {
     String name = binder.localElement(word.text());
-    if (!graph.visibleElement(owner.source(), name, binder.kinds())) {
+    if (!graph.visibleElement(owner.source(), name)) {
       sources.named(Code.MEMBER_DEFAULT, Cause.UNKNOWN_ELEMENT, name,
           List.of(value(owner.source(), word, "Element")));
     }

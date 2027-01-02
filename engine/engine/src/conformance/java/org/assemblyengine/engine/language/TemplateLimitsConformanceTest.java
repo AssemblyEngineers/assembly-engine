@@ -58,6 +58,15 @@ class TemplateLimitsConformanceTest {
   }
 
   @Test
+  void nestedWorkReportsTheInnerCallCrossingTheLimit() {
+    var design = new StringBuilder("template pulse note { count = 1 }\nchime dawn {\n");
+    for (int i = 0; i < 4999; i++) design.append("pulse q_").append(i).append(" = note\n");
+    design.append("pulse outer = note { pulse inner = note }\n}");
+    assertEquals(List.of(range(5002, 36, 40), range(1, 16, 20)),
+        limit(fixtures.bind(design.toString())));
+  }
+
+  @Test
   void workAndRowsHaveIndependentBoundaries() throws IOException {
     assertInstanceOf(Outcome.Done.class, fixtures.bind(total(9998, 1)));
     assertEquals(range(10005, 18, 23), limit(fixtures.bind(total(9999, 1))).getFirst());

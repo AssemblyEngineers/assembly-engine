@@ -82,8 +82,7 @@ final class TemplateBudget {
     stack.push(new Step(block, step.depth(), edge, step.emitted(), next + 1));
     if (entries.get(next) instanceof Block child) {
       var childCall = graph.calls.get(child);
-      stack.push(new Step(child, step.depth() + 1, step.depth() == 1 && block.call().isEmpty()
-          && childCall != null ? childCall : edge, true, -1));
+      stack.push(new Step(child, step.depth() + 1, childCall == null ? edge : childCall, true, -1));
     } else if (entries.get(next) instanceof Member member) {
       value(member.value(), step.depth(), edge);
     }

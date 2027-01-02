@@ -52,6 +52,8 @@ final class TemplateFixtures {
         default -> {}
       }
     }
+    declared.get("template").put("file", new Kinds.Declared(
+        Kinds.Type.DATA_FILE, true, List.of(), List.of(), false));
     var pulse = new Name("pulse");
     var nested = List.of(
         new NestedBlock(new Name("chime"), new Name("beats"), pulse, new Name("key"),
@@ -102,7 +104,8 @@ final class TemplateFixtures {
   }
 
   Outcome<BoundSite> bind(String design, String definitions, String library) {
-    return Binder.bindWorld(world, files(design, definitions, library), kinds, path -> false, List.of());
+    return Binder.bindWorld(world, files(design, definitions, library), kinds,
+        path -> path.equals(LIBRARY + "/data/ink.json"), List.of());
   }
 
   List<Parsed> files(String design, String definitions, String library) {
