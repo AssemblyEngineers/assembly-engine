@@ -27,6 +27,7 @@ import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.extension.api.ValueDeclarations;
 import org.junit.jupiter.api.Test;
 
 /// The reader's alternatives overlap. All targets have the same writable members.
@@ -56,7 +57,8 @@ class FieldAspectsConformanceTest {
         Optional.empty(),
         Optional.empty(),
         List.of(),
-        List.of(ids));
+        List.of(ids),
+        ValueDeclarations.none());
   }
 
   private static Loaded loaded() {

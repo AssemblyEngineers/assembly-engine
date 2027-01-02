@@ -114,6 +114,7 @@ class ValueQueriesConformanceTest {
         Optional.empty(),
         Optional.empty(),
         List.of(),
+        Map.of(),
         values);
   }
 

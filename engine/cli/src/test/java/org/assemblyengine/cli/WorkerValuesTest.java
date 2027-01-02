@@ -92,6 +92,7 @@ class WorkerValuesTest {
         Optional.empty(),
         Optional.empty(),
         List.of(),
+        Map.of(),
         declarations);
   }
 
