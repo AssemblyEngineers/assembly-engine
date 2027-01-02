@@ -44,6 +44,7 @@ final class EditorHeaders {
     }
   }
 
+  /// Distinguish a two-word block or a three-word definition from a member assignment.
   static boolean starts(List<Token> tokens, int at) {
     if (!name(tokens, at) || !name(tokens, at + 1)) return false;
     return is(tokens, at + 2, "{")
@@ -52,6 +53,7 @@ final class EditorHeaders {
         || (is(tokens, at, "template") && name(tokens, at + 2));
   }
 
+  /// Read a header up to the next body or the boundary of its enclosing block.
   static Header read(List<Token> tokens, int at, int limit, int end) {
     boolean definition = is(tokens, at, "template") && name(tokens, at + 2);
     var keyword = definition ? Optional.of(tokens.get(at++)) : Optional.<Token>empty();
@@ -88,6 +90,7 @@ final class EditorHeaders {
     return limit;
   }
 
+  /// Include the empty slot after a comma so completion can start before the next word.
   private static Parameters parameters(List<Token> tokens, int open, int next, int end) {
     boolean complete = is(tokens, next - 1, ")");
     int limit = complete ? next - 1 : next;
@@ -108,6 +111,7 @@ final class EditorHeaders {
         List.copyOf(slots), complete ? tokens.get(limit).start() : boundary, complete);
   }
 
+  /// Preserve the cursor position after the opening parenthesis or separator.
   private static Slot slot(List<Token> tokens, int start, int limit) {
     int offset = tokens.get(start - 1).end();
     var name =
