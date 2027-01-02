@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.command.FetchedSnapshot;
 import org.assemblyengine.engine.command.SnapshotBox;
 import org.assemblyengine.engine.core.Cause;
@@ -253,7 +254,7 @@ class SnapshotStoreConformanceTest {
             + "\", \"port\": "
             + server.port()
             + ", \"sandbox\": false, \"sites\": [\""
-            + site
+            + JsonPaths.inString(site.toString())
             + "\"]}}";
     Files.writeString(site.resolve("servers.json"), servers, StandardCharsets.UTF_8);
 

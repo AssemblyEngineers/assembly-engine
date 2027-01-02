@@ -23,6 +23,7 @@ import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.apply.ScriptedMod.Reply;
 import org.assemblyengine.engine.apply.ScriptedMod.ReplyPolicy;
@@ -252,7 +253,7 @@ class ApplyConformanceTest {
         "{live}",
         Integer.toString(livePort),
         "{site}",
-        work.toString());
+        JsonPaths.inString(work.toString()));
   }
 
   // A port nothing listens on: the port a mod had before it was closed.
@@ -316,7 +317,7 @@ class ApplyConformanceTest {
             directory,
             arguments,
             run,
-            text -> plan.output(text).replace("{site}", work.toString()));
+            text -> plan.output(text).replace("{site}", JsonPaths.inString(work.toString())));
         if (directory.getFileName().toString().equals("refused-dimension-path")) {
           assertEquals(List.of(), sandbox.requests());
           assertEquals(List.of(), live.requests());
@@ -375,7 +376,7 @@ class ApplyConformanceTest {
                 .replaceFirst(
                     "\\{\"command\":\"apply\",\"event\":\"started\",[^\\n]*",
                     "{\"command\":\"world settle\",\"event\":\"started\"}")
-                .replace("{site}", work.toString()));
+                .replace("{site}", JsonPaths.inString(work.toString())));
   }
 
   /// The selected world plan and the complete expected ledger after the scripted run.

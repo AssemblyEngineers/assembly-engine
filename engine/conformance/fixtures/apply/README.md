@@ -70,9 +70,10 @@ with these starting files:
   `receipts.base` and the `index/` of its `index.base`.
 
 In each file of `site/`, the test replaces `{sandbox}` with the sandbox mod's port, `{live}` with
-the live mod's port and `{site}` with the absolute path of the directory the case runs in before
-laying it over the site. The ports are free ports chosen at each run, and the directory is a new
-one, so this is how a case's own `servers.json` names the two mods and the site it serves, as
+the live mod's port and `{site}` with the absolute path of the directory the case runs in, written
+as in a JSON string, before laying it over the site. The ports are free ports chosen at each run,
+and the directory is a new one, so this is how a case's own `servers.json` names the two mods and
+the site it serves, as
 `refused-same-server`, `refused-same-server-other-entry`, `applied-no-live`, `warned-several-live`,
 `refused-same-server-no-live`, `refused-same-server-several-live`, `dry-run-sandbox-sites`,
 `refused-site-not-listed`, `refused-live-site-not-listed` and `refused-reconcile-site-not-listed`

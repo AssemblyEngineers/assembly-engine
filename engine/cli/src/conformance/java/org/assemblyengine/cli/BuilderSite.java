@@ -26,6 +26,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.assemblyengine.engine.apply.ScriptedMod;
 import org.assemblyengine.engine.plan.element.SolvedData;
 import tools.jackson.databind.JsonNode;
@@ -390,7 +391,7 @@ record BuilderSite(Path root, String registry) {
         "{\"sandbox\":{\"key\":\"sandbox-key\",\"port\":"
             + mod.port()
             + ",\"sandbox\":true,\"sites\":[\""
-            + root
+            + JsonPaths.inString(root.toString())
             + "\"]}}");
     return mod;
   }

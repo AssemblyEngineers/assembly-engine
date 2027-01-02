@@ -14,12 +14,14 @@ import org.assemblyengine.engine.store.StoredKind;
 
 /// Files belonging to one apply test's temporary site.
 record ApplyFiles(Path site) {
-  /// Writes a file of the site, in which `{site}` stands for the site's directory.
+  /// Writes a file of the site, in which `{site}` stands for the site's directory as it is written
+  /// in a JSON string.
   void write(String path, String content) throws IOException {
     Path file = site.resolve(path);
+    String folder = JsonPaths.inString(site.toString());
 
     Files.createDirectories(file.getParent());
-    Files.writeString(file, content.replace("{site}", site.toString()), StandardCharsets.UTF_8);
+    Files.writeString(file, content.replace("{site}", folder), StandardCharsets.UTF_8);
   }
 
   String store(StoredKind kind, byte[] bytes) throws IOException {

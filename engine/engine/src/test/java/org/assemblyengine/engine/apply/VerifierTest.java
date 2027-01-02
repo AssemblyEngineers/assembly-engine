@@ -201,7 +201,8 @@ class VerifierTest {
   private void write(String path, String content) throws IOException {
     Path file = site.resolve(path);
     Files.createDirectories(file.getParent());
-    Files.writeString(file, content.replace("{site}", site.toString()), StandardCharsets.UTF_8);
+    String folder = JsonPaths.inString(site.toString());
+    Files.writeString(file, content.replace("{site}", folder), StandardCharsets.UTF_8);
   }
 
   private static Reply answer(byte[] body) {

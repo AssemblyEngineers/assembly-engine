@@ -701,7 +701,8 @@ class WorldRollbackTest {
     assertTrue(LiveGate.rollback(layout, PLAN) instanceof Outcome.Done<?>);
     Files.writeString(root.resolve(review), record.replace("reviewer", "second"));
     assertTrue(LiveGate.rollback(layout, PLAN) instanceof Outcome.Refused<?>);
-    Files.writeString(root.resolve(review), record.replace(old, root.relativize(image).toString()));
+    String current = root.relativize(image).toString().replace('\\', '/');
+    Files.writeString(root.resolve(review), record.replace(old, current));
     assertTrue(LiveGate.rollback(layout, PLAN) instanceof Outcome.Done<?>);
     Files.writeString(image, "changed");
     assertTrue(LiveGate.rollback(layout, PLAN) instanceof Outcome.Refused<?>);

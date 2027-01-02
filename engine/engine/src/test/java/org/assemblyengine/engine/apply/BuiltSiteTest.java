@@ -120,7 +120,7 @@ class BuiltSiteTest {
           "sandbox": {"key": "sandbox-key", "port": %d, "sandbox": true, "sites": ["%s"]}
         }
         """
-            .formatted(sandbox.port(), site.toString()));
+            .formatted(sandbox.port(), JsonPaths.inString(site.toString())));
 
     Files.copy(VANILLA.resolve("ae.lock"), site.resolve("ae.lock"));
     Path components = Files.createDirectories(site.resolve(".ae/components"));

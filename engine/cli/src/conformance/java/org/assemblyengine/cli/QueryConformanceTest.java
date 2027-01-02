@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
+import org.assemblyengine.engine.apply.JsonPaths;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -104,7 +105,7 @@ class QueryConformanceTest {
               "{closed}",
               Integer.toString(closed.port()),
               "{site}",
-              work.toString(),
+              JsonPaths.inString(work.toString()),
               "{version}",
               ToolVersion.current());
       String dimension =
