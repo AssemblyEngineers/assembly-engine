@@ -291,14 +291,14 @@ class JarTest {
 
   @Test
   void acceptsTheFieldNamesLevelAndRefusesTheNextPatch() throws IOException {
-    for (String api : List.of("0.5.30", "0.5.31", "0.5.32", "0.5.33", "0.5.34")) {
+    for (String api : List.of("0.5.30", "0.5.31", "0.5.32", "0.5.33")) {
       assertInstanceOf(
           Reading.Accepted.class,
           inspect(
               descriptor("example.part", api, "[]", "[]", "a.Entry"),
               entry("a/Entry.class", "class")));
     }
-    assertCause(Cause.UNSUPPORTED_API, descriptor("example.part", "0.5.35", "[]", "[]", "a.Entry"));
+    assertCause(Cause.UNSUPPORTED_API, descriptor("example.part", "0.5.34", "[]", "[]", "a.Entry"));
   }
 
   @Test

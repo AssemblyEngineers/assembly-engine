@@ -67,7 +67,7 @@ import org.assemblyengine.sync.protocol.Registry;
 /// block pack keep their rules, so a refused site runs none of its code.
 public final class ComponentRegistry {
   // The first patch with explicit element requirements and open-name warnings.
-  private static final long FIELD_NAMES_PATCH = 34;
+  private static final long FIELD_NAMES_PATCH = 33;
 
   private static final Comparator<Finding> ORDER =
       Comparator.comparing((Finding finding) -> finding.code().text(), CodePointOrder.INSTANCE)

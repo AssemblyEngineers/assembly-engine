@@ -206,7 +206,7 @@ public record Member(
         false);
   }
 
-  /// Require each supplied reference to name an existing element. Requires extension API 0.5.34.
+  /// Require each supplied reference to name an existing element. Requires extension API 0.5.33.
   ///
   /// @return a copy with the existence requirement
   /// @throws IllegalArgumentException for a non-reference or a second requirement
@@ -215,7 +215,7 @@ public record Member(
   }
 
   /// Require each supplied reference to name an element of one of these kinds. Requires extension
-  /// API 0.5.34. A kind need not be installed when the component registers.
+  /// API 0.5.33. A kind need not be installed when the component registers.
   ///
   /// @param kinds the accepted design words in declaration order
   /// @return a copy with the kind requirement
@@ -244,7 +244,7 @@ public record Member(
   }
 
   /// Warn when no definition in the assembly or its effective kits matches the word in its scope.
-  /// Requires extension API 0.5.34.
+  /// Requires extension API 0.5.33.
   ///
   /// @return a copy with the warning request
   /// @throws IllegalArgumentException for anything but an open name or a second request

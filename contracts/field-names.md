@@ -162,7 +162,7 @@ editor and terminal. Never put the warning, hint or its evidence in a
 plan file. The lookup adds no design syntax or persisted input to a solve,
 plan or payload.
 
-Raise the extension API to 0.5.34 or the next free level in the same change. Update
+Raise the extension API to 0.5.33 in the same change. Update
 the build, version checks, bundled pack, API documentation and publication
 inventory. A component using any of the new declarations names that level
 or later in `component.json`. Refuse a declaration below that
