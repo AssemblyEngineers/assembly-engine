@@ -138,7 +138,7 @@ public final class Binder {
   /// Separates spelling errors from entries that a declared slot can claim.
   private Binder(Kinds kinds, Predicate<String> dataFile, List<SolvedFiles.Entry> solvedEntries) {
     this.kinds = kinds;
-    names = new FieldNames(kinds.aspects());
+    names = new FieldNames(kinds.aspects().orElse(EditorResult.Aspects.UNAVAILABLE));
     this.dataFile = dataFile;
     for (var entry : solvedEntries) {
       if (entry.requiredSpelling().isEmpty()) unclaimed.put(entry.path(), entry.regular());

@@ -28,16 +28,15 @@ public final class FieldNames {
   public FieldNames() {}
 
   /// Index the checked claims once for every reference in the assembly.
-  public FieldNames(Optional<EditorResult.Aspects> aspects) {
-    aspects.ifPresent(facts ->
-        facts
-            .definitions()
-            .forEach((label, claimants) -> {
-              var id = EditorResult.Aspects.id(label);
-              for (var claimant : claimants) {
-                claims.computeIfAbsent(claimant, _ -> new LinkedHashSet<>()).add(id);
-              }
-            }));
+  public FieldNames(EditorResult.Aspects aspects) {
+    aspects
+        .definitions()
+        .forEach((label, claimants) -> {
+          var id = EditorResult.Aspects.id(label);
+          for (var claimant : claimants) {
+            claims.computeIfAbsent(claimant, _ -> new LinkedHashSet<>()).add(id);
+          }
+        });
   }
 
   /// Record the resolved component and kind, withholding any spelling declared more than once.

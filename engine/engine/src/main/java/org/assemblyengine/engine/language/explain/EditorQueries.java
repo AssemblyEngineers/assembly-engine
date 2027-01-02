@@ -670,7 +670,8 @@ public final class EditorQueries {
   FieldNames names() {
     var cached = names;
     if (cached != null) return cached;
-    var found = new FieldNames(result.metadata().flatMap(EditorResult.Metadata::aspects));
+    var aspects = result.metadata().flatMap(EditorResult.Metadata::aspects);
+    var found = new FieldNames(aspects.orElse(EditorResult.Aspects.UNAVAILABLE));
     for (var declaration : designHeaders()) {
       Block block = declaration.block();
       var local = designName(block);
