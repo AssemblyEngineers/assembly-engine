@@ -20,6 +20,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
 import org.assemblyengine.engine.language.BoundFile.Accepted;
 import org.assemblyengine.engine.language.BoundFile.Members;
