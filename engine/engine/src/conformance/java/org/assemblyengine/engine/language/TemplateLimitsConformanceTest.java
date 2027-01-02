@@ -123,6 +123,19 @@ class TemplateLimitsConformanceTest {
   }
 
   @Test
+  void aMissingCallCannotBypassTheLimitOnIndependentNestedRows() {
+    String body = "pulse leaf = note";
+    for (int i = 0; i < 14; i++) {
+      body = "pulse branch = note { each west {} each east {} " + body + " }";
+    }
+    String source = "template pulse note { count = 1 }\n"
+        + "chime dawn { pulse missing = absent " + body + " }";
+    var refused = (Outcome.Refused<?>) fixtures.bind(source);
+    assertEquals(List.of("AE2703", "AE2708"),
+        refused.findings().stream().map(finding -> finding.code().text()).toList());
+  }
+
+  @Test
   void aLongChainOfEmptyBodiesStillCostsVisits() {
     var design = new StringBuilder("template template spare_1 { each = 1 }\n");
     for (int i = 2; i <= 10000; i++) {

@@ -50,7 +50,7 @@ final class TemplateBudget {
   /// Count the complete graph or stop at its first excess.
   int check() {
     for (Written root : graph.roots) {
-      if (!graph.usesTemplates(root) || graph.invalid.contains(root)) continue;
+      if (!graph.usesTemplates(root) || graph.rejectedRows.contains(root)) continue;
       work = 0;
       rows = 0;
       current = root;
@@ -100,7 +100,11 @@ final class TemplateBudget {
       stack.push(new Entries(body.rows().get(step.row()).body().entries(), depth, edge, 0));
     }
     stack.push(new Entries(body.common(), depth, edge, 0));
-    if (call != null) stack.push(new Visit(call.target().block(), depth, edge, false, 0));
+    // Invalid callers still need a bound for independent checks. Never follow a failed
+    // dependency, which may be part of a cycle or have no usable body.
+    if (call != null && !graph.invalid.contains(call.target())) {
+      stack.push(new Visit(call.target().block(), depth, edge, false, 0));
+    }
   }
 
   /// The stack visits the definition, the common entries and finally this row's additions.
