@@ -45,6 +45,7 @@ public final class Entry implements Component {
             new Writer(body)));
   }
 
+  /// Emits a single block at the cell selected by the solver's byte.
   private static final class Writer implements Lowerer {
     private final Role body;
 
