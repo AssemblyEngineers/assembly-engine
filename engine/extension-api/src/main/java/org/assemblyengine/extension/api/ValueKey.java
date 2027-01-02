@@ -27,7 +27,7 @@ public record ValueKey(String component, Name name, Type type, int version) {
   public ValueKey {
     Objects.requireNonNull(name);
     Objects.requireNonNull(type);
-    if (!component.matches("[a-z][a-z0-9_]*+(?:\\.[a-z][a-z0-9_]*+)*+") || version < 1) {
+    if (!ComponentIds.valid(component) || version < 1) {
       throw new IllegalArgumentException("Invalid published value identity");
     }
   }

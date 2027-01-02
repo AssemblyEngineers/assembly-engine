@@ -3,13 +3,20 @@
 The guides on the website show [how to write an extension](https://assemblyengine.org/docs/latest/extensions/overview/).
 This page covers the newest calls and what each one requires.
 
-Use `org.assemblyengine:extension-api:0.5.37` to register kinds and lower elements,
+Use `org.assemblyengine:extension-api:0.5.38` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.22` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.37 accepts components declaring 0.5.37 and earlier 0.5
+that carries extension API 0.5.38 accepts components declaring 0.5.38 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.7.0 carries extension API 0.5.34.
+
+For [sockets](../contracts/sockets.md), declare `"api": "0.5.38"` in `component.json`.
+Export a public interface with its `Socket<T>` declaration and open it with
+`Registry.socket`. Providers that require the owner directly can register a word
+with `Registry.offer`. The owner can offer words too. Keep the returned `Offers<T>`
+with the registered work and read it after the load succeeds. Use `words()` for
+the available names in code point order and `find(word)` for an optional implementation.
 
 For a library that uses [templates](../contracts/templates.md), declare at least
 `"api": "0.5.36"` in `component.json`. For named `each` rows, declare at least

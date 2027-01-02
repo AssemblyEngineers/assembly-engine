@@ -90,6 +90,22 @@ class ReachTest {
     assertEquals(Optional.empty(), cause(allowed));
   }
 
+  @Test
+  void anOfferLookupCanCheckPresenceAndReadTheValueWithoutCallbacks() {
+    byte[] lookup =
+        object(p -> {
+          p.ref(METHODREF, "java/util/Optional", "isPresent", "()Z");
+          p.ref(
+              METHODREF, "java/util/Optional", "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;");
+        });
+    assertEquals(Optional.empty(), cause(lookup));
+    byte[] callback =
+        object(p ->
+            p.ref(
+                METHODREF, "java/util/Optional", "ifPresent", "(Ljava/util/function/Consumer;)V"));
+    assertEquals(Optional.of(Cause.UNLISTED_MEMBER), cause(callback));
+  }
+
   // `Object` gives neither its identity hash nor its text, though a class may still extend it.
   @Test
   void theIdentityMembersOfObjectAreNotGiven() {

@@ -2,7 +2,6 @@ package org.assemblyengine.extension.api;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /// A promise about the writable members a kind declares. Requires extension API 0.5.32.
 ///
@@ -25,13 +24,10 @@ public record Aspect(Id id, List<Need> needs) {
   /// @param component the full defining component id from `component.json`
   /// @param name the local aspect name
   public record Id(String component, Name name) {
-    private static final Pattern COMPONENT =
-        Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*");
-
     /// Checks the owner id and requires a local name.
     public Id {
       Objects.requireNonNull(name, "an aspect needs a name");
-      if (!COMPONENT.matcher(component).matches()) {
+      if (!ComponentIds.valid(component)) {
         throw new IllegalArgumentException("an aspect needs a valid component id");
       }
     }
