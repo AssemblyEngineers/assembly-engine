@@ -423,9 +423,7 @@ public final class EditorQueries {
               Optional.ofNullable(values.get("minimum")),
               Optional.ofNullable(values.get("maximum")),
               Optional.ofNullable(values.get("default")),
-              type.equals("RECORDS")
-                  ? Optional.of("Write " + FieldNames.row(name, facts) + " for each entry.")
-                  : MemberHelp.valueHelp(facts, type, null).guidance());
+              MemberHelp.memberHelp(name, facts, type, null).guidance());
       return new EditorQuery.Completion(
           name, EditorQuery.CompletionKind.MEMBER, type, Optional.of(info));
     }

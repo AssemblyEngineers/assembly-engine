@@ -16,6 +16,7 @@ import org.assemblyengine.engine.editor.EditorResult.Kind;
 import org.assemblyengine.engine.editor.EditorResult.LocalNames;
 import org.assemblyengine.engine.editor.EditorResult.MemberPresentation;
 import org.assemblyengine.engine.editor.EditorResult.Presentation;
+import org.assemblyengine.engine.language.FieldNames;
 import org.assemblyengine.engine.language.syntax.Numbers;
 import org.jspecify.annotations.Nullable;
 
@@ -83,7 +84,7 @@ final class MemberHelp {
     facts.text("description").or(() -> legacyDescription(kind, name)).ifPresent(text::add);
     List<String> words = kind.choices().getOrDefault(name, List.of());
     if (words.isEmpty()) {
-      ValueHelp help = valueHelp(facts, type, kind.names().get(name));
+      ValueHelp help = memberHelp(name, facts, type, kind.names().get(name));
       if (!help.syntax().isEmpty()) text.add(help.syntax());
       help.guidance().ifPresent(text::add);
     } else {
@@ -133,6 +134,14 @@ final class MemberHelp {
     if (words.size() > CHOICE_LIMIT)
       text.add("Use completion to see all " + words.size() + " choices.");
     return text.toString();
+  }
+
+  /// Completion and hover use the same declared or inferred name for one record.
+  static ValueHelp memberHelp(
+      String name, MemberPresentation facts, String type, @Nullable LocalNames names) {
+    if (!type.equals("RECORDS")) return valueHelp(facts, type, names);
+    String row = FieldNames.row(name, facts);
+    return new ValueHelp(syntax(type, names), Optional.of("Write " + row + " for each entry."));
   }
 
   /// Presentation bounds guide how to write a value. They do not establish what a kind can build.
