@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,6 +24,7 @@ final class TemplateQueries {
   private final EditorQueries queries;
   private final Map<String, List<Declaration>> definitions;
 
+  /// Index the written definitions by name, keeping duplicates for ambiguity checks.
   TemplateQueries(EditorQueries queries) {
     this.queries = queries;
     definitions =
@@ -44,6 +46,7 @@ final class TemplateQueries {
         && !definition.block().name().spelling().contains(".");
   }
 
+  /// Resolve a call only when its visible name and kind identify one definition.
   Optional<Declaration> target(String path, Block block) {
     var name = block.header().call().flatMap(EditorHeaders.Call::name);
     if (name.isEmpty()) return Optional.empty();
@@ -54,24 +57,38 @@ final class TemplateQueries {
     return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
   }
 
+  /// A literal list prevents further children, while a nested row only prevents a literal list.
+  record Supplied(Set<String> fields, Set<String> rows) {
+    Supplied {
+      fields = Set.copyOf(fields);
+      rows = Set.copyOf(rows);
+    }
+  }
+
   /// A base can itself be a call. Walk only the written chain and stop at a repeated site.
-  Set<String> supplied(String path, Block block) {
-    var names = new LinkedHashSet<String>();
+  Supplied supplied(String path, Block block) {
+    var fields = new LinkedHashSet<String>();
+    var rows = new LinkedHashSet<String>();
     var visited = new LinkedHashSet<Declaration>();
     var next = target(path, block);
     while (next.isPresent() && visited.add(next.orElseThrow())) {
       var definition = next.orElseThrow();
       var base = definition.block();
-      base.members().forEach(member -> names.add(member.name().spelling()));
+      base.members().forEach(member -> fields.add(member.name().spelling()));
       queries
           .registered(definition.path(), base)
           .ifPresent(kind ->
-              NestedQueries.rows(kind, base).forEach(row -> names.add(row.word().member().text())));
+              NestedQueries.rows(kind, base).forEach(row -> rows.add(row.word().member().text())));
+      queries
+          .nestedSchema(definition.path(), base)
+          .ifPresent(schema ->
+              schema.rows().stream().skip(1).forEach(row -> rows.add(row.word().member().text())));
       next = target(definition.path(), base);
     }
-    return names;
+    return new Supplied(fields, rows);
   }
 
+  /// Complete the call target, an argument or an input default at its written location.
   void complete(
       String path,
       Block root,
@@ -82,8 +99,9 @@ final class TemplateQueries {
     var call = header.call();
     if (call.isPresent() && cursor.offset() >= call.orElseThrow().equals().end()) {
       var current = call.orElseThrow();
-      if (current.arguments().isEmpty()) {
-        if (!cursor.acceptsName()) return;
+      if (current.arguments().isEmpty()
+          || cursor.offset() < current.arguments().orElseThrow().slots().getFirst().start()) {
+        if (!cursor.acceptsName() && !cursor.before("(")) return;
         String prefix = EditorQueries.prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
         definitions.forEach((name, sites) -> {
           if (sites.stream()
@@ -110,6 +128,7 @@ final class TemplateQueries {
     }
   }
 
+  /// Offer the remaining inputs before an equals sign and their permitted values after it.
   private void arguments(
       String path,
       Block root,
@@ -127,7 +146,7 @@ final class TemplateQueries {
                   .offer(path, root, definition, name.spelling(), cursor, items));
       return;
     }
-    if (!cursor.acceptsName()) return;
+    if (!cursor.acceptsName() && !cursor.before(")") && !cursor.before(",")) return;
     var assigned = new LinkedHashSet<String>();
     for (var other : arguments.slots()) {
       if (other != slot) other.name().ifPresent(name -> assigned.add(name.spelling()));
@@ -162,6 +181,7 @@ final class TemplateQueries {
   /// Keep the written range, including the dollar sign for a placeholder, even without binding.
   Optional<EditorQuery.Hover> hover(String path, Token token) {
     var document = queries.documents().get(path);
+    if (document == null) return Optional.empty();
     for (var root : document.blocks()) {
       if (token.start() < root.start() || token.start() >= root.end()) continue;
       for (var block : blocks(root)) {
@@ -203,6 +223,7 @@ final class TemplateQueries {
                 "Input of template `" + selection.definition().block().name().spelling() + "`."));
   }
 
+  /// Attach the template contract to the token the reader selected.
   private static Optional<EditorQuery.Hover> hover(
       String path, Token token, String title, String summary) {
     var doc =
@@ -219,6 +240,7 @@ final class TemplateQueries {
   /// A template name denotes the whole definition. An input denotes its declaration token.
   private record Selection(Declaration definition, Token name, boolean input) {}
 
+  /// Return the written definition or input declaration at a template use.
   Optional<List<EditorQuery.Range>> definition(String path, int offset) {
     return selected(path, offset)
         .map(selection -> {
@@ -231,6 +253,7 @@ final class TemplateQueries {
         });
   }
 
+  /// Resolve placeholders in the enclosing definition and argument names in the called one.
   private Optional<Selection> selected(String path, int offset) {
     var document = queries.documents().get(path);
     if (document == null) return Optional.empty();
@@ -263,6 +286,7 @@ final class TemplateQueries {
     return Optional.empty();
   }
 
+  /// An ambiguous input has no single declaration to navigate to.
   private static Optional<Selection> input(Declaration definition, String name) {
     var matches =
         inputs(definition.block()).stream().filter(token -> token.spelling().equals(name)).toList();
@@ -271,6 +295,7 @@ final class TemplateQueries {
         : Optional.empty();
   }
 
+  /// Collect the call sites or the argument and placeholder tokens in source order.
   Optional<List<EditorQuery.Range>> references(
       String path, int offset, EditorQuery.Declaration include) {
     return selected(path, offset)
@@ -281,7 +306,8 @@ final class TemplateQueries {
             places.add(range(definition.path(), selection.name()));
           if (selection.input()) {
             var root = definition.block();
-            queries.documents().get(definition.path()).tokens().stream()
+            var document = Objects.requireNonNull(queries.documents().get(definition.path()));
+            document.tokens().stream()
                 .filter(token -> token.start() >= root.start() && token.end() <= root.end())
                 .filter(token ->
                     token.kind() == Tokens.Kind.PLACEHOLDER
@@ -312,6 +338,7 @@ final class TemplateQueries {
         });
   }
 
+  /// Walk the written tree once, including calls nested inside another block.
   static List<Block> blocks(Block root) {
     var blocks = new ArrayList<Block>();
     blocks.add(root);

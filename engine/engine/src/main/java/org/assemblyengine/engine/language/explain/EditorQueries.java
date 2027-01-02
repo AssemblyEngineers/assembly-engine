@@ -232,6 +232,12 @@ public final class EditorQueries {
       return under.isEmpty() || under.get().kind() == Tokens.Kind.NAME;
     }
 
+    boolean before(String delimiter) {
+      return under
+          .filter(token -> token.start() == offset && token.spelling().equals(delimiter))
+          .isPresent();
+    }
+
     private boolean atEnd() {
       return offset == document.source().length();
     }
@@ -289,11 +295,16 @@ public final class EditorQueries {
         completeRow(path, block, kind.orElseThrow(), row.orElseThrow(), cursor, items);
         return;
       }
+    } else if (completeRowTemplate(path, block, cursor, items)) {
+      return;
     }
     Map<String, String> fields = members(path, block);
     var supplied = templates.supplied(path, block);
+    var literal = new TreeSet<String>(CodePointOrder.INSTANCE);
+    literal.addAll(supplied.fields());
     for (int i = 0; i < block.members().size(); i++) {
       Member member = block.members().get(i);
+      literal.add(member.name().spelling());
       String type = fields.get(member.name().spelling());
       if (cursor.inValue(block, i, type)) {
         if (type != null) completeValue(path, block, member, type, cursor, items);
@@ -305,13 +316,10 @@ public final class EditorQueries {
     var presentation = presentation(path, block);
     var optional = optional(path, block);
     var assigned = assigned(block.members(), rows);
-    assigned.addAll(supplied);
+    assigned.addAll(supplied.fields());
     kind.ifPresent(found -> {
       for (var word : found.nestedBlocks()) {
-        if (word.root()
-            && !supplied.contains(word.member().text())
-            && block.members().stream()
-                .noneMatch(member -> member.name().spelling().equals(word.member().text()))) {
+        if (word.root() && !literal.contains(word.member().text())) {
           add(
               items,
               prefix,
@@ -321,6 +329,8 @@ public final class EditorQueries {
         }
       }
     });
+
+    assigned.addAll(supplied.rows());
     fields.forEach((name, type) -> {
       if (assigned.contains(name) || !name.startsWith(prefix)) return;
       if (presentation.isPresent()) {
@@ -345,6 +355,17 @@ public final class EditorQueries {
     members.forEach(member -> assigned.add(member.name().spelling()));
     rows.forEach(row -> assigned.add(row.word().member().text()));
     return assigned;
+  }
+
+  /// A row template has no enclosing element to identify its record declaration.
+  private boolean completeRowTemplate(
+      String path, Block block, Cursor cursor, Map<String, EditorQuery.Completion> items) {
+    var schema = nestedSchema(path, block);
+    if (schema.isEmpty()) return false;
+    var nested = schema.orElseThrow();
+    NestedQueries.completionScope(nested.rows(), cursor.offset())
+        .ifPresent(row -> completeRow(path, block, nested.kind(), row, cursor, items));
+    return true;
   }
 
   /// A nested body uses its records member's own fields and presentation. The parent and name
@@ -390,11 +411,11 @@ public final class EditorQueries {
     }
     if (!cursor.acceptsName()) return;
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
-    var assigned = assigned(block.members(), List.of());
-    assigned.addAll(templates.supplied(path, block));
+    var supplied = literalFields(path, block);
+    var rootFields = root == block ? supplied : literalFields(path, root);
     for (var field : fields) {
       String name = field.name();
-      if (row.inferred(name) || !name.startsWith(prefix) || assigned.contains(name)) {
+      if (row.inferred(name) || !name.startsWith(prefix) || supplied.contains(name)) {
         continue;
       }
       var info = facts.field(name);
@@ -403,10 +424,19 @@ public final class EditorQueries {
           new WritableField(name, field.type(), !field.optional(), info, info.text("description"))
               .completion());
     }
+    offerChildren(kind, row, rootFields, prefix, items);
+  }
+
+  /// A literal list excludes child headers. Other child headers can share the list.
+  private static void offerChildren(
+      EditorResult.Kind kind,
+      NestedQueries.Row row,
+      Set<String> rootFields,
+      String prefix,
+      Map<String, EditorQuery.Completion> items) {
     for (var word : kind.nestedBlocks()) {
       if (word.parents().containsKey(row.word().word())
-          && root.members().stream()
-              .noneMatch(member -> member.name().spelling().equals(word.member().text()))) {
+          && !rootFields.contains(word.member().text())) {
         add(
             items,
             prefix,
@@ -415,6 +445,14 @@ public final class EditorQueries {
             word.member().text());
       }
     }
+  }
+
+  /// Include the written assignments and the fields inherited through a call.
+  private Set<String> literalFields(String path, Block block) {
+    var names = new TreeSet<String>(CodePointOrder.INSTANCE);
+    names.addAll(templates.supplied(path, block).fields());
+    block.members().forEach(member -> names.add(member.name().spelling()));
+    return names;
   }
 
   /// A setting and an element member both get their facts from the declaration in scope.
@@ -517,6 +555,7 @@ public final class EditorQueries {
     }
   }
 
+  /// Offer block ids from the captured registry.
   void offerResources(String prefix, Map<String, EditorQuery.Completion> items) {
     result
         .metadata()
@@ -526,6 +565,7 @@ public final class EditorQueries {
                 .forEach(id ->
                     add(items, prefix, id, EditorQuery.CompletionKind.RESOURCE_ID, "RESOURCE_ID")));
   }
+
 
 
   /// The id a `cells` block's `block` member names, when its value is one complete string.
@@ -913,9 +953,12 @@ public final class EditorQueries {
 
   /// The values of type `NAME` a block writes, when its kind declares any.
   List<LocalNameQueries.Written> localNames(String path, Block block) {
-    return registered(path, block)
-        .map(kind -> LocalNameQueries.written(kind, block))
-        .orElse(List.of());
+    var kind = registered(path, block);
+    if (kind.isEmpty()) return List.of();
+    var names = new ArrayList<>(LocalNameQueries.written(kind.orElseThrow(), block));
+    names.addAll(new TemplateValues(this).localNames(path, block));
+    names.sort(Comparator.comparingInt(name -> name.word().start()));
+    return names;
   }
 
   /// The word at a code point offset that a rename would change, when rename is offered there.
@@ -1077,6 +1120,7 @@ public final class EditorQueries {
         .toList();
   }
 
+  /// Collect element references written as arguments, defaults or ordinary members.
   private List<Token> elementNames(String path, Block block, TemplateValues values) {
     var names = new ArrayList<>(values.elementNames(path, block));
     Map<String, String> fields = members(path, block);
@@ -1196,7 +1240,29 @@ public final class EditorQueries {
           .map(EditorResult.Group::members)
           .orElseGet(() -> Binder.editorMembers(kind));
     }
-    return registered(path, block).map(EditorResult.Kind::editableMembers).orElse(Map.of());
+    var registered = registered(path, block);
+    if (registered.isPresent()) return registered.orElseThrow().editableMembers();
+    var fields = new LinkedHashMap<String, String>();
+    nestedSchema(path, block)
+        .ifPresent(
+            schema -> schema.fields().forEach(field -> fields.put(field.name(), field.type())));
+    return fields;
+  }
+
+  /// A row template is declared at the top level but uses the visible parent kind's record fields.
+  Optional<NestedQueries.Schema> nestedSchema(String path, Block block) {
+    if (!block.header().definition()) return Optional.empty();
+    var components = used(path);
+    var matches =
+        result.metadata().stream()
+            .flatMap(metadata -> metadata.kinds().stream())
+            .filter(kind -> components.contains(kind.component()))
+            .flatMap(kind ->
+                kind.nestedBlocks().stream()
+                    .filter(word -> word.word().text().equals(block.kind().spelling()))
+                    .map(word -> new NestedQueries.Schema(kind, block, word)))
+            .toList();
+    return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
   }
 
   /// The words of each member of type `CHOICE` of an unambiguous extension kind or of a group, in

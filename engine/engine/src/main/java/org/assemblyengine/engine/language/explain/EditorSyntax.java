@@ -96,7 +96,7 @@ final class EditorSyntax {
       // A block still open at the next header ends there. The search for its closer stops there
       // too, or headers without an end would each search the rest of the file.
       int header =
-          matched ? tokens.size() : nextHeader(tokens, open + 1, words(kinds, head.kind()));
+          matched ? tokens.size() : nextHeader(source, tokens, open + 1, words(kinds, head.kind()));
       int close = closing(tokens, open, header);
       if (close == -1 && header < tokens.size()) {
         blocks.add(block(tokens, head, header, tokens.get(header).start(), -1, 0));
@@ -116,6 +116,7 @@ final class EditorSyntax {
     return new Document(source, all, List.copyOf(blocks));
   }
 
+  /// A finished call ends at its last token. An unfinished one owns the gap until recovery.
   private static Block bodyless(List<Token> tokens, Header head, int end) {
     boolean complete =
         head.call()
@@ -132,7 +133,9 @@ final class EditorSyntax {
   private static Set<String> words(List<EditorResult.Kind> kinds, Token kind) {
     var words = new java.util.LinkedHashSet<String>();
     for (var declaration : kinds) {
-      if (declaration.name().equals(kind.spelling())) {
+      if (declaration.name().equals(kind.spelling())
+          || declaration.nestedBlocks().stream()
+              .anyMatch(word -> word.word().text().equals(kind.spelling()))) {
         declaration.nestedBlocks().forEach(word -> words.add(word.word().text()));
       }
     }
@@ -140,14 +143,23 @@ final class EditorSyntax {
   }
 
   /// A declared child word continues the current block, including in an unfinished body.
-  private static int nextHeader(List<Token> tokens, int start, Set<String> words) {
+  private static int nextHeader(
+      SourceText source, List<Token> tokens, int start, Set<String> words) {
     for (int i = start; i + 2 < tokens.size(); i++) {
-      if (!EditorHeaders.is(tokens, i - 1, "=")
-          && EditorHeaders.starts(tokens, i)
+      if (EditorHeaders.starts(tokens, i)
+          && !memberValue(source, tokens, i)
           && !tokens.get(i).spelling().equals("each")
           && !words.contains(tokens.get(i).spelling())) return i;
     }
     return tokens.size();
+  }
+
+  /// A word followed by another assignment on its line is the preceding member's value.
+  private static boolean memberValue(SourceText source, List<Token> tokens, int index) {
+    return EditorHeaders.is(tokens, index - 1, "=")
+        && EditorHeaders.is(tokens, index + 2, "=")
+        && source.lineColumn(tokens.get(index - 1).end()).line()
+            == source.lineColumn(tokens.get(index).start()).line();
   }
 
   /// Keep separate member lists at every level. A child ending at the recovery boundary is
@@ -240,6 +252,7 @@ final class EditorSyntax {
     return List.copyOf(members);
   }
 
+  /// Skip a nested header and any body before looking for the parent's next member.
   private static int skipChild(List<Token> tokens, int at, int limit) {
     int open = EditorHeaders.read(tokens, at, limit, tokens.get(limit - 1).end()).next();
     if (open >= limit || !EditorHeaders.is(tokens, open, "{")) return open;

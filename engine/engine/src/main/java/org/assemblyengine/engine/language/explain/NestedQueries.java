@@ -19,6 +19,21 @@ import org.jspecify.annotations.Nullable;
 final class NestedQueries {
   private NestedQueries() {}
 
+  /// The record declaration that supplies the fields of a standalone row template.
+  record Schema(EditorResult.Kind kind, Block block, NestedBlock word) {
+    List<EditorResult.Field> fields() {
+      return kind.fields().getOrDefault(word.member().text(), List.of());
+    }
+
+    /// Start at the template's own row so children use the right parent word.
+    List<Row> rows() {
+      var rows = new ArrayList<Row>();
+      rows.add(new Row(block, word, Optional.empty(), ""));
+      collect(kind, block, word, "", rows);
+      return rows;
+    }
+  }
+
   /// The field supplied by a parent depends on the actual parent word.
   record Row(Block block, NestedBlock word, Optional<Name> parent, String path) {
     boolean inferred(String name) {
@@ -82,7 +97,9 @@ final class NestedQueries {
     return rows.stream()
         .filter(row -> entered.test(row.block()))
         .filter(row ->
-            offset < row.block().end() || (!row.block().complete() && offset == row.block().end()))
+            offset < row.block().end()
+                || (offset == row.block().end()
+                    && (!row.block().complete() || row.block().open() == row.block().end())))
         .reduce((_, inner) -> inner);
   }
 

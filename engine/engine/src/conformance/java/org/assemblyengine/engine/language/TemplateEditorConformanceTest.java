@@ -154,6 +154,52 @@ class TemplateEditorConformanceTest {
     assertEquals(List.of(), queries.symbols(path));
   }
 
+  @Test
+  void completesAtBothSidesOfAnExistingOpeningParenthesis() throws IOException {
+    String text = "template glint pin(t) { tone = $t } glint amber = pin()";
+    var query = queries(text, "");
+    assertEquals(List.of("t"), labels(query, DESIGN, text.length() - 1));
+    String partial = text.replace("pin()", "pi()");
+    assertEquals(List.of("pin"), labels(queries(partial, ""), DESIGN, partial.length() - 2));
+  }
+
+  @Test
+  void completesNestedHeadersAndAllowsAdditionalChildren() throws IOException {
+    String written = TemplateFixtures.read("nested/written");
+    String before = written.substring(0, written.indexOf("pulse end"));
+    assertEquals(List.of("note"), labels(before + "pulse end = no"));
+    assertEquals(List.of("pulse"), labels(before));
+    assertEquals(List.of(), labels("template chime band { beats = [] } chime dawn = band { "));
+    assertEquals(
+        List.of("parent", "pitch", "pulse"), labels("template pulse note(n) { count = $n "));
+  }
+
+  @Test
+  void recoversAnOrdinaryHeaderAfterAnEmptyValue() throws IOException {
+    String text = "glint bad { echo =\nglint blue {}";
+    assertEquals(
+        List.of("main.blue"),
+        queries(text, "").symbols(DESIGN).stream().map(EditorQuery.Symbol::name).toList());
+  }
+
+  @Test
+  void navigatesAForwardedLocalNameInItsCallingElement() throws IOException {
+    String text =
+        """
+        template pulse note(related) { count = 1 parent = $related }
+        template pulse alias(x) = note(related = $x)
+        chime dawn { pulse high { count = 1 } pulse low = alias(x = dawn_high) }
+        """;
+    var query = queries(text, "");
+    int high = text.indexOf("high");
+    int use = text.indexOf("dawn_high");
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, high, high + 4)), query.definition(DESIGN, use));
+    assertEquals(
+        List.of(new EditorQuery.Range(DESIGN, use, use + 9)),
+        query.references(DESIGN, high, EditorQuery.Declaration.OMIT));
+  }
+
   private static List<String> labels(String text) throws IOException {
     return labels(text, "");
   }
@@ -164,9 +210,11 @@ class TemplateEditorConformanceTest {
 
   private static List<String> labels(String text, String library, String path) throws IOException {
     int length = path.equals(DESIGN) ? text.length() : library.length();
-    return queries(text, library).completion(path, length).stream()
-        .map(EditorQuery.Completion::label)
-        .toList();
+    return labels(queries(text, library), path, length);
+  }
+
+  private static List<String> labels(EditorQueries query, String path, int offset) {
+    return query.completion(path, offset).stream().map(EditorQuery.Completion::label).toList();
   }
 
   private static EditorQueries queries(String text, String library) throws IOException {
@@ -235,8 +283,18 @@ class TemplateEditorConformanceTest {
             Map.of(word, new Name("parent")));
     var fields =
         List.of(
-            new EditorResult.Field("key", "NAME", List.of()),
-            new EditorResult.Field("parent", "NAME", true, List.of()),
+            new EditorResult.Field(
+                "key",
+                "NAME",
+                false,
+                List.of(),
+                Optional.of(new EditorResult.LocalNames("beat", EditorResult.NameUse.DEFINES))),
+            new EditorResult.Field(
+                "parent",
+                "NAME",
+                true,
+                List.of(),
+                Optional.of(new EditorResult.LocalNames("beat", EditorResult.NameUse.REFERS))),
             new EditorResult.Field("count", "INTEGER", List.of()),
             new EditorResult.Field("pitch", "NUMBER", true, List.of()));
     return new EditorResult.Kind(
