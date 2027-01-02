@@ -118,6 +118,68 @@ class TemplateAdviceConformanceTest {
   }
 
   @Test
+  void defaultsAndArgumentsRequireValidResourceIdsAndExistingFiles() {
+    checkReplacement(
+        "template glint tint(s) { shade = $s }",
+        "glint amber = tint",
+        "\"bad id\"",
+        "a quoted resource ID with a lowercase namespace, a colon and a lowercase path");
+    checkReplacement(
+        "template template tint(s) { each = 1 file = $s }",
+        "template amber = tint",
+        "\"missing.json\"",
+        "a quoted path to an existing data file");
+    checkReplacement(
+        "template glint tint(s) { tone = $s quiet = $s }",
+        "glint amber = tint",
+        "loud",
+        "one of soft");
+  }
+
+  @Test
+  void aWholeNumberIsRequiredRegardlessOfUseOrder() {
+    for (String fields : List.of("pitch = $s count = $s", "count = $s pitch = $s")) {
+      checkReplacement(
+          "template chime song(s) { pulse low { " + fields + " } }",
+          "chime dawn = song",
+          "soft",
+          "a whole number");
+    }
+  }
+
+  private void checkReplacement(String definition, String instance, String value, String expected) {
+    String call = instance + "(s = " + value + ")";
+    var argument = fixtures.inspect(call, definition, "").findings().getFirst();
+    assertEquals(
+        "Write " + expected + ".",
+        context(call, definition).explain(argument).steps().getFirst().text());
+    String withDefault = definition.replace("(s)", "(s = " + value + ")");
+    var invalid = fixtures.inspect("", withDefault, "").findings().getFirst();
+    assertEquals(
+        "Supply " + expected + " or remove the default.",
+        context("", withDefault).explain(invalid).steps().getFirst().text());
+  }
+
+  @Test
+  void choiceConflictsLinkOnlyTheUsesThatExcludeTheFinalChoices() {
+    String prefix = "template glint tint(s) { tone = $s ";
+    String direct = prefix + "quiet = $s bright = $s }";
+    assertEquals(List.of(direct.indexOf("$s", prefix.length())), conflictSites(direct));
+    String combined = "template glint tint(s) { warm = $s cool = $s tone = $s }";
+    assertEquals(
+        List.of(combined.indexOf("$s"), combined.indexOf("$s", combined.indexOf("cool"))),
+        conflictSites(combined));
+  }
+
+  private List<Integer> conflictSites(String design) {
+    var finding = fixtures.inspect(design, "", "").findings().getFirst();
+    assertEquals(Cause.CONFLICT, finding.cause());
+    return context(design, "").explain(finding).related().stream()
+        .map(place -> place.range().start())
+        .toList();
+  }
+
+  @Test
   void aWholeListCannotBeSuppliedByOneInput() {
     String design = "template glint dot(at) { weight = $at points = $at }";
     var finding = fixtures.inspect(design, "", "").findings().getFirst();

@@ -5,6 +5,10 @@ member shade RESOURCE_ID required
 member points POSITIONS optional
 member weight NUMBER optional
 member tone CHOICE optional soft sharp
+member quiet CHOICE optional soft
+member bright CHOICE optional sharp
+member warm CHOICE optional soft clear
+member cool CHOICE optional sharp clear
 member echo ELEMENT optional
 kind template
 member each INTEGER required
