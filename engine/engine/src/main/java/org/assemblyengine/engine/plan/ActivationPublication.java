@@ -157,6 +157,7 @@ final class ActivationPublication {
       throw invalid(root.resolve(added.name()));
     var current = OpenedWorld.readAssembly(root, opened.assembly());
     SharedPublication.requireSameWorld(opened, current);
+    checkRetainedPaths();
     var checked = Planner.checkedActivation(current);
     var server = root.resolve(SERVER);
     var previous = absent(server) ? Optional.<byte[]>empty() : Optional.of(bytes(server));
@@ -226,6 +227,20 @@ final class ActivationPublication {
         retained,
         boxes.stream().filter(box -> !earlier.contains(box)).toList(),
         earlier.stream().filter(box -> !boxes.contains(box)).toList());
+  }
+
+  /// Before opening any body, refuse linked history, including a linked entry directory.
+  private void checkRetainedPaths() throws IOException {
+    for (var path :
+        List.of(".ae-world/history", INDEX, ".ae-world/conversion.json", ".ae-world/undo.pack")) {
+      var start = root.resolve(path);
+      if (absent(start)) continue;
+      try (var entries = Files.walk(start)) {
+        for (var file : entries.toList()) {
+          if (!Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) requireFile(file);
+        }
+      }
+    }
   }
 
   /// Bind numerical chunks, receipts, acceptances and conversion evidence that never move.
@@ -397,6 +412,7 @@ final class ActivationPublication {
     ActivationEvidence.check(
         root,
         decision,
+        remaining,
         path -> bytes(remaining.contains(path) ? source(decision, path) : root.resolve(path)));
     return remaining;
   }
@@ -456,7 +472,7 @@ final class ActivationPublication {
 
   /// Stream large history files without retaining a second copy in memory.
   private Optional<Fingerprint> fingerprint(Path file) throws IOException {
-    WorldView.checkManagedParent(root, file);
+    checkParent(file);
     if (absent(file)) return Optional.empty();
     requireFile(file);
     try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -477,9 +493,18 @@ final class ActivationPublication {
   }
 
   private void requireFile(Path file) throws IOException {
-    WorldView.checkManagedParent(root, file);
-    ArchiveEntry.checkFile(
-        file, Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
+    checkParent(file);
+    var info = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    if (!ArchiveEntry.singleFile(file, info)) throw invalid(file);
+  }
+
+  /// A link anywhere on a managed path invalidates the whole decision.
+  private void checkParent(Path file) throws IOException {
+    try {
+      WorldView.checkManagedParent(root, file);
+    } catch (WorldView.Invalid linked) {
+      throw invalid(file);
+    }
   }
 
   private static boolean absent(Path path) {

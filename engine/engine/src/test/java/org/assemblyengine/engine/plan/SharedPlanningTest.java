@@ -688,9 +688,7 @@ class SharedPlanningTest {
     assertTrue(Files.notExists(world.resolve("loft")));
     assertTrue(new ActivationPublication(world, FileDurability.SYSTEM).recover());
     var sibling = OpenedWorld.readAssembly(world, "loft");
-    var history =
-        ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(sibling).read()).value();
-    assertInstanceOf(Reading.Accepted.class, IndexReader.whole(sibling, history));
+    assertInstanceOf(Reading.Accepted.class, IndexReader.inventory(sibling));
     assertTrue(PendingOperation.read(sibling).isEmpty());
     assertArrayEquals(recorded, Files.readAllBytes(receipt));
   }
@@ -773,9 +771,7 @@ class SharedPlanningTest {
     assertFalse(publication.recover());
     assertFalse(Files.exists(stage));
     var sibling = OpenedWorld.readAssembly(root, "loft");
-    var history =
-        ((Reading.Accepted<List<StoredReceipt>>) new ReceiptStore(sibling).read()).value();
-    assertInstanceOf(Reading.Accepted.class, IndexReader.whole(sibling, history));
+    assertInstanceOf(Reading.Accepted.class, IndexReader.inventory(sibling));
     assertArrayEquals(recorded, Files.readAllBytes(receipt));
     var recovered = new SharedPublication(sibling, FileDurability.SYSTEM).readCommitted();
     assertEquals(preview.protections().share(), recovered.shares().get("amber"));
@@ -3610,7 +3606,13 @@ class SharedPlanningTest {
     var preview = Planner.prepareActivation(existing).ownership();
     assertEquals(Optional.of(Fingerprint.of(before)), preview.previous());
     assertFalse(preview.removeScope());
-    assertEquals(Set.of(IndexManifest.NAME, chunk.claimsPath()), preview.files().keySet());
+    assertEquals(
+        Set.of(
+            IndexManifest.NAME,
+            chunk.claimsPath(),
+            "heads/r-000000000001.json",
+            "heads/r-000000000002.json"),
+        preview.files().keySet());
     assertArrayEquals(before, Files.readAllBytes(manifest));
     assertArrayEquals(recorded, Files.readAllBytes(receipt));
     assertFalse(Files.exists(directory.resolve(chunk.claimsPath())));
@@ -3620,6 +3622,18 @@ class SharedPlanningTest {
     assertThrows(ClaimDesign.Refusal.class, () -> Planner.prepareActivation(existing));
     Files.write(request, bytes);
     seedEarlierCompanion(chunk, EarlierMembers.LOWER_ONLY);
+    Files.createDirectory(directory.resolve("heads"));
+    for (var entry : preview.files().entrySet()) {
+      if (entry.getKey().startsWith("heads/"))
+        Files.write(directory.resolve(entry.getKey()), entry.getValue());
+    }
+    var fields = fields(manifest);
+    var projected =
+        (JsonObject)
+            ((ReadResult.Accepted) CanonicalJson.read(preview.files().get(IndexManifest.NAME)))
+                .value();
+    fields.put("heads", projected.members().get("heads"));
+    Files.write(manifest, CanonicalJson.write(new JsonObject(fields)));
     for (var file : preview.files().entrySet())
       assertArrayEquals(Files.readAllBytes(directory.resolve(file.getKey())), file.getValue());
   }
@@ -3662,6 +3676,7 @@ class SharedPlanningTest {
     }
     var preview = Planner.prepareActivation(existing);
     var directory = root.resolve(IndexReader.directory(existing));
+    Files.createDirectory(directory.resolve("heads"));
     for (var file : preview.ownership().files().entrySet()) {
       Files.write(directory.resolve(file.getKey()), file.getValue());
     }

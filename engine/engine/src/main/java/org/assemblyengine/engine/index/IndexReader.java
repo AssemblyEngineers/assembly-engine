@@ -240,6 +240,83 @@ public final class IndexReader {
     }
   }
 
+  /// The activation decision's checked replacement and its installed prefix.
+  public record Activation(
+      Optional<byte[]> replacement,
+      Optional<Fingerprint> previous,
+      Set<String> installed,
+      Optional<Fingerprint> removedScope) {}
+
+  /// Replay the earlier index through the same readers after any prefix of activation. The caller
+  /// has checked the exact installed destinations and remaining sources.
+  public static Reading<Inventory> activation(WorldView earlier, Activation activation)
+      throws EngineIoException {
+    if (earlier.features().contains(WorldFormat.SHARED_CLAIMS))
+      throw new IllegalArgumentException("Expected the earlier declaration.");
+    var reader = new IndexReader(earlier.root(), earlier);
+    var store = new ReceiptStore(earlier);
+    try {
+      reader.checkTree(reader.indexPath);
+      reader.checkTree(store.directory());
+      if (earlier.origin().isPresent() && ConversionInventory.read(earlier).isEmpty())
+        throw breaks(Cause.INCONSISTENT, reader.indexPath, "missing checked conversion inventory");
+      return switch (store.read()) {
+        case Reading.Refused<List<StoredReceipt>>(var reason) -> new Reading.Refused<>(reason);
+        case Reading.Accepted<List<StoredReceipt>>(var receipts) -> {
+          if (activation.previous().isEmpty())
+            yield reader.whole(receipts).map(index -> new Inventory(receipts, index));
+          yield new Reading.Accepted<>(
+              new Inventory(receipts, reader.earlierIndex(earlier, receipts, activation)));
+        }
+      };
+    } catch (Abort abort) {
+      return new Reading.Refused<>(abort.refusal());
+    }
+  }
+
+  /// Only the established prefix may shadow earlier paths. Every numerical chunk and acceptance
+  /// still comes from disk, even after the old manifest has been replaced.
+  private IndexView earlierIndex(
+      WorldView earlier, List<StoredReceipt> receipts, Activation activation)
+      throws EngineIoException {
+    var previous = activation.previous().orElseThrow();
+    var listing = listing(null, activation.installed());
+    var acceptances = acceptances(receipts, listing.acceptancePaths());
+    var bytes = earlierBytes(earlier, activation.replacement().orElseThrow(), previous);
+    if (!Fingerprint.of(bytes).equals(previous))
+      throw breaks(Cause.INCONSISTENT, manifestPath, "changed earlier manifest");
+    var manifest = manifest(receipts, acceptances, bytes, activation.removedScope().orElse(null));
+    var known = Known.of(manifest, receipts);
+    var chunks = new TreeMap<String, List<IndexRecord>>(CodePointOrder.INSTANCE);
+    for (var chunk : listing.chunks()) {
+      chunks.put(chunk.path(), chunk(manifest, known, chunk, null));
+    }
+    everyListedFileRead(manifest, chunks);
+    return new IndexView(true, manifest, chunks, acceptances);
+  }
+
+  /// A still-imported manifest used local names and no world identity.
+  private byte[] earlierBytes(WorldView earlier, byte[] replacement, Fingerprint previous) {
+    var value = canonical(replacement, manifestPath, "the manifest is not canonical JSON");
+    if (!(value instanceof JsonObject object))
+      throw breaks(Cause.INVALID_MEMBERS, manifestPath, "expected an object");
+    var fields = new TreeMap<>(object.members());
+    fields.keySet().removeAll(List.of("features", "claims", "heads"));
+    if (earlier
+        .historyPrefix()
+        .flatMap(WorldView.LegacyHistory::manifest)
+        .equals(Optional.of(previous.text()))) {
+      fields.remove("format");
+      fields.remove("world");
+      if (!(fields.get("elements") instanceof JsonObject elements))
+        throw breaks(Cause.INVALID_MEMBERS, manifestPath, "expected an element table");
+      var local = new TreeMap<String, JsonValue>();
+      elements.members().forEach((name, id) -> local.put(earlier.scope().local(name), id));
+      fields.put("elements", new JsonObject(local));
+    }
+    return CanonicalJson.write(new JsonObject(fields));
+  }
+
   /// The walk never follows a directory link. Check the ancestors first because even a no-follow
   /// walk would otherwise traverse a link above its starting directory.
   private void checkTree(String directory) throws EngineIoException {
@@ -626,8 +703,17 @@ public final class IndexReader {
   /// Sorts every file under `index/` by what it is, refusing the first whose path is none of the
   /// index's files.
   private Listing listing(@Nullable Proposed proposed) throws EngineIoException {
+    return listing(proposed, Set.of());
+  }
+
+  /// An activation prefix can include companions and heads absent from the earlier index.
+  private Listing listing(@Nullable Proposed proposed, Set<String> installed)
+      throws EngineIoException {
     Path index = site.resolve(indexPath);
-    List<String> files = Files.isDirectory(index) ? walk(index) : List.of();
+    List<String> files =
+        Files.isDirectory(index)
+            ? walk(index).stream().filter(path -> !installed.contains(path)).toList()
+            : List.of();
     boolean hasManifest = false;
     var acceptancePaths = new ArrayList<String>();
     var chunks = new ArrayList<Chunk>();
@@ -820,6 +906,16 @@ public final class IndexReader {
   private IndexManifest manifest(
       List<StoredReceipt> receipts, List<IndexAcceptance> acceptances, byte[] bytes)
       throws EngineIoException {
+    return manifest(receipts, acceptances, bytes, null);
+  }
+
+  /// During activation the original scope may already have been removed.
+  private IndexManifest manifest(
+      List<StoredReceipt> receipts,
+      List<IndexAcceptance> acceptances,
+      byte[] bytes,
+      @Nullable Fingerprint removedScope)
+      throws EngineIoException {
     JsonValue value = canonical(bytes, manifestPath, "the manifest is not canonical JSON");
     String print = Fingerprint.of(bytes).text();
     boolean imported =
@@ -839,7 +935,7 @@ public final class IndexReader {
           headsMode == Heads.REQUIRED
               ? "missing history heads"
               : "history heads require full replay");
-    if (layout != null) checkScope(manifest, scope, print);
+    if (layout != null) checkScope(manifest, scope, print, removedScope);
 
     tablesKeepTheirIds(manifest);
 
@@ -916,7 +1012,8 @@ public final class IndexReader {
 
   /// The sidecar must be exactly the one-to-one projection of the old table, including removed
   /// owners.
-  private void checkScope(IndexManifest manifest, IndexScope scope, String print)
+  private void checkScope(
+      IndexManifest manifest, IndexScope scope, String print, @Nullable Fingerprint removedScope)
       throws EngineIoException {
     String path = indexPath + "/scope.json";
     Path file = site.resolve(path);
@@ -926,14 +1023,20 @@ public final class IndexReader {
       }
       return;
     }
-    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-      throw breaks(Cause.WRONG_FILES, path, "missing imported owner scope");
-    }
     var elements = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
     manifest.elements().forEach((name, id) -> elements.put(name, new JsonInteger(id)));
     var expected =
         new JsonObject(
             Map.of("manifest", new JsonString(print), "elements", new JsonObject(elements)));
+    if (removedScope != null) {
+      if (!Files.notExists(file, LinkOption.NOFOLLOW_LINKS)
+          || !Fingerprint.of(expected).equals(removedScope))
+        throw breaks(Cause.INCONSISTENT, path, "changed removed owner scope");
+      return;
+    }
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      throw breaks(Cause.WRONG_FILES, path, "missing imported owner scope");
+    }
     if (!expected.equals(canonical(read(file, path), path, "scope is not canonical JSON"))) {
       throw breaks(Cause.INCONSISTENT, path, "scope differs from the imported owner table");
     }

@@ -86,6 +86,48 @@ public final class OpenedWorld extends WorldView {
     this.formatFingerprint = formatFingerprint;
   }
 
+  /// Reconstruct the single-assembly history identity from the checked activation inputs. The
+  /// declaration fence still applies to every ordinary open and write.
+  public static OpenedWorld activationHistory(Path root, String assemblyName, byte[] earlier)
+      throws IOException {
+    var worldBytes = checkedWorldBytes(root);
+    var world = worldHeader(worldBytes);
+    var path = assemblyName + "/" + ASSEMBLY;
+    checkAssemblyName(assemblyName);
+    var assemblyBytes = read(root, path);
+    var assembly = assembly(path, assemblyBytes);
+    var formats = WorldFormat.readAssemblies(earlier, world.name(), List.of(assemblyName));
+    var features = Objects.requireNonNull(formats.get(assemblyName)).features();
+    if (!assembly.name().equals(assemblyName)
+        || !world.yields().isEmpty()
+        || features.contains(WorldFormat.SHARED_CLAIMS)) {
+      throw new Invalid(FORMAT, "Expected the earlier activation declaration.");
+    }
+    checkActivationFormat(root, earlier, features);
+    return new OpenedWorld(
+        root,
+        world,
+        assembly,
+        formats,
+        Set.of(assemblyName),
+        worldBytes,
+        assemblyBytes,
+        Fingerprint.of(earlier));
+  }
+
+  /// The earlier declaration must still be installed or have been replaced under the fence.
+  private static void checkActivationFormat(Path root, byte[] earlier, List<String> features)
+      throws IOException {
+    var current = read(root, FORMAT);
+    if (java.util.Arrays.equals(current, earlier)) return;
+    var enabled = new ArrayList<>(features);
+    enabled.add(WorldFormat.SHARED_CLAIMS);
+    if (!Files.isRegularFile(root.resolve(ACTIVATION), LinkOption.NOFOLLOW_LINKS)
+        || !java.util.Arrays.equals(current, WorldFormat.withFeatures(earlier, enabled))) {
+      throw new Invalid(FORMAT, "Changed activation declaration.");
+    }
+  }
+
   /// Bind the same headers that admitted this assembly to a spatial check. A second disk read could
   /// otherwise use different bounds from the candidate filter.
   Map<String, byte[]> headers() {
