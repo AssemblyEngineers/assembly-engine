@@ -19,6 +19,7 @@ import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.language.SiteDirectory;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.Contribution;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
@@ -232,7 +233,7 @@ public final class SharedRollback {
       throw refusal(invalid.path(), invalid.reason());
     } catch (NoSuchFileException missing) {
       throw refusal(
-          world.root().relativize(Path.of(missing.getFile())).toString(), "missing evidence");
+          SiteDirectory.relative(world.root(), Path.of(missing.getFile())), "missing evidence");
     }
     var store = new ReceiptStore(world);
     var receipts = checked(store.read(), store.directory());
