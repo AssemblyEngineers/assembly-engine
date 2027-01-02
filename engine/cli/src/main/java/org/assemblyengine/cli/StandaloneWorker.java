@@ -139,6 +139,21 @@ final class StandaloneWorker {
     return job(reader, output, log, request, site, captured.orElseThrow());
   }
 
+  /// The solve a job can start for. A selection with none ends the request here, with why.
+  private static Optional<WorkerSolve> ready(OutputStream output, WorkerSolve.Selection selection)
+      throws IOException {
+    switch (selection) {
+      case WorkerSolve.Selection.Ready(var solve) -> {
+        return Optional.of(solve);
+      }
+      case WorkerSolve.Selection.Refused(var cause) ->
+          answer(output, Map.of("refused", new JsonString(cause.text())));
+      case WorkerSolve.Selection.Unloaded(var findings) ->
+          answer(output, Map.of("unloaded", UnloadedParts.message(findings)));
+    }
+    return Optional.empty();
+  }
+
   /// A fresh registration and an independent binding for the current proposals.
   private static boolean job(
       StandaloneInput reader,
@@ -152,18 +167,17 @@ final class StandaloneWorker {
     var earlier = new Earlier(staged(site, request), designs(request), stale);
     String component = text(request, "component");
     String element = text(request, "element");
-    var selection =
-        WorkerSolve.select(
-            captured,
-            overlay(site, request),
-            component,
-            new Name(text(request, "solver")),
-            element);
-    if (selection instanceof WorkerSolve.Selection.Refused refused) {
-      answer(output, Map.of("refused", new JsonString(refused.cause().text())));
-      return false;
-    }
-    var selected = ((WorkerSolve.Selection.Ready) selection).solve();
+    var ready =
+        ready(
+            output,
+            WorkerSolve.select(
+                captured,
+                overlay(site, request),
+                component,
+                new Name(text(request, "solver")),
+                element));
+    if (ready.isEmpty()) return false;
+    var selected = ready.orElseThrow();
     send(output, Map.of("ready", new JsonString(selected.binding().id())));
     var acknowledged = reader.next();
     if (acknowledged.isEmpty()) return false;

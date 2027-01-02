@@ -381,10 +381,9 @@ final class StaleSolve {
             order,
             listing.orElseThrow(),
             bound.authoring().orElseThrow());
-    if (selection.refused().isPresent()) {
+    if (!selection.refused().isEmpty()) {
       events.emit(
-          new Event.StaleSolveRefused(
-              List.of(selection.refused().orElseThrow()), Optional.empty(), selection.alone()));
+          new Event.StaleSolveRefused(selection.refused(), Optional.empty(), selection.alone()));
       return ExitCode.REFUSED;
     }
 
@@ -590,6 +589,10 @@ final class StaleSolve {
     if (first.members().get("refused") instanceof JsonString refused) {
       var cause = Cause.valueOf(refused.value().toUpperCase(Locale.ROOT));
       return Optional.of(refuse(run.events(), List.of(StaleSchedule.solve(cause, step.element()))));
+    }
+    // Every job loads the parts afresh, so one that loaded for the list can still fail here.
+    if (first.members().get("unloaded") instanceof JsonArray unloaded) {
+      return Optional.of(refuse(run.events(), UnloadedParts.read(unloaded)));
     }
 
     String job = id(run, step, text(first, "ready"));

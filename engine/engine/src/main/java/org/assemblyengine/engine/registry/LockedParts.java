@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Function;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.core.Cause;
@@ -55,7 +56,7 @@ public final class LockedParts {
   static Outcome<List<LockedComponent>> read(
       SortedMap<String, Fingerprint> locked, Map<Fingerprint, byte[]> jars)
       throws EngineIoException {
-    return loaded(checked(locked, jars));
+    return loaded(checked(locked, jars, Jar::path));
   }
 
   /// A standalone part load owns its own engine loaders.
@@ -68,8 +69,13 @@ public final class LockedParts {
   }
 
   /// Checks retained jars once, leaving the choice of loaders to each registration.
+  ///
+  /// @param path where the store the jars were read from keeps the jar of a fingerprint, which
+  ///   every finding names
   static Outcome<Parts> checked(
-      SortedMap<String, Fingerprint> locked, Map<Fingerprint, byte[]> jars)
+      SortedMap<String, Fingerprint> locked,
+      Map<Fingerprint, byte[]> jars,
+      Function<Fingerprint, String> path)
       throws EngineIoException {
     return inspect(
         locked,
@@ -78,9 +84,9 @@ public final class LockedParts {
           return bytes == null
               ? new Jar.Inspection(
                   new Reading.Refused<>(new Refusal(Cause.MISSING)),
-                  Jar.path(fingerprint),
+                  path.apply(fingerprint),
                   Optional.empty())
-              : Jar.inspect(bytes, id, fingerprint, locked.keySet());
+              : Jar.inspect(bytes, id, fingerprint, locked.keySet(), path.apply(fingerprint));
         });
   }
 

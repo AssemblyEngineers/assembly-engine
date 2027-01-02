@@ -222,9 +222,10 @@ public sealed interface Finding {
 
     /// Checks that the code takes the cause and names a part, that only a code with cells has any,
     /// that only a refused element, an unknown read, an unmet requirement, a class scan, a jar
-    /// entry that cannot be read, a refused replacement or removal, an edited library, a span, a
-    /// shared stretch, a pair with cells taken from a solved element or a default of the wrong kind
-    /// has a reason, and that only a lowering dependency was propagated.
+    /// entry that cannot be read, an unsupported authoring level, a part that threw while it
+    /// loaded, a refused replacement or removal, an edited library, a span, a shared stretch, a
+    /// pair with cells taken from a solved element or a default of the wrong kind has a reason, and
+    /// that only a lowering dependency was propagated.
     public Named {
       marks = List.copyOf(marks);
       if (!code.named() || !code.causes().contains(cause)) {
@@ -279,9 +280,13 @@ public sealed interface Finding {
           || (code == Code.LOWERING && (cause == Cause.REFUSED || cause == Cause.UNKNOWN_READ));
     }
 
-    /// Whether the reason says what stands in the way inside the jar of a refused component.
+    /// Whether the reason says what stands in the way inside the jar of a refused component: an
+    /// entry that cannot be read, a part built against a level this `ae` cannot load, or what a
+    /// part threw while it loaded.
     private static boolean jarRefusal(Code code, Cause cause) {
-      return code == Code.DISTRIBUTION_COMPONENT && cause == Cause.NOT_A_COMPONENT;
+      return (code == Code.DISTRIBUTION_COMPONENT && cause == Cause.NOT_A_COMPONENT)
+          || (code == Code.AUTHORING_PART
+              && (cause == Cause.UNSUPPORTED_API || cause == Cause.INVALID_ENTRY));
     }
 
     /// A locked component can give the details of a class, descriptor or release failure.

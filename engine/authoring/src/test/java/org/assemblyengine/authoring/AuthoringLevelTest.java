@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,22 @@ class AuthoringLevelTest {
     assertFalse(AuthoringLevel.accepts("0.3.0"), "another minor");
     assertFalse(AuthoringLevel.accepts("1.1.0"), "another major");
     assertThrows(IllegalArgumentException.class, () -> AuthoringLevel.accepts("0.1"));
+  }
+
+  @Test
+  void aRefusalNamesTheLevelThePartNeedsAndTheLevelsThisOneLoads() {
+    String minor = AuthoringLevel.MAJOR + "." + AuthoringLevel.MINOR + ".";
+
+    assertEquals(
+        Optional.of(
+            "It needs authoring API 0.3.0, and this ae loads "
+                + minor
+                + "0 to "
+                + minor
+                + AuthoringLevel.PATCH
+                + "."),
+        AuthoringLevel.refusal("0.3.0"));
+    assertEquals(Optional.empty(), AuthoringLevel.refusal(minor + "0"));
   }
 
   @Test

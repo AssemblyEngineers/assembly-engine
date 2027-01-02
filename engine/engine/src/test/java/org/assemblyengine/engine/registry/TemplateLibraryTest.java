@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -130,7 +131,7 @@ class TemplateLibraryTest {
   private Outcome<?> add(byte[] jar) throws IOException {
     Files.write(site.resolve("music.jar"), jar);
     return new ComponentAdder(site, Duration.ofSeconds(1))
-        .add(new ComponentSource.Files(List.of("music.jar")));
+        .add(new ComponentSource.Files(List.of("music.jar")), _ -> Optional.empty());
   }
 
   private static void assertTemplateRefusal(Outcome<?> result) {

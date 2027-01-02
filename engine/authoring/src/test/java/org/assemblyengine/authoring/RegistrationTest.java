@@ -25,6 +25,9 @@ import org.assemblyengine.authoring.api.Tool;
 import org.assemblyengine.authoring.api.ToolDeclaration;
 import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.LockedComponent;
 import org.assemblyengine.engine.solve.PartClasses;
@@ -165,6 +168,11 @@ class RegistrationTest {
     assertInstanceOf(IllegalStateException.class, failed.thrown());
     assertEquals("construction failed", failed.thrown().getMessage());
     assertEquals(List.of("construct throwing"), CALLS);
+    var finding = assertInstanceOf(Finding.Named.class, failed.finding());
+    assertEquals("fixture.a_throwing", finding.name());
+    assertEquals(new Place.WholeFile(".ae/components/fixture.a_throwing.jar"), finding.place());
+    assertEquals(Cause.INVALID_ENTRY, finding.cause());
+    assertEquals("Loading it threw java.lang.IllegalStateException.", finding.reason());
   }
 
   @Test

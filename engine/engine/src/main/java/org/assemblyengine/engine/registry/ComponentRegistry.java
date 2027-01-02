@@ -262,7 +262,7 @@ public final class ComponentRegistry {
             components.bytes(),
             components.absent(),
             lock.components());
-    if (!(LockedParts.checked(lock.components(), inputs.jars())
+    if (!(LockedParts.checked(lock.components(), inputs.jars(), inputs.files()::jar)
         instanceof Outcome.Done<LockedParts.Parts> parts)) return Optional.empty();
     return Optional.of(() -> {
       latch.registering();

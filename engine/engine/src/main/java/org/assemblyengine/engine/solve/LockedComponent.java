@@ -9,8 +9,8 @@ import java.util.Optional;
 /// part that no `register` has run in.
 ///
 /// @param id the component's id
-/// @param path the jar's path relative to the site directory, `.ae/components/` and the digest of
-///   its fingerprint, then `.jar`
+/// @param path the path the jar was read from, relative to the site directory: the `components`
+///   directory of the lock's store, the digest of its fingerprint and `.jar`
 /// @param packages the package of each class its engine part holds, in code point order, where the
 ///   unnamed package is empty
 /// @param closure the ids of the components its `requires` lead to, directly or not, never itself,

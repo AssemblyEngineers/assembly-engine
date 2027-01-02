@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
@@ -61,8 +62,8 @@ class WorldRegistryTest {
     var layout = WorldLayout.open(root);
     var adder = new ComponentAdder(layout, Duration.ofSeconds(1));
     var request = new ComponentSource.Files(List.of("sample.jar"));
-    assertTrue(adder.add(request) instanceof Outcome.Done<?>);
-    assertTrue(adder.add(request) instanceof Outcome.Done<?>);
+    assertTrue(adder.add(request, _ -> Optional.empty()) instanceof Outcome.Done<?>);
+    assertTrue(adder.add(request, _ -> Optional.empty()) instanceof Outcome.Done<?>);
     assertTrue(Files.exists(root.resolve("world.lock")));
     assertTrue(Files.exists(root.resolve(".ae-world/components").resolve(jar.getFileName())));
     assertTrue(Files.notExists(root.resolve(".ae")));
@@ -87,7 +88,7 @@ class WorldRegistryTest {
     write("part.jar", "incomplete");
     var layout = WorldLayout.open(root);
     var adder = new ComponentAdder(layout, Duration.ofSeconds(1));
-    var outcome = adder.add(new ComponentSource.Files(List.of("part.jar")));
+    var outcome = adder.add(new ComponentSource.Files(List.of("part.jar")), _ -> Optional.empty());
     assertTrue(outcome instanceof Outcome.Refused<?>);
     assertTrue(Files.exists(root.resolve(".ae-world/components.lock")));
     assertTrue(Files.notExists(root.resolve(".ae/components.lock")));

@@ -13,9 +13,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.canonical.json.Fingerprint;
+import org.assemblyengine.engine.command.AuthoringLevels;
 import org.assemblyengine.engine.command.ComponentSource;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.core.Cause;
@@ -99,12 +101,14 @@ public final class ComponentAdder {
 
   /// Adds what the source names, or refuses with the findings that say why and changes nothing.
   ///
+  /// @param levels the authoring API levels a part of an added jar may be built against
   /// @throws EngineIoException when a file cannot be read or written or the host cannot be reached
-  public Outcome<ComponentsAdded> add(ComponentSource source) throws EngineIoException {
+  public Outcome<ComponentsAdded> add(ComponentSource source, AuthoringLevels levels)
+      throws EngineIoException {
     try (var _ = ComponentsLock.take(files)) {
       return switch (current.lock()) {
         case Outcome.Refused<SiteLock.Present> refused -> refused.refusedAs();
-        case Outcome.Done<SiteLock.Present> present -> run(source, present.value());
+        case Outcome.Done<SiteLock.Present> present -> run(source, present.value(), levels);
       };
     }
   }
@@ -130,7 +134,8 @@ public final class ComponentAdder {
 
   /// Decides what the source adds to the lock that was read, and commits it, or ends with the
   /// finding of the first step that refuses.
-  private Outcome<ComponentsAdded> run(ComponentSource source, SiteLock.Present present)
+  private Outcome<ComponentsAdded> run(
+      ComponentSource source, SiteLock.Present present, AuthoringLevels levels)
       throws EngineIoException {
     var additions = new Additions(present.components(), present.libraries());
     try {
@@ -138,7 +143,7 @@ public final class ComponentAdder {
         case ComponentSource.Index index -> additions = fromIndex(index, present);
         case ComponentSource.Files files -> fromFiles(files, additions);
       }
-      return commit(present, additions);
+      return commit(present, additions, levels);
     } catch (Ended ended) {
       return new Outcome.Refused<>(List.of(ended.finding()));
     }
@@ -706,12 +711,15 @@ public final class ComponentAdder {
   // The end of a run
 
   /// Checks the lock to be, and writes the jars, the libraries and then the lock, or refuses.
-  private Outcome<ComponentsAdded> commit(SiteLock.Present present, Additions additions)
+  private Outcome<ComponentsAdded> commit(
+      SiteLock.Present present, Additions additions, AuthoringLevels levels)
       throws EngineIoException {
     var done = new Outcome.Done<>(new ComponentsAdded(additions.met(), additions.libraryChanges()));
     // A library of a component met as it is may have been edited since it was stored.
     byte[] lock = SiteLock.text(additions.lock(), additions.libraries());
     List<Finding> refusing = refusing(lock, additions);
+    // The level is read only from jars the registry accepts, whose descriptors hold the schema.
+    if (refusing.isEmpty()) refusing = unloadable(additions, levels);
     if (!refusing.isEmpty()) {
       return new Outcome.Refused<>(refusing);
     }
@@ -770,6 +778,34 @@ public final class ComponentAdder {
                     && named.batchAdvice()
                     && (additions.met(named.name()) || additions.met(named.provider()))))
         .toList();
+  }
+
+  /// A finding for each jar the run would add to the lock, or put in the place of another, whose
+  /// authoring part this `ae` cannot load, in code point order of their ids. The registry does not
+  /// judge that level, and a lock that names one such part leaves every solver of the world unable
+  /// to run. A jar the lock already names is only stored again, which makes nothing worse.
+  private List<Finding> unloadable(Additions additions, AuthoringLevels levels) {
+    var found = new TreeMap<String, Finding>(CodePointOrder.INSTANCE);
+    additions
+        .jars()
+        .forEach((fingerprint, jar) -> {
+          var declared = JarDeclaration.read(jar).orElseThrow();
+          if (additions.lockedAtStart(declared.id()).equals(Optional.of(fingerprint))) return;
+          declared
+              .authoringLevel()
+              .flatMap(levels::refusal)
+              .ifPresent(reason ->
+                  found.put(
+                      declared.id(),
+                      new Finding.Named(
+                          Code.AUTHORING_PART,
+                          Cause.UNSUPPORTED_API,
+                          new Place.WholeFile(files.jar(fingerprint)),
+                          declared.id(),
+                          FindingCells.NONE,
+                          reason)));
+        });
+    return List.copyOf(found.values());
   }
 
   /// Whether a finding is of a component whose library the run carries, by its name or by its place

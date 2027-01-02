@@ -6,12 +6,14 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.SortedMap;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.LockedComponent;
@@ -47,18 +49,25 @@ public final class AuthoringParts {
       for (LockedComponent component : components) {
         Cause cause = broken.get(component.id());
         if (cause != null) {
-          findings.add(
-              new Finding.Named(
-                  Code.AUTHORING_PART,
-                  cause,
-                  new Place.WholeFile(component.path()),
-                  component.id()));
+          findings.add(finding(cause, component, reason(cause, component)));
         }
       }
       findings.sort(ORDER);
       return new PartsLoad.Refused(findings);
     }
     return register(components, PartLoaders.of(components), kinds, aspects);
+  }
+
+  /// Why no part built against the level can be loaded, or nothing when one can, for the command
+  /// that adds a component before any worker has its part to judge.
+  public static Optional<String> levelRefusal(String level) {
+    return AuthoringLevel.refusal(level);
+  }
+
+  private static String reason(Cause cause, LockedComponent component) {
+    return cause == Cause.UNSUPPORTED_API
+        ? AuthoringLevel.refusal(component.authoring().orElseThrow().api()).orElseThrow()
+        : "";
   }
 
   /// Constructs and registers the entry of each part, and ends the load at the first that throws.
@@ -81,7 +90,12 @@ public final class AuthoringParts {
       Calls.Called<Boolean> called = calls.call(loader, () -> registered(entry, loader, registrar));
       registrar.close();
       if (called instanceof Calls.Called.Threw<Boolean>(Throwable thrown)) {
-        return new PartsLoad.Threw(thrown);
+        return new PartsLoad.Threw(
+            thrown,
+            finding(
+                Cause.INVALID_ENTRY,
+                component,
+                "Loading it threw " + thrown.getClass().getName() + "."));
       }
       tools.addAll(registrar.tools());
       solvers.addAll(registrar.solvers());
@@ -89,6 +103,17 @@ public final class AuthoringParts {
     }
     return new PartsLoad.Loaded(
         new Catalog(List.copyOf(loaders.keySet()), tools, solvers, surveys, loaders, calls));
+  }
+
+  /// The AE8022 of one part, at its jar.
+  private static Finding finding(Cause cause, LockedComponent component, String reason) {
+    return new Finding.Named(
+        Code.AUTHORING_PART,
+        cause,
+        new Place.WholeFile(component.path()),
+        component.id(),
+        FindingCells.NONE,
+        reason);
   }
 
   /// Loads and initializes a part's entry class, constructs it with its constructor of no argument
