@@ -45,6 +45,20 @@ public final class SourceText {
     return new String(codePoints, start, end - start);
   }
 
+  /// Count the encoded bytes without first allocating the spelling of an oversized interval.
+  public int utf8Length(int start, int end, int limit) {
+    int size = 0;
+    for (int offset = start; offset < end; offset++) {
+      int point = codePoints[offset];
+      if (point < 0x80) size++;
+      else if (point < 0x800) size += 2;
+      else if (point < 0x10000) size += 3;
+      else size += 4;
+      if (size > limit) return size;
+    }
+    return size;
+  }
+
   /// The line and column of an offset, which may be the end of the file.
   public LineColumn lineColumn(int offset) {
     int found = Arrays.binarySearch(lineStarts, offset);

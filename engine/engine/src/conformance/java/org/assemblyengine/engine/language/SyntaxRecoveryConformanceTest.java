@@ -170,9 +170,12 @@ class SyntaxRecoveryConformanceTest {
     int start = range(text, "pitch = }").start();
     assertEquals(new Range(A, start, start + 5), member.range());
     assertEquals("`pitch` needs a value.", member.message());
+    assertEquals(member.message(), missing.summary());
     assertTrue(missing.fixes().isEmpty());
     var before = context.explain(findings.get(2));
     var end = context.explain(findings.getLast());
+    assertEquals("This block needs a closing brace.", before.summary());
+    assertEquals(before.summary(), end.summary());
     int brace = range(text, "{ pitch = 4").start();
     assertEquals(new Range(A, brace, brace + 1), before.primary().orElseThrow().range());
     assertEquals(range(text, "bell fourth").start(), before.related().getFirst().range().start());

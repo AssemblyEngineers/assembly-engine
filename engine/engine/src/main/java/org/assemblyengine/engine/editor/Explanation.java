@@ -20,7 +20,7 @@ import org.assemblyengine.engine.core.Finding;
 /// @param steps what to do next, most direct first
 /// @param primary the range at the finding's point and what it shows, when captured
 /// @param related other places in the designs that bear on the finding
-/// @param fixes edits that resolve the finding without a decision only the author can make
+/// @param fixes tested edits and their confidence when the author must choose
 /// @param root the finding this one follows from, when it is a consequence of another
 /// @param references documentation for the rule, as paths relative to the repository root
 public record Explanation(
@@ -95,10 +95,20 @@ public record Explanation(
   /// @param effect what the design means once the edit is made
   /// @param edits the text replacements, in one file or several
   /// @param preferred whether it is the one obvious resolution
-  public record Fix(String title, String effect, List<Edit> edits, boolean preferred) {
+  /// @param sure the confidence of a tested syntax edit, `certain` or `likely`, absent otherwise
+  public record Fix(
+      String title, String effect, List<Edit> edits, boolean preferred, Optional<String> sure) {
     /// Copies the edits.
     public Fix {
       edits = List.copyOf(edits);
+      if (sure.isPresent() && !sure.get().equals("certain") && !sure.get().equals("likely")) {
+        throw new IllegalArgumentException("Expected certain or likely fix confidence.");
+      }
+    }
+
+    /// An edit governed by the existing semantic fix rules.
+    public Fix(String title, String effect, List<Edit> edits, boolean preferred) {
+      this(title, effect, edits, preferred, Optional.empty());
     }
   }
 

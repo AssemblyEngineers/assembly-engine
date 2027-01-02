@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Cause;
@@ -153,6 +154,8 @@ class SyntaxTrialConformanceTest {
     String later = "\r\nbell dusk { pitch = }";
     var fixes = explain(first + later).fixes();
     assertEquals(1, fixes.size());
+    assertEquals(
+        Optional.of(block.contains(" : ") ? "certain" : "likely"), fixes.getFirst().sure());
     String edited = apply(first + later, fixes.getFirst());
     assertTrue(edited.endsWith(later));
     String repaired = edited.substring(0, edited.length() - later.length());
@@ -165,6 +168,33 @@ class SyntaxTrialConformanceTest {
     assertEquals(Reading.of(parse(expected)), Reading.of(parse(repaired)));
     var result = SourceReader.readDesign(DESIGN, edited.getBytes(UTF_8));
     assertInstanceOf(Outcome.Refused.class, result);
+  }
+
+  @Test
+  void aColonRepairReplacesOnlyTheSeparatorEvenAfterUnicodeAndLayout() {
+    String text = "# 🔔\r\nbell dawn { pitch  :  2 }";
+    var fix = explain(text).fixes().getFirst();
+    int colon = text.codePointCount(0, text.indexOf(':'));
+    assertEquals(
+        List.of(new Explanation.Edit(new Range(DESIGN, colon, colon + 1), "=")), fix.edits());
+    assertEquals(Optional.of("certain"), fix.sure());
+    assertEquals(text.replace(":", "="), apply(text, fix));
+  }
+
+  @Test
+  void aMistypedClosingBracketCanBeReplacedWithoutChangingTheNextMember() {
+    String text = "bell dawn { notes = [1, 2} shade = \"blue\" }";
+    var fix = explain(text).fixes().getFirst();
+    assertEquals(Optional.of("likely"), fix.sure());
+    assertEquals(text.replace("2}", "2]"), apply(text, fix));
+  }
+
+  @Test
+  void theLastItemOfACompactListCanBeClosedBeforeTheOuterBrace() {
+    String text = "bell dawn { notes = [1, 2 }";
+    var fix = explain(text).fixes().getFirst();
+    assertEquals(Optional.of("likely"), fix.sure());
+    assertEquals("bell dawn { notes = [1, 2] }", apply(text, fix));
   }
 
   /// The same punctuation can have more than one meaning. No trial may supply an absent value,
@@ -236,6 +266,19 @@ class SyntaxTrialConformanceTest {
       var finding = new Finding.Plain(Code.SYNTAX, Cause.UNEXPECTED_CHARACTER, position);
       var explanation = context.explain(finding);
       assertEquals(index < 16 ? 1 : 0, explanation.fixes().size(), position::toString);
+      assertEquals(explanation, context.explain(finding));
+    }
+  }
+
+  @Test
+  void failedTrialsAlsoConsumeTheFileBudget() {
+    String bad = block("pitch : 2 shade : 3", BLOCK_BYTES);
+    String good = block("pitch : 2", BLOCK_BYTES);
+    var context = context((bad + "\n").repeat(16).concat(good).getBytes(UTF_8));
+    for (int index = 0; index < 17; index++) {
+      var position = new Place.Position(DESIGN, 2 * index + 1, bad.indexOf(':') + 1);
+      var finding = new Finding.Plain(Code.SYNTAX, Cause.UNEXPECTED_CHARACTER, position);
+      assertTrue(context.explain(finding).fixes().isEmpty());
     }
   }
 }

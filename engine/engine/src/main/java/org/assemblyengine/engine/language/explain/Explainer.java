@@ -38,6 +38,7 @@ public final class Explainer {
   private final EditorResult result;
   private final EditorQueries queries;
   private final FieldAdvice fieldAdvice = new FieldAdvice();
+  private final SyntaxTrials trials = new SyntaxTrials();
   private final Map<EditorQuery.Range, Map<String, String>> remaining = new LinkedHashMap<>();
   // The code points of each captured file a handler has quoted, decoded on its first quote.
   private final Map<String, int[]> texts = new LinkedHashMap<>();
@@ -607,6 +608,10 @@ public final class Explainer {
 
   EditorResult result() {
     return result;
+  }
+
+  SyntaxTrials trials() {
+    return trials;
   }
 
   /// The finding of `AE3510` of each element that a lowerer's read refused, by the element's name.

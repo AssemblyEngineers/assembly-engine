@@ -114,7 +114,12 @@ public final class Recovery {
 
   /// When no registry is available, a possible child cannot establish a sibling boundary.
   public static Optional<Slip> provenAt(SourceText source, int offset) {
-    return read(source, (parent, child) -> true).slips().stream()
+    return provenAt(read(source, (parent, child) -> true), offset);
+  }
+
+  /// Reuse the boundaries already established for this capture.
+  public static Optional<Slip> provenAt(Result result, int offset) {
+    return result.slips().stream()
         .filter(slip -> slip.proven() && slip.start() <= offset && offset <= slip.end())
         .filter(slip -> offset < slip.end() || offset == slip.failure().offset())
         .findFirst();
@@ -159,8 +164,12 @@ public final class Recovery {
   private int restart(int start, Trace trace) {
     int index = atOrAfter(start + 1, trace.headerEnd);
     int opening = atOrAfter(index, trace.opening);
-    boolean closed = trace.opening >= 0 && closing[opening] >= 0;
-    int limit = closed ? closing[opening] : tokens.size();
+    int end = trace.opening < 0 ? -1 : closing[opening];
+    if (end < 0 && trace.opening >= 0) {
+      end = afterDelimiterSlip(opening, trace.failure.offset());
+    }
+    boolean closed = end >= 0;
+    int limit = closed ? end : tokens.size();
     boolean ambiguous = false;
     int depth = 0;
     while (index < limit) {
@@ -183,10 +192,57 @@ public final class Recovery {
       }
     }
     if (closed) {
-      int end = tokens.get(limit).end();
-      return finish(start, trace, nextHeader(limit + 1), end, false, true);
+      return finish(start, trace, nextHeader(limit + 1), tokens.get(limit).end(), false, true);
     }
     return atEnd(start, trace, index, depth, ambiguous);
+  }
+
+  /// A single missing or mistyped inner delimiter can leave the outer block unmatched.
+  /// Require a written outer brace and a balanced suffix. The grammar retains its failure.
+  private int afterDelimiterSlip(int opening, int failure) {
+    int at = atOrAfter(opening + 1, failure);
+    if (at >= tokens.size() || tokens.get(at).start() != failure) return -1;
+    String written = tokens.get(at).spelling();
+    if (!written.equals(",") && !written.equals("}") && !written.equals("]")) return -1;
+    var stack = new ArrayDeque<Token>();
+    for (int index = opening; index < tokens.size(); index++) {
+      var token = tokens.get(index);
+      if (index == at) {
+        if (!innerSlip(stack, at)) return -1;
+        if (written.equals("}") && stack.size() == 1 && endsBlock(index)) return index;
+        if (!written.equals(",")) continue;
+      }
+      if (opens(token)) {
+        stack.push(token);
+      } else if (matches(stack.peek(), token)) {
+        stack.pop();
+        if (stack.isEmpty()) return index;
+      } else if (token.spelling().equals("}") || token.spelling().equals("]")
+          || token.spelling().equals(")")) {
+        return -1;
+      }
+    }
+    return -1;
+  }
+
+  /// The written brace can close the block after a missing bracket only at EOF or before
+  /// an independent header, never just because the next token starts a new line.
+  private boolean endsBlock(int index) {
+    int next = index + 1;
+    while (next < tokens.size() && tokens.get(next).kind() == Kind.COMMENT) next++;
+    return next == tokens.size() || (startsLine(next) && sibling(tokens.get(next)));
+  }
+
+  private boolean innerSlip(ArrayDeque<Token> stack, int at) {
+    if (stack.size() < 2) return false;
+    String open = stack.pop().spelling();
+    String written = tokens.get(at).spelling();
+    if (written.equals("}")) return open.equals("[");
+    if (written.equals("]")) return open.equals("{");
+    if (!open.equals("{") || !stack.peek().spelling().equals("[")) return false;
+    int next = at + 1;
+    while (next < tokens.size() && tokens.get(next).kind() == Kind.COMMENT) next++;
+    return next < tokens.size() && tokens.get(next).spelling().equals("{") && closing[next] >= 0;
   }
 
   private int atEnd(int start, Trace trace, int index, int depth, boolean ambiguous) {
