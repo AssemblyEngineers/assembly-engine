@@ -625,6 +625,46 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void aQualifiedBlockNameIndexesEveryRowAndItsLiteralChildren() {
+    String written =
+        """
+        template chime band {}
+        chime main.dawn = band {
+          pulse high { count = 1 }
+          each west { pulse low { count = 2 } }
+          each east {}
+        }
+        """;
+    var index = bound(fixtures.bind(written)).expansion();
+    assertEquals(List.of("dawn_west", "dawn_east"), index.names(range(2, 7, 16)));
+    assertEquals(List.of("dawn_west_high", "dawn_east_high"), index.names(range(3, 9, 13)));
+    assertEquals(List.of("dawn_west_low"), index.names(range(4, 21, 24)));
+    for (String name : List.of("dawn_west_high", "dawn_west_low", "dawn_east_high")) {
+      var child = index.generated().get(name);
+      assertEquals(
+          List.of("Row", "Row", "Instance", "Definition", "Call"),
+          child.origins().stream().map(origin -> origin.label()).toList());
+      assertEquals(range(1, 16, 20), child.origins().get(3).range());
+    }
+  }
+
+  @Test
+  void aMissingNestedFieldPointsToTheIncompleteRow() {
+    check(
+        """
+        template pulse note {}
+        chime dawn { pulse high = note { each west {} each east { count = 1 } } }
+        """,
+        List.of("AE2003 missing | 2 west"));
+    check(
+        """
+        template pulse note {}
+        template chime band { pulse high = note { each west {} each east { count = 1 } } }
+        """,
+        List.of("AE2003 missing | 2 west"));
+  }
+
+  @Test
   void reversingTheRowsReversesTheElementsWithoutChangingTheirValues() throws IOException {
     var first = bound(fixtures.bind(read("named-rows/written")));
     var second = bound(fixtures.bind(read("named-rows/reversed")));

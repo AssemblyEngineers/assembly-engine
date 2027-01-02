@@ -46,7 +46,7 @@ final class TemplateSources {
   private final Map<Node, NamedRow> namedRows = new LinkedHashMap<>();
 
   /// Retain the two written tokens separately from the joined name in the bound tree.
-  private record NamedRow(SourceChain block, String suffix) {}
+  record NamedRow(SourceChain block, String suffix, String parent, Origin site) {}
 
   private final ExpansionIndex.Builder index = new ExpansionIndex.Builder();
   final List<Finding> findings;
@@ -63,9 +63,23 @@ final class TemplateSources {
   }
 
   /// Keep the block name available for reverse lookup even when the bound token is the row.
-  void namedRow(Name expanded, SourceText source, Name block, Name row) {
+  void namedRow(Block expanded, SourceText source, Name block, Name row, String path) {
     var written = new SourceChain(range(source, block.offset()), List.of());
-    namedRows.put(new Node(expanded), new NamedRow(written, row.text()));
+    String suffix = row.text();
+    String parent = path.substring(0, path.length() - suffix.length() - 1);
+    var named = new NamedRow(written, suffix, parent, mark(source, row, "Row"));
+    namedRows.put(new Node(expanded), named);
+    namedRows.put(new Node(expanded.name()), named);
+  }
+
+  @Nullable NamedRow namedRow(Name name) {
+    return namedRows.get(new Node(name));
+  }
+
+  /// A record inferred from an explicit row has a more precise site than its enclosing block.
+  @Nullable Origin rowOrigin(RecordValue record) {
+    var named = namedRows.get(new Node(record));
+    return named == null ? null : named.site();
   }
 
   SourceRange range(SourceText source, int start) {
@@ -121,6 +135,8 @@ final class TemplateSources {
   <T> T copy(Object original, T node) {
     var chain = chain(original);
     if (chain != null) chains.put(new Node(node), chain);
+    var named = namedRows.get(new Node(original));
+    if (named != null) namedRows.put(new Node(node), named);
     return node;
   }
 
@@ -150,7 +166,7 @@ final class TemplateSources {
     String name = block.name().text();
     index.name(root, name, namespace);
     index.name(Objects.requireNonNull(chain(block.name())), name, namespace);
-    var named = namedRows.get(new Node(block.name()));
+    var named = namedRow(block.name());
     if (named != null) index.name(named.block(), name, namespace);
     collect(paths, "", block.body());
     index.add(name, paths, namespace);
@@ -181,30 +197,44 @@ final class TemplateSources {
   }
 
   /// An ordinary row can conflict with a generated path in a different instance.
-  void row(SourceText source, Name instance, Block child, String prefix, String path) {
+  void row(
+      SourceText source,
+      Name instance,
+      Block child,
+      String prefix,
+      String path,
+      @Nullable NamedRow ancestor) {
     if (!index.hasDeclarations()) return;
     var written = chain(child);
     var row = chain(child.name());
+    var named = namedRow(child.name());
     if (written != null) {
       index.name(written, path, ExpansionIndex.Namespace.ELEMENT);
       index.name(Objects.requireNonNull(row), path, ExpansionIndex.Namespace.ELEMENT);
-      var named = namedRows.get(new Node(child.name()));
       if (named != null) index.name(named.block(), path, ExpansionIndex.Namespace.ELEMENT);
     }
+    var marks = new ArrayList<Origin>();
+    if (named == null && ancestor != null) {
+      // The ancestor's suffix made this literal path. Retain the child as a related site.
+      named = ancestor;
+      marks.add(named.site());
+    }
+    marks.add(row == null ? mark(source, child.name(), "Row") : new Origin("Row", row.token()));
+    var enclosing = namedRow(instance);
     var owner = chain(instance);
-    var marks =
-        List.of(
-            row == null ? mark(source, child.name(), "Row") : new Origin("Row", row.token()),
-            owner == null
-                ? mark(source, instance, "Instance")
-                : new Origin("Instance", owner.token()));
+    if (enclosing != null) {
+      marks.add(new Origin("Instance", enclosing.block().token()));
+    } else if (owner != null) {
+      marks.add(new Origin("Instance", owner.token()));
+    } else {
+      marks.add(mark(source, instance, "Instance"));
+    }
     var kind =
         written != null && ExpansionIndex.generated(written)
             ? ExpansionIndex.PathKind.GENERATED
             : ExpansionIndex.PathKind.WRITTEN;
-    var named = namedRows.get(new Node(child.name()));
     String suffix = named == null ? child.name().text() : named.suffix();
-    String parent = named == null ? prefix : path.substring(0, path.length() - suffix.length() - 1);
+    String parent = named == null ? prefix : named.parent();
     index.row(path, parent, suffix, marks, kind, this);
   }
 
