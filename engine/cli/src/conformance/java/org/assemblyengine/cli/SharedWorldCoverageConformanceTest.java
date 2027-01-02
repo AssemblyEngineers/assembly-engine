@@ -37,8 +37,8 @@ import picocli.CommandLine.Help.Ansi;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/// Exercise the public leaves, not help or argument errors. Each case starts from a fresh copy
-/// of the same activated world. A report row records the observed path, not a promise about other
+/// Exercise the public leaves, not help or argument errors. Each case starts from a fresh copy of
+/// the same activated world. A report row records the observed path, not a promise about other
 /// inputs. A refusal before initialization cannot establish what any request handler does.
 @Timeout(120)
 class SharedWorldCoverageConformanceTest {
@@ -124,6 +124,7 @@ class SharedWorldCoverageConformanceTest {
     assertFalse(loftOwned());
   }
 
+  /// Evidence of bay's original block, compared after every operation on loft.
   private record BayRecords(IndexRecord owner, JsonNode claim, String receipt) {}
 
   private BayRecords bayRecords(BuilderSite site) throws IOException {
