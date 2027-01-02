@@ -135,6 +135,7 @@ class FieldAspectsConformanceTest {
         Path.of(System.getProperty("assembly.fixtureRoot"), "field-aspects", name + ".ae"));
   }
 
+  /// Feed the same design and library files to binding and editor recovery.
   private record Design(String text, Map<String, byte[]> sources) {
     Design(String text) {
       this(text, Map.of());
