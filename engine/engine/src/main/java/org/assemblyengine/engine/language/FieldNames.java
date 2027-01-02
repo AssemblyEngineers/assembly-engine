@@ -12,18 +12,37 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.editor.EditorResult.Claim;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
+import org.assemblyengine.extension.api.Aspect;
 
 /// The names visible in one assembly. Both binding and recovery feed this lookup local spellings,
 /// after resolving the component and stripping the selected assembly's qualifier.
 public final class FieldNames {
-  private final Map<String, String> elements = new LinkedHashMap<>();
+  private final Map<String, Claim> elements = new LinkedHashMap<>();
+  private final Map<Claim, Set<Aspect.Id>> claims = new LinkedHashMap<>();
   private final Set<String> ambiguous = new LinkedHashSet<>();
   private final Map<String, Set<String>> definitions = new LinkedHashMap<>();
 
-  /// Record the resolved kind, withholding any spelling declared more than once.
-  public void element(String name, String kind) {
-    if (elements.putIfAbsent(name, kind) != null) ambiguous.add(name);
+  /// A lookup for kit names alone needs no element declarations.
+  public FieldNames() {}
+
+  /// Index the checked claims once for every reference in the assembly.
+  public FieldNames(Optional<EditorResult.Aspects> aspects) {
+    aspects.ifPresent(facts ->
+        facts
+            .definitions()
+            .forEach((label, claimants) -> {
+              var id = EditorResult.Aspects.id(label);
+              for (var claimant : claimants) {
+                claims.computeIfAbsent(claimant, _ -> new LinkedHashSet<>()).add(id);
+              }
+            }));
+  }
+
+  /// Record the resolved component and kind, withholding any spelling declared more than once.
+  public void element(String name, String component, String kind) {
+    if (elements.putIfAbsent(name, new Claim(component, kind)) != null) ambiguous.add(name);
   }
 
   /// A duplicate or unresolved declaration cannot establish a missing name or a wrong kind.
@@ -76,39 +95,44 @@ public final class FieldNames {
 
   /// The design kind of a known element, or an empty string for an unknown name.
   public String kind(String name) {
-    return elements.getOrDefault(name, "");
+    var target = elements.get(name);
+    return target == null ? "" : target.kind();
   }
 
-  /// Inference changes the order alone. An explicit list restricts both validity and display.
+  /// Inference changes the order alone. An explicit kind list takes precedence over inference.
   public List<String> targets(NameRule rule, String owner, String field) {
-    List<String> accepted = rule.kinds().orElse(List.of());
-    String first = accepted.isEmpty() ? preferred(owner, field) : "";
+    String first = rule.kinds().orElse(List.of()).isEmpty() ? preferred(owner, field) : "";
     var ahead = new ArrayList<String>();
     var rest = new ArrayList<String>();
-    elements.forEach((name, kind) -> {
-      if (ambiguous.contains(name) || !accepts(accepted, kind)) return;
-      (kind.equals(first) ? ahead : rest).add(name);
+    elements.forEach((name, target) -> {
+      if (ambiguous.contains(name) || !accepts(rule, target)) return;
+      (target.kind().equals(first) ? ahead : rest).add(name);
     });
     ahead.addAll(rest);
     return ahead;
   }
 
-  private static boolean accepts(List<String> kinds, String kind) {
-    return kinds.isEmpty() || kinds.contains(kind);
+  /// Inference and kind lists use design words. Only a checked claim uses the full identity.
+  private boolean accepts(NameRule rule, Claim target) {
+    if (!rule.aspects().isEmpty()) {
+      var offered = claims.getOrDefault(target, Set.of());
+      return rule.aspects().stream().anyMatch(offered::contains);
+    }
+    var kinds = rule.kinds().orElse(List.of());
+    return kinds.isEmpty() || kinds.contains(target.kind());
   }
 
   /// Check the entire local spelling against the declared requirement.
   public Optional<Cause> refusal(NameRule rule, String name) {
-    if (rule.kinds().isEmpty() || ambiguous.contains(name)) return Optional.empty();
+    if (!rule.requiresTarget() || ambiguous.contains(name)) return Optional.empty();
     if (!elements.containsKey(name)) return Optional.of(Cause.UNKNOWN_ELEMENT);
-    return accepts(rule.kinds().orElseThrow(), elements.get(name))
-        ? Optional.empty()
-        : Optional.of(Cause.WRONG_KIND);
+    return accepts(rule, elements.get(name)) ? Optional.empty() : Optional.of(Cause.WRONG_KIND);
   }
 
   /// Try the field as written before inflecting it.
   private String preferred(String owner, String field) {
-    var kinds = new LinkedHashSet<>(elements.values());
+    var kinds = new LinkedHashSet<String>();
+    elements.values().forEach(target -> kinds.add(target.kind()));
     var exact = preferred(kinds, owner, field);
     if (!exact.isEmpty()) return exact;
     return singular(field).map(word -> preferred(kinds, owner, word)).orElse("");

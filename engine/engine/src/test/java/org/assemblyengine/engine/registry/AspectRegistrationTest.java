@@ -105,6 +105,21 @@ class AspectRegistrationTest {
   }
 
   @Test
+  void everyAlternativeNeedsADefinitionAndADirectRequirement() throws IOException {
+    install(MUSIC, Music.class, List.of(), "1.0.0");
+    install(ECHO, Echo.class, List.of(MUSIC), "1.2.3");
+    install(BELL, fixture.bell.Needs.class, List.of(ECHO), "", "0.5.34");
+    assertRefused(BELL, "../field-aspects/refused.txt");
+  }
+
+  @Test
+  void anEarlierLevelCannotDeclareAspectRequirements() throws IOException {
+    install(BELL, fixture.bell.Needs.class, List.of(), "", "0.5.33");
+    Outcome.Refused<?> refused = assertInstanceOf(Outcome.Refused.class, load());
+    assertEquals("unsupported_api", refused.findings().getFirst().cause().text());
+  }
+
+  @Test
   void distinguishesAChainOfRequirementsFromMissingDefinitions() throws IOException {
     install(MUSIC, Music.class, List.of(), "1.0.0");
     install(ECHO, Echo.class, List.of(MUSIC), "1.2.3");
@@ -151,12 +166,24 @@ class AspectRegistrationTest {
   private void install(
       String id, Class<?> entry, List<String> requires, String release, Class<?>... helpers)
       throws IOException {
+    install(id, entry, requires, release, "0.5.32", helpers);
+  }
+
+  private void install(
+      String id,
+      Class<?> entry,
+      List<String> requires,
+      String release,
+      String api,
+      Class<?>... helpers)
+      throws IOException {
     String descriptor =
         """
-        {"id":"%s","api":"0.5.32","requires":[%s],"exports":["%s"],"entry":"%s"}
+        {"id":"%s","api":"%s","requires":[%s],"exports":["%s"],"entry":"%s"}
         """
             .formatted(
                 id,
+                api,
                 String.join(",", requires.stream().map(s -> "\"" + s + "\"").toList()),
                 entry.getPackageName(),
                 entry.getName());

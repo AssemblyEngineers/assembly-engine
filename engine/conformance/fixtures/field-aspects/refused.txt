@@ -1,0 +1,2 @@
+AE8008 unknown_aspect The component cannot register song: unknown_aspect: The field voices needs sample.echo:missing. sample.echo 1.2.3 does not define sample.echo:missing. It defines sample.echo:adjustable, sample.echo:tunable.
+AE8008 missing_aspect_requirement The component cannot register song: missing_aspect_requirement: The field notes.source needs sample.music:tunable. Add sample.music to requires in component.json.

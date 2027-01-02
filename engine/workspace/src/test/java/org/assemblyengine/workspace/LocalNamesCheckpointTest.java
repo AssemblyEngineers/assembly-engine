@@ -20,6 +20,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.LocalNames;
 import org.assemblyengine.engine.editor.EditorResult.NameUse;
+import org.assemblyengine.extension.api.Aspect;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.NestedBlock;
 import org.junit.jupiter.api.Test;
@@ -102,6 +103,48 @@ class LocalNamesCheckpointTest {
         new EditorResult.Metadata(List.of(kind), Map.of(), List.of())
             .withKitNames(Map.of("role", List.of("soft", "loud")));
     assertEquals(metadata, RestartMetadata.read(RestartMetadata.write(metadata)));
+  }
+
+  @Test
+  void preservesAspectAlternativesAndClaimsAcrossRestart() {
+    var first = new Aspect.Id("fixture.sounds", new Name("tunable"));
+    var second = new Aspect.Id("fixture.sounds", new Name("pitched"));
+    var rule = new EditorResult.NameRule(Optional.empty(), false, List.of(first, second));
+    var source =
+        new EditorResult.Field("source", "ELEMENT", true, List.of(), Optional.empty(), rule);
+    var kind =
+        new EditorResult.Kind(
+            "fixture.sounds",
+            "song",
+            Map.of("voices", "ELEMENTS", "steps", "RECORDS"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of(),
+            Map.of(),
+            Map.of("steps", List.of(source)),
+            Optional.empty(),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of(),
+            Optional.empty(),
+            Optional.empty(),
+            List.of(),
+            Map.of("voices", rule));
+    var facts =
+        new EditorResult.Aspects(
+            Map.of(
+                "fixture.sounds:tunable", List.of(),
+                "fixture.sounds:pitched",
+                    List.of(new EditorResult.Claim("fixture.sounds", "song"))),
+            Map.of("fixture.sounds", List.of()));
+    var metadata =
+        new EditorResult.Metadata(
+            List.of(kind), Map.of(), List.of(), List.of(), states(), Map.of(), Optional.of(facts));
+    var encoded = (JsonObject) RestartMetadata.write(metadata);
+    assertEquals(metadata, RestartMetadata.read(encoded));
+    assertRefused(set(encoded, "aspects", null));
   }
 
   @Test

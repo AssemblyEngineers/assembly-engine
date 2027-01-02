@@ -29,9 +29,11 @@ import java.util.Set;
 /// @param peerArea whether a box marks an area visible to peer solvers
 /// @param names the scope and use of a member of type [Type#NAME], and empty for a member of
 ///   another type
-/// @param elementKinds absent for an unrestricted target, present and empty for any existing
-///   element, or present with the accepted design kind names in declaration order
+/// @param elementKinds absent for no kind or existence requirement, present and empty for any
+///   existing element, or present with the accepted design kind names in declaration order
 /// @param warnOnUnmatchedName whether an unmatched open word should give a warning
+/// @param requiredAspects the alternative claims in declaration order, or empty for no aspect
+///   requirement. Requires extension API 0.5.34
 public record Member(
     Name name,
     Type type,
@@ -42,7 +44,8 @@ public record Member(
     boolean peerArea,
     Optional<LocalNames> names,
     Optional<List<Name>> elementKinds,
-    boolean warnOnUnmatchedName) {
+    boolean warnOnUnmatchedName,
+    List<Aspect.Id> requiredAspects) {
   /// How a member of type [Type#NAME] takes part in its element's names. Names are local to one
   /// element, and each scope of that element holds its own.
   ///
@@ -125,14 +128,15 @@ public record Member(
     OPTIONAL
   }
 
-  /// Takes unmodifiable copies of the choices and fields. Registration checks whether the
-  /// declaration is valid in its enclosing kind or settings group.
+  /// Takes unmodifiable copies of the lists. Registration checks whether the declaration is valid
+  /// in its enclosing kind or settings group. Requires extension API 0.5.34.
   ///
   /// @throws NullPointerException when a part, a choice or a field is null
   /// @throws IllegalArgumentException for choices on a non-choice member, fields on a non-records
   ///   member, solved data on anything other than an optional data file, a kit on anything other
   ///   than a data file, a peer-area role on a non-box member, a name member without local names or
-  ///   local names on another type
+  ///   local names on another type, a target requirement on a non-reference, repeated alternatives
+  ///   or both kind and aspect requirements
   public Member {
     Objects.requireNonNull(name, "a member needs a name");
     Objects.requireNonNull(type, "a member needs a type");
@@ -143,7 +147,10 @@ public record Member(
       throw new IllegalArgumentException("exactly a member of type NAME has local names");
     }
     elementKinds = elementKinds.map(List::copyOf);
-    elementKinds.ifPresent(accepted -> checkKinds(type, accepted));
+    requiredAspects = List.copyOf(requiredAspects);
+    if (elementKinds.isPresent() || !requiredAspects.isEmpty()) {
+      checkTarget(type, elementKinds, requiredAspects);
+    }
     if (warnOnUnmatchedName
         && names.filter(local -> local.use() == LocalNames.Use.OPEN).isEmpty()) {
       throw new IllegalArgumentException("only an open name can warn about a missing match");
@@ -173,14 +180,58 @@ public record Member(
     }
   }
 
-  /// An empty list requires existence alone. A nonempty list names each accepted kind once.
-  private static void checkKinds(Type type, List<Name> accepted) {
+  /// An empty kind list requires existence alone. The two lists cannot be combined.
+  private static void checkTarget(Type type, Optional<List<Name>> kinds, List<Aspect.Id> aspects) {
     if (type != Type.ELEMENT && type != Type.ELEMENTS) {
       throw new IllegalArgumentException("only element references can require a target");
     }
+    if (kinds.isPresent() && !aspects.isEmpty()) {
+      throw new IllegalArgumentException("give only one target requirement");
+    }
+    var accepted = kinds.orElse(List.of());
     if (Set.copyOf(accepted).size() != accepted.size()) {
       throw new IllegalArgumentException("accepted kinds must be distinct");
     }
+    if (Set.copyOf(aspects).size() != aspects.size()) {
+      throw new IllegalArgumentException("required aspects must be distinct");
+    }
+  }
+
+  /// Creates a member with the given kind and warning requests and no aspect requirement.
+  ///
+  /// @param name the member name in the enclosing declaration
+  /// @param type the value or feature type
+  /// @param presence whether the value can be omitted
+  /// @param choices the declared words for a choice, otherwise empty
+  /// @param fields the record fields in declaration order, otherwise empty
+  /// @param dataFileKind how to read a data file
+  /// @param peerArea whether a box is visible to peer solvers
+  /// @param names the scope and use of a name, otherwise empty
+  /// @param elementKinds the accepted kinds, empty for existence alone, absent for no requirement
+  /// @param warnOnUnmatchedName whether an unmatched open word should give a warning
+  public Member(
+      Name name,
+      Type type,
+      Presence presence,
+      List<String> choices,
+      List<Member> fields,
+      DataFileKind dataFileKind,
+      boolean peerArea,
+      Optional<LocalNames> names,
+      Optional<List<Name>> elementKinds,
+      boolean warnOnUnmatchedName) {
+    this(
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        names,
+        elementKinds,
+        warnOnUnmatchedName,
+        List.of());
   }
 
   /// Creates a member with the given local names and no lookup requirement or warning request.
@@ -236,9 +287,49 @@ public record Member(
     return withKinds(List.of(kinds));
   }
 
+  /// Require each supplied reference to name an element whose kind claims at least one alternative.
+  /// Requires extension API 0.5.34. Each aspect must be defined by this component or a direct
+  /// requirement. The reader still checks the actual values and their relationships.
+  ///
+  /// @param alternatives the accepted aspect IDs in declaration order
+  /// @return a copy with the aspect requirement
+  /// @throws IllegalArgumentException for a non-reference, a second requirement, no alternatives or
+  ///   repeats
+  /// @throws NullPointerException for a null array or entry
+  public Member needing(Aspect.Id... alternatives) {
+    if (alternatives.length == 0) throw new IllegalArgumentException("give at least one aspect");
+    checkUnrestricted();
+    return new Member(
+        name,
+        type,
+        presence,
+        choices,
+        fields,
+        dataFileKind,
+        peerArea,
+        names,
+        Optional.empty(),
+        false,
+        List.of(alternatives));
+  }
+
+  /// The accepted alternatives, in declaration order. Requires extension API 0.5.34.
+  ///
+  /// @return the immutable list, empty for a member without an aspect requirement
+  @Override
+  public List<Aspect.Id> requiredAspects() {
+    return requiredAspects;
+  }
+
   /// A second request must never replace the first.
+  private void checkUnrestricted() {
+    if (elementKinds.isPresent() || !requiredAspects.isEmpty()) {
+      throw new IllegalArgumentException("already requires a target");
+    }
+  }
+
   private Member withKinds(List<Name> kinds) {
-    if (elementKinds.isPresent()) throw new IllegalArgumentException("already requires a target");
+    checkUnrestricted();
     return new Member(
         name,
         type,
@@ -404,7 +495,8 @@ public record Member(
         member.peerArea,
         member.names,
         member.elementKinds,
-        member.warnOnUnmatchedName);
+        member.warnOnUnmatchedName,
+        member.requiredAspects);
   }
 
   /// A required member of type [Type#NAME] whose value defines a name in a scope.
