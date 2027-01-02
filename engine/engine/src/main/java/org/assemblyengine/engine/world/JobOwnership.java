@@ -119,7 +119,7 @@ public final class JobOwnership implements AutoCloseable {
       }
       return;
     }
-    var current = WorldLayout.open(root);
+    var current = world.reopenForSolve(root);
     if (!current.world().equals(world.world()) || !current.assembly().equals(world.assembly())) {
       throw new IOException("The world changed during initialization.");
     }

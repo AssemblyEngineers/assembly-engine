@@ -695,17 +695,31 @@ class SolverBuildersConformanceTest {
   private static WorkerProblem problem(
       Path site, EditorResult.SolvedBinding captured, String target, CapturedWorld world)
       throws IOException {
-    var current =
-        captured.elements().stream()
-            .filter(element -> element.name().equals(target))
-            .findFirst()
-            .orElseThrow();
+    // Hand-built legacy histories have no world headers and use local identities throughout.
+    var layout = Files.exists(site.resolve("world.ae")) ? WorldLayout.open(site) : null;
+    var headers = new LinkedHashMap<String, EditorResult.Source>();
+    if (layout != null) {
+      for (String path : List.of("world.ae", layout.assembly() + "/assembly.ae")) {
+        headers.put(path, new EditorResult.Source(Files.readAllBytes(site.resolve(path))));
+      }
+    }
+    // The worker receives full identities for elements and digests, but member references
+    // and kinds stay local to the assembly.
+    var elements = new ArrayList<EditorResult.Element>();
     var files = new LinkedHashMap<String, Map<String, String>>();
     var sources = new LinkedHashMap<String, EditorResult.Source>();
     for (var element : captured.elements()) {
-      files.put(element.name(), Map.of());
-      sources.put(element.name(), new EditorResult.Source(new byte[32]));
+      String name = layout == null ? element.name() : layout.scope().qualify(element.name());
+      elements.add(element(name, element.kind(), element.component(), element.members()));
+      files.put(name, Map.of());
+      sources.put(name, new EditorResult.Source(new byte[32]));
     }
+    String identity = layout == null ? target : layout.scope().qualify(target);
+    var current =
+        elements.stream()
+            .filter(element -> element.name().equals(identity))
+            .findFirst()
+            .orElseThrow();
     var authoring =
         new EditorResult.AuthoringCapture(
             Map.of(), files, sources, sources, Optional.of(captured.constraints()));
@@ -714,22 +728,13 @@ class SolverBuildersConformanceTest {
             Map.of(COMPONENT, "sha256:" + "0".repeat(64)), List.of(COMPONENT), Optional.empty());
     var facts =
         new ToolBinding.Facts(
-            captured.elements(),
-            List.of(),
-            Optional.of(List.of()),
-            Optional.of(load),
-            Optional.of(authoring));
-    // The worker selects world history from the captured header. Hand-built legacy histories
-    // deliberately have no such source.
-    Path header = site.resolve("world.ae");
+            elements, List.of(), Optional.of(List.of()), Optional.of(load), Optional.of(authoring));
     var binding =
         new ToolBinding(
             "fixture",
             Optional.empty(),
             Map.of(),
-            Files.exists(header)
-                ? Map.of("world.ae", new EditorResult.Source(Files.readAllBytes(header)))
-                : Map.of(),
+            headers,
             Optional.of(captured.metadata()),
             facts,
             true);
@@ -760,7 +765,7 @@ class SolverBuildersConformanceTest {
         members.put("near", new EditorResult.Value(plain.get(name), AT, AT));
         types.put("near", "ELEMENTS");
       }
-      elements.add(element(name, COMPONENT, members));
+      elements.add(element(name, name, COMPONENT, members));
       kinds.add(
           new EditorResult.Kind(
               COMPONENT,
@@ -776,7 +781,7 @@ class SolverBuildersConformanceTest {
               Map.of()));
     });
     for (String name : names(overrides.getOrDefault("kernel", row.getOrDefault("kernel", EMPTY)))) {
-      elements.add(element(name, "kernel", Map.of()));
+      elements.add(element(name, name, "kernel", Map.of()));
     }
 
     var metadata = new EditorResult.Metadata(kinds, Map.of(), List.of());
@@ -786,9 +791,9 @@ class SolverBuildersConformanceTest {
   }
 
   private static EditorResult.Element element(
-      String name, String component, Map<String, EditorResult.Value> members) {
+      String name, String kind, String component, Map<String, EditorResult.Value> members) {
     return new EditorResult.Element(
-        name, name, component, AT, AT, AT, AT, Optional.empty(), Optional.empty(), members);
+        name, kind, component, AT, AT, AT, AT, Optional.empty(), Optional.empty(), members);
   }
 
   private static Position position(JsonValue raw) {

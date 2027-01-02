@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.layout.WorldView;
+import org.assemblyengine.engine.world.WorldSubmission;
 import picocli.CommandLine.Command;
 
 /// Commands for inspecting and managing a world.
@@ -46,6 +47,31 @@ final class WorldCommand {
         layout -> {
           events.inWorld(layout.root());
           return operation.run(layout);
+        });
+  }
+
+  /// Plans and receipts select their own assembly, independently of the working directory.
+  @FunctionalInterface
+  interface Submission {
+    /// Run against the selected world, preserving refusals from its checked evidence.
+    ExitCode run(WorldSubmission target) throws EngineIoException, WorldView.Invalid;
+  }
+
+  /// A shared submission can refuse evidence after its started event.
+  static ExitCode runSubmission(Path directory, EventSink events, Submission operation) {
+    return run(
+        directory,
+        events,
+        WorldSubmission::discover,
+        submission -> {
+          events.inWorld(submission.root());
+          try {
+            return operation.run(submission);
+          } catch (WorldView.Invalid invalid) {
+            CommandLog.refused("the shared submission was refused");
+            events.worldFailure(invalid.path(), invalid.getMessage());
+            return ExitCode.REFUSED;
+          }
         });
   }
 

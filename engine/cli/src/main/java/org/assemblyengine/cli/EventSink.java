@@ -22,6 +22,7 @@ import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.command.ComponentsRemoved;
 import org.assemblyengine.engine.command.DiffOutcome;
+import org.assemblyengine.engine.command.DriftAccepted;
 import org.assemblyengine.engine.command.Pruned;
 import org.assemblyengine.engine.command.Queried;
 import org.assemblyengine.engine.command.RollbackOutcome;
@@ -266,6 +267,7 @@ final class EventSink {
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
       case Event.Planned planned -> planned(planned);
+      case Event.SharedPlan shared -> sharedPlan(shared);
       case Event.Settled _ -> out.print("World settled.\n");
       case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
@@ -275,11 +277,10 @@ final class EventSink {
       case Event.RolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
       case Event.StageRolledBack rolledBack -> rolledBack(rolledBack.path(), rolledBack.left());
       case Event.Checked checked -> checked(checked);
-      case Event.Verified verified ->
-          out.print(
-              "verified: " + verified.records() + " records in " + verified.files() + " files\n");
+      case Event.Verified verified -> verified(verified);
       case Event.Diffed diffed -> diffed(diffed.verdict());
-      case Event.Accepted accepted -> accepted(accepted);
+      case Event.DriftChoice choice -> driftChoice(choice);
+      case Event.Accepted accepted -> accepted(accepted.result());
       case Event.Rendered rendered -> out.print("rendered: " + rendered.path() + "\n");
       case Event.Built built -> out.print("built: " + built.path() + "\n");
       case Event.Informed informed -> informed(informed.info());
@@ -297,9 +298,21 @@ final class EventSink {
       case Event.StaleSolveRefused refused -> staleSolveRefused(refused);
       case Event.Refused refused -> findings(refused.findings());
       case Event.RollbackBlocked blocked -> rollbackBlocked(blocked.declined());
+      case Event.SharedRollbackBlocked blocked ->
+          err.print(Lines.printable(blocked.blocked().message()) + "\n");
       case Event.WaitingForSolve waiting -> waitingForSolve(waiting);
       case Event.Failed failed -> failed(failed.fault());
     }
+  }
+
+  private void verified(Event.Verified verified) {
+    out.print("verified: " + verified.records() + " records in " + verified.files() + " files\n");
+  }
+
+  /// Preserve the ordinary finding explanations before showing the checked comparison.
+  private void sharedPlan(Event.SharedPlan shared) {
+    findings(shared.report().findings());
+    out.print(shared.report().text());
   }
 
   /// A failure is its line, and below it what the person has to set up first, if that is why.
@@ -336,8 +349,14 @@ final class EventSink {
     out.print("planned: " + planned.path() + "\n");
   }
 
+  private void driftChoice(Event.DriftChoice choice) {
+    out.print(choice.reason() + "\n");
+    choice.commands().forEach(command -> out.print(command + "\n"));
+  }
+
   /// A drift acceptance with no records has no file to report.
-  private void accepted(Event.Accepted accepted) {
+  private void accepted(DriftAccepted accepted) {
+    accepted.blocked().forEach(message -> out.print(message + "\n"));
     out.print(
         "accepted: "
             + accepted.accepted()
@@ -636,6 +655,26 @@ final class EventSink {
   /// checked.
   private void checked(Event.Checked checked) {
     String receipt = checked.receiptId();
+    checked
+        .result()
+        .shared()
+        .ifPresent(shared -> {
+          String stage = shared.stage().isPresent() ? ", stage " + shared.stage().getAsInt() : "";
+          out.print("assembly: " + shared.assembly() + stage + "\n");
+          for (var cell : shared.foreignCells()) {
+            var at = cell.at();
+            out.print(
+                "cell ["
+                    + at.x()
+                    + ", "
+                    + at.y()
+                    + ", "
+                    + at.z()
+                    + "] owned by "
+                    + String.join(", ", cell.assemblies())
+                    + "\n");
+          }
+        });
     switch (checked.verdict()) {
       case Verification.Landed landed -> {
         String skipped =
@@ -680,15 +719,32 @@ final class EventSink {
   private void diffed(DiffOutcome verdict) {
     switch (verdict) {
       case DiffOutcome.Agrees agrees -> out.print("agrees: " + agrees.read() + " records\n");
-      case DiffOutcome.Drifted drifted ->
+      case DiffOutcome.Drifted drifted -> {
+        for (var record : drifted.records()) {
           out.print(
-              "drifted: "
-                  + drifted.drifted()
-                  + " of "
-                  + drifted.read()
-                  + " records read, receipts "
-                  + String.join(", ", drifted.receipts())
+              record.dimension()
+                  + " ("
+                  + record.x()
+                  + ", "
+                  + record.y()
+                  + ", "
+                  + record.z()
+                  + ")"
+                  + " assembly "
+                  + record.assembly()
+                  + ", contributors "
+                  + String.join(", ", record.contributors())
                   + "\n");
+        }
+        out.print(
+            "drifted: "
+                + drifted.drifted()
+                + " of "
+                + drifted.read()
+                + " records read, receipts "
+                + String.join(", ", drifted.receipts())
+                + "\n");
+      }
       case DiffOutcome.NotChecked notChecked -> {
         finding(notChecked.finding());
         out.print("not checked\n");

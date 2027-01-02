@@ -42,7 +42,8 @@ final class SharedPlanning {
   record Checked(PlanReading.Accepted plan, String next) implements Response {}
 
   /// Preserve the reader's diagnosis and any original design findings.
-  record Refused(String message, List<Finding> findings) implements Response {}
+  record Refused(String message, List<Finding> findings, Optional<String> path)
+      implements Response {}
 
   /// Keep the design winner alongside the proposed built result. A final release restores the
   /// original without assigning a new owner.
@@ -108,12 +109,15 @@ final class SharedPlanning {
     try {
       return operation.call();
     } catch (ClaimDesign.Refusal refusal) {
-      return new Refused(Objects.requireNonNull(refusal.getMessage()), refusal.findings());
+      return new Refused(
+          Objects.requireNonNull(refusal.getMessage()), refusal.findings(), refusal.path());
     } catch (WorldView.Invalid invalid) {
       return new Refused(
-          invalid.path() + " " + invalid.getMessage(), invalid.finding().stream().toList());
+          invalid.path() + " " + invalid.getMessage(),
+          invalid.finding().stream().toList(),
+          Optional.of(invalid.path()));
     } catch (PendingOperation.InvalidReceipt invalid) {
-      return new Refused(invalid.reason(), List.of());
+      return new Refused(invalid.reason(), List.of(), Optional.of(invalid.path()));
     }
   }
 

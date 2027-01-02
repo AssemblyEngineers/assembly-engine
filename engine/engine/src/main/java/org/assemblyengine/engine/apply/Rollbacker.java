@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -31,9 +32,11 @@ import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.RestoredWater;
 import org.assemblyengine.engine.plan.Planner;
+import org.assemblyengine.engine.plan.RollbackProtections;
 import org.assemblyengine.engine.plan.cells.ClaimDesign.Refusal;
 import org.assemblyengine.engine.plan.cells.SharedRollback;
 import org.assemblyengine.engine.reader.Reading;
@@ -42,6 +45,7 @@ import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Families;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.ServersFile;
 import org.assemblyengine.sync.protocol.Cell;
@@ -137,9 +141,20 @@ public final class Rollbacker {
           left.add(
               new org.assemblyengine.extension.api.space.Position(cell.x(), cell.y(), cell.z()));
         try {
-          return ready.inverse(left);
+          var evidence = ready.inverse(left);
+          var writes = ready.protectionWrites(left);
+          if (!writes.inverse().isEmpty()) {
+            RollbackProtections.check(
+                lock.world(), writes.assembly(), writes.dimension(), writes.inverse());
+          }
+          return evidence;
         } catch (Refusal refusal) {
           throw new EngineIoException("claims.json", refusal.reason(), refusal);
+        } catch (EngineIoException failure) {
+          throw failure;
+        } catch (IOException failure) {
+          throw new EngineIoException(
+              ".ae-world/protection-shares.json", "checking protections", failure);
         }
       }
     }
@@ -202,11 +217,111 @@ public final class Rollbacker {
       Set<Position> eligible,
       boolean hasWater) {}
 
+  /// Route a single shared inverse under one lock. The recorded apply supplies the identity even
+  /// when a sibling opens the world. An index-only inverse needs no server configuration.
+  public RollbackOutcome sharedRollback(
+      String receiptId, String serversFile, String serverName, FileDurability durability)
+      throws IOException {
+    try (var lock = IndexFiles.sharedLock(opened(), durability)) {
+      var receipts = SharedRollback.receipts(lock);
+      var named = receipts.stream().filter(r -> r.id().equals(receiptId)).findFirst();
+      if (named.isEmpty()) return declined(receiptId, RollbackOutcome.Reason.UNKNOWN_RECEIPT);
+      var target = named.orElseThrow();
+      var reason = declined(receipts, target);
+      if (reason.isPresent() && reason.orElseThrow() != RollbackOutcome.Reason.LATER_STAGE) {
+        return refusal(target, reason.orElseThrow());
+      }
+      return reverseShared(lock, receiptId, serversFile, serverName);
+    }
+  }
+
+  private OpenedWorld opened() {
+    if (history.layout() instanceof OpenedWorld opened) return opened;
+    throw new IllegalArgumentException("Expected a shared world.");
+  }
+
+  /// Keep the same lock across all stages. Each inverse must check the history left by the last.
+  public RollbackOutcome sharedStages(
+      String receiptId,
+      String serversFile,
+      String serverName,
+      Consumer<RollbackOutcome.StageRolledBack> finished)
+      throws IOException {
+    try (var lock = IndexFiles.sharedLock(opened(), FileDurability.SYSTEM)) {
+      var receipts = SharedRollback.receipts(lock);
+      var named = receipts.stream().filter(r -> r.id().equals(receiptId)).findFirst();
+      if (named.isEmpty()) return declined(receiptId, RollbackOutcome.Reason.UNKNOWN_RECEIPT);
+      var target = named.orElseThrow();
+      var reason = unstaged(target);
+      if (reason.isPresent()) return refusal(target, reason.orElseThrow());
+      var stages = sharedDoneStages(receipts, target);
+      if (stages.isEmpty()) return refusal(target, declined(receipts, target).orElseThrow());
+      var rolledBack = new ArrayList<RollbackOutcome.StageRolledBack>();
+      for (var stage : stages) {
+        var result = reverseShared(lock, stage.id(), serversFile, serverName);
+        if (result instanceof RollbackOutcome.SharedBlocked blocked) return blocked;
+        if (result instanceof RollbackOutcome.Stopped stopped) {
+          if (rolledBack.isEmpty()) return stopped;
+          return stoppedStages(rolledBack, stopped);
+        }
+        var done = stageRolledBack(stage, (RollbackOutcome.RolledBack) result);
+        rolledBack.add(done);
+        finished.accept(done);
+      }
+      return new RollbackOutcome.StagesRolledBack(rolledBack, List.of());
+    }
+  }
+
+  /// Use the recorded identity for both the offline and the sent inverse.
+  private RollbackOutcome reverseShared(
+      IndexFiles.SharedLock lock, String receiptId, String serversFile, String serverName)
+      throws IOException {
+    try {
+      var selection = SharedRollback.inspectLocked(lock, receiptId);
+      if (selection.result() instanceof SharedRollback.Blocked blocked) {
+        return sharedBlocked(blocked);
+      }
+      var target = selection.target();
+      if (target.indexOnly()) {
+        var inverse = selection.offline();
+        return new RollbackOutcome.RolledBack(
+            inverse.id(), target.id(), history.receipts().directory() + "/" + inverse.id(), 0);
+      }
+      if (!target.server().equals(serverName)) {
+        return declined(target.id(), RollbackOutcome.Reason.OTHER_SERVER);
+      }
+      return shared(lock, selection.sent(), serversFile);
+    } catch (EngineIoException failure) {
+      // A mixed live selection can fail the support proof before any receipt is allocated.
+      if (failure.getCause() instanceof Refusal refusal) throw refusal;
+      throw failure;
+    }
+  }
+
+  /// Keep the shared causes distinct, including refresh boundaries and whole-unit dependencies.
+  private static RollbackOutcome.SharedBlocked sharedBlocked(SharedRollback.Blocked blocked) {
+    var evidence = new ArrayList<RollbackOutcome.SharedBlocker>();
+    for (var blocker : blocked.blockers()) {
+      var at = blocker.at();
+      evidence.add(
+          new RollbackOutcome.SharedBlocker(
+              blocker.receiptId(),
+              blocker.assembly(),
+              blocker.dimension(),
+              at.x(),
+              at.y(),
+              at.z(),
+              blocker.cause().name().toLowerCase(Locale.ROOT),
+              blocker.retained()));
+    }
+    return new RollbackOutcome.SharedBlocked(blocked.message(), evidence, blocked.firstToUndo());
+  }
+
   /// The caller checked the whole world under this lock. Use the same live gate, selection, water
   /// proof, retries and submission as an ordinary rollback.
   RollbackOutcome shared(
       IndexFiles.SharedLock lock, SharedRollback.Sent checked, String serversFile)
-      throws EngineIoException {
+      throws IOException {
     var store = history.receipts();
     var applied = checked.target();
     var undo = new Undo(applied, cells(store, applied), checked.index(), store.directory());
@@ -287,7 +402,7 @@ public final class Rollbacker {
       if (stages.isEmpty()) {
         // No stage is left to undo, so the named receipt is refused for what it is, as a rollback
         // without `--stage` would. It is not `done`, so a cause holds.
-        return refusal(applied, declined(held, applied).orElseThrow());
+        return refusal(applied, declined(held.receipts(), applied).orElseThrow());
       }
       applied = stages.getFirst();
       rest = stages.subList(1, stages.size());
@@ -314,6 +429,11 @@ public final class Rollbacker {
     return apply.stage().isPresent()
         ? Optional.empty()
         : Optional.of(RollbackOutcome.Reason.NOT_STAGED);
+  }
+
+  /// An indexed inverse retires its target even when the original still says done.
+  static List<StoredReceipt> sharedDoneStages(List<StoredReceipt> receipts, StoredReceipt target) {
+    return doneStages(StageProgress.surviving(receipts), target);
   }
 
   /// The `done` stage receipts of the named receipt's plan that were sent to the named receipt's
@@ -360,7 +480,7 @@ public final class Rollbacker {
   /// released ownership.
   private Check check(Held held, StoredReceipt applied) throws EngineIoException {
     String id = applied.id();
-    Optional<RollbackOutcome.Reason> declined = declined(held, applied);
+    Optional<RollbackOutcome.Reason> declined = declined(held.receipts(), applied);
     if (declined.isPresent()
         && (history.layout() == null || declined.get() != RollbackOutcome.Reason.LATER_STAGE)) {
       return new Check.Stop(refusal(applied, declined.get()));
@@ -461,14 +581,15 @@ public final class Rollbacker {
   /// A done rollback blocks a second undo even if the original still says `done`. The reader
   /// accepts that combination and reconciliation skips a rollback that already has `index`. Failed
   /// rollback receipts permit another attempt.
-  private static Optional<RollbackOutcome.Reason> declined(Held held, StoredReceipt named) {
+  private static Optional<RollbackOutcome.Reason> declined(
+      List<StoredReceipt> receipts, StoredReceipt named) {
     if (!(named.kind() instanceof StoredReceipt.Kind.Apply)) {
       return Optional.of(RollbackOutcome.Reason.NOT_AN_APPLY);
     }
     if (named.status() instanceof StoredReceipt.Status.RolledBack) {
       return Optional.of(RollbackOutcome.Reason.ALREADY_ROLLED_BACK);
     }
-    for (StoredReceipt receipt : held.receipts()) {
+    for (StoredReceipt receipt : receipts) {
       if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
           && rollback.rollsBack().equals(named.id())
           && receipt.status() instanceof StoredReceipt.Status.Done) {
@@ -478,7 +599,7 @@ public final class Rollbacker {
     if (!(named.status() instanceof StoredReceipt.Status.Done)) {
       return Optional.of(RollbackOutcome.Reason.NOT_DONE);
     }
-    return laterStageDone(held.receipts(), named)
+    return laterStageDone(receipts, named)
         ? Optional.of(RollbackOutcome.Reason.LATER_STAGE)
         : Optional.empty();
   }
@@ -993,8 +1114,8 @@ public final class Rollbacker {
   private Step publishShared(Held held, Undo undo, Journal.Shared shared, StoredReceipt receipt)
       throws EngineIoException {
     try {
-      Planner.publishSharedWrite(shared.lock(), receipt);
-      return finished(held, undo, receipt, held.store().checked());
+      var committed = Planner.publishSharedWrite(shared.lock(), receipt);
+      return finished(held, undo, committed, held.store().checked());
     } catch (EngineIoException e) {
       throw e;
     } catch (IOException e) {
@@ -1064,12 +1185,7 @@ public final class Rollbacker {
       Step step = nextStage(current, next, target);
       switch (step) {
         case Step.Stopped stopped -> {
-          var declined =
-              stopped.outcome() instanceof RollbackOutcome.Declined refusal
-                  ? Optional.of(refusal)
-                  : Optional.<RollbackOutcome.Declined>empty();
-          return new RollbackOutcome.StagesRolledBack(
-              rolledBack, stopped.outcome().findings(), declined);
+          return stoppedStages(rolledBack, stopped.outcome());
         }
         case Step.Done done -> {
           rolledBack.add(stageRolledBack(next, done.outcome()));
@@ -1080,6 +1196,16 @@ public final class Rollbacker {
     }
 
     return new RollbackOutcome.StagesRolledBack(rolledBack, List.of());
+  }
+
+  /// Retain the blocker evidence and all stages committed before the refusal.
+  private static RollbackOutcome stoppedStages(
+      List<RollbackOutcome.StageRolledBack> rolledBack, RollbackOutcome.Stopped stopped) {
+    var declined =
+        stopped instanceof RollbackOutcome.Declined refusal
+            ? Optional.of(refusal)
+            : Optional.<RollbackOutcome.Declined>empty();
+    return new RollbackOutcome.StagesRolledBack(rolledBack, stopped.findings(), declined);
   }
 
   /// The decisions about one more stage on the server already chosen, and its rollback.

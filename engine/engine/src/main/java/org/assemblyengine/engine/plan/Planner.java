@@ -1,6 +1,7 @@
 package org.assemblyengine.engine.plan;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -65,6 +66,7 @@ import org.assemblyengine.engine.plan.cells.ClaimCoverage;
 import org.assemblyengine.engine.plan.cells.ClaimDesign;
 import org.assemblyengine.engine.plan.cells.ClaimPlan;
 import org.assemblyengine.engine.plan.cells.CoverageProof;
+import org.assemblyengine.engine.plan.cells.HistoryInventory;
 import org.assemblyengine.engine.plan.cells.RecipeCodec;
 import org.assemblyengine.engine.plan.cells.SharedCells;
 import org.assemblyengine.engine.plan.cells.SharedRefresh;
@@ -154,7 +156,9 @@ public final class Planner {
   private final String engineBuild;
   private final ComponentRegistry.Session editorComponents;
   private final SnapshotCache editorSnapshots;
+  private final @Nullable Consumer<EditorResult> sharedFindings;
   private Map<String, byte[]> proposed = Map.of();
+  private boolean fullHistory;
 
   /// A planner for the site directory, run by the engine build `engineBuild`
   /// ([EngineBuild#current]).
@@ -176,6 +180,7 @@ public final class Planner {
       SnapshotCache editorSnapshots) {
     this.site = site;
     this.layout = null;
+    this.sharedFindings = null;
     this.engineBuild = engineBuild;
     this.editorComponents = editorComponents;
     this.editorSnapshots = editorSnapshots;
@@ -187,6 +192,17 @@ public final class Planner {
       String engineBuild,
       ComponentRegistry.Session editorComponents,
       SnapshotCache editorSnapshots) {
+    this(layout, engineBuild, editorComponents, editorSnapshots, null);
+  }
+
+  /// Only a shared command needs diagnostic evidence from the original comparison.
+  Planner(
+      WorldView layout,
+      String engineBuild,
+      ComponentRegistry.Session editorComponents,
+      SnapshotCache editorSnapshots,
+      @Nullable Consumer<EditorResult> sharedFindings) {
+    this.sharedFindings = sharedFindings;
     this.site = layout.root();
     this.layout = layout;
     this.engineBuild = engineBuild;
@@ -285,7 +301,11 @@ public final class Planner {
   }
 
   /// The checked site and the complete inventory from which it was bound.
-  private record ClaimCapture(Site site, InspectedSources source, ClaimDesign.Inputs inputs) {}
+  private record ClaimCapture(
+      Site site,
+      InspectedSources source,
+      ClaimDesign.Inputs inputs,
+      SiteDirectory.Capture designs) {}
 
   /// Fingerprint the same design and data inventory that supplied the checked headers, kits and
   /// bindings. A missing binding table is evidence too, even when no solver needs it today.
@@ -306,6 +326,18 @@ public final class Planner {
     }
     var inspection = source.inspection();
     if (inspection.outcome() instanceof Outcome.Refused<Site> refused) {
+      var consumer = sharedFindings;
+      if (consumer != null) {
+        var result =
+            new SiteCompilation(
+                refused.refusedAs(),
+                Map.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+        consumer.accept(EditorProjection.of(compilation(compiling, designs, source, result), view));
+      }
       for (var finding : refused.findings()) {
         if (finding.code() == Code.DATA_FILE
             && finding instanceof Finding.Named named
@@ -326,7 +358,8 @@ public final class Planner {
           java.util.Comparator.comparing(EditorResult.Input::kind, CodePointOrder.INSTANCE)
               .thenComparing(EditorResult.Input::path, CodePointOrder.INSTANCE));
     }
-    return new ClaimCapture(compiled, source, new ClaimDesign.Inputs(inputs, files.solved()));
+    return new ClaimCapture(
+        compiled, source, new ClaimDesign.Inputs(inputs, files.solved()), designs);
   }
 
   /// The protection share comes from today's design. Only history can establish earlier ownership.
@@ -337,11 +370,12 @@ public final class Planner {
 
   /// Preview checks existing locks without creating a publication or ownership store.
   static Activation prepareActivation(OpenedWorld opened) throws IOException {
-    return ActivationPublication.previewRead(opened, () -> checkedActivation(opened));
+    return ActivationPublication.previewRead(opened, () -> checkedActivation(opened, () -> {}));
   }
 
   /// Both preview and confirmation use the same check while holding the writer locks.
-  static Activation checkedActivation(OpenedWorld opened) throws IOException {
+  static Activation checkedActivation(OpenedWorld opened, Runnable historyChecked)
+      throws IOException {
     var views = OpenedWorld.readAll(opened.root());
     if (views.size() != 1 || !views.getFirst().assembly().equals(opened.assembly())) {
       throw new ClaimDesign.Refusal("AE4407 Expected one existing assembly for activation.");
@@ -366,6 +400,7 @@ public final class Planner {
           var history = checkedHistory(acting, reads);
           var index = checkedIndex(acting, reads, history);
           var ownership = SharedRefresh.prepareActivation(acting, index, history);
+          historyChecked.run();
           return checkedActivationDesign(acting, ownership);
         });
   }
@@ -553,14 +588,22 @@ public final class Planner {
       PublicationRead publication,
       ComparisonWork<T> work) {
     return (views, acting) -> {
-      var planner =
-          new Planner(acting, engineBuild, new ComponentRegistry.Session(), new SnapshotCache());
+      var planner = comparisonPlanner(acting);
+      planner.fullHistory = fullHistory;
       var comparison =
           HistoryReads.planning(
               acting,
               () -> planner.compileShared(views, acting, snapshot, registry, stage, publication));
       return work.finish(comparison);
     };
+  }
+
+  /// Compare selection and full replay against the same shared inputs in tests.
+  Planner fullHistoryForTest() {
+    var planner =
+        new Planner(Objects.requireNonNull(layout), engineBuild, editorComponents, editorSnapshots);
+    planner.fullHistory = true;
+    return planner;
   }
 
   /// Recheck the directory before trusting its sibling. Only the checked rows select candidates.
@@ -573,41 +616,66 @@ public final class Planner {
   /// as planning. The result describes this read only. A writer must keep the lock through commit.
   static SharedCells.Checked preflightShared(OpenedWorld opened, String id, int stage)
       throws IOException {
-    return withSharedLocks(
-        opened,
-        (views, acting) ->
-            HistoryReads.sharing(
-                acting,
-                () -> {
-                  var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage));
-                  if (checked.plan().blocking()) {
-                    throw new ClaimDesign.Refusal("AE4407 " + id + " The plan blocks apply.");
-                  }
-                  var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
-                  var history = checkedHistory(acting, reads);
-                  var index = checkedIndex(acting, reads, history);
-                  SharedCells.checkCurrent(acting, checked, index, history, stage);
-                  return checked;
-                }));
+    return withSharedLocks(opened, (views, acting) -> preflightShared(views, acting, id, stage));
+  }
+
+  /// The apply caller retains the world lock across server checks and receipt preparation.
+  public static SharedCells.Checked preflightShared(
+      IndexFiles.SharedReadLock lock, String id, int stage) throws IOException {
+    return reopenShared(
+        lock.world(),
+        (views, acting) -> {
+          try (var _ =
+              lock instanceof IndexFiles.SharedLock
+                  ? StoreLocks.sharedPlan(acting)
+                  : StoreLocks.previewPlan(acting)) {
+            return preflightShared(views, acting, id, stage);
+          }
+        });
+  }
+
+  /// Compare the selected rows with the full history while the caller pins the world and snapshot.
+  private static SharedCells.Checked preflightShared(
+      List<OpenedWorld> views, OpenedWorld acting, String id, int stage) throws IOException {
+    return HistoryReads.sharing(
+        acting,
+        () -> {
+          var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage));
+          if (checked.plan().blocking()) {
+            throw new ClaimDesign.Refusal("AE4407 " + id + " The plan blocks apply.");
+          }
+          var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+          var history = checkedHistory(acting, reads);
+          var index = checkedIndex(acting, reads, history);
+          SharedCells.checkCurrent(acting, checked, index, history, stage);
+          return checked;
+        });
   }
 
   /// Keep the same world lock across the second design read and the offline decision.
   static Optional<StoredReceipt> refreshShared(
       OpenedWorld opened, String id, String server, FileDurability durability) throws IOException {
     try (var lock = IndexFiles.sharedLock(opened, durability)) {
-      return withSharedWorld(
-          opened,
-          (views, acting) -> {
-            var checked = readSharedLocked(views, acting, id, OptionalInt.of(0));
-            var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
-            var history = checkedHistory(acting, reads);
-            var index = checkedIndex(acting, reads, history);
-            var change = SharedRefresh.prepare(acting, checked, index, history, server);
-            return change.isEmpty()
-                ? Optional.empty()
-                : Optional.of(lock.commit(change.orElseThrow(), new SharedRefresh()));
-          });
+      return refreshShared(lock, id, server, new ReceiptStore.Review(Optional.empty()));
     }
+  }
+
+  /// Recheck the offline decision under the caller's lock and retain its live inspection.
+  public static Optional<StoredReceipt> refreshShared(
+      IndexFiles.SharedLock lock, String id, String server, ReceiptStore.Review review)
+      throws IOException {
+    return withSharedWorld(
+        lock.world(),
+        (views, acting) -> {
+          var checked = readSharedLocked(views, acting, id, OptionalInt.of(0));
+          var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+          var history = checkedHistory(acting, reads);
+          var index = checkedIndex(acting, reads, history);
+          var change = SharedRefresh.prepare(acting, checked, index, history, server, review);
+          return change.isEmpty()
+              ? Optional.empty()
+              : Optional.of(lock.commit(change.orElseThrow(), new SharedRefresh()));
+        });
   }
 
   /// Keep the lock from the second coverage read through publication of the prepared directory.
@@ -772,10 +840,14 @@ public final class Planner {
     Optional<PendingOperation> pending;
     try {
       pending = PendingOperation.readAll(views);
+    } catch (PendingOperation.InvalidReceipt invalid) {
+      // The settlement reader includes the path in its message for callers without a file field.
+      var path = invalid.path();
+      throw new ClaimDesign.Refusal(path, invalid.reason().substring(path.length() + 1));
     } catch (NoSuchFileException missing) {
       var path = Path.of(Objects.requireNonNull(missing.getFile()));
       throw new ClaimDesign.Refusal(
-          views.getFirst().root().relativize(path).toString(), "Missing history evidence.");
+          SiteDirectory.relative(views.getFirst().root(), path), "Missing history evidence.");
     }
     if (pending.isPresent()) {
       throw new ClaimDesign.Refusal(
@@ -793,7 +865,8 @@ public final class Planner {
       OptionalInt stage,
       PublicationRead publication)
       throws IOException {
-    requireSettled(views);
+    var history = ClaimCoverage.planning(acting);
+    if (fullHistory) history.full();
     var published = publication.read(new SharedPublication(acting, FileDurability.SYSTEM));
     var inputs = StoredInputs.load(new SnapshotStore(acting), snapshot, registry);
     if (inputs instanceof Outcome.Refused<StoredInputs.Loaded> refused)
@@ -807,7 +880,7 @@ public final class Planner {
       var binding =
           solvedBinding(
               source.inspection(), source.metadata(), compiled, compiling.components(), acting);
-      var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+      var reads = new StoreReads(acting, history);
       var prepared =
           prepareCells(compiling, compiled, source.data(), source.kits(), binding, reads);
       var families = declarationsOf(compiling.components().families());
@@ -820,28 +893,20 @@ public final class Planner {
                   prepared.declared().rules().settings())
               .requireFresh(acting)
               .captured(capture.inputs());
-      var history = checkedHistory(acting, reads);
-      var index = checkedIndex(acting, reads, history);
       var candidates = new TreeMap<String, ProtectionShare>(CodePointOrder.INSTANCE);
       candidates.put(acting.assembly(), ProtectionShare.from(acting.assembly(), compiled));
       var projection =
-          ClaimCoverage.project(
+          history.project(
               views,
-              acting,
               design,
-              index,
-              history,
               view -> {
-                var candidate =
-                    new Planner(
-                            view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache())
-                        .readClaimDesign(view, compiling, reads);
+                var candidate = comparisonPlanner(view).readClaimDesign(view, compiling, reads);
                 candidates.put(
                     view.assembly(),
                     ProtectionShare.from(view.assembly(), candidate.input().site()));
                 return candidate;
               });
-      var claims = ClaimPlan.compare(projection, design, index);
+      var claims = ClaimPlan.compare(projection, design, history.index());
       var writes =
           claims.cells().stream()
               .filter(WriteCell.class::isInstance)
@@ -851,6 +916,7 @@ public final class Planner {
       var placement = placeDesign(compiling, compiled, prepared, design, claims.restored());
       HistoryReads.finishPlanning();
       var result = planOutcome(compiling, prepared.source(), placement);
+      captureSharedFindings(acting, compiling, capture, placement, result);
       if (result instanceof Outcome.Refused<CompiledPlan> refused) throw unproved(acting, refused);
       var units = sharedOrder(stored, families, claims);
       if (stage.isPresent()) {
@@ -870,7 +936,39 @@ public final class Planner {
           claims,
           units,
           published.unplannedCandidates(candidates.keySet()));
+    } catch (UncheckedIOException failure) {
+      throw failure.getCause();
     }
+  }
+
+  /// The locked assembly and its candidates have separate component inputs but report to the same
+  /// command.
+  private Planner comparisonPlanner(OpenedWorld view) {
+    return new Planner(
+        view, engineBuild, new ComponentRegistry.Session(), new SnapshotCache(), sharedFindings);
+  }
+
+  /// Retain the actual placement diagnostics, including downgrades, without lowering again.
+  private void captureSharedFindings(
+      OpenedWorld acting,
+      Compiling compiling,
+      ClaimCapture capture,
+      Placement placement,
+      Outcome<CompiledPlan> result) {
+    var consumer = sharedFindings;
+    if (consumer == null) return;
+    if (result instanceof Outcome.Done<CompiledPlan> done && done.value().findings().isEmpty())
+      return;
+    var evidence =
+        new SiteCompilation(
+            result,
+            placement.solved(),
+            Optional.of(capture.site()),
+            placement.lowered(),
+            Optional.empty(),
+            Optional.empty());
+    var compiled = compilation(compiling, capture.designs(), capture.source(), evidence);
+    consumer.accept(EditorProjection.of(compiled, acting));
   }
 
   /// Preserve the failing companion path when ownership and history disagree.
@@ -891,7 +989,10 @@ public final class Planner {
       throw new ClaimDesign.Refusal(
           "AE4407 " + reason.file().orElse(IndexReader.directory(acting)) + " " + reason.reason());
     }
-    return ((Reading.Accepted<IndexView>) ownership).value();
+    var index = ((Reading.Accepted<IndexView>) ownership).value();
+    if (index.manifest().heads().isPresent())
+      HistoryInventory.verifyChecked(acting, index, history, null);
+    return index;
   }
 
   /// A release can expose a foreign block or restore the original outside today's bounds.
@@ -1661,6 +1762,16 @@ public final class Planner {
           case Outcome.Done<Site> done ->
               compileBoundSite(compiling, source, capturedData, done.value());
         };
+    return compilation(compiling, designs, source, result);
+  }
+
+  /// Project the inspection and placement already performed, including effective downgrades.
+  private static Compilation compilation(
+      Compiling compiling,
+      SiteDirectory.Capture designs,
+      InspectedSources source,
+      SiteCompilation result) {
+    var inspection = source.inspection();
     return new Compilation(
         result.outcome(),
         inspection.elements(),
@@ -1670,7 +1781,7 @@ public final class Planner {
         result.lowered(),
         Optional.of(designs),
         Optional.of(compiling.stored()),
-        Optional.of(capturedData),
+        Optional.of(source.data()),
         result.cells(),
         result.design(),
         source.inputs(),
@@ -1946,7 +2057,7 @@ public final class Planner {
       Map<String, Kit> kits,
       SolvedBinding binding)
       throws EngineIoException {
-    var reads = layout == null ? new StoreReads(site) : new StoreReads(layout);
+    var reads = layout == null ? new StoreReads(site) : StoreReads.editor(layout);
     var prepared = prepareCells(compiling, compiled, capturedData, kits, binding, reads);
     Placement placement = place(compiling, compiled, prepared);
     var solved = placement.solved();
@@ -2410,7 +2521,7 @@ public final class Planner {
     compiled.extensions().forEach(extension -> names.add(elementIdentity(extension.name())));
     var scope = new IndexReader.PlanScope(chunks.values(), compiled.dimension(), names);
 
-    return switch (reads.checked()) {
+    return switch (reads.forPlacement(cells)) {
       case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
       case Outcome.Done<List<StoredReceipt>> read ->
           switch (reads.forPlan(read.value(), scope)) {
@@ -2454,6 +2565,7 @@ public final class Planner {
                           layout,
                           components.takeOuts(),
                           read.value(),
+                          reads.sequence(read.value()),
                           index.value(),
                           snapshot,
                           names,

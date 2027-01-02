@@ -104,6 +104,7 @@ final class TerminalFindings {
   /// The finding lists of these commands, in the same order as the event encoder writes them.
   private static List<Finding> findings(Event event) {
     if (event instanceof Event.Planned planned) return planned.findings();
+    if (event instanceof Event.SharedPlan shared) return shared.report().findings();
     if (event instanceof Event.Refused refused) return refused.findings();
     if (event instanceof Event.WaitingForSolve waiting) return waiting.findings();
     if (event instanceof Event.SolveRefused refused) return refused.findings();

@@ -13,7 +13,7 @@ import org.assemblyengine.engine.reader.Refusal;
 import org.assemblyengine.engine.schema.Tree;
 import org.jspecify.annotations.Nullable;
 
-/// Receipt refusal context: every refusal of the receipt store is placed at the store's directory.
+/// Receipt refusal context for store checks and file-specific evidence checks.
 final class ReceiptReading {
   private ReceiptReading() {}
 
@@ -72,6 +72,13 @@ final class ReceiptReading {
 
     Abort abort(Cause cause, String reason) {
       return new Abort(refusal(cause, prefix + reason));
+    }
+
+    /// Keep the request's location for evidence readers. Store readers report the whole directory.
+    Abort requestFailure(Cause cause, String reason) {
+      if (layout == null) return abort(cause, reason);
+      var path = ReceiptStore.directory(layout) + "/" + id + "/" + ReceiptFiles.REQUEST;
+      return new Abort(new Refusal(cause, prefix + reason, Optional.of(path)));
     }
 
     /// A schema tree whose failures already carry this receipt's directory prefix.

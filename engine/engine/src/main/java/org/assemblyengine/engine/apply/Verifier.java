@@ -1,11 +1,15 @@
 package org.assemblyengine.engine.apply;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -13,6 +17,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.assemblyengine.engine.apply.server.NotPutBack;
+import org.assemblyengine.engine.command.BuildCheck;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.conversion.evidence.UndoArchive;
@@ -24,14 +29,20 @@ import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.index.Chunk;
+import org.assemblyengine.engine.index.IndexFiles;
+import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexRecord;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.OwnershipHistory;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
 import org.assemblyengine.engine.ownership.RecordedContent;
 import org.assemblyengine.engine.ownership.ScopedClaims;
 import org.assemblyengine.engine.plan.ModelHash;
+import org.assemblyengine.engine.plan.cells.ClaimDesign;
+import org.assemblyengine.engine.plan.cells.HistoryInventory;
+import org.assemblyengine.engine.plan.cells.SharedBuildEvidence;
 import org.assemblyengine.engine.plan.core.ContentEquality;
 import org.assemblyengine.engine.plan.core.WorldFaults;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
@@ -39,6 +50,7 @@ import org.assemblyengine.engine.plan.directory.PlanReading;
 import org.assemblyengine.engine.reader.Reading;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.SnapshotLoad;
+import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.sync.protocol.Cell;
 import org.assemblyengine.sync.protocol.Content;
@@ -108,6 +120,86 @@ public final class Verifier {
         };
       }
     };
+  }
+
+  /// Read the receipt under the existing lock and reopen the selected header there. A world without
+  /// a lock has no published build, even if a receipt was copied into its store.
+  public static BuildCheck verifyShared(OpenedWorld world, String receiptId, DigestPrefix snapshot)
+      throws EngineIoException {
+    String directory = IndexReader.directory(world);
+    var lock = world.root().resolve(directory).resolve("lock");
+    try {
+      if (Files.notExists(lock, LinkOption.NOFOLLOW_LINKS)) {
+        var lookup = new Verifier(world).lookup(receiptId);
+        if (lookup instanceof Outcome.Refused<Usable> refused) return refusal(refused.findings());
+        return damaged(directory + "/lock", "Missing ownership lock.");
+      }
+      try (var held = IndexFiles.sharedReadLock(world)) {
+        var initial = new Verifier(held.world());
+        var lookup = initial.lookup(receiptId);
+        if (lookup instanceof Outcome.Refused<Usable> refused) return refusal(refused.findings());
+        var applied = ((Outcome.Done<Usable>) lookup).value();
+        var entry = applied.receipt().claimEntry();
+        if (entry.isEmpty()) return damaged(receiptId, "Missing recorded assembly.");
+        var selected = OpenedWorld.readAssembly(world.root(), entry.orElseThrow().assembly());
+        if (!selected.world().equals(world.world())
+            || !selected.features().equals(world.features())) {
+          return damaged(".ae-world/format.json", "The world declaration changed.");
+        }
+        return new Verifier(selected).shared(selected, applied, snapshot);
+      }
+    } catch (ClaimDesign.Refusal invalid) {
+      return damaged(invalid, directory);
+    } catch (WorldView.Invalid invalid) {
+      return damaged(invalid.path(), Objects.requireNonNull(invalid.getMessage()));
+    } catch (EngineIoException failure) {
+      throw failure;
+    } catch (IOException failure) {
+      throw new EngineIoException(directory, "checking the shared build", failure);
+    }
+  }
+
+  /// Check receipt eligibility before using its assembly to select the design directory.
+  private Outcome<Usable> lookup(String receiptId) throws EngineIoException {
+    return switch (history.receipts().checked()) {
+      case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
+      case Outcome.Done<List<StoredReceipt>> read -> lookup(read.value(), receiptId);
+    };
+  }
+
+  /// A refusal without a file diagnosis belongs to the ownership directory.
+  private static BuildCheck damaged(ClaimDesign.Refusal invalid, String directory) {
+    return damaged(invalid.path().orElse(directory), invalid.reason());
+  }
+
+  private static BuildCheck damaged(String path, String reason) {
+    return refusal(List.of(HistoryInventory.finding(path, reason)));
+  }
+
+  private static BuildCheck refusal(List<Finding> findings) {
+    return new BuildCheck(new Verification.NotChecked(findings), Optional.empty());
+  }
+
+  /// Keep the snapshot and plan checks in ordinary order and hold the publication lock while
+  /// reading the historical comparison. Neither lock creates a file.
+  private BuildCheck shared(OpenedWorld world, Usable applied, DigestPrefix prefix)
+      throws IOException {
+    var pending = history.unsettled();
+    if (pending.isPresent()) return refusal(List.of(pending.orElseThrow()));
+    var loaded = history.snapshots().loadSnapshot(prefix);
+    if (loaded instanceof Outcome.Refused<SnapshotLoad> refused) return refusal(refused.findings());
+    var snapshot = ((Outcome.Done<SnapshotLoad>) loaded).value().snapshot();
+    try (var _ = StoreLocks.readPublication(world)) {
+      var evidence = SharedBuildEvidence.read(world, applied.store(), applied.receipt());
+      var verdict =
+          judge(applied, evidence.matched(), evidence.plan(), snapshot, evidence.claimed());
+      var details =
+          new BuildCheck.Shared(
+              world.assembly(),
+              evidence.matched().request().stageNumber(),
+              evidence.foreignCells());
+      return new BuildCheck(verdict, Optional.of(details));
+    }
   }
 
   /// A done apply supplies the finish tick for a sent request. An index-only apply has none.
@@ -186,7 +278,7 @@ public final class Verifier {
         if (own.isEmpty()) {
           yield notChecked(applied.receiptId(), List.of(Cause.WRONG_PLAN));
         }
-        yield judge(applied, own.get(), whole, snapshot);
+        yield judge(applied, own.get(), whole, snapshot, claimed(applied, own.get().request()));
       }
     };
   }
@@ -217,11 +309,14 @@ public final class Verifier {
   /// An observed difference takes precedence over incomplete evidence. Physics runs only once the
   /// model, coverage, dimension and any finish tick have been checked.
   private Verification judge(
-      Usable applied, ReceiptPlan matched, PlanReading.Accepted whole, SnapshotTiles snapshot)
+      Usable applied,
+      ReceiptPlan matched,
+      PlanReading.Accepted whole,
+      SnapshotTiles snapshot,
+      Set<Position> claimed)
       throws EngineIoException {
     PlanReading.Request request = matched.request();
-    Comparison comparison =
-        compare(request, snapshot, matched.equality(), claimed(applied, request));
+    Comparison comparison = compare(request, snapshot, matched.equality(), claimed);
     if (comparison.differing() > 0) {
       return new Verification.Differs(applied.planId(), comparison.differing());
     }

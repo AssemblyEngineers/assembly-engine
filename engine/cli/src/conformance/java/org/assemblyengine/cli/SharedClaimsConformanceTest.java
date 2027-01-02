@@ -16,8 +16,9 @@ import org.assemblyengine.canonical.json.ReadResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
-/// Check the public command boundary and the internal shared record schema.
+/// Check the public command boundary, claim files, history heads and pending decision schemas.
 class SharedClaimsConformanceTest {
   @Test
   void refusesAddingAnAssemblyWithoutChangingTheWorld(@TempDir Path root) throws IOException {
@@ -45,6 +46,92 @@ class SharedClaimsConformanceTest {
       CaseFiles.assertSameFiles(before, CaseFiles.read(root));
       assertFalse(Files.exists(root.resolve("loft")));
       assertFalse(Files.exists(store.resolve(".activation-next")));
+    }
+  }
+
+  @Test
+  void distinguishesHeadFilesFromDimensionNamespacesInPendingChanges() throws IOException {
+    var schema = SolveConformanceTest.schema("index-pending.schema.json", List.of());
+    var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
+    var rows = Files.readAllLines(path);
+    var json = new ObjectMapper();
+    var apply = rows.get(4).replace("minecraft/overworld/", "heads/overworld/");
+    var removal = rows.get(8).replace("minecraft/overworld/", "heads/overworld/");
+    var ordinary = (ObjectNode) json.readTree(apply);
+    ordinary.remove("before");
+    ordinary.remove("prepared");
+    var files = (ObjectNode) ordinary.get("files");
+    files.remove("heads/r-000000000001.json");
+    files.remove("heads/overworld/r.0.0/c.0.0.claims.json");
+    assertTrue(schema.validate(ordinary).isEmpty());
+    assertTrue(schema.validate(json.readTree(apply)).isEmpty());
+    assertTrue(schema.validate(json.readTree(removal)).isEmpty());
+    assertTrue(
+        schema
+            .validate(
+                json.readTree(rows.get(8).replace("minecraft/overworld/", "accepted/overworld/")))
+            .isEmpty());
+    var missing = json.readTree(removal);
+    ((ObjectNode) missing.get("files")).remove("heads/a-000000000001.json");
+    assertFalse(schema.validate(missing).isEmpty());
+    var removed = json.readTree(removal);
+    ((ObjectNode) removed.get("files")).putNull("heads/a-000000000001.json");
+    assertFalse(schema.validate(removed).isEmpty());
+  }
+
+  @Test
+  void validatesHeadShapeIndependentlyOfClaimAvailability() throws IOException {
+    var schema =
+        SolveConformanceTest.schema(
+            "index-head.schema.json", List.of("index-manifest.schema.json"));
+    var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
+    var rows = Files.readAllLines(path);
+    var json = new ObjectMapper();
+    var apply = rows.get(2);
+    var acceptance = rows.get(6);
+    var earlier = apply.replaceFirst("\"claims\":\"[^\"]+\"", "\"claims\":null");
+    for (var head : List.of(apply, acceptance, earlier, earlier.replace("true", "false"))) {
+      assertTrue(schema.validate(json.readTree(head)).isEmpty(), head);
+    }
+    for (var invalid :
+        List.of(
+            apply.replace("true", "false"),
+            apply.replace("r-000000000001", "a-000000000001"),
+            acceptance.replace(
+                "\"request\":null", "\"request\":\"" + "sha256:" + "0".repeat(64) + "\""),
+            acceptance.replace(
+                "\"chunks\":[\"minecraft/overworld/r.0.0/c.0.0.own\"]", "\"chunks\":[]"),
+            apply.replace(".own", ".claims.json"),
+            apply.replace("sha256:", "SHA256:"),
+            apply.replace("\"world\":", "\"extra\":1,\"world\":"))) {
+      assertFalse(schema.validate(json.readTree(invalid)).isEmpty(), invalid);
+    }
+  }
+
+  @Test
+  void requiresBothLinkTablesOnlyForSharedHistory() throws IOException {
+    var manifest = SolveConformanceTest.schema("index-manifest.schema.json");
+    var head =
+        SolveConformanceTest.schema(
+            "index-head.schema.json", List.of("index-manifest.schema.json"));
+    var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
+    var rows = Files.readAllLines(path);
+    var json = new ObjectMapper();
+    for (var number : List.of(2, 6)) {
+      var record = (ObjectNode) json.readTree(rows.get(number));
+      assertTrue(head.validate(record).isEmpty());
+      record.remove("previous");
+      assertFalse(head.validate(record).isEmpty());
+    }
+    for (var number : List.of(3, 7)) {
+      var record = (ObjectNode) json.readTree(rows.get(number));
+      assertTrue(manifest.validate(record).isEmpty());
+      var links = record.remove("last");
+      assertFalse(manifest.validate(record).isEmpty());
+      record.remove(List.of("features", "claims", "heads"));
+      assertTrue(manifest.validate(record).isEmpty());
+      record.set("last", links);
+      assertFalse(manifest.validate(record).isEmpty());
     }
   }
 

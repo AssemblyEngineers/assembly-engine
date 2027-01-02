@@ -84,6 +84,24 @@ class StageProgressTest {
   }
 
   @Test
+  void sharedRollbackSkipsAnIndexedInverseWhileItsApplyStillSaysDone() {
+    var first = done(1, 0).withIndexAfter("sha256:" + "1".repeat(64));
+    var second = done(2, 1).withIndexAfter("sha256:" + "2".repeat(64));
+    var third = done(3, 1);
+    var inverse =
+        new StoredReceipt(
+            third.id(),
+            new StoredReceipt.Kind.Rollback(second.id(), List.of()),
+            PLAN,
+            SERVER,
+            third.request(),
+            third.status(),
+            Optional.of("sha256:" + "3".repeat(64)));
+    var receipts = List.of(first, second, inverse);
+    assertEquals(List.of(first), Rollbacker.sharedDoneStages(receipts, second));
+  }
+
+  @Test
   void aStoreWithNoReceiptHasNoStageApplied() {
     var progress = StageProgress.of(PLAN, SERVER, 3, List.of());
 

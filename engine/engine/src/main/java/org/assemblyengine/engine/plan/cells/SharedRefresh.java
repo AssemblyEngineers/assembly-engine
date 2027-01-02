@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -36,6 +37,7 @@ import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.store.StoreLocks;
 import org.assemblyengine.extension.api.space.Position;
 import org.assemblyengine.world.Coordinates;
+import org.jspecify.annotations.Nullable;
 
 /// Publish a checked change of contributions. Only a change of visible ownership starts or retires
 /// a numerical span.
@@ -43,15 +45,28 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
   /// Use the same checked history for both commit and recovery.
   public SharedRefresh() {}
 
-  /// Only the manifest and live companions change. The imported scope is superseded by full names.
+  /// Publish the ordered inventory with the manifest and live companions.
   public record Activation(
       Optional<Fingerprint> previous, Map<String, byte[]> files, boolean removeScope) {}
 
   /// Prepare the index portion from a whole checked read under the world lock.
   public static Activation prepareActivation(
       OpenedWorld world, IndexView index, List<StoredReceipt> history) throws IOException {
+    var path = world.store().resolve("ownership").resolve(IndexManifest.NAME);
+    var previous = index.exists() ? Fingerprint.of(HistoryReads.read(path)) : null;
+    return prepareActivation(world, index, history, previous);
+  }
+
+  /// Recovery has already checked the original fingerprint against the projected manifest.
+  public static Activation prepareActivation(
+      OpenedWorld world,
+      IndexView index,
+      List<StoredReceipt> history,
+      @Nullable Fingerprint previous)
+      throws IOException {
     var states = ClaimHistory.activation(world, index, history);
     if (!index.exists()) return new Activation(Optional.empty(), Map.of(), false);
+    var original = Objects.requireNonNull(previous);
     var features = new ArrayList<>(world.features());
     features.add(WorldFormat.SHARED_CLAIMS);
     var roles = ClaimHistory.roles(index);
@@ -64,14 +79,17 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     });
     var before = index.manifest();
     var manifest = SharedOwnership.withCompanions(before, before, files, Set.of());
-    var path = world.store().resolve("ownership").resolve(IndexManifest.NAME);
-    var previous = Fingerprint.of(HistoryReads.read(path));
+    // Earlier inverses have no recorded numerical selection. A surviving chunk alone
+    // cannot prove which spans they removed or reopened.
+    var heads = HistoryInventory.derive(world, index, history, Map.of());
+    heads.heads().forEach(head -> files.put(head.path(), head.bytes()));
+    manifest = manifest.withHeads(heads.pairs(), heads.last());
     files.put(IndexManifest.NAME, manifest.activationBytes(world, features));
     var imported = world.historyPrefix().flatMap(prefix -> prefix.manifest());
     return new Activation(
-        Optional.of(previous),
+        Optional.of(original),
         Collections.unmodifiableMap(files),
-        imported.equals(Optional.of(previous.text())));
+        imported.equals(Optional.of(original.text())));
   }
 
   /// Admit a checked stage zero only when there is a real change to record.
@@ -80,7 +98,8 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
       SharedCells.Checked checked,
       IndexView index,
       List<StoredReceipt> history,
-      String server)
+      String server,
+      ReceiptStore.Review review)
       throws IOException {
     var plan = checked.plan();
     var verified = SharedCells.current(world, checked, index, history, 0);
@@ -104,6 +123,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
         new ReceiptStore(world)
             .prepareShared(
                 inputs,
+                review,
                 id -> {
                   var bytes = ClaimPreflight.evidence(world, checked, changes, id);
                   used.putAll(
@@ -111,7 +131,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
                   return bytes;
                 });
     var rows = ClaimPreflight.resolve(changes, prepared.id());
-    return Optional.of(change(identity, index, verified.current(), used, prepared, rows));
+    return Optional.of(change(world, identity, index, verified.current(), used, prepared, rows));
   }
 
   /// Check a sent proposal against the old index. Its rows are available even if its plan is gone.
@@ -133,33 +153,47 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     }
     var identity = new Identity(world.world(), dimension, world.features());
     return change(
-        identity, index, verified.current(), last.claims().roles(), done, last.claims().rows());
+        world,
+        identity,
+        index,
+        verified.current(),
+        last.claims().roles(),
+        done,
+        last.claims().rows());
   }
 
   /// Retain unrelated rows, including hidden contributors and empty refresh boundaries.
   private static IndexFiles.SharedChange change(
+      OpenedWorld world,
       Identity identity,
       IndexView index,
       Map<Position, State> states,
       Map<String, Role> roles,
       StoredReceipt prepared,
-      List<HistoryRow> rows) {
+      List<HistoryRow> rows)
+      throws IOException {
     var companions = companions(identity, index, states, roles, rows);
     var ownership = new SharedOwnership(index, identity.dimension(), prepared, rows, roles);
     var manifest = ownership.manifest(companions.chunks(), companions.removed());
     companions.chunks().putAll(ownership.files());
+    var head =
+        new HistoryHeads(world, ClaimHistory.roles(manifest))
+            .proposed(prepared, HistoryHeads.Transition.APPLY);
+    manifest = HistoryInventory.append(index, manifest, head, companions.chunks());
     return new IndexFiles.SharedChange(
         prepared, manifest, companions.chunks(), companions.removed());
   }
 
   /// Undo the numerical merge while retaining ids, counters and every unrelated span.
   static IndexFiles.SharedChange inverse(
+      OpenedWorld world,
       Identity identity,
       IndexView index,
       Map<Position, State> states,
       StoredReceipt target,
       StoredReceipt receipt,
-      ClaimFiles.Receipt claims) {
+      ClaimFiles.Receipt claims)
+      throws IOException {
     var rows = claims.rows();
     var companions = companions(identity, index, states, claims.roles(), rows);
     var touched =
@@ -176,6 +210,9 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
           if (records.isEmpty()) companions.removed().add(path);
           else companions.chunks().put(path, ChunkFile.write(records));
         });
+    var transition = new HistoryHeads.Transition(Optional.of(target), Optional.empty());
+    var head = new HistoryHeads(world, ClaimHistory.roles(manifest)).proposed(receipt, transition);
+    manifest = HistoryInventory.append(index, manifest, head, companions.chunks());
     return new IndexFiles.SharedChange(
         receipt, manifest, companions.chunks(), companions.removed());
   }
@@ -230,6 +267,13 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
     var chunks = new TreeMap<String, byte[]>();
     grouped.forEach((path, rows) -> chunks.put(path, ClaimFiles.writeChunk(identity, roles, rows)));
     return chunks;
+  }
+
+  @Override
+  public void verifyHeads(
+      OpenedWorld world, IndexView index, List<StoredReceipt> history, byte @Nullable [] appended)
+      throws IOException {
+    HistoryInventory.verifyChecked(world, index, history, appended);
   }
 
   /// A discarded proposal must still have a valid companion and leave the earlier chain intact.

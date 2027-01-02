@@ -3,15 +3,24 @@ package org.assemblyengine.engine;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.conversion.evidence.AcceptJournal;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 
-/// A single-assembly world validated against its headers and store declaration.
+/// A selected assembly validated against its headers and store declaration.
 public final class WorldLayout extends WorldView {
+  private final OpenedWorld opened;
+
   private WorldLayout(OpenedWorld opened) {
     super(opened);
+    this.opened = opened;
+  }
+
+  /// A shared compile must validate captured yield rules against the original inventory.
+  WorldView compileView() {
+    return features().contains(WorldFormat.SHARED_CLAIMS) ? opened : this;
   }
 
   /// Finds the enclosing root without treating a lock or a store as a header.
@@ -19,7 +28,16 @@ public final class WorldLayout extends WorldView {
     return new WorldLayout(OpenedWorld.discover(directory));
   }
 
-  /// Only settlement admits a shared world. Its read-only view carries no ordinary write authority.
+  /// Preserve the ordinary layout and its command-specific name diagnostics. A shared world
+  /// requires an exact selection, even from inside a different assembly.
+  public static WorldView discoverAssembly(Path directory, String assembly) throws IOException {
+    var views = OpenedWorld.discoverAll(directory);
+    var first = views.getFirst();
+    if (!first.features().contains(WorldFormat.SHARED_CLAIMS)) return new WorldLayout(first);
+    return OpenedWorld.selectAssembly(views, assembly);
+  }
+
+  /// Settlement acts on the world independently of the assembly that started the publication.
   public static WorldView discoverForSettlement(Path directory) throws IOException {
     var opened = OpenedWorld.discoverAll(directory).getFirst();
     if (opened.features().contains(WorldFormat.SHARED_CLAIMS)) return opened;
@@ -54,6 +72,37 @@ public final class WorldLayout extends WorldView {
       throw new IllegalArgumentException("Expected a validated world.");
     }
     return new WorldLayout(opened);
+  }
+
+  /// Solving needs the selected editor inputs and job store. Ordinary publication still requires an
+  /// ordinary declaration, and a caller-supplied subclass cannot establish this scope.
+  public static WorldLayout forSolve(WorldView view) {
+    if (view instanceof WorldLayout ordinary) return ordinary;
+    if (view instanceof OpenedWorld opened
+        && opened.features().contains(WorldFormat.SHARED_CLAIMS)) {
+      return new WorldLayout(opened);
+    }
+    throw new IllegalArgumentException("Expected a validated world.");
+  }
+
+  /// A worker receives the checked source paths rather than an independent assembly argument.
+  public static WorldLayout capturedForSolve(Path root, Set<String> sources) throws IOException {
+    return new WorldLayout(OpenedWorld.readCapture(root, sources));
+  }
+
+  /// A ledger or review must reopen the same assembly at the exact root. An ordinary command that
+  /// crossed activation must still refuse the new declaration.
+  public WorldLayout reopenForSolve(Path root) throws IOException {
+    if (!features().contains(WorldFormat.SHARED_CLAIMS)) return open(root);
+    var current = OpenedWorld.readAssembly(root, assembly());
+    if (!current.world().equals(world())
+        || !current.features().equals(features())
+        || !current.legacyHistory().equals(legacyHistory())
+        || !current.designPaths().equals(designPaths())) {
+      throw new Invalid(
+          ".ae-world/format.json", "The world declaration changed. Reopen the world.");
+    }
+    return new WorldLayout(current);
   }
 
   /// The original accept journal names paths that cannot be replayed in this world.

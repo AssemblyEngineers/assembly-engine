@@ -39,6 +39,8 @@ final class ClaimOwnership {
   private final IndexView index;
   private final String directory;
   private final String assembly;
+  private final Predicate<String> includes;
+  private final List<Map.Entry<String, List<IndexRecord>>> chunks;
   private final Map<Integer, String> elements = new TreeMap<>();
   private final Map<Integer, Role> roles = new TreeMap<>();
   private final Map<String, Map<Position, Long>> spans = new TreeMap<>();
@@ -49,12 +51,27 @@ final class ClaimOwnership {
   /// An indexed inverse restores the prior start except at skipped cells.
   private record Reversal(Set<Position> skipped, Map<Position, Long> starts) {}
 
+  /// A skipped restoration can leave an uncertain original only in its request's dimension.
+  private record Restoration(String dimension, Set<Position> skipped) {}
+
   /// Resolve numeric IDs once, preserving the original full names for the comparison.
   ClaimOwnership(
       IndexView index, Map<String, Role> declarations, String directory, String assembly) {
+    this(index, declarations, directory, assembly, _ -> true);
+  }
+
+  /// Use the same numerical paths for the earlier boundary and the surviving records.
+  ClaimOwnership(
+      IndexView index,
+      Map<String, Role> declarations,
+      String directory,
+      String assembly,
+      Predicate<String> includes) {
     this.index = index;
     this.directory = directory;
     this.assembly = assembly;
+    this.includes = includes;
+    chunks = index.chunks().entrySet().stream().filter(e -> includes.test(e.getKey())).toList();
     index.manifest().elements().forEach((name, id) -> elements.put(id, name));
     index.manifest().roles().forEach((name, role) -> roles.put(role.id(), declarations.get(name)));
   }
@@ -64,27 +81,29 @@ final class ClaimOwnership {
   void seed(
       ReceiptStore store, List<StoredReceipt> earlier, Map<String, Map<Position, State>> states)
       throws IOException {
-    earlierLimit = earlier.size();
+    seed(store, earlier, earlier.size(), states);
+  }
+
+  /// The activation boundary is a receipt number in the complete sequence. A sparse replay can omit
+  /// ordinary receipts without moving that boundary or renumbering any surviving span.
+  void seed(
+      ReceiptStore store,
+      List<StoredReceipt> earlier,
+      int boundary,
+      Map<String, Map<Position, State>> states)
+      throws IOException {
+    earlierLimit = boundary;
     var numbered = new TreeMap<Long, StoredReceipt>();
     for (var receipt : earlier) numbered.put(receipt.number(), receipt);
-    var byDimension = new TreeMap<String, List<IndexRecord>>();
-    // An acceptance can remove a span before the first shared apply. Prove its earlier state
-    // from the same receipts as any surviving span at the activation boundary.
-    for (var acceptance : index.acceptances()) {
-      if (acceptance.claims().isEmpty()) continue;
-      for (var entry : acceptance.records()) {
-        if (!numbered.containsKey(Long.parseLong(entry.since().substring(2)))) continue;
-        var live = byDimension.computeIfAbsent(acceptance.dimension(), _ -> new ArrayList<>());
-        live.add(SharedDrift.numerical(index, entry));
-      }
-    }
-    for (var file : index.chunks().entrySet()) {
+    var restorations = restorations(store, earlier);
+    var byDimension = earlierAcceptances(numbered);
+    for (var file : chunks) {
       var chunk = Chunk.parse(file.getKey()).orElseThrow();
       var live =
           file.getValue().stream()
               .filter(record ->
-                  record.since() <= earlier.size()
-                      && (record.isLive() || record.until() > earlier.size()))
+                  record.since() <= earlierLimit
+                      && (record.isLive() || record.until() > earlierLimit))
               .toList();
       if (!live.isEmpty())
         byDimension.computeIfAbsent(chunk.dimension(), _ -> new ArrayList<>()).addAll(live);
@@ -99,7 +118,7 @@ final class ClaimOwnership {
         throw refusal(directory + "manifest.json", refused.findings().getFirst().message());
       }
       var evidence = ((Outcome.Done<Map<IndexRecord, OwnershipHistory.Expected>>) expected).value();
-      var originals = originals(store, earlier, dimension, live);
+      var originals = originals(store, earlier, dimension, live, restorations);
       for (var record : live) {
         var at = Coordinates.fromSync(record.position());
         var visible = Objects.requireNonNull(evidence.get(record));
@@ -112,6 +131,23 @@ final class ClaimOwnership {
         }
       }
     }
+  }
+
+  /// A shared acceptance can remove a span before the first shared apply. Prove its earlier state
+  /// from the same receipts as any surviving span at the activation boundary.
+  private Map<String, List<IndexRecord>> earlierAcceptances(Map<Long, StoredReceipt> numbered)
+      throws Refusal {
+    var byDimension = new TreeMap<String, List<IndexRecord>>();
+    for (var acceptance : index.acceptances()) {
+      if (acceptance.claims().isEmpty()) continue;
+      for (var entry : acceptance.records()) {
+        if (!includes.test(Chunk.of(acceptance.dimension(), entry.at()).path())) continue;
+        if (!numbered.containsKey(Long.parseLong(entry.since().substring(2)))) continue;
+        var live = byDimension.computeIfAbsent(acceptance.dimension(), _ -> new ArrayList<>());
+        live.add(SharedDrift.numerical(index, entry));
+      }
+    }
+    return byDimension;
   }
 
   /// A checked confirmation establishes the unchanged original when no write preceded it.
@@ -140,7 +176,11 @@ final class ClaimOwnership {
   /// A clean reversal removes its write from the origin search. A partial reversal leaves its
   /// skipped positions uncertain, so they cannot supply an original for a refresh.
   private Map<Position, Content> originals(
-      ReceiptStore store, List<StoredReceipt> earlier, String dimension, List<IndexRecord> live)
+      ReceiptStore store,
+      List<StoredReceipt> earlier,
+      String dimension,
+      List<IndexRecord> live,
+      Map<Long, Restoration> restorations)
       throws IOException {
     var wanted = new TreeMap<Position, Content>();
     var boundaries = new TreeMap<Position, Long>();
@@ -157,7 +197,7 @@ final class ClaimOwnership {
     for (var receipt : earlier) {
       Predicate<Position> positions =
           at -> boundaries.getOrDefault(at, Long.MAX_VALUE) < receipt.number();
-      checkRestoration(store, receipt, dimension, positions);
+      checkOriginal(store, receipt, restorations.get(receipt.number()), dimension, positions);
       if (!(receipt.kind() instanceof StoredReceipt.Kind.Apply)
           || !(receipt.status() instanceof StoredReceipt.Status.Done)
           || receipt.indexOnly()) continue;
@@ -174,34 +214,50 @@ final class ClaimOwnership {
     return wanted;
   }
 
-  /// Skipped restoration and partial inverses leave an uncertain original only in their dimension.
-  private void checkRestoration(
-      ReceiptStore store, StoredReceipt receipt, String dimension, Predicate<Position> positions)
-      throws IOException {
-    var skipped = new TreeSet<Position>();
-    if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
-        && receipt.status() instanceof StoredReceipt.Status.Done) {
-      for (var cell : rollback.left()) skipped.add(new Position(cell.x(), cell.y(), cell.z()));
-    }
-    if (receipt.status() instanceof StoredReceipt.Status.Failed failed
-        && failed.result().progress() instanceof Progress.Failed result) {
-      if (result.skipped().size() > failed.result().written()) {
-        throw refusal(store.directory() + "/" + receipt.id(), "invalid skipped restoration count");
-      }
-      result.skipped().forEach(at -> skipped.add(Coordinates.fromSync(at)));
-    }
-    if (skipped.isEmpty()) return;
-    var remaining = new TreeSet<>(skipped);
-    var request = store.walk(receipt, cell -> remaining.remove(Coordinates.fromSync(cell.at())));
-    if (receipt.status() instanceof StoredReceipt.Status.Failed && !remaining.isEmpty()) {
-      throw refusal(
-          store.directory() + "/" + receipt.id(), "skipped restoration outside the request");
-    }
-    if (!dimension.equals(request.dimension())) return;
-    for (var at : skipped) {
+  /// A skipped cell only compromises an original that still depends on that historical write.
+  private static void checkOriginal(
+      ReceiptStore store,
+      StoredReceipt receipt,
+      @Nullable Restoration restoration,
+      String dimension,
+      Predicate<Position> positions)
+      throws Refusal {
+    if (restoration == null || !dimension.equals(restoration.dimension())) return;
+    for (var at : restoration.skipped()) {
       if (positions.test(at))
         throw refusal(store.directory() + "/" + receipt.id(), "uncertain original at " + at);
     }
+  }
+
+  /// Validate failures even when the selected chunks have no live ownership at activation. Only the
+  /// subsequent search for an original depends on which positions survived.
+  private static Map<Long, Restoration> restorations(
+      ReceiptStore store, List<StoredReceipt> earlier) throws IOException {
+    var restorations = new TreeMap<Long, Restoration>();
+    for (var receipt : earlier) {
+      var skipped = new TreeSet<Position>();
+      if (receipt.kind() instanceof StoredReceipt.Kind.Rollback rollback
+          && receipt.status() instanceof StoredReceipt.Status.Done) {
+        for (var cell : rollback.left()) skipped.add(new Position(cell.x(), cell.y(), cell.z()));
+      }
+      if (receipt.status() instanceof StoredReceipt.Status.Failed failed
+          && failed.result().progress() instanceof Progress.Failed result) {
+        if (result.skipped().size() > failed.result().written()) {
+          throw refusal(
+              store.directory() + "/" + receipt.id(), "invalid skipped restoration count");
+        }
+        result.skipped().forEach(at -> skipped.add(Coordinates.fromSync(at)));
+      }
+      if (skipped.isEmpty()) continue;
+      var remaining = new TreeSet<>(skipped);
+      var request = store.walk(receipt, cell -> remaining.remove(Coordinates.fromSync(cell.at())));
+      if (receipt.status() instanceof StoredReceipt.Status.Failed && !remaining.isEmpty()) {
+        throw refusal(
+            store.directory() + "/" + receipt.id(), "skipped restoration outside the request");
+      }
+      restorations.put(receipt.number(), new Restoration(request.dimension(), skipped));
+    }
+    return restorations;
   }
 
   /// Replay independently checks the inverse rows against the target and its skipped cells.
@@ -292,7 +348,7 @@ final class ClaimOwnership {
   /// Check both sides of the numerical history. Older retirements predate shared evidence.
   void check(Map<String, Map<Position, State>> states) throws Refusal {
     var owners = new TreeMap<String, Map<Position, Result>>();
-    for (var entry : index.chunks().entrySet()) {
+    for (var entry : chunks) {
       var chunk = Chunk.parse(entry.getKey()).orElseThrow();
       var visible = owners.computeIfAbsent(chunk.dimension(), _ -> new TreeMap<>());
       var cells = states.getOrDefault(chunk.dimension(), Map.of());

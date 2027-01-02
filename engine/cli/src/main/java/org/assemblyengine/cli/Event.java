@@ -10,6 +10,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.command.BoxQuery;
+import org.assemblyengine.engine.command.BuildCheck;
 import org.assemblyengine.engine.command.ChunkGaps;
 import org.assemblyengine.engine.command.ComponentsAdded;
 import org.assemblyengine.engine.command.ComponentsRemoved;
@@ -17,6 +18,7 @@ import org.assemblyengine.engine.command.ConversionOutcome;
 import org.assemblyengine.engine.command.ConversionPreview;
 import org.assemblyengine.engine.command.DiffOutcome;
 import org.assemblyengine.engine.command.DigestPrefix;
+import org.assemblyengine.engine.command.DriftAccepted;
 import org.assemblyengine.engine.command.FormatMode;
 import org.assemblyengine.engine.command.ImageKind;
 import org.assemblyengine.engine.command.KitHeights;
@@ -27,6 +29,7 @@ import org.assemblyengine.engine.command.Region;
 import org.assemblyengine.engine.command.RollbackOutcome;
 import org.assemblyengine.engine.command.ScenePruned;
 import org.assemblyengine.engine.command.ServerInfo;
+import org.assemblyengine.engine.command.SharedPlanReport;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.Finding;
@@ -151,6 +154,12 @@ sealed interface Event {
   /// It fires no progress, since a plan is one compile.
   record PlanStarted(DigestPrefix snapshot, DigestPrefix registry) implements Event {}
 
+  /// The same finished or refused event as ordinary planning, with a checked assembly review. On
+  /// success the review contains dimension, blocking, findings, unplanned_assemblies, take_outs,
+  /// cells and proposals. The next command is outside the review. A refusal supplies the reason
+  /// and, when available, the offending path instead of a plan ID.
+  record SharedPlan(SharedPlanReport report) implements Event {}
+
   /// `ae plan` succeeded: the plan is in the site at a path relative to it, whether the run wrote
   /// it or found it already there. The findings are the plan's, downgraded ones and warnings
   /// included, and are empty when it has none. The text renderer reports the retained snapshot when
@@ -202,6 +211,9 @@ sealed interface Event {
   /// A refusal with every later apply that still depends on the target.
   record RollbackBlocked(RollbackOutcome.Declined declined) implements Event {}
 
+  /// A shared inverse stopped at a later change or refresh boundary.
+  record SharedRollbackBlocked(RollbackOutcome.SharedBlocked blocked) implements Event {}
+
   /// `ae rollback` succeeded: the rollback receipt is in the site at a path relative to it, the
   /// receipt `rollsBack` is `rolled_back`, and `left` lists the cells that stayed as they are.
   record RolledBack(
@@ -244,7 +256,11 @@ sealed interface Event {
 
   /// `ae check` answered with a verdict about the receipt's build: landed, differs or not checked.
   /// Every verdict is an answer, so the command finishes with each.
-  record Checked(String receiptId, Verification verdict) implements Event {}
+  record Checked(String receiptId, BuildCheck result) implements Event {
+    Verification verdict() {
+      return result.verdict();
+    }
+  }
 
   /// `ae index verify` began, before it read anything. It fires no progress, since it reads one
   /// index.
@@ -264,11 +280,13 @@ sealed interface Event {
 
   /// `ae index accept-drift` began, before it read anything, with the stored snapshot it was told
   /// to judge against. It fires no progress, since an acceptance is one change.
-  record AcceptStarted(DigestPrefix snapshot) implements Event {}
+  record AcceptStarted(DigestPrefix snapshot, Optional<String> assembly) implements Event {}
 
-  /// `ae index accept-drift` retired `accepted` records into the acceptance file `acceptance`, or
-  /// none, with no acceptance file, when no record drifted.
-  record Accepted(long accepted, Optional<String> acceptance) implements Event {}
+  /// An omitted or unknown assembly prevents selection before the lock is taken.
+  record DriftChoice(String reason, List<String> commands) implements Event {}
+
+  /// A refusal at a shared cell can accompany a successful retirement elsewhere.
+  record Accepted(DriftAccepted result) implements Event {}
 
   /// `ae render` began, before it read anything, with the plan, image kind and view as the command
   /// line gave them. It fires no progress, since a render makes one image.

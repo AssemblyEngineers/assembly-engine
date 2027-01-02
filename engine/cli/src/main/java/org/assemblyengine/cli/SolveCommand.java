@@ -144,7 +144,8 @@ final class SolveCommand implements SiteCommand {
     try {
       var inputs = new EditorInputs(Optional.ofNullable(snapshot), Optional.ofNullable(registry));
       // Pin the root before reading any sources. A retargeted alias must never mix two sites.
-      var layout = WorldLayout.discover(site.toRealPath());
+      String selected = assembly == null ? element.substring(0, element.indexOf('.')) : assembly;
+      var layout = WorldLayout.forSolve(WorldLayout.discoverAssembly(site.toRealPath(), selected));
       var jobs = JobPaths.world(layout);
       if (assembly != null && !layout.assembly().equals(assembly)) {
         events.unknownAssembly(layout, assembly);
