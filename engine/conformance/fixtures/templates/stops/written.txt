@@ -2,4 +2,5 @@ platform dawn = band {
   level = 8
   pulse extra = bare { level = 9 }
   pulse plain { level = 6 }
+  rows = [{ base = 1 level = 8 }]
 }

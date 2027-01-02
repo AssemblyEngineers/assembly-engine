@@ -3,6 +3,7 @@ package org.assemblyengine.cli;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -115,7 +116,7 @@ final class StopPlaces {
   /// A caller's additions carry the field site. The completed owner carries its template calls.
   private record Subject(EditorQuery.ValuePlace place, Optional<SourceChain> element) {
     Optional<SourceChain> owner() {
-      if (place.row().isEmpty()) return element;
+      if (place.row().isEmpty() || place.member().rowSources().isEmpty()) return element;
       return new EditorQuery.ValuePlace(place.member(), place.row(), Optional.empty()).origin();
     }
   }
@@ -149,14 +150,11 @@ final class StopPlaces {
   /// Only inherit calls from the addressed owner. A plain sibling may share the same member.
   private static List<Origin> sites(Subject subject, SourceChain source) {
     var sites = source.origins();
-    if (sites.stream().anyMatch(site -> site.label().equals("Definition"))) return sites;
     var owner = subject.owner();
     if (owner.isEmpty()) return sites;
-    var combined = new ArrayList<>(owner.orElseThrow().origins());
-    for (var site : sites) {
-      if (!combined.contains(site)) combined.add(site);
-    }
-    return combined;
+    var combined = new LinkedHashSet<>(owner.orElseThrow().origins());
+    combined.addAll(sites);
+    return List.copyOf(combined);
   }
 
   private static Place.Position position(FindingContext context, String path, int offset) {

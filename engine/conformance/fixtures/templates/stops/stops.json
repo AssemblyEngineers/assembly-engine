@@ -10,7 +10,11 @@
   {"reason":"platform","box":{"min":[4,0,0],"max":[4,0,0]},
    "subject":{"element":"dawn","member":"level"}},
   {"reason":"extra","box":{"min":[5,0,0],"max":[5,0,0]},
-   "subject":{"element":"dawn","member":"beats","row":4,"field":"level"}},
+   "subject":{"element":"dawn","member":"beats","row":5,"field":"level"}},
   {"reason":"plain","box":{"min":[6,0,0],"max":[6,0,0]},
-   "subject":{"element":"dawn","member":"beats","row":5,"field":"level"}}
+   "subject":{"element":"dawn","member":"beats","row":6,"field":"level"}},
+  {"reason":"inline","box":{"min":[7,0,0],"max":[7,0,0]},
+   "subject":{"element":"dawn","member":"rows","row":0,"field":"level"}},
+  {"reason":"inner","box":{"min":[8,0,0],"max":[8,0,0]},
+   "subject":{"element":"dawn","member":"beats","row":4,"field":"level"}}
 ]
