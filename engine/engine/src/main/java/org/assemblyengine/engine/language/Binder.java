@@ -37,6 +37,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.assemblyengine.engine.layout.ElementScope;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.extension.api.Member.LocalNames;
 import org.jspecify.annotations.Nullable;
@@ -107,6 +108,7 @@ public final class Binder {
 
   private final Kinds kinds;
   private @Nullable WorldView world;
+  private @Nullable ElementScope scope;
   private final Predicate<String> dataFile;
   private final Map<String, Boolean> unclaimed = new LinkedHashMap<>();
   private final List<Finding> findings = new ArrayList<>();
@@ -219,6 +221,7 @@ public final class Binder {
       List<SolvedFiles.Entry> solvedEntries) {
     var binder = new Binder(kinds, dataFile, solvedEntries);
     binder.world = layout;
+    binder.scope = layout.scope();
     binder.siteName = layout.world();
     String assembly = layout.assembly() + "/assembly.ae";
     boolean hasWorld = false;
@@ -252,6 +255,43 @@ public final class Binder {
     return binder.finish(bound);
   }
 
+  /// A retained solve needs only kernel protections. Keep all declarations in the graph for
+  /// visibility and collision checks, without requiring extension schemas to replay their values.
+  static Optional<List<BoundFile.Classified.Kernel>> capturedProtections(
+      List<Parsed> designs, @Nullable ElementScope scope) {
+    var libraries = new LinkedHashMap<String, List<String>>();
+    for (var file : designs) {
+      String path = file.source().path();
+      int start = SolvedFiles.libraryStart(path);
+      if (start > 0) libraries.put(path.substring(0, start - 1), List.of());
+    }
+    var binder = new Binder(new Kinds(Map.of(), Map.of(), libraries), path -> false, List.of());
+    binder.scope = scope;
+    var writtenProtections =
+        designs.stream()
+            .flatMap(file -> file.blocks().stream())
+            .filter(block -> block.type().text().equals(BuiltIn.PROTECTION.type()));
+    if (writtenProtections.anyMatch(TemplateExpansion::needed)) binder.expand(designs);
+    var protections = new ArrayList<BoundFile.Classified.Kernel>();
+    for (var file : designs) {
+      for (var written : file.blocks()) {
+        if (!written.type().text().equals(BuiltIn.PROTECTION.type())) continue;
+        if (binder.expansion != null && !binder.expansion.valid(written)) return Optional.empty();
+        if (written.declaration().isPresent()) continue;
+        var block = binder.materialize(written);
+        if (block == null) return Optional.empty();
+        int before = binder.findings.size();
+        block = binder.scoped(file.source(), block, BuiltIn.PROTECTION, List.of());
+        var members =
+            binder.checkBlockMembers(
+                file.source(), block, BuiltIn.PROTECTION.fields(), new LinkedHashMap<>());
+        if (binder.findings.size() != before) return Optional.empty();
+        protections.add(new BoundFile.Classified.Kernel(block, BuiltIn.PROTECTION, members));
+      }
+    }
+    return Optional.of(protections);
+  }
+
   /// Ordinary designs bypass template validation and allocation.
   private void expand(List<Parsed> designs) {
     if (designs.stream()
@@ -275,9 +315,8 @@ public final class Binder {
   }
 
   String localElement(String name) {
-    var layout = world;
-    if (layout == null || !name.startsWith(layout.assembly() + ".")) return name;
-    return layout.scope().local(name);
+    if (scope == null || !name.startsWith(scope.assembly() + ".")) return name;
+    return scope.local(name);
   }
 
   boolean validLiteral(SourceText source, Field field, Value value) {
@@ -370,6 +409,16 @@ public final class Binder {
     findings.add(new Finding.Plain(Code.SITE_FILE, Cause.MISSING, place));
   }
 
+  private @Nullable Block materialize(Block written) {
+    return expansion == null ? written : expansion.materialize(written);
+  }
+
+  private Block scoped(
+      SourceText source, Block block, @Nullable BuiltIn kind, List<String> fileUses) {
+    if (scope == null) return block;
+    return new ScopedDesign(scope, source, findings, sources).block(block, kind, kinds, fileUses);
+  }
+
   /// Binds a design file, whose blocks must be `cells` or `protection` blocks or of an element kind
   /// exactly one component the file uses registers.
   private BoundFile designFile(Parsed file) {
@@ -377,15 +426,11 @@ public final class Binder {
     List<String> fileUses = kinds.used(source.path(), used);
     var blocks = new ArrayList<BoundFile.Classified>();
     for (Block written : file.blocks()) {
-      Block sourceBlock = expansion == null ? written : expansion.materialize(written);
+      Block sourceBlock = materialize(written);
       if (sourceBlock == null) continue;
       String type = sourceBlock.type().text();
       BuiltIn kind = BuiltIn.of(type).orElse(null);
-      Block block = sourceBlock;
-      if (world != null) {
-        var scoped = new ScopedDesign(world.scope(), source, findings, sources);
-        block = scoped.block(sourceBlock, kind, kinds, fileUses);
-      }
+      Block block = scoped(source, sourceBlock, kind, fileUses);
       if (kind == BuiltIn.SETTINGS) {
         // A settings block is named for a group, which can repeat an element's name, so it is
         // no block of the names that must be unique, and it is no element.

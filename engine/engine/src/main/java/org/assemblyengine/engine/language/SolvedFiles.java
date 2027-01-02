@@ -102,12 +102,16 @@ public final class SolvedFiles {
     return new Inventory(List.copyOf(entries), reads);
   }
 
-  /// Whether a manifest path belongs to a site's or locked library's reserved directory.
-  public static boolean reserved(String path) {
+  /// Locate the first entry inside a locked library, or the start of a local path.
+  static int libraryStart(String path) {
     String libraries =
         path.startsWith(".ae-world/libraries/") ? ".ae-world/libraries/" : SiteDirectory.LIBRARIES;
-    int start = path.startsWith(libraries) ? path.indexOf('/', libraries.length()) + 1 : 0;
-    return path.startsWith(RESERVED + "/", start);
+    return path.startsWith(libraries) ? path.indexOf('/', libraries.length()) + 1 : 0;
+  }
+
+  /// Whether a manifest path belongs to a site's or locked library's reserved directory.
+  public static boolean reserved(String path) {
+    return path.startsWith(RESERVED + "/", libraryStart(path));
   }
 
   /// Captures just solved input bytes, without reading ordinary data files.

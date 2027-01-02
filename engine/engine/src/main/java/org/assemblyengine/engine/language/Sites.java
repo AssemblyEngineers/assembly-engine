@@ -129,7 +129,7 @@ final class Sites {
 
   /// The box of a `protection` block, keeping what its `allows` member holds when it has one. A
   /// block without the member has no entry, which is what makes its box one a server is told of.
-  private static Box protection(String name, Members members, Map<String, Set<String>> allows) {
+  static Box protection(String name, Members members, Map<String, Set<String>> allows) {
     if (members.has(Language.ALLOWS)) {
       allows.put(name, sorted(members.get(Language.ALLOWS).elements()));
     }

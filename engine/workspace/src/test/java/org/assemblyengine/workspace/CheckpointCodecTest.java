@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +27,7 @@ import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.Engine;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -1227,6 +1229,72 @@ class CheckpointCodecTest {
       assertThrows(
           IllegalArgumentException.class, () -> CheckpointCodec.read(new JsonObject(invalid)));
     }
+  }
+
+  @Test
+  void retainedConstraintsFollowProtectionInstancesAcrossFiles() throws IOException {
+    Files.createDirectories(site.resolve("bay"));
+    Files.createDirectories(site.resolve(".ae-world"));
+    Files.writeString(
+        site.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    Files.writeString(site.resolve("world.ae"), "world hall { format = 2 language = 1 }");
+    Files.writeString(
+        site.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0, 0, 0] max = [1, 1, 1] } }");
+    String rule = "template protection rule { box = { at = [0, 0, 0] size = [1, 1, 1] } }";
+    Files.writeString(site.resolve("bay/defs.ae"), rule);
+    var unused = protectionCheckpoint("");
+    var empty = unused.authoring().orElseThrow().constraints().orElseThrow();
+    assertTrue(empty.protections().isEmpty());
+    assertTrue(Engine.validCapturedConstraints(unused.sources(), empty));
+
+    var applied = protectionCheckpoint("protection edge = rule");
+    var constraints = applied.authoring().orElseThrow().constraints().orElseThrow();
+    var edge = new EditorResult.Box(0, 0, 0, 0, 0, 0);
+    assertEquals(Map.of("edge", edge), constraints.protections());
+    assertTrue(Engine.validCapturedConstraints(applied.sources(), constraints));
+    assertFalse(Engine.validCapturedConstraints(applied.sources(), empty));
+    assertFalse(
+        Engine.validCapturedConstraints(
+            unused.sources(),
+            new EditorResult.SiteConstraints(empty.bounds(), Map.of("rule", edge))));
+    var changed = new LinkedHashMap<>(applied.sources());
+    changed.put(
+        "bay/defs.ae",
+        new EditorResult.Source(
+            rule.replace("1, 1, 1", "2, 1, 1").getBytes(StandardCharsets.UTF_8)));
+    assertFalse(Engine.validCapturedConstraints(changed, constraints));
+    changed.put("bay/defs.ae", new EditorResult.Source(new byte[0]));
+    assertFalse(Engine.validCapturedConstraints(changed, empty));
+
+    Files.writeString(
+        site.resolve("bay/defs.ae"),
+        "template protection guard(who) = rule { allows = [$who] }\n" + rule);
+    var allowed =
+        protectionCheckpoint(
+            """
+            cells bay.part { box = { at = [0, 0, 0] size = [1, 1, 1] } block = "minecraft:stone" }
+            protection edge = guard(who = bay.part)
+            """);
+    var withAllows = allowed.authoring().orElseThrow().constraints().orElseThrow();
+    assertEquals(Map.of("edge", Set.of("part")), withAllows.allows());
+    assertTrue(Engine.validCapturedConstraints(allowed.sources(), withAllows));
+    assertFalse(Engine.validCapturedConstraints(allowed.sources(), constraints));
+  }
+
+  private BoundSnapshot protectionCheckpoint(String instance) throws IOException {
+    Files.writeString(site.resolve("bay/main.ae"), instance);
+    var result = new Engine(WorldLayout.open(site)).compileForEditor(EditorInputs.NONE, Map.of());
+    var snapshot =
+        BoundSnapshot.capture(
+            result.bound().orElseThrow(),
+            Map.of(),
+            result.sources(),
+            result.metadata().orElseThrow());
+    var restored = CheckpointCodec.read(CheckpointCodec.write(snapshot));
+    assertTrue(restored.hasCapturedIdentity());
+    return restored;
   }
 
   @Test
