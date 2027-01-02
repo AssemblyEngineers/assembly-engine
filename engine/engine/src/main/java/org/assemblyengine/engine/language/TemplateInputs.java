@@ -390,11 +390,11 @@ final class TemplateInputs {
         sources.finding(
             Code.TEMPLATE_ARGUMENT,
             Cause.MISSING,
-            (instance.row() == null ? "The instance " : "")
-                + instance.description()
-                + (instance.row() == null ? " is made from `" : " and uses `")
+            (row == null
+                    ? "The instance " + instance.description() + " is made from `"
+                    : instance.description() + ". The template `")
                 + target.owner.name()
-                + "` and needs `"
+                + (row == null ? "` and needs `" : "` needs `")
                 + name
                 + "`.",
             "Give `" + name + "` " + input.requirement() + " in this call.",
@@ -472,7 +472,7 @@ final class TemplateInputs {
     String name = binder.localElement(word.text());
     var rule = field.rule();
     var cause =
-        graph.visibleElement(owner.source(), name)
+        graph.visibleElement(owner.source().path(), name)
             ? graph.refusal(rule, name)
             : Optional.of(Cause.UNKNOWN_ELEMENT);
     if (cause.isEmpty()) return true;

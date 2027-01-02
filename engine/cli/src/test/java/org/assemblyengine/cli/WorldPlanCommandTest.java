@@ -215,6 +215,78 @@ class WorldPlanCommandTest {
   }
 
   @Test
+  void fixesOnlyMemberColonsInTheSelectedAssembly() throws IOException {
+    create();
+    var file = root.resolve("bay/part.ae");
+    Files.writeString(
+        file,
+        "# a note: 🌱\r\npulse bay.first { label : \"a:b\" }\r\npulse second { size: 2 }\r\n");
+    var outside = Files.writeString(root.resolve("other.ae"), "pulse other { size: 3 }");
+    var bytes = new ByteArrayOutputStream();
+    var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+
+    assertEquals(
+        0, Ae.run(List.of("fix"), root, output, output), bytes.toString(StandardCharsets.UTF_8));
+    String fixed = Files.readString(file);
+    assertTrue(fixed.contains("# a note: 🌱"), fixed);
+    assertTrue(fixed.contains("label = \"a:b\""), fixed);
+    assertTrue(fixed.contains("size = 2"), fixed);
+    assertEquals("pulse other { size: 3 }", Files.readString(outside));
+    assertEquals(0, Ae.run(List.of("fix"), root, output, output));
+    assertEquals(fixed, Files.readString(file));
+  }
+
+  @Test
+  void fixReportsBothMissingValuesInOneFileWithoutWriting() throws IOException {
+    create();
+    String source = "pulse first { pitch = }\npulse second { pitch = }\n";
+    var file = Files.writeString(root.resolve("bay/part.ae"), source);
+    var bytes = new ByteArrayOutputStream();
+    var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+
+    assertEquals(1, Ae.run(List.of("fix"), root, output, output));
+    String refusal = bytes.toString(StandardCharsets.UTF_8);
+    assertEquals(
+        List.of(" --> bay/part.ae:1:15", " --> bay/part.ae:2:16"),
+        refusal.lines().filter(line -> line.contains(" --> ")).toList(),
+        refusal);
+    assertEquals(
+        2,
+        refusal
+            .lines()
+            .filter(line -> line.equals("error[AE1001]: `pitch` needs a value."))
+            .count(),
+        refusal);
+    assertEquals(source, Files.readString(file));
+  }
+
+  @Test
+  void refusesTheWholeRunWhenASecondFileStillHasBadSyntax() throws IOException {
+    create();
+    var first = Files.writeString(root.resolve("bay/a.ae"), "pulse first { size: 1 }");
+    var second = Files.writeString(root.resolve("bay/b.ae"), "pulse second { size = 1/0 }");
+    var output = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+
+    assertEquals(1, Ae.run(List.of("fix"), root, output, output));
+    assertEquals("pulse first { size: 1 }", Files.readString(first));
+    assertEquals("pulse second { size = 1/0 }", Files.readString(second));
+  }
+
+  @Test
+  void refusesAColonInTheAssemblyHeaderWithoutWritingTheDesign() throws IOException {
+    create();
+    var header = root.resolve("bay/assembly.ae");
+    String broken = Files.readString(header).replace("dimension =", "dimension:");
+    Files.writeString(header, broken);
+    var file = Files.writeString(root.resolve("bay/a.ae"), "pulse first { size: 1 }");
+    var output = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+
+    assertEquals(1, Ae.run(List.of("fix"), root, output, output));
+    assertEquals(broken, Files.readString(header));
+    assertEquals("pulse first { size: 1 }", Files.readString(file));
+  }
+
+  @Test
   void formatsQualifiedDesignsAndOnlyTheSelectedWorldFiles() throws IOException {
     create();
     var file = root.resolve("bay/part.ae");

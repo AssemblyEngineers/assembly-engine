@@ -293,6 +293,7 @@ final class LspFixtures {
     private final Map<String, JsonNode> requests = new TreeMap<>(ORDER);
     private final Map<String, JsonNode> errors = new TreeMap<>(ORDER);
     private final Map<String, JsonNode> diagnostics = new TreeMap<>(ORDER);
+    private final Map<String, JsonNode> publishedDiagnostics = new TreeMap<>(ORDER);
     private final Set<String> resync = new TreeSet<>(ORDER);
     private JsonNode retained;
     private JsonNode currentFindings = JSON.createArrayNode();
@@ -313,6 +314,7 @@ final class LspFixtures {
     private boolean selectsSnapshot = true;
     private boolean selectsRegistry = true;
     private boolean statusOptIn;
+    private boolean fixConfidence;
     private String hoverKind = "plaintext";
     private JsonNode client = JSON.createObjectNode();
     private int lastCompile;
@@ -548,6 +550,8 @@ final class LspFixtures {
         if ("utf-32".equals(encoding.asString())) utf32 = true;
       }
       statusOptIn = capabilities.path("experimental").path("ae").path("status").asBoolean(false);
+      JsonNode requested = capabilities.path("experimental").path("ae").path("fixConfidence");
+      fixConfidence = requested.isBoolean() && requested.asBoolean();
       hoverKind = "plaintext";
       for (var format : capabilities.path("textDocument").path("hover").path("contentFormat")) {
         if (format.asString().equals("markdown") || format.asString().equals("plaintext")) {
@@ -800,6 +804,7 @@ final class LspFixtures {
         if (published.put(path, params) != null) {
           fail("duplicate diagnostic publication in a compile");
         }
+        publishedDiagnostics.put(params.path("uri").asString(), params.path("diagnostics"));
         if (!resync.isEmpty()) {
           fail("diagnostics published during resynchronization");
         }
@@ -987,16 +992,39 @@ final class LspFixtures {
             || !action.path("edit").path("changes").isObject()
             || !action.path("data").path("effect").isString()) {
           fail("a code action is not a described quick fix with one diagnostic and an edit");
+          continue;
         }
+        actionConfidence(request, action);
         for (var change : action.path("edit").path("changes").properties()) {
           if (!change.getKey().startsWith(URI)) {
             fail("a code action edits outside the site");
           }
           for (JsonNode edit : change.getValue()) {
             range(edit.path("range"));
+            if (edit.has("sure")) fail("fix confidence belongs in action data, not the edit");
           }
         }
       }
+    }
+
+    /// A quick fix carries the published diagnostic and the confidence of its own fix.
+    private void actionConfidence(JsonNode request, JsonNode action) {
+      String uri = request.path("params").path("textDocument").path("uri").asString();
+      JsonNode diagnostic = action.path("diagnostics").path(0);
+      boolean published = false;
+      for (JsonNode entry : publishedDiagnostics.getOrDefault(uri, JSON.createArrayNode())) {
+        if (entry.equals(diagnostic)) published = true;
+      }
+      if (!published) fail("a code action does not carry its published diagnostic");
+      JsonNode data = action.path("data");
+      for (JsonNode fix : diagnostic.path("data").path("fixes")) {
+        if (fix.path("title").equals(action.path("title"))
+            && fix.path("effect").equals(data.path("effect"))
+            && fix.path("sure").equals(data.path("sure"))) {
+          return;
+        }
+      }
+      fail("a code action does not match a diagnostic fix and its confidence");
     }
 
     /// Checks a context result against its schema.
@@ -1640,7 +1668,7 @@ final class LspFixtures {
         }
       }
       explanationCells(data);
-      explanationEntries(data);
+      explanationEntries(data, diagnostic.path("code").asString().equals("AE1001"));
       catalogBackground(diagnostic.path("code").asString(), data.path("details"));
       JsonNode root = data.path("root");
       if (!root.isNull()
@@ -1727,7 +1755,7 @@ final class LspFixtures {
       }
     }
 
-    private void explanationEntries(JsonNode data) {
+    private void explanationEntries(JsonNode data, boolean syntax) {
       for (JsonNode fact : data.path("facts")) {
         if (fact.size() != 2 || !fact.path("name").isString() || !fact.path("value").isString()) {
           fail("a fact is not a name and a value");
@@ -1738,6 +1766,14 @@ final class LspFixtures {
             || !fix.path("effect").isString()
             || !fix.path("preferred").isBoolean()) {
           fail("a fix has no title, effect or preference");
+        }
+        if (fixConfidence && syntax) {
+          JsonNode sure = fix.path("sure");
+          if (!sure.isString() || !List.of("certain", "likely").contains(sure.asString())) {
+            fail("a syntax fix has no valid confidence");
+          }
+        } else if (fix.has("sure")) {
+          fail("unexpected fix confidence");
         }
       }
     }
@@ -1998,7 +2034,8 @@ final class LspFixtures {
         .put("protocol", 1)
         .put("context", true)
         .put("status", true)
-        .put("diagnosticDetails", true);
+        .put("diagnosticDetails", true)
+        .put("fixConfidence", true);
     return result;
   }
 

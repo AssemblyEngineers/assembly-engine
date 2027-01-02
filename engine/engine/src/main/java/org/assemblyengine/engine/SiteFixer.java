@@ -1,9 +1,11 @@
 package org.assemblyengine.engine;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -22,7 +24,7 @@ import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
 import org.jspecify.annotations.Nullable;
 
-/// Applies the fixes the finding catalog marks mechanical across a site's own files and writes each
+/// Applies tested syntax repairs and mechanical fixes across a site's own files and writes each
 /// file whose canonical form differs from what it holds. It loads the locked components as a plan
 /// does, reads the files, and leaves the fixing to [SiteFixes]. Nothing is written until the fixes
 /// are done, so a refusal leaves the site as it was.
@@ -51,7 +53,7 @@ final class SiteFixer {
       progress.reached(i + 1, paths.size());
     }
 
-    List<Finding> syntax = SiteFixes.syntax(original, layout);
+    List<Finding> syntax = layout == null ? SiteFixes.syntax(original) : List.of();
     if (!syntax.isEmpty()) {
       capture.accept(FindingContext.sources(original));
       return new Outcome.Refused<>(syntax);
@@ -72,19 +74,45 @@ final class SiteFixer {
             ? SiteDirectory.list(site, libraries)
             : SiteDirectory.list(layout, libraries);
     for (String path : all) {
-      designs.putIfAbsent(path, SiteDirectory.read(site, path));
+      if (!designs.containsKey(path)) {
+        designs.put(path, SiteDirectory.read(site, path));
+      }
     }
     SiteDirectory.Data data =
         layout == null
             ? SiteDirectory.captureData(site, libraries)
             : SiteDirectory.captureData(layout, libraries);
+    if (layout != null) checkOriginals(designs, libraries);
     Outcome<SiteFixes.Result> fixed =
         SiteFixes.fix(designs, kinds, files -> inspect(files, kinds, data), layout);
     return switch (fixed) {
-      case Outcome.Refused<SiteFixes.Result> refused -> new Outcome.Refused<>(refused.findings());
-      case Outcome.Done<SiteFixes.Result>(var result) ->
-          new Outcome.Done<>(write(original, result));
+      case Outcome.Refused<SiteFixes.Result> refused -> {
+        capture.accept(FindingContext.sources(designs));
+        yield new Outcome.Refused<>(refused.findings());
+      }
+      case Outcome.Done<SiteFixes.Result>(var result) -> {
+        checkOriginals(designs, libraries);
+        yield new Outcome.Done<>(write(original, result));
+      }
     };
+  }
+
+  /// A later file can invalidate an earlier edit. Check the entire capture before the first write.
+  private void checkOriginals(Map<String, byte[]> designs, List<String> libraries)
+      throws EngineIoException {
+    var paths =
+        layout == null
+            ? SiteDirectory.list(site, libraries)
+            : SiteDirectory.list(layout, libraries);
+    if (!designs.keySet().equals(new LinkedHashSet<>(paths))) {
+      throw new EngineIoException(".", "checking the captured files", new IOException());
+    }
+    for (var file : designs.entrySet()) {
+      if (!Arrays.equals(file.getValue(), SiteDirectory.read(site, file.getKey()))) {
+        throw new EngineIoException(
+            file.getKey(), "checking the captured bytes", new IOException());
+      }
+    }
   }
 
   /// Bind each pass using exactly the paths and grammar of the selected root.

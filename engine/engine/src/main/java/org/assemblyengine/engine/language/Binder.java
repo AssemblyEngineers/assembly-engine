@@ -23,10 +23,12 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.BoundFile.Accepted;
 import org.assemblyengine.engine.language.BoundFile.Members;
 import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
+import org.assemblyengine.engine.language.syntax.Recovery;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
@@ -43,8 +45,8 @@ import org.assemblyengine.extension.api.Member.LocalNames;
 import org.jspecify.annotations.Nullable;
 
 /// The binding stage of reading a site: the findings about blocks, members and values that the
-/// grammar cannot see. It runs only on files that parsed without a finding, and it keeps no finding
-/// back, so one run reports every problem of every file.
+/// grammar cannot see. Diagnostic recovery checks independently complete blocks and keeps unread
+/// declarations out of the bound model.
 ///
 /// The walk is here: which blocks a file may hold, which members each block must and may hold, and
 /// the checks that need every file read first, such as duplicate names and the `owns` and
@@ -114,6 +116,7 @@ public final class Binder {
   private final List<Finding> findings = new ArrayList<>();
   private final TemplateSources sources = new TemplateSources(findings);
   private @Nullable TemplateExpansion expansion;
+  private Map<String, List<Recovery.Unread>> unavailable = Map.of();
   // The places of the names of the design files' blocks, which share one set of names.
   private final Map<String, List<Place>> designNames = new LinkedHashMap<>();
   // The components the site's own design files use: those its uses values name that the lock
@@ -126,7 +129,7 @@ public final class Binder {
   private final List<Reference> references = new ArrayList<>();
 
   /// A target to check after binding has collected all element names.
-  private record Reference(NameRule rule, String word, Place place) {}
+  private record Reference(NameRule rule, String word, Place.Position place) {}
 
   // The site's settings blocks that are for a group, by the group's name, which are checked for a
   // second block of one group once every file is read.
@@ -166,6 +169,88 @@ public final class Binder {
       throw new Headers.Refusal(binder.findings.getFirst());
     }
     return members;
+  }
+
+  /// Only a proven refusal eliminates a reading. A missing fact leaves it in contention.
+  public enum Trial {
+    VALID,
+    INVALID,
+    UNVERIFIED
+  }
+
+  /// Check a complete syntax trial against the same declarations as binding. A block that depends
+  /// on a template, an external name or a file cannot establish its members from this trial alone.
+  public static Trial trial(Parsed file, EditorResult.@Nullable Kind registered) {
+    var block = file.blocks().getFirst();
+    if (TemplateExpansion.needed(block)) return Trial.UNVERIFIED;
+    var binder = new Binder(Kinds.NONE, _ -> false, List.of());
+    var kind = BuiltIn.of(block.type().text());
+    if (kind.isPresent()) {
+      // These declarations need the supplying group, the named element or catalog checks.
+      if (kind.get() == BuiltIn.SETTINGS
+          || kind.get() == BuiltIn.OWNS
+          || kind.get() == BuiltIn.DOWNGRADE) return Trial.UNVERIFIED;
+      var fields = kind.get().fields();
+      if (needsFacts(block, fields)) return Trial.UNVERIFIED;
+      binder.checkBlockMembers(file.source(), block, fields, new LinkedHashMap<>());
+      return binder.findings.isEmpty() ? Trial.VALID : Trial.INVALID;
+    }
+    if (registered == null || !registered.name().equals(block.type().text())) {
+      return Trial.UNVERIFIED;
+    }
+    return binder.trialExtension(file, block, registered);
+  }
+
+  /// Reuse the editor's captured declaration, including any alternate spelling of record rows.
+  private Trial trialExtension(Parsed file, Block block, EditorResult.Kind kind) {
+    if (kind.solved().isEmpty() || !kind.solved().get().isEmpty()) return Trial.UNVERIFIED;
+    var declarations = new LinkedHashMap<String, Kinds.Declared>();
+    kind.members()
+        .keySet()
+        .forEach(name ->
+            declarations.put(name, MemberPrinter.declared(MemberEdit.Declaration.of(kind, name))));
+    var fields = fields(declarations);
+    var expanded = NestedRows.expand(file.source(), block, kind.nestedBlocks(), fields, findings);
+    if (!findings.isEmpty()) return Trial.INVALID;
+    if (needsFacts(expanded.block(), fields)) return Trial.UNVERIFIED;
+    extensionMembers(file.source(), expanded.block(), fields);
+    return findings.isEmpty() ? Trial.VALID : Trial.INVALID;
+  }
+
+  /// Check written names before binding so a file unavailable to the trial cannot count as absent.
+  private static boolean needsFacts(Block block, List<Field> fields) {
+    var written = Shapes.members(block.body());
+    return fields.stream()
+        .anyMatch(field ->
+            external(field)
+                && written.stream().anyMatch(member -> member.name().text().equals(field.name())));
+  }
+
+  /// External references and files require facts beyond this block, even inside record fields.
+  private static boolean external(Field field) {
+    return switch (field.kind()) {
+      case ELEMENT, ELEMENTS, DATA_FILE, SOLVED_DATA_FILE, KIT_DATA_FILE, ROLES -> true;
+      case RECORDS -> field.fields().stream().anyMatch(Binder::external);
+      case LANGUAGE_VERSION,
+          WORLD_FORMAT,
+          COMPONENT_IDS,
+          STRING,
+          RESOURCE_ID,
+          SLOT,
+          POSITIONS,
+          CHOICE,
+          INTEGERS,
+          ADOPTION,
+          PROPERTIES,
+          LOOK,
+          USES,
+          INTEGER,
+          NUMBER,
+          BOX,
+          POINT,
+          NAME ->
+          false;
+    };
   }
 
   /// Project one block's written members through the same checks as a bound site. References need
@@ -220,39 +305,73 @@ public final class Binder {
       Predicate<String> dataFile,
       List<SolvedFiles.Entry> solvedEntries) {
     var binder = new Binder(kinds, dataFile, solvedEntries);
-    binder.world = layout;
-    binder.scope = layout.scope();
-    binder.siteName = layout.world();
+    var designs = binder.worldDesigns(layout, files);
     String assembly = layout.assembly() + "/assembly.ae";
-    boolean hasWorld = false;
     var bound = new ArrayList<BoundFile>();
-    for (Parsed file : files) {
-      String path = file.source().path();
-      if (path.equals("world.ae")) {
-        hasWorld = true;
-        for (Member member : Shapes.members(file.blocks().getFirst().body())) {
-          if (member.name().text().equals(Language.USES)) binder.checkUses(file.source(), member);
-        }
-      } else if (path.equals(assembly)) {
-        Block block = file.blocks().getFirst();
-        binder.siteMembers =
-            binder.checkMembers(
-                file.source(), block.body(), Headers.assemblyFields(), block.type().offset());
-      }
-    }
-    if (!hasWorld) binder.missingHeader("world.ae");
-    if (binder.siteMembers.equals(Members.NONE)) binder.missingHeader(assembly);
-    binder.expand(
-        files.stream()
-            .filter(file ->
-                !file.source().path().equals("world.ae") && !file.source().path().equals(assembly))
-            .toList());
+    binder.expand(designs);
     for (Parsed file : files) {
       String path = file.source().path();
       boolean header = path.equals("world.ae") || path.equals(assembly);
       bound.add(header ? new BoundFile(file, List.of()) : binder.designFile(file));
     }
     return binder.finish(bound);
+  }
+
+  /// Only complete blocks can supply values. Keep all partial bindings local to this pass.
+  static List<Finding> diagnostics(
+      WorldView layout,
+      List<Parsed> files,
+      Kinds kinds,
+      Predicate<String> dataFile,
+      List<SolvedFiles.Entry> solvedEntries,
+      Map<String, List<Recovery.Unread>> unavailable) {
+    var binder = new Binder(kinds, dataFile, solvedEntries);
+    var designs = binder.worldDesigns(layout, files);
+    if (!binder.findings.isEmpty()) return List.copyOf(binder.findings);
+    binder.unavailable = unavailable;
+    binder.expansion = new TemplateExpansion(designs, binder);
+    var bound = designs.stream().map(binder::designFile).toList();
+    binder.duplicateNames();
+    binder.severalSettings();
+    binder.owns();
+    binder.downgrades();
+    binder.allowances();
+    binder.defaults(bound);
+    binder.checkReferences();
+    return List.copyOf(binder.findings);
+  }
+
+  Map<String, List<Recovery.Unread>> unavailable() {
+    return unavailable;
+  }
+
+  /// Establish the selected assembly's scope and check its headers before binding the designs.
+  private List<Parsed> worldDesigns(WorldView layout, List<Parsed> files) {
+    world = layout;
+    scope = layout.scope();
+    siteName = layout.world();
+    String assembly = layout.assembly() + "/assembly.ae";
+    boolean hasWorld = false;
+    var designs = new ArrayList<Parsed>();
+    for (Parsed file : files) {
+      String path = file.source().path();
+      if (path.equals("world.ae")) {
+        hasWorld = true;
+        for (Member member : Shapes.members(file.blocks().getFirst().body())) {
+          if (member.name().text().equals(Language.USES)) checkUses(file.source(), member);
+        }
+      } else if (path.equals(assembly)) {
+        Block block = file.blocks().getFirst();
+        siteMembers =
+            checkMembers(
+                file.source(), block.body(), Headers.assemblyFields(), block.type().offset());
+      } else {
+        designs.add(file);
+      }
+    }
+    if (!hasWorld) missingHeader("world.ae");
+    if (siteMembers.equals(Members.NONE)) missingHeader(assembly);
+    return designs;
   }
 
   /// A retained solve needs only kernel protections. Keep all declarations in the graph for
@@ -340,8 +459,7 @@ public final class Binder {
     owns();
     downgrades();
     allowances();
-    var defaults =
-        new Defaults(elements, kinds, dataFile, findings, names, this::failedTarget).of(bound);
+    var defaults = defaults(bound);
     for (String path : unclaimed.keySet()) {
       findings.add(
           new Finding.Named(
@@ -355,6 +473,10 @@ public final class Binder {
     return findings.isEmpty()
         ? new Outcome.Done<>(boundSite(bound, defaults))
         : new Outcome.Refused<>(findings);
+  }
+
+  private Map<String, Map<String, Site.Default>> defaults(List<BoundFile> bound) {
+    return new Defaults(elements, kinds, dataFile, findings, names, this::failedTarget).of(bound);
   }
 
   private static boolean isSiteFile(Parsed file) {
@@ -507,7 +629,7 @@ public final class Binder {
     String text = block.name().text();
     Place name = Positions.at(source, block.name().offset());
     var places = designNames.computeIfAbsent(text, _ -> new ArrayList<>());
-    if (!places.isEmpty()) names.uncertain(text);
+    if (!places.isEmpty() || (expansion != null && expansion.conflict(text))) names.uncertain(text);
     places.add(name);
     if (kind == BuiltIn.VIEW) {
       // A built-in view name would make `--view` mean two views.
@@ -634,6 +756,12 @@ public final class Binder {
   /// A valid reference is independent of refusals elsewhere in the same element or assembly.
   private void checkReferences() {
     for (Reference target : references) {
+      if (!visible(target.place().path(), target.word())) {
+        findings.add(
+            new Finding.Named(
+                Code.ELEMENT_REFERENCE, Cause.UNKNOWN_ELEMENT, target.place(), target.word()));
+        continue;
+      }
       if (failedTarget(target.word())) continue;
       names
           .refusal(target.rule(), target.word())
@@ -641,6 +769,10 @@ public final class Binder {
               findings.add(
                   new Finding.Named(Code.ELEMENT_REFERENCE, cause, target.place(), target.word())));
     }
+  }
+
+  private boolean visible(String path, String name) {
+    return unavailable.isEmpty() || expansion == null || expansion.visibleElement(path, name);
   }
 
   /// The fields of an element kind: each member it declares, optional or not. The caller found a
@@ -997,7 +1129,8 @@ public final class Binder {
   private void duplicateNames() {
     var layout = world;
     for (Map.Entry<String, List<Place>> element : designNames.entrySet()) {
-      if (element.getValue().size() > 1) {
+      if (element.getValue().size() > 1
+          && (expansion == null || !expansion.conflict(element.getKey()))) {
         findings.add(
             new Finding.Named(
                 Code.DUPLICATE_ELEMENT,
@@ -1016,9 +1149,9 @@ public final class Binder {
     var byElement = new LinkedHashMap<String, List<FileBlock>>();
     for (FileBlock owned : owns) {
       String element = owned.block().name().text();
-      if (elements.contains(element)) {
+      if (elements.contains(element) && visible(owned.source().path(), element)) {
         byElement.computeIfAbsent(element, _ -> new ArrayList<>()).add(owned);
-      } else if (!failedElement(element)) {
+      } else if (!failedElement(element) || !visible(owned.source().path(), element)) {
         Place place = Positions.at(owned.source(), owned.block().name().offset());
         findings.add(new Finding.Named(Code.OWNS, Cause.UNKNOWN_ELEMENT, place, element));
       }
@@ -1072,7 +1205,8 @@ public final class Binder {
       if (!(item instanceof WordValue word)) {
         continue;
       }
-      if (!elements.contains(word.text()) && !failedElement(word.text())) {
+      if (!visible(source.path(), word.text())
+          || (!elements.contains(word.text()) && !failedElement(word.text()))) {
         protection(source, Cause.UNKNOWN_ELEMENT, word.offset(), protection);
       }
       if (!seen.add(word.text())) {
@@ -1147,7 +1281,9 @@ public final class Binder {
       Block block = downgrade.block();
       String element = block.name().text();
       boolean known =
-          elements.contains(element) || failedElement(element) || ofDeletedElement(block);
+          ofDeletedElement(block)
+              || (visible(source.path(), element)
+                  && (elements.contains(element) || failedElement(element)));
       if (!known) {
         Place place = Positions.at(source, block.name().offset());
         findings.add(new Finding.Named(Code.DOWNGRADE, Cause.UNKNOWN_ELEMENT, place, element));

@@ -1,0 +1,6 @@
+song before { source = first }
+song direct { source = dim }
+song unknown { source = absent }
+song broken { source = first extra = 4 }
+bell valid { pitch = 2 pitch = 3 }
+bell amber { pitch = 5 }

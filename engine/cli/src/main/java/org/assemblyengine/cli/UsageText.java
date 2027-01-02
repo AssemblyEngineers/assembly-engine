@@ -23,7 +23,7 @@ final class UsageText {
   // command.
   private static final Pattern PLAIN_WORD = Pattern.compile("(?!=)[A-Za-z0-9_./:,=@%+-]+");
 
-  /// The commands that take `--short`.
+  /// The commands that explain findings and take `--short`.
   static final List<String> SHORT_COMMANDS = List.of("fmt", "fix", "plan", "solve");
 
   private static final String USAGE = "Usage: ";
@@ -124,6 +124,12 @@ final class UsageText {
     return of(code(Ae.SHORT) + " does not go with " + code(what) + ".", shortOnly());
   }
 
+  static Text confidenceNeedsJson() {
+    return of(
+        code(Ae.FIX_CONFIDENCE) + " requires " + code(Ae.JSON) + ".",
+        "Give both options before the command.");
+  }
+
   /// `--json` before or after `ae update`, which has no events for a program.
   static Text updateWithoutJson() {
     return of(
@@ -142,6 +148,10 @@ final class UsageText {
       return updateWithoutJson();
     }
     boolean shortElsewhere = word.equals(Ae.SHORT) && !SHORT_COMMANDS.contains(command.name());
+    if (word.equals(Ae.FIX_CONFIDENCE)) {
+      return of(
+          code(word) + " goes before the command.", "Give it there with " + code(Ae.JSON) + ".");
+    }
     if (word.equals(Ae.JSON) || (word.equals(Ae.SHORT) && !shortElsewhere)) {
       return beforeCommand(command, word, words);
     }

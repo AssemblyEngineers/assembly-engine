@@ -1,5 +1,6 @@
 package org.assemblyengine.engine.language.explain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.editor.EditorQuery;
+import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.explain.EditorHeaders.Parameters;
 import org.assemblyengine.engine.language.explain.EditorQueries.Cursor;
 import org.assemblyengine.engine.language.explain.EditorQueries.Declaration;
@@ -55,6 +57,33 @@ final class TemplateQueries {
             .filter(definition -> visible(path, block, definition))
             .toList();
     return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+  }
+
+  /// An unread declaration still reserves its name. Never recommend a spelling that depends on an
+  /// unfinished declaration or a call without a unique target.
+  boolean available(Declaration declaration) {
+    var waiting = new ArrayDeque<Declaration>();
+    var visited = new LinkedHashSet<Declaration>();
+    waiting.add(declaration);
+    while (!waiting.isEmpty()) {
+      var current = waiting.removeFirst();
+      if (!visited.add(current)) continue;
+      var block = current.block();
+      if (!block.complete()) return false;
+      var document = Objects.requireNonNull(queries.documents().get(current.path()));
+      if (!SourceReader.readableDesignBlock(document.source(), block.start(), block.end())) {
+        return false;
+      }
+      if (block.header().call().isPresent()) {
+        var base = target(current.path(), block);
+        if (base.isEmpty()) return false;
+        waiting.add(base.orElseThrow());
+      }
+      for (var child : block.children()) {
+        if (child.header().call().isPresent()) waiting.add(new Declaration(current.path(), child));
+      }
+    }
+    return true;
   }
 
   /// A literal list prevents further children, while a nested row only prevents a literal list.

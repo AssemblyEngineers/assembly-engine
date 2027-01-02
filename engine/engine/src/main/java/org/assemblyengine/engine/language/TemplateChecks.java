@@ -235,6 +235,9 @@ final class TemplateChecks {
       inherited(call, assignments, inferredParent, prefix, overridden, generator);
     } else if (block.call().isPresent()) {
       inputs(root).unresolved(block);
+      if (!binder.unavailable().isEmpty()) {
+        unavailablePaths(block, shape, parent, prefix, generator);
+      }
     }
     entries(
         root,
@@ -355,6 +358,33 @@ final class TemplateChecks {
     return true;
   }
 
+  /// A failed call can still establish the identities of written children. Only those names are
+  /// inherited, since no field or input can be inferred from a missing body.
+  private void unavailablePaths(
+      Block block,
+      Shape shape,
+      @Nullable NestedBlock parent,
+      String prefix,
+      @Nullable Generator generator) {
+    var call = graph.call(block);
+    if (call != null) {
+      inheritPaths(call, prefix, generator);
+      return;
+    }
+    var header = graph.unreadCall(block);
+    if (header == null) return;
+    for (var row : header.unread().nested()) {
+      if (row.row()) continue;
+      var match = shape.word(row.type().text());
+      if (match.isEmpty() || !NestedRows.permitted(match.orElseThrow(), parent)) continue;
+      var word = match.orElseThrow();
+      var mark = sources.mark(header.source(), row.name(), "Nested name");
+      paths.putIfAbsent(
+          prefix + row.name().text(),
+          new RowName(mark, rowNames(shape.row(word), word), generator));
+    }
+  }
+
   private TemplateInputs inputs(Written root) {
     return Objects.requireNonNull(inputs.get(root));
   }
@@ -429,6 +459,11 @@ final class TemplateChecks {
           List.of(call.mark(sources), assignments.get(inferredParent).site()));
     }
     if (call.caller().definition()) inheritNames(call, overridden);
+    inheritPaths(call, prefix, generator);
+  }
+
+  /// Check inherited paths for collisions in the caller's scope after adding its prefix.
+  private void inheritPaths(TemplateGraph.Edge call, String prefix, @Nullable Generator generator) {
     for (var entry : inheritedPaths.getOrDefault(call.target(), Map.of()).entrySet()) {
       String path = prefix + entry.getKey();
       var value = entry.getValue();
@@ -488,7 +523,7 @@ final class TemplateChecks {
           (shared ? "The block" : "`" + earlier.owner().name() + "`")
               + " already sets `"
               + name
-              + "` for "
+              + (instance.row() == null ? "` for " : "`. ")
               + instance.description()
               + ".",
           site,

@@ -90,6 +90,14 @@ final class TemplateExpansion {
     return graph.failedElement(name);
   }
 
+  boolean visibleElement(String path, String name) {
+    return graph.visibleElement(path, name);
+  }
+
+  boolean conflict(String name) {
+    return graph.conflict(name);
+  }
+
   /// A failed definition or call cannot stand for an absent protection in a checkpoint.
   boolean valid(Block block) {
     return !refused && !graph.invalid.contains(written.get(new TemplateSources.Node(block)));

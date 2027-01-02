@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.FindingText;
+import org.assemblyengine.engine.core.FindingCatalog;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.Explanation;
 import org.jspecify.annotations.Nullable;
@@ -71,11 +72,23 @@ final class TerminalText {
           .append(Lines.printable(fact.value()))
           .append('\n');
     }
-    String instruction = heading.help();
+    String instruction = help(explanation, heading.help());
     if (!instruction.isEmpty() && shown.add(instruction)) {
       text.append(helpLine(instruction));
     }
     return text.toString();
+  }
+
+  /// The first offered repair carries its own confidence, independently of ordering.
+  private static String help(Explanation explanation, String instruction) {
+    if (explanation.fixes().isEmpty()) return instruction;
+    var sure = explanation.fixes().getFirst().sure();
+    if (sure.isEmpty()) return instruction;
+    String prefix =
+        sure.orElseThrow().equals("certain")
+            ? "Certain fix. "
+            : "Likely fix. Check before applying. ";
+    return FindingCatalog.boundedStep(explanation.finding().code(), prefix + instruction);
   }
 
   /// A refused command line in the layout of a finding with no place: the heading and, outside the

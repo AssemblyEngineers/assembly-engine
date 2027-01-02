@@ -45,7 +45,8 @@ class DiagnosticProjectionTest {
             path -> "file:///site/" + path,
             _ -> RANGE,
             spans::range,
-            new DiagnosticProjection.Stamp(7, 2));
+            new DiagnosticProjection.Stamp(7, 2),
+            DiagnosticProjection.FixConfidence.OMIT);
     var publications =
         projection.project(
             List.of(new Diagnostic(finding, Finding.Standing.ERROR)),
@@ -268,12 +269,30 @@ class DiagnosticProjectionTest {
         diagnosticLabels(result.get(1)));
   }
 
+  @Test
+  void confidenceIsIndependentOfPreferenceAndAbsentForSemanticEdits() {
+    var projection =
+        new DiagnosticProjection(
+            path -> "file:///site/" + path,
+            _ -> RANGE,
+            _ -> RANGE,
+            new DiagnosticProjection.Stamp(7, 2),
+            DiagnosticProjection.FixConfidence.INCLUDE);
+    var edits = List.of(new Explanation.Edit(new EditorQuery.Range("a.ae", 0, 1), ","));
+    var syntax = new Explanation.Fix("Separate", "Two items", edits, true, Optional.of("likely"));
+    var semantic = new Explanation.Fix("Rename", "New name", edits, true);
+    assertEquals(new JsonString("likely"), projection.actionData(syntax).members().get("sure"));
+    assertEquals(
+        Map.of("effect", new JsonString("New name")), projection.actionData(semantic).members());
+  }
+
   private static DiagnosticProjection projection() {
     return new DiagnosticProjection(
         path -> "file:///site/" + path,
         _ -> RANGE,
         span -> range(span.start(), span.end()),
-        new DiagnosticProjection.Stamp(7, 2));
+        new DiagnosticProjection.Stamp(7, 2),
+        DiagnosticProjection.FixConfidence.OMIT);
   }
 
   /// An explanation that adds nothing to the finding.

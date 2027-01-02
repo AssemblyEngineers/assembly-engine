@@ -144,7 +144,8 @@ final class BindingProjection {
     for (Tokens.Token token : Tokens.scan(source)) {
       String spelling = token.spelling();
       if (spelling.equals("[") || spelling.equals("{")) open.push(token);
-      else if (spelling.equals("]") || spelling.equals("}"))
+      // A diagnostic pass can index complete blocks on either side of an unmatched closer.
+      else if (!open.isEmpty() && (spelling.equals("]") || spelling.equals("}")))
         ends.put(open.pop().start(), token.end());
       else ends.put(token.start(), token.end());
     }

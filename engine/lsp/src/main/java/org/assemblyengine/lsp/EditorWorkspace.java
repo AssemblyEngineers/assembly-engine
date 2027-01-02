@@ -41,7 +41,8 @@ final class EditorWorkspace implements AutoCloseable {
       Encoding encoding,
       LspSession.Output output,
       Workspace.Threads threads,
-      StatusNotifications status) {}
+      StatusNotifications status,
+      boolean fixConfidence) {}
 
   private final Config config;
   private final CompileReports reports;
@@ -254,7 +255,10 @@ final class EditorWorkspace implements AutoCloseable {
         this::uri,
         diagnosticRanges(result)::range,
         spans::range,
-        new DiagnosticProjection.Stamp(ready.compile(), ready.result().context()));
+        new DiagnosticProjection.Stamp(ready.compile(), ready.result().context()),
+        config.fixConfidence()
+            ? DiagnosticProjection.FixConfidence.INCLUDE
+            : DiagnosticProjection.FixConfidence.OMIT);
   }
 
   /// The converter of one result's finding places into protocol ranges, which reads each file once.

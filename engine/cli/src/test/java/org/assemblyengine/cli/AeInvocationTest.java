@@ -55,6 +55,22 @@ class AeInvocationTest {
   }
 
   @Test
+  void confidenceIsPerInvocationAndKeepsTheCommandWordVisibleToBatch() {
+    for (var args :
+        List.of(
+            List.of("--json", "--fix-confidence", "solve", "--assembly", "bay", "--stale"),
+            List.of("--fix-confidence", "--json", "solve", "--assembly", "bay", "--stale"))) {
+      var request = new BatchLine.Request("job", java.nio.file.Path.of("site"), args);
+      assertEquals("solve", request.command());
+      var run = assertInstanceOf(Invocation.Run.class, Invocation.parse(args));
+      assertEquals(Rendering.JSON, run.rendering());
+      assertEquals(FixConfidence.INCLUDE, run.fixConfidence());
+    }
+    var plain = assertInstanceOf(Invocation.Run.class, Invocation.parse(List.of("--json", "fmt")));
+    assertEquals(FixConfidence.OMIT, plain.fixConfidence());
+  }
+
+  @Test
   void applyTakesAPlanIdOrAPrefixOfOneToSixteenDigitsAfterPDash() {
     for (String named : List.of("p-e", "p-e47", "p-e4747f74a8ae269a")) {
       var digits = new DigestPrefix(named.substring("p-".length()));

@@ -370,9 +370,9 @@ final class LspRunningCompile {
         """
         {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{
           "uri":"%s","version":3,"diagnostics":[{"code":"AE1001",
-            "data":{"cause":"unexpected_end","column":1,"line":2,"member":null,"name":null,
+            "data":{"cause":"unexpected_end","column":17,"line":1,"member":null,"name":null,
               "catalogMessage":"The file cannot be read as the .ae language: unexpected_end."},
-            "range":{"start":{"line":1,"character":0},"end":{"line":1,"character":0}},
+            "range":{"start":{"line":0,"character":16},"end":{"line":0,"character":17}},
             "severity":1,"source":"ae"}]}}
         """
             .formatted(site.resolve(DOCUMENT).toUri());

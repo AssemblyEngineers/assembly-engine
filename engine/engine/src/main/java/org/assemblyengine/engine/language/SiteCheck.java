@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,6 +16,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.language.syntax.Recovery;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.layout.WorldView;
@@ -22,8 +24,7 @@ import org.jspecify.annotations.Nullable;
 
 /// The entry for reading a site: runs the language's stages on a site's files, which are syntax,
 /// binding, form and then the building of the [Site], and reports the findings of the first stage
-/// that has any. A later stage never runs on a site with findings from an earlier one, so it can
-/// rely on the shapes the earlier stages checked.
+/// that has any. World design syntax refusals also admit independent binding diagnostics.
 ///
 /// The findings come back ordered, so the same files give the same list on any machine.
 public final class SiteCheck {
@@ -144,13 +145,49 @@ public final class SiteCheck {
       Kinds kinds,
       Predicate<String> dataFile,
       List<SolvedFiles.Entry> solvedEntries) {
-    var parsed =
+    var paths =
         files.keySet().stream()
             .filter(path -> Language.worldFile(layout, kinds.libraries().keySet(), path))
             .sorted(CodePointOrder.INSTANCE)
-            .map(path -> worldSource(layout, path, Objects.requireNonNull(files.get(path), path)))
             .toList();
-    return inspect(layout, parsed, kinds, dataFile, solvedEntries);
+    var parsed = new ArrayList<Outcome<Parsed>>();
+    var complete = new ArrayList<Parsed>();
+    var unavailable = new LinkedHashMap<String, List<Recovery.Unread>>();
+    var findings = new ArrayList<Finding>();
+    boolean headersValid = true;
+    for (String path : paths) {
+      var bytes = Objects.requireNonNull(files.get(path), path);
+      var read = worldSource(layout, path, bytes);
+      parsed.add(read);
+      if (read instanceof Outcome.Done<Parsed> done) {
+        complete.add(done.value());
+      } else if (path.equals("world.ae") || path.equals(layout.assembly() + "/assembly.ae")) {
+        headersValid = false;
+        findings.addAll(((Outcome.Refused<Parsed>) read).findings());
+      } else {
+        var report =
+            DesignRecovery.read(
+                path, bytes, (parent, child) -> legalChild(kinds, layout, path, parent, child));
+        findings.addAll(report.findings());
+        report.parsed().ifPresent(complete::add);
+        unavailable.put(path, report.unavailable());
+      }
+    }
+    if (findings.isEmpty()) return inspect(layout, parsed, kinds, dataFile, solvedEntries);
+    if (headersValid && !unavailable.isEmpty()) {
+      findings.addAll(
+          Binder.diagnostics(layout, complete, kinds, dataFile, solvedEntries, unavailable));
+    }
+    return new Inspection(
+        ordered(findings), Optional.empty(), Optional.empty(), List.of(), Optional.empty());
+  }
+
+  /// A potential child keeps its enclosing block ambiguous only in the supplying file's kits.
+  private static boolean legalChild(
+      Kinds kinds, WorldView layout, String path, String parent, String child) {
+    return kinds.used(path, layout.uses()).stream()
+        .flatMap(component -> kinds.nestedBlocks(component, parent).stream())
+        .anyMatch(word -> word.word().text().equals(child));
   }
 
   /// Binding reports a bad box at its member. Recover the enclosing protection name from the same

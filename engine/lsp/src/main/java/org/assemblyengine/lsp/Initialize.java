@@ -47,11 +47,13 @@ final class Initialize {
   /// @param context the change the initialization options make to the command line's selection
   /// @param hover the hover markup the client prefers among those the server writes
   /// @param status whether the client asked for `ae/status` notifications
+  /// @param fixConfidence whether to include confidence in diagnostic fixes and code actions
   /// @param rename whether the client can ask for a rename to be prepared
   record Client(
       EditorContext.Request context,
       Markup hover,
       EditorWorkspace.StatusNotifications status,
+      boolean fixConfidence,
       RenamePreparation rename) {}
 
   /// Reads the sole workspace folder, or the root URI when folders are absent or null.
@@ -66,7 +68,12 @@ final class Initialize {
       return Optional.empty();
     }
     var client =
-        new Client(context.orElseThrow(), markup(object), status(object), preparation(object));
+        new Client(
+            context.orElseThrow(),
+            markup(object),
+            status(object),
+            requested(object, "fixConfidence"),
+            preparation(object));
     return Optional.of(new Selection(site.orElseThrow(), encoding.orElseThrow(), client));
   }
 
@@ -90,12 +97,14 @@ final class Initialize {
 
   /// Whether `capabilities.experimental.ae.status` is true.
   private static EditorWorkspace.StatusNotifications status(JsonObject params) {
-    boolean asked =
-        member(params, "capabilities", "experimental", "ae", "status").orElse(null)
-            == JsonBoolean.TRUE;
-    return asked
+    return requested(params, "status")
         ? EditorWorkspace.StatusNotifications.SEND
         : EditorWorkspace.StatusNotifications.OMIT;
+  }
+
+  private static boolean requested(JsonObject params, String extension) {
+    return member(params, "capabilities", "experimental", "ae", extension).orElse(null)
+        == JsonBoolean.TRUE;
   }
 
   /// Whether `capabilities.textDocument.rename.prepareSupport` is true.
@@ -169,6 +178,8 @@ final class Initialize {
             "status",
             JsonBoolean.TRUE,
             "diagnosticDetails",
+            JsonBoolean.TRUE,
+            "fixConfidence",
             JsonBoolean.TRUE));
   }
 

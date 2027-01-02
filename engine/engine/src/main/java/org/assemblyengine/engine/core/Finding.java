@@ -2,6 +2,8 @@ package org.assemblyengine.engine.core;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /// A coded diagnostic about a design, placed in a file. The catalog gives the code, cause and
@@ -109,12 +111,17 @@ public sealed interface Finding {
     return code().template().replace("{cause}", cause().text());
   }
 
+  /// The original block examined by design recovery. Offsets count code points in the captured
+  /// file. An uncertain interval can guide advice but cannot authorize a trial.
+  record SyntaxBlock(String digest, int start, int end, boolean proven) {}
+
   /// A finding that does not name a catalog part, and may specify an expectation.
   ///
   /// @param expectation the message that replaces the catalog's, empty for the catalog's own
   /// @param detail what exactly is wrong in a refused `servers.json`, for a person to read below
   ///   the message, empty for other findings; the message and the protocols leave it out
   /// @param advice the first step for this template finding, empty for catalog guidance
+  /// @param syntaxBlock transient recovery evidence for trying edits against the same source
   record Plain(
       Code code,
       Cause cause,
@@ -122,7 +129,8 @@ public sealed interface Finding {
       String expectation,
       String detail,
       List<Origin> marks,
-      String advice)
+      String advice,
+      Optional<SyntaxBlock> syntaxBlock)
       implements Finding {
     /// Checks that the code takes the cause, that only a grammar error, missing option, template
     /// finding or snapshot dimension mismatch has an expectation, and that only `servers.json` has
@@ -155,6 +163,41 @@ public sealed interface Finding {
                   || cause == Cause.UNEXPECTED_END))
           || (code == Code.COMMAND_LINE && cause == Cause.MISSING_OPTION)
           || (code == Code.SYNC_ANSWER && cause == Cause.OTHER_DIMENSION);
+    }
+
+    /// Recovery evidence accompanies the finding through terminal and editor projections. It does
+    /// not change the diagnostic's identity or its stored representation.
+    public Plain withSyntaxBlock(SyntaxBlock block) {
+      return new Plain(code, cause, place, expectation, detail, marks, advice, Optional.of(block));
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof Plain plain
+          && code == plain.code
+          && cause == plain.cause
+          && place.equals(plain.place)
+          && expectation.equals(plain.expectation)
+          && detail.equals(plain.detail)
+          && marks.equals(plain.marks)
+          && advice.equals(plain.advice);
+    }
+
+    @Override
+    public int hashCode() {
+      return Objects.hash(code, cause, place, expectation, detail, marks, advice);
+    }
+
+    /// A finding without recovery evidence.
+    public Plain(
+        Code code,
+        Cause cause,
+        Place place,
+        String expectation,
+        String detail,
+        List<Origin> marks,
+        String advice) {
+      this(code, cause, place, expectation, detail, marks, advice, Optional.empty());
     }
 
     /// A marked finding with catalog guidance.

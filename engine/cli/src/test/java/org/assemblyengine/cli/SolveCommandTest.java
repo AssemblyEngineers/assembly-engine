@@ -62,6 +62,8 @@ class SolveCommandTest {
               --registry <hash>  The stored registry dump, by a hash prefix.
               --help             Print this help, and run nothing. Not with --json.
         Use ae --short before the command word for one line per finding.
+        Use ae --json --fix-confidence before the command for tested syntax fixes.
+        The sure field means certain or likely. Preferred ranks the suggested fixes.
 
         Example:
           ae solve --assembly bay melody --component sample.chime --solver tune
@@ -1239,6 +1241,7 @@ class SolveCommandTest {
   private void useBothComponents() throws IOException {
     Files.writeString(
         site.resolve("world.ae"),
-        "world hall { format = 2 language = 1 uses = [\"fixture.transport\", \"fixture.earthworks\"] }");
+        "world hall { format = 2 language = 1 uses = [\"fixture.transport\","
+            + " \"fixture.earthworks\"] }");
   }
 }

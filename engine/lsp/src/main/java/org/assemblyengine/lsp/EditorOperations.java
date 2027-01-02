@@ -122,7 +122,13 @@ final class EditorOperations implements LspSession.Operations, AutoCloseable {
         startup.with(client.context(), EditorContext.Origin.INITIALIZATION).atGeneration(0);
     var config =
         new EditorWorkspace.Config(
-            selection.site(), context, selection.encoding(), output, threads, client.status());
+            selection.site(),
+            context,
+            selection.encoding(),
+            output,
+            threads,
+            client.status(),
+            client.fixConfidence());
     var engine =
         mode == Mode.WORLD || mode == Mode.WORLD_EDITOR
             ? new Engine(WorldLayout.open(selection.site()))

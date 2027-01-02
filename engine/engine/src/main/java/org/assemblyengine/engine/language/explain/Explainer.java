@@ -38,6 +38,7 @@ public final class Explainer {
   private final EditorResult result;
   private final EditorQueries queries;
   private final FieldAdvice fieldAdvice = new FieldAdvice();
+  private final SyntaxTrials trials = new SyntaxTrials();
   private final Map<EditorQuery.Range, Map<String, String>> remaining = new LinkedHashMap<>();
   // The code points of each captured file a handler has quoted, decoded on its first quote.
   private final Map<String, int[]> texts = new LinkedHashMap<>();
@@ -609,6 +610,10 @@ public final class Explainer {
     return result;
   }
 
+  SyntaxTrials trials() {
+    return trials;
+  }
+
   /// The finding of `AE3510` of each element that a lowerer's read refused, by the element's name.
   /// A finding names the setting and not the element, so it is matched by the element whose name it
   /// is placed at. An element a rule or a report contributor refused was lowered and kept its
@@ -708,6 +713,7 @@ public final class Explainer {
 
     var byName = new LinkedHashMap<String, List<EditorQueries.Declaration>>();
     for (EditorQueries.Declaration declaration : queries.elementHeaders()) {
+      if (!queries.templates().available(declaration)) continue;
       String name = queries.identity(declaration.block().instanceName());
       byName.computeIfAbsent(name, _ -> new ArrayList<>()).add(declaration);
     }

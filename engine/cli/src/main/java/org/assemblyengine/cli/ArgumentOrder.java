@@ -132,14 +132,7 @@ final class ArgumentOrder {
       }
       List<String> words = ordered.subList(next, ordered.size());
 
-      // The root reads `--json` before any command under it is read, so only the root itself
-      // finds it among its own flags.
-      boolean json = flags.contains(Ae.JSON) || chosenJson(command);
-      if (flags.contains(Ae.SHORT)
-          && (json || words.isEmpty() || !UsageText.SHORT_COMMANDS.contains(words.getFirst()))) {
-        throw new UsageError(
-            command, Refusal.of(UsageCause.UNKNOWN_OPTION, refusedShort(command, flags, words)));
-      }
+      boolean json = checkModes(command, flags, words);
       if (!json && !words.isEmpty()) {
         if (isHelp(words.getFirst(), words)) {
           info.put(USAGE_HELP_REQUESTED, true);
@@ -160,6 +153,22 @@ final class ArgumentOrder {
             throw new UsageError(command, refusal);
           });
       return false;
+    }
+
+    /// Check the global options together and return whether the line requests JSON. A nested
+    /// command reads the choice already bound by the root.
+    private static boolean checkModes(CommandSpec command, Set<String> flags, List<String> words) {
+      boolean json = flags.contains(Ae.JSON) || chosenJson(command);
+      if (flags.contains(Ae.FIX_CONFIDENCE) && !json) {
+        throw new UsageError(
+            command, Refusal.of(UsageCause.UNKNOWN_OPTION, UsageText.confidenceNeedsJson()));
+      }
+      if (flags.contains(Ae.SHORT)
+          && (json || words.isEmpty() || !UsageText.SHORT_COMMANDS.contains(words.getFirst()))) {
+        throw new UsageError(
+            command, Refusal.of(UsageCause.UNKNOWN_OPTION, refusedShort(command, flags, words)));
+      }
+      return json;
     }
 
     /// Why `--short` does not stand where it does.

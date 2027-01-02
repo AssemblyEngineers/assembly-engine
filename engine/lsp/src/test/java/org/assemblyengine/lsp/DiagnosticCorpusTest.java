@@ -100,13 +100,14 @@ class DiagnosticCorpusTest {
     for (int i = 0; i < compiled.explanations().size(); i++) {
       Explanation explanation = compiled.explanations().get(i);
       for (Explanation.Fix fix : explanation.fixes()) {
-        if (fix.preferred()) assertFixClears(site, spec, explanation, fix);
+        if (fix.preferred()) assertFixClears(site, spec, compiled, explanation, fix);
       }
     }
   }
 
   /// Applies a fix to the buffers it edits and checks that the finding is gone afterwards.
-  private void assertFixClears(Path site, Case spec, Explanation explanation, Explanation.Fix fix)
+  private void assertFixClears(
+      Path site, Case spec, Compiled before, Explanation explanation, Explanation.Fix fix)
       throws Exception {
     var buffers = new TreeMap<String, String>(CodePointOrder.INSTANCE);
     for (Explanation.Edit edit : fix.edits()) {
@@ -126,10 +127,19 @@ class DiagnosticCorpusTest {
     Compiled after = compile(site, spec, buffers);
     String code = explanation.finding().code().text();
     String cause = explanation.finding().cause().text();
-    long before = count(compile(site, spec, Map.of()), code, cause);
-    long remaining = count(after, code, cause);
+    // A repair can expose another syntax error with the same cause in a later block.
+    if (!code.equals("AE1001")) {
+      assertTrue(count(after, code, cause) < count(before, code, cause), fix.title());
+      return;
+    }
+    var place = explanation.finding().place();
     assertTrue(
-        remaining < before,
+        after.explanations().stream()
+            .map(Explanation::finding)
+            .noneMatch(finding ->
+                finding.place().equals(place)
+                    && finding.code().text().equals(code)
+                    && finding.cause().text().equals(cause)),
         "\""
             + fix.title()
             + "\" left "
@@ -164,7 +174,8 @@ class DiagnosticCorpusTest {
             Encoding.UTF16,
             notifications::add,
             new Workspace.Threads(timer, workers),
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       int version = 1;
       for (Map.Entry<String, String> buffer : buffers.entrySet()) {

@@ -122,6 +122,9 @@ class NamedRowDiagnosticsConformanceTest {
             "AE2705 wrong_type | 5 sharp | 1 $n",
             "AE2704 missing | 6 south | 1 n");
     assertOrigin(findings.get(0), "pale_west", "template pale", "west");
+    assertEquals(
+        "`pale_west` is made from `template pale`, row `west`. The template `ink` needs `n`.",
+        findings.get(0).message());
     assertOrigin(findings.get(1), "pale_east", "template pale", "east");
     assertOrigin(findings.get(2), "pale_south", "template pale", "south");
   }
@@ -177,6 +180,9 @@ class NamedRowDiagnosticsConformanceTest {
             "AE2706 duplicate | 6 2 each | 1 each | 1 ink");
     assertOrigin(findings.get(0), "pale_west", "template pale", "west");
     assertOrigin(findings.get(1), "pale_east", "template pale", "east");
+    assertEquals(
+        "The block already sets `template`. `pale_east` is made from `template pale`, row `east`.",
+        findings.get(1).message());
     assertOrigin(findings.get(2), "pale_north", "template pale", "north");
   }
 

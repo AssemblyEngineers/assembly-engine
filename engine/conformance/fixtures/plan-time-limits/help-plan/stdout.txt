@@ -12,6 +12,8 @@ Compiles an assembly against a stored snapshot and registry dump into a plan.
                             cells, 1 to 2000000.
       --help              Print this help, and run nothing. Not with --json.
 Use ae --short before the command word for one line per finding.
+Use ae --json --fix-confidence before the command for tested syntax fixes.
+The sure field means certain or likely. Preferred ranks the suggested fixes.
 
 Example:
   ae plan --assembly bay --snapshot 3f9a2c1e --registry 91cc04d7

@@ -1,6 +1,7 @@
 package org.assemblyengine.lsp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -185,9 +186,25 @@ class InitializeTest {
   }
 
   @Test
+  void confidenceRequiresTheBooleanTrue() {
+    for (JsonValue flag : List.of(JsonBoolean.FALSE, JsonNull.NULL, new JsonString("true"))) {
+      var ae = new JsonObject(Map.of("fixConfidence", flag));
+      var experimental = new JsonObject(Map.of("ae", ae));
+      var params =
+          new JsonObject(
+              Map.of(
+                  "rootUri",
+                  new JsonString(SiteFolder.URI),
+                  "capabilities",
+                  new JsonObject(Map.of("experimental", experimental))));
+      assertFalse(Initialize.read(params).orElseThrow().client().fixConfidence());
+    }
+  }
+
+  @Test
   void advertisesExactlyTheFixedCapabilities() {
     String expected =
-        "{\"capabilities\":{\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},\"completionProvider\":{},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"experimental\":{\"ae\":{\"context\":true,\"diagnosticDetails\":true,\"protocol\":1,\"status\":true}},\"hoverProvider\":true,\"positionEncoding\":\"utf-32\",\"referencesProvider\":true,\"renameProvider\":true,\"textDocumentSync\":{\"change\":1,\"openClose\":true,\"save\":true}}}";
+        "{\"capabilities\":{\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]},\"completionProvider\":{},\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"experimental\":{\"ae\":{\"context\":true,\"diagnosticDetails\":true,\"fixConfidence\":true,\"protocol\":1,\"status\":true}},\"hoverProvider\":true,\"positionEncoding\":\"utf-32\",\"referencesProvider\":true,\"renameProvider\":true,\"textDocumentSync\":{\"change\":1,\"openClose\":true,\"save\":true}}}";
     var accepted =
         (ReadResult.Accepted) CanonicalJson.readValue(expected.getBytes(StandardCharsets.UTF_8));
 

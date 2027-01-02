@@ -85,7 +85,8 @@ class KitRequestsTest {
             Encoding.UTF16,
             _ -> {},
             new Workspace.Threads(timer, workers),
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     var engine = new Engine(WorldLayout.open(site));
     try (var workspace = new EditorWorkspace(config, CompileReports.NONE, engine)) {
       var draft = worldHeights(workspace, "bay/data/kits/new.aekit");
@@ -183,7 +184,8 @@ class KitRequestsTest {
             Encoding.UTF16,
             notifications::add,
             new Workspace.Threads(timer, workers),
-            EditorWorkspace.StatusNotifications.OMIT);
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     try (var workspace = new EditorWorkspace(config)) {
       workspace.start();
       workspace.current().get(30, TimeUnit.SECONDS);

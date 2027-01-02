@@ -3,6 +3,7 @@ package org.assemblyengine.engine.language.syntax;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.assemblyengine.engine.language.syntax.Recovery.Trace;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Call;
 import org.assemblyengine.engine.language.syntax.Syntax.Comment;
@@ -27,6 +28,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
+import org.jspecify.annotations.Nullable;
 
 /// The grammar step of the syntax stage: matches a file against the symbol `file` of the language
 /// grammar, written out one method to a production. A record entry reads its first name and the
@@ -83,6 +85,7 @@ public final class Parser {
   }
 
   private final SourceText source;
+  private final int limit;
   private boolean assemblyDesign;
   private boolean inDefinition;
   private int pos;
@@ -91,9 +94,15 @@ public final class Parser {
   private boolean tooDeep;
   // The lists and records open around the current offset, a block's own record among them.
   private int open;
+  private @Nullable Trace trace;
 
   private Parser(SourceText source) {
+    this(source, source.length());
+  }
+
+  private Parser(SourceText source, int limit) {
     this.source = source;
+    this.limit = limit;
   }
 
   /// The outcome of parsing: a tree, or the first place at which the file cannot be read. For a
@@ -121,6 +130,66 @@ public final class Parser {
     var parser = new Parser(source);
     parser.assemblyDesign = true;
     return parser.result();
+  }
+
+  /// Only recovery reads a single production at an original source offset.
+  static Parser designAt(SourceText source, int offset) {
+    return designAt(source, offset, source.length());
+  }
+
+  /// Check an editor's candidate declaration against the grammar without reading its neighbors.
+  public static Result parseDesignInterval(SourceText source, int start, int end) {
+    return designAt(source, start, end).result();
+  }
+
+  /// A proven sibling ends the preceding production even when its text also parses as a child.
+  static Parser designAt(SourceText source, int offset, int limit) {
+    var parser = new Parser(source, limit);
+    parser.assemblyDesign = true;
+    parser.pos = offset;
+    return parser;
+  }
+
+  /// A restart needs a complete header through the start of its call or record.
+  Optional<Recovery.Identity> candidateHeader() {
+    var header = header();
+    skipSpace();
+    if (failed() || (peek() != '{' && peek() != '=')) return Optional.empty();
+    return header.map(Parser::identity);
+  }
+
+  /// A row can have inputs, and a child cannot declare a template or use a qualified name.
+  Optional<Recovery.Identity> childHeader() {
+    var type = name();
+    if (type.isEmpty() || !requireSpace()) return Optional.empty();
+    var name = name();
+    if (name.isEmpty()) return Optional.empty();
+    skipSpace();
+    boolean row = type.get().text().equals("each") && peek() != '=';
+    if (row) {
+      parameters(ParametersKind.ARGUMENTS);
+      skipSpace();
+    }
+    if (failed() || (peek() != '{' && peek() != '=')) return Optional.empty();
+    return Optional.of(new Recovery.Identity(type.get(), name.get(), false, row));
+  }
+
+  private static Recovery.Identity identity(Header header) {
+    return new Recovery.Identity(
+        header.type(), header.name(), header.declaration().isPresent(), false);
+  }
+
+  /// Parse one block for recovery and retain the first failure on the original source.
+  Optional<Block> diagnosticBlock(Trace trace) {
+    this.trace = trace;
+    var block = block();
+    if (!failed() && peek() != END && skipGap(new ArrayList<>()) == 0) fail();
+    if (failed()) {
+      trace.failure = new Result.Failed(failure, expectation);
+      trace.tooDeep = tooDeep;
+      return Optional.empty();
+    }
+    return block;
   }
 
   /// Stop at the first failed production, including the nesting limit.
@@ -156,7 +225,7 @@ public final class Parser {
   }
 
   private int peek() {
-    return source.at(pos);
+    return pos < limit ? source.at(pos) : END;
   }
 
   /// Takes the bracket or brace that is next, which opens a list or a record, unless what it opens
@@ -198,6 +267,11 @@ public final class Parser {
 
   /// A third word after `template` distinguishes a definition from the ordinary kind.
   private Optional<Block> block() {
+    return header().flatMap(this::block);
+  }
+
+  /// Read a block or definition header, leaving its body or call for the next production.
+  private Optional<Header> header() {
     inDefinition = false;
     Optional<Name> type = name();
     if (type.isEmpty() || !requireSpace()) {
@@ -216,10 +290,10 @@ public final class Parser {
       return name()
           .flatMap(name -> {
             var declaration = new Declaration(type.get(), parameters(ParametersKind.DECLARATIONS));
-            return block(new Header(second.get(), name, Optional.of(declaration)));
+            return Optional.of(new Header(second.get(), name, Optional.of(declaration)));
           });
     }
-    return block(new Header(type.get(), second.get(), Optional.empty()));
+    return Optional.of(new Header(type.get(), second.get(), Optional.empty()));
   }
 
   /// A call can omit its body. Leave the gap after a bodyless call for the enclosing production.
@@ -228,6 +302,7 @@ public final class Parser {
     Name name = header.name();
     var declaration = header.declaration();
     skipSpace();
+    recordHeader(header);
     Optional<Call> call = Optional.empty();
     if (assemblyDesign && peek() == '=') {
       pos++;
@@ -248,9 +323,23 @@ public final class Parser {
       return Optional.empty();
     }
 
+    var tracking = trace;
+    if (tracking != null && open == 0 && peek() == '{') tracking.opening = pos;
     Optional<RecordValue> body = recordValue(name.text());
     if (body.isEmpty()) return Optional.empty();
     return Optional.of(new Block(type, name, body.get(), pos, declaration, call, true));
+  }
+
+  /// A name can reserve an identity only once the grammar reaches the start of its body or call.
+  private void recordHeader(Header header) {
+    var tracking = trace;
+    if (tracking == null || failed() || (peek() != '{' && peek() != '=')) return;
+    if (open == 0) {
+      tracking.identity = identity(header);
+      tracking.headerEnd = pos;
+    } else if (open == 1 && tracking.opening >= 0) {
+      tracking.nested.add(identity(header));
+    }
   }
 
   /// Parentheses are optional. A gap belongs to the following production when they are absent.
@@ -316,6 +405,7 @@ public final class Parser {
     var entries = new ArrayList<Entry>();
     skipGap(entries);
     while (!failed() && peek() != '}') {
+      recordEntryAt(start);
       Optional<Entry> entry = entry();
       if (entry.isEmpty()) {
         return Optional.empty();
@@ -324,6 +414,7 @@ public final class Parser {
       int gap = skipGap(entries);
       if (!failed() && peek() != '}') {
         if (peek() == END) {
+          recordEntryAt(start);
           fail(
               owner.isEmpty()
                   ? "Expected `}` to close the record."
@@ -340,6 +431,11 @@ public final class Parser {
     pos++;
     open--;
     return Optional.of(new RecordValue(start, entries));
+  }
+
+  private void recordEntryAt(int start) {
+    var tracking = trace;
+    if (tracking != null && open == 1 && tracking.opening == start) tracking.entries.add(pos);
   }
 
   /// A second word starts a nested block. An equals sign starts a member's value.
@@ -360,7 +456,11 @@ public final class Parser {
     if (failed()) {
       return Optional.empty();
     }
-    return value(name.get()).map(value -> new Member(name.get(), value));
+    int start = pos;
+    var value = value(name.get());
+    var tracking = trace;
+    if (tracking != null) tracking.member(name.get(), start, pos, peek(), value.orElse(null));
+    return value.map(item -> new Member(name.get(), item));
   }
 
   /// Reserve the row syntax separately from an ordinary member or a call of kind `each`.
@@ -369,6 +469,10 @@ public final class Parser {
     if (assemblyDesign && type.text().equals("each") && peek() != '=') {
       Optional<Parameters> arguments = parameters(ParametersKind.ARGUMENTS);
       skipSpace();
+      var tracking = trace;
+      if (tracking != null && open == 1 && tracking.opening >= 0 && !failed() && peek() == '{') {
+        tracking.nested.add(new Recovery.Identity(type, name, false, true));
+      }
       return recordValue(name.text()).map(body -> new Each(type, name, arguments, body, pos));
     }
     return block(new Header(type, name, Optional.empty())).map(block -> block);

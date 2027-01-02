@@ -371,7 +371,13 @@ class MemberPresentationConformanceTest {
     var context = EditorContext.start(inputs);
     var config =
         new EditorWorkspace.Config(
-            site, context, ENCODING, _ -> {}, threads, EditorWorkspace.StatusNotifications.OMIT);
+            site,
+            context,
+            ENCODING,
+            _ -> {},
+            threads,
+            EditorWorkspace.StatusNotifications.OMIT,
+            false);
     return new EditorWorkspace(config);
   }
 

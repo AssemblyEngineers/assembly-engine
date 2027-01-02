@@ -16,14 +16,15 @@ import picocli.CommandLine.TypeConversionException;
 
 /// What a command line asks for: a command to run in a rendering, a command's help, the version of
 /// the tool, where to start when it is empty, or a usage error. The commands, their options and
-/// their help are the picocli commands under [Ae]; `--json` is global and so written before the
-/// command word.
+/// their help are the picocli commands under [Ae]. Global options precede the command word.
 sealed interface Invocation {
   /// A command line that parses: the command to run, with its arguments bound, and the rendering
   /// its events are written in.
   ///
   /// @param name the words that name the command, such as `ae world create`
-  record Run(Rendering rendering, SiteCommand command, String name) implements Invocation {}
+  /// @param fixConfidence whether this invocation requested confidence in JSON fixes
+  record Run(Rendering rendering, SiteCommand command, String name, FixConfidence fixConfidence)
+      implements Invocation {}
 
   /// A command line no command accepts, with why, the rendering that is said in, and whether the
   /// line leaves out which assembly of the site it means.
@@ -110,7 +111,8 @@ sealed interface Invocation {
                   refusedIn(reached, arguments),
                   false,
                   reached.qualifiedName()))
-          .orElseGet(() -> new Run(ae.rendering(), command, reached.qualifiedName()));
+          .orElseGet(
+              () -> new Run(ae.rendering(), command, reached.qualifiedName(), ae.fixConfidence()));
     } catch (UsageError e) {
       CommandSpec refused = e.getCommandLine().getCommandSpec();
       return new Usage(
