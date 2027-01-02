@@ -81,13 +81,13 @@ public final class OriginalHistory implements History {
 
   /// Preserve the world history prefix even when a snapshot is unavailable.
   public static OriginalHistory withoutSnapshot(WorldView layout, String dimension) {
-    var history =
-        open(
-            layout,
-            ElementWrites.Reads.of(layout),
-            dimension,
-            Long.MAX_VALUE,
-            _ -> Optional.empty());
+    return withoutSnapshot(layout, ElementWrites.Reads.of(layout), dimension);
+  }
+
+  /// Keep the selected reader's history checks even without a snapshot.
+  public static OriginalHistory withoutSnapshot(
+      WorldView layout, ElementWrites.Reads reads, String dimension) {
+    var history = open(layout, reads, dimension, Long.MAX_VALUE, _ -> Optional.empty());
     history.coverage = null;
     return history;
   }
