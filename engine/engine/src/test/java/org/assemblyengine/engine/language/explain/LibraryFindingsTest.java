@@ -57,6 +57,8 @@ class LibraryFindingsTest {
           Code.CHOICE,
           Code.SETTINGS_BLOCK,
           Code.LOCAL_NAME,
+          Code.ELEMENT_REFERENCE,
+          Code.OPEN_NAME,
           Code.OUTSIDE_BOUNDS,
           Code.VIEW_OUTSIDE_BOUNDS,
           Code.OVERLAPPING_PROTECTIONS,

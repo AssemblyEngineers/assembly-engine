@@ -2,6 +2,7 @@ package org.assemblyengine.engine.language;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -189,7 +190,10 @@ class NestedBlocksConformanceTest {
   void explainsTheOwningRowAndNeverOffersAListMemberInsideIt() {
     var unknown = explain("pulse high { beats = 4 step = 1 }");
     assertTrue(unknown.summary().contains("pulse high"), unknown.summary());
-    assertTrue(unknown.summary().contains("beats"), unknown.summary());
+    assertTrue(
+        unknown.summary().contains("the available fields are `parent` (NAME), `bounds` (BOX)"),
+        unknown.summary());
+    assertFalse(unknown.summary().contains("beats"), unknown.summary());
     assertEquals(List.of(), unknown.fixes());
     var explicit = explain("pulse high { key = manual beats = 4 }");
     assertTrue(explicit.summary().contains("header"), explicit.summary());
@@ -217,8 +221,8 @@ class NestedBlocksConformanceTest {
     var unknown =
         explain("pulse high { beats = 4 bounds = { min = [0, 0, 0] max = [2, 2, 2] key = 1 } }");
     assertTrue(unknown.summary().contains("box `bounds` of `pulse high`"), unknown.summary());
-    assertTrue(unknown.summary().contains("`min`"), unknown.summary());
-    assertTrue(unknown.summary().contains("`max`"), unknown.summary());
+    assertTrue(unknown.summary().contains("all its members are supplied"), unknown.summary());
+    assertEquals("Remove `key`.", unknown.steps().getFirst().text());
     assertTrue(!unknown.summary().contains("beats"), unknown.summary());
     assertEquals(List.of(), unknown.fixes());
   }
