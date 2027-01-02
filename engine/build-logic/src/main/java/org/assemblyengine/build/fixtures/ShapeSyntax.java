@@ -64,7 +64,7 @@ final class ShapeSyntax {
       if (child instanceof Ebnf.Symbol symbol) {
         switch (symbol.name()) {
           case "Gap" -> items.addAll(symbol.all("Comment"));
-          case "block", "Comment" -> items.add(symbol);
+          case "block", "definition", "Comment" -> items.add(symbol);
           default -> {}
         }
       }
@@ -78,7 +78,7 @@ final class ShapeSyntax {
       if (child instanceof Ebnf.Symbol symbol) {
         switch (symbol.name()) {
           case "Gap" -> items.addAll(symbol.all("Comment"));
-          case "member", "block" -> items.add(symbol);
+          case "member", "block", "row" -> items.add(symbol);
           default -> {}
         }
       }

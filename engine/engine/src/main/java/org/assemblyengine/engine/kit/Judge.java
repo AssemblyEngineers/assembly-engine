@@ -20,6 +20,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
@@ -155,7 +156,7 @@ final class Judge {
         switch (member.value()) {
           case IntegerValue integer -> integer.text();
           case NumberValue number -> number.text();
-          case ListValue _, RecordValue _, StringValue _, WordValue _ -> "";
+          case ListValue _, RecordValue _, StringValue _, WordValue _, Placeholder _ -> "";
         };
     if (spelling.isEmpty()) return wrongType(member);
     var value = Numbers.reduced(spelling).orElseThrow();

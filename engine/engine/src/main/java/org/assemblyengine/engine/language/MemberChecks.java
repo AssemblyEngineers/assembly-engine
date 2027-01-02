@@ -18,6 +18,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
@@ -134,7 +135,8 @@ final class MemberChecks {
         switch (member.value()) {
           case IntegerValue integer -> Optional.of(integer.text());
           case NumberValue number -> Optional.of(number.text());
-          case StringValue _, WordValue _, ListValue _, RecordValue _ -> Optional.empty();
+          case StringValue _, WordValue _, ListValue _, RecordValue _, Placeholder _ ->
+              Optional.empty();
         };
     if (spelling.isEmpty()) {
       return refused(wrongType(source, member));
@@ -215,7 +217,7 @@ final class MemberChecks {
       case IntegerValue integer when integer.text().equals(SUPPORTED_LANGUAGE) -> Optional.empty();
       case IntegerValue integer ->
           Optional.of(value(source, member, integer.offset(), Cause.UNSUPPORTED_LANGUAGE));
-      case StringValue _, WordValue _, NumberValue _, ListValue _, RecordValue _ ->
+      case StringValue _, WordValue _, NumberValue _, ListValue _, RecordValue _, Placeholder _ ->
           Optional.of(wrongType(source, member));
     };
   }

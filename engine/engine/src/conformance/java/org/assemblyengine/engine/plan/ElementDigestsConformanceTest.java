@@ -313,6 +313,7 @@ class ElementDigestsConformanceTest {
                 words.computeIfAbsent(name, _ -> new LinkedHashSet<>()).add(word.text());
               }
               case Syntax.NumberValue _ -> fields.putIfAbsent(name, Kinds.Type.NUMBER);
+              case Syntax.Placeholder _ -> throw new AssertionError("expected an ordinary design");
               case Syntax.ListValue _, Syntax.RecordValue _ ->
                   fields.putIfAbsent(name, Kinds.Type.BOX);
             }

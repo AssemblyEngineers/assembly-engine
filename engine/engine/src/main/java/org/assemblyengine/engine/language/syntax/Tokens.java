@@ -10,6 +10,7 @@ public final class Tokens {
   /// A token's category.
   public enum Kind {
     NAME,
+    PLACEHOLDER,
     INTEGER,
     /// A decimal or a fraction, each one token from its first digit or minus sign to its last
     /// digit.
@@ -35,6 +36,9 @@ public final class Tokens {
       }
 
       Kind kind = kind(c);
+      if (c == '$' && Parser.isNameStart(source.at(pos + 1))) {
+        kind = Kind.PLACEHOLDER;
+      }
       int end = end(source, pos, kind);
       String spelling = source.spelling(pos, end);
       if (kind == Kind.INTEGER && (spelling.contains(".") || spelling.contains("/"))) {
@@ -52,7 +56,8 @@ public final class Tokens {
     if ((c >= '0' && c <= '9') || c == '-') return Kind.INTEGER;
     if (c == '"') return Kind.STRING;
     if (c == '#') return Kind.COMMENT;
-    if (c == '{' || c == '}' || c == '[' || c == ']' || c == '=' || c == ',') {
+    if (c == '{' || c == '}' || c == '[' || c == ']' || c == '(' || c == ')' || c == '='
+        || c == ',') {
       return Kind.PUNCTUATION;
     }
     return Kind.OTHER;
@@ -62,6 +67,9 @@ public final class Tokens {
   private static int end(SourceText source, int start, Kind kind) {
     int pos = start + 1;
     switch (kind) {
+      case PLACEHOLDER -> {
+        while (Parser.isNameChar(source.at(pos))) pos++;
+      }
       case NAME -> {
         while (Parser.isNameChar(source.at(pos))) pos++;
         if (source.at(pos) == '.' && Parser.isNameStart(source.at(pos + 1))) {

@@ -6,6 +6,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Comment;
+import org.assemblyengine.engine.language.syntax.Syntax.Each;
 import org.assemblyengine.engine.language.syntax.Syntax.Entry;
 import org.assemblyengine.engine.language.syntax.Syntax.FileItem;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
@@ -13,6 +14,10 @@ import org.assemblyengine.engine.language.syntax.Syntax.ListEntry;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
 import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Parameter;
+import org.assemblyengine.engine.language.syntax.Syntax.ParameterEntry;
+import org.assemblyengine.engine.language.syntax.Syntax.Parameters;
+import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Scalar;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
@@ -88,8 +93,7 @@ public final class Canonical {
       switch (items.get(i)) {
         case Comment comment -> out.append(comment.text()).append('\n');
         case Block block -> {
-          out.append(block.type().text()).append(' ').append(block.name().text()).append(' ');
-          canonical.record(block.body(), 0, pictures.apply(block), out);
+          canonical.block(block, 0, pictures.apply(block), out);
           // A blank line separates a top-level block from whatever follows it.
           if (i < items.size() - 1) {
             out.append('\n');
@@ -150,6 +154,103 @@ public final class Canonical {
     };
   }
 
+  /// Keep the written header, including the distinction between absent and empty parentheses.
+  private void block(Block block, int depth, Set<String> pictures, StringBuilder out) {
+    var header = new StringBuilder();
+    block
+        .declaration()
+        .ifPresent(declaration -> header.append(declaration.keyword().text()).append(' '));
+    header.append(block.type().text()).append(' ').append(block.name().text());
+    block
+        .declaration()
+        .flatMap(declaration -> declaration.parameters())
+        .ifPresent(parameters -> parameters(parameters, depth, header));
+    block
+        .call()
+        .ifPresent(call -> {
+          header.append(" = ").append(call.name().text());
+          call.parameters().ifPresent(parameters -> parameters(parameters, depth, header));
+        });
+    out.append(header);
+    if (!block.hasBody()) {
+      out.append('\n');
+    } else if (depth == 0) {
+      out.append(' ');
+      record(block.body(), depth, pictures, out);
+    } else {
+      nestedBody(block.body(), header, depth, out);
+    }
+  }
+
+  private void row(Each row, int depth, StringBuilder out) {
+    var header = new StringBuilder(row.keyword().text()).append(' ').append(row.name().text());
+    row.parameters().ifPresent(parameters -> parameters(parameters, depth, header));
+    out.append(header);
+    nestedBody(row.body(), header, depth, out);
+  }
+
+  private void nestedBody(RecordValue body, StringBuilder header, int depth, StringBuilder out) {
+    var place = new Place(depth, lastLineWidth(header, depth) + 1, false);
+    out.append(' ').append(recordValue(body, place)).append('\n');
+  }
+
+  /// A wrapped header ends on a line already indented by the block's depth.
+  private static int lastLineWidth(StringBuilder header, int depth) {
+    int start = header.lastIndexOf("\n") + 1;
+    if (start != 0) start += INDENT.length() * depth;
+    return header.codePointCount(start, header.length());
+  }
+
+  /// Use the same comment placement and line limit as for a list.
+  private void parameters(Parameters parameters, int depth, StringBuilder header) {
+    List<ParameterEntry> entries = parameters.entries();
+    if (entries.stream()
+        .allMatch(entry ->
+            entry instanceof Parameter parameter
+                && parameter.value().map(Canonical::oneLine).orElse(true))) {
+      String text =
+          parameters.items().stream()
+              .map(Canonical::oneLineParameter)
+              .collect(Collectors.joining(", ", "(", ")"));
+      if (entries.isEmpty()
+          || new Place(depth, lastLineWidth(header, depth), false).line(codePoints(text))
+              <= LIMIT) {
+        header.append(text);
+        return;
+      }
+    }
+    header.append("(\n");
+    int remaining = parameters.items().size();
+    for (ParameterEntry entry : entries) {
+      header.append(INDENT.repeat(depth + 1));
+      if (entry instanceof Comment comment) {
+        header.append(comment.text());
+      } else if (entry instanceof Parameter parameter) {
+        writeParameter(parameter, depth + 1, --remaining > 0, header);
+      }
+      header.append('\n');
+    }
+    header.append(INDENT.repeat(depth)).append(')');
+  }
+
+  private static String oneLineParameter(Parameter parameter) {
+    return parameter.name().text()
+        + parameter.value().map(value -> " = " + oneLineText(value)).orElse("");
+  }
+
+  private void writeParameter(Parameter parameter, int depth, boolean comma, StringBuilder out) {
+    String name = parameter.name().text();
+    out.append(name);
+    parameter
+        .value()
+        .ifPresent(value -> {
+          out.append(" = ");
+          value(value, new Place(depth, codePoints(name) + 3, comma), out);
+          out.setLength(out.length() - 1);
+        });
+    if (comma) out.append(',');
+  }
+
   /// Writes a record's braces and entries on several lines, after the text that owns it has been
   /// written on the same line, and the line feed that ends it. A member that `pictures` names, when
   /// its value is a list that holds an item, takes a line for each one.
@@ -164,11 +265,8 @@ public final class Canonical {
       out.append(INDENT.repeat(depth + 1));
       switch (entry) {
         case Comment comment -> out.append(comment.text()).append('\n');
-        case Block block -> {
-          String header = block.type().text() + " " + block.name().text() + " ";
-          var place = new Place(depth + 1, codePoints(header), false);
-          out.append(header).append(recordValue(block.body(), place)).append('\n');
-        }
+        case Block block -> block(block, depth + 1, Set.of(), out);
+        case Each row -> row(row, depth + 1, out);
         case Member member -> {
           String name = member.name().text();
           out.append(name).append(" = ");
@@ -302,8 +400,7 @@ public final class Canonical {
         // An item starts its own line one level in, with only the comma that follows it.
         case ListValue inner -> list(inner, item, out);
         case Scalar scalar -> out.append(scalar(scalar));
-        case NumberValue _ ->
-            throw new IllegalArgumentException("a decimal or a fraction is no item of a list");
+        case NumberValue number -> out.append(Numbers.canonical(number.text()));
       }
       if (i < last && !(entries.get(i) instanceof Comment)) {
         out.append(',');
@@ -338,8 +435,7 @@ public final class Canonical {
       case Scalar scalar -> scalar(scalar);
       case ListValue list -> oneLineText(list);
       case RecordValue _ -> throw new IllegalArgumentException("a record is no item of this list");
-      case NumberValue _ ->
-          throw new IllegalArgumentException("a decimal or a fraction is no item of a list");
+      case NumberValue number -> Numbers.canonical(number.text());
     };
   }
 
@@ -354,6 +450,7 @@ public final class Canonical {
       case IntegerValue integer -> integer.text();
       case StringValue string -> string.spelling();
       case WordValue word -> word.text();
+      case Placeholder input -> "$" + input.text();
     };
   }
 }

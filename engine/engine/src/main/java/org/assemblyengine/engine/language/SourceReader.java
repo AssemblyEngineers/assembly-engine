@@ -14,12 +14,15 @@ import org.assemblyengine.engine.language.syntax.Parser;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.DecimalValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Each;
 import org.assemblyengine.engine.language.syntax.Syntax.Entry;
 import org.assemblyengine.engine.language.syntax.Syntax.FileItem;
 import org.assemblyengine.engine.language.syntax.Syntax.FractionValue;
 import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.Parameters;
+import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
@@ -106,11 +109,30 @@ public final class SourceReader {
     var findings = new ArrayList<Finding>();
     for (FileItem item : items) {
       if (item instanceof Block block) {
-        integers(source, block.body().entries(), findings);
+        integers(source, block, findings);
       }
     }
 
     return List.copyOf(findings);
+  }
+
+  /// Check defaults, arguments and the body in written order.
+  private static void integers(SourceText source, Block block, List<Finding> findings) {
+    block
+        .declaration()
+        .flatMap(declaration -> declaration.parameters())
+        .ifPresent(parameters -> integers(source, parameters, findings));
+    block
+        .call()
+        .flatMap(call -> call.parameters())
+        .ifPresent(parameters -> integers(source, parameters, findings));
+    integers(source, block.body().entries(), findings);
+  }
+
+  private static void integers(SourceText source, Parameters parameters, List<Finding> findings) {
+    for (var parameter : parameters.items()) {
+      parameter.value().ifPresent(value -> integers(source, value, findings));
+    }
   }
 
   /// Adds a finding for each integer out of range in a record and its nested blocks.
@@ -119,7 +141,10 @@ public final class SourceReader {
       if (entry instanceof Member member) {
         integers(source, member.value(), findings);
       } else if (entry instanceof Block block) {
-        integers(source, block.body().entries(), findings);
+        integers(source, block, findings);
+      } else if (entry instanceof Each row) {
+        row.parameters().ifPresent(parameters -> integers(source, parameters, findings));
+        integers(source, row.body().entries(), findings);
       }
     }
   }
@@ -144,7 +169,7 @@ public final class SourceReader {
       }
       case ListValue list -> list.items().forEach(item -> integers(source, item, findings));
       case RecordValue record -> integers(source, record.entries(), findings);
-      case StringValue _, WordValue _ -> {}
+      case StringValue _, WordValue _, Placeholder _ -> {}
     }
   }
 

@@ -76,7 +76,7 @@ class TemplateSyntaxConformanceTest {
     assertEquals("west", row.name().text());
     var member = assertInstanceOf(Member.class, row.body().entries().getFirst());
     assertEquals("each", member.name().text());
-    assertEquals(text.lastIndexOf('}'), row.end());
+    assertEquals(text.indexOf('}', row.keyword().offset()) + 1, row.end());
   }
 
   @Test
@@ -107,7 +107,17 @@ class TemplateSyntaxConformanceTest {
             "template tint { template template ink {} }")) {
       failure(text);
     }
-    assertEquals("template tint {\n  each = \"$n\"\n}\n", format("template tint { each = \"$n\" }"));
+    assertEquals(
+        "template tint {\n  each = \"$n\"\n}\n", format("template tint { each = \"$n\" }"));
+  }
+
+  @Test
+  void leavesBadPositionItemsForBindingOnlyInInputs() throws IOException {
+    String text = Files.readAllLines(FIXTURES.resolve("diagnostics/written.txt")).get(18);
+    assertTrue(format(text).contains("at = [1, 2.5, 3]"));
+    failure("glint amber { points = [1, 2.5, 3] }");
+    failure("template glint dot(n) { points = [1, 2.5, $n] }");
+    failure("template glint dot(n = [1, $n, 3]) {}");
   }
 
   @Test

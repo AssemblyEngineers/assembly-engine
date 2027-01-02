@@ -4,22 +4,46 @@
    Unicode code points. A symbol that starts with an uppercase letter is the start symbol of
    a regular language: a token, or layout. Any other symbol is not. */
 
-file       ::= Gap? ( block ( Gap block )* Gap? )? Comment?
+file       ::= Gap? ( (definition | block) ( Gap (definition | block) )* Gap? )? Comment?
 
-block      ::= Name S Name S? record
+/* Only designs admit definitions, calls and named rows. A definition has three words,
+   beginning with the literal template. The two-word header remains a block. Named rows
+   are reserved for template instances and refused at each until that feature ships.
+   A placeholder is legal only inside a definition's body or a call within that definition.
+   A declaration's default is always literal. Binding checks the type of every input,
+   including whether a bracketed input is a position of three integers. */
 
-record     ::= '{' Gap? ( (member | block) ( Gap (member | block) )* Gap? )? '}'
+definition ::= 'template' S Name S Name ( S? declarations )? S? ( record | call ( S? record )? )
+
+block      ::= Name S Name S? ( record | call ( S? record )? )
+
+call       ::= '=' S? Name ( '.' Name )? ( S? arguments )?
+
+declarations ::= '(' Gap? ( declaration ( Gap? ',' Gap? declaration )* Gap? )? ')'
+declaration  ::= Name ( S? '=' S? input )?
+
+arguments  ::= '(' Gap? ( argument ( Gap? ',' Gap? argument )* Gap? )? ')'
+argument   ::= Name S? '=' S? input
+
+input      ::= Integer | Decimal | Fraction | String | Word | Placeholder | inputList | record
+inputList  ::= '[' Gap? ( (inputItems | recordItems) Gap? )? ']'
+inputItems ::= inputItem ( Gap? ',' Gap? inputItem )*
+inputItem  ::= listItem | Decimal | Fraction
+
+row        ::= 'each' S Name ( S? arguments )? S? record
+
+record     ::= '{' Gap? ( (member | row | block) ( Gap (member | row | block) )* Gap? )? '}'
 
 member     ::= Name S? '=' S? value
 
-/* A decimal and a fraction are members' values only. A list holds integers, strings and words, and
-   no decimal or fraction, so a position stays three integers.
+/* A decimal and a fraction are values of members and inputs. An ordinary list holds integers,
+   strings and words, and no decimal or fraction, so a position stays three integers.
 
    A word is one token, so a value stays one token and the next member still starts with a Name and
    '='. At the start of a record entry, a Name followed by '=' starts a member. Two names start a
    block. Binding decides which nested blocks are permitted by the enclosing declaration. */
 
-value      ::= Integer | Decimal | Fraction | String | Word | list | record
+value      ::= Integer | Decimal | Fraction | String | Word | Placeholder | list | record
 
 /* A list holds scalars and lists of scalars, or records, and never both. A comment can stand
    between the items of a list, before the first and after the last. A list inside a list holds
@@ -35,7 +59,7 @@ listItem     ::= scalar | scalarList
 
 scalarList   ::= '[' S? ( scalar ( S? ',' S? scalar )* S? )? ']'
 
-scalar       ::= Integer | String | Word
+scalar       ::= Integer | String | Word | Placeholder
 
 /* Tokens. A decimal is a whole part, a point and one or more digits. A fraction is an integer, a
    slash and an unsigned integer. Neither takes a plus sign, an exponent, a digit separator or
@@ -49,6 +73,8 @@ scalar       ::= Integer | String | Word
    The grammar does not say it, and the syntax stage checks it apart. */
 
 Word       ::= Name
+
+Placeholder ::= '$' Name
 
 Name       ::= [a-z] [a-z0-9_]*
 
