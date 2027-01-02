@@ -182,6 +182,7 @@ public final class Canonical {
     }
   }
 
+  /// Write a named row with its own arguments and the same body layout as a nested block.
   private void row(Each row, int depth, StringBuilder out) {
     var header = new StringBuilder(row.keyword().text()).append(' ').append(row.name().text());
     row.parameters().ifPresent(parameters -> parameters(parameters, depth, header));
@@ -226,7 +227,8 @@ public final class Canonical {
       if (entry instanceof Comment comment) {
         header.append(comment.text());
       } else if (entry instanceof Parameter parameter) {
-        writeParameter(parameter, depth + 1, --remaining > 0, header);
+        int before = codePoints(parameter.name().text()) + 3;
+        writeParameter(parameter, new Place(depth + 1, before, --remaining > 0), header);
       }
       header.append('\n');
     }
@@ -238,17 +240,18 @@ public final class Canonical {
         + parameter.value().map(value -> " = " + oneLineText(value)).orElse("");
   }
 
-  private void writeParameter(Parameter parameter, int depth, boolean comma, StringBuilder out) {
-    String name = parameter.name().text();
-    out.append(name);
+  /// Write one parameter on its own line, counting the assignment and any comma in the value's
+  /// line budget.
+  private void writeParameter(Parameter parameter, Place place, StringBuilder out) {
+    out.append(parameter.name().text());
     parameter
         .value()
         .ifPresent(value -> {
           out.append(" = ");
-          value(value, new Place(depth, codePoints(name) + 3, comma), out);
+          value(value, place, out);
           out.setLength(out.length() - 1);
         });
-    if (comma) out.append(',');
+    if (place.comma()) out.append(',');
   }
 
   /// Writes a record's braces and entries on several lines, after the text that owns it has been

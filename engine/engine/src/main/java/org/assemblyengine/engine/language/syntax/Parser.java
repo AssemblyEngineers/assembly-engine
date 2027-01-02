@@ -67,10 +67,14 @@ public final class Parser {
     INPUT
   }
 
+  /// A declaration can omit a default, while an argument must supply a value.
   private enum ParametersKind {
     DECLARATIONS,
     ARGUMENTS
   }
+
+  /// The words and any declarations read before a block's optional call and body.
+  private record Header(Name type, Name name, Optional<Declaration> declaration) {}
 
   /// What the items of a list are: scalars and lists of scalars, or records.
   private enum Items {
@@ -212,14 +216,17 @@ public final class Parser {
       return name()
           .flatMap(name -> {
             var declaration = new Declaration(type.get(), parameters(ParametersKind.DECLARATIONS));
-            return block(second.get(), name, Optional.of(declaration));
+            return block(new Header(second.get(), name, Optional.of(declaration)));
           });
     }
-    return block(type.get(), second.get(), Optional.empty());
+    return block(new Header(type.get(), second.get(), Optional.empty()));
   }
 
   /// A call can omit its body. Leave the gap after a bodyless call for the enclosing production.
-  private Optional<Block> block(Name type, Name name, Optional<Declaration> declaration) {
+  private Optional<Block> block(Header header) {
+    Name type = header.type();
+    Name name = header.name();
+    var declaration = header.declaration();
     skipSpace();
     Optional<Call> call = Optional.empty();
     if (assemblyDesign && peek() == '=') {
@@ -364,7 +371,7 @@ public final class Parser {
       skipSpace();
       return recordValue(name.text()).map(body -> new Each(type, name, arguments, body, pos));
     }
-    return block(type, name, Optional.empty()).map(block -> block);
+    return block(new Header(type, name, Optional.empty())).map(block -> block);
   }
 
   /// Reads the member's separator, distinguishing a missing separator from unexpected punctuation.
