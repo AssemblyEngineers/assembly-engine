@@ -343,6 +343,21 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void anOverrideReplacesTheDefiningDefaultEvenWithTheSameWord() {
+    String base = "template chime band(k = high) { beats = [{ key = $k count = 1 }] }\n";
+    for (String alias :
+        List.of(
+            "template chime alias = band(k = high)",
+            "template chime alias(x = high) = band(k = $x)")) {
+      check(base + alias + "\nchime dawn = alias", List.of());
+    }
+    check(
+        base.replace("count = 1 }", "count = 1 }, { key = low count = 2 }")
+            + "template chime alias = band(k = low)",
+        List.of("AE2520 duplicate_name | 2 band | 2 low"));
+  }
+
+  @Test
   void inheritedPathsAndLiteralNamesAreCheckedOnceAtTheDefinition() {
     for (String calls : List.of("", "\nchime dawn = band2 chime dusk = band2")) {
       check(

@@ -24,7 +24,7 @@ final class FieldAdvice {
   private record Words(Map<Integer, EditorResult.LocalNames> at, Map<String, Candidates> local) {}
 
   /// The same candidates are shared by every finding for this field of this kind.
-  private record Target(String owner, Reference field) {}
+  private record Target(String owner, Reference field, Optional<String> library) {}
 
   /// Keep the declaration order for display and prepare the spelling index once for all typos.
   private record Candidates(List<String> words, Near.Names near) {
@@ -97,22 +97,26 @@ final class FieldAdvice {
     var kind = queries.registered(at.path(), block);
     if (kind.isEmpty()) return;
     var declared = kind.orElseThrow();
-    var field =
-        new TemplateValues(queries)
-            .elementFields(at.path(), block, at.offset()).stream()
-                .filter(use -> queries.names().refusal(use.rule(), word).isPresent())
-                .map(use -> new Reference(use.name(), use.rule()))
-                .findFirst()
-                .or(() -> field(explainer, at, declared, finding));
+    var lookup = queries.names();
+    var values = new TemplateValues(queries);
+    var uses = values.fieldsAt(at.path(), block, at.offset());
+    var failed =
+        uses.stream()
+            .filter(use -> lookup.refusal(use.rule(), word).isPresent())
+            .map(use -> new Reference(use.name(), use.rule()))
+            .findFirst();
+    var field = failed.or(() -> field(explainer, at, declared, finding));
     if (field.isEmpty()) return;
     var reference = field.orElseThrow();
-    var lookup = queries.names();
     var candidates =
-        targets.computeIfAbsent(
-            new Target(declared.name(), reference),
-            _ ->
-                new Candidates(
-                    lookup.targets(reference.rule(), declared.name(), reference.name())));
+        failed.isPresent()
+            ? new Candidates(values.candidates(at.path(), block, uses))
+            : targets.computeIfAbsent(
+                new Target(declared.name(), reference, queries.library(at.path())),
+                _ ->
+                    new Candidates(
+                        queries.elementTargets(
+                            at.path(), block, reference.name(), reference.rule())));
     if (!reference.rule().aspects().isEmpty()) {
       aspect(draft, reference, word, candidates);
       return;

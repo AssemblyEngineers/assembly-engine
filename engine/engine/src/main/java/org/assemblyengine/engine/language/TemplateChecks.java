@@ -212,9 +212,9 @@ final class TemplateChecks {
     var assignments = new LinkedHashMap<String, Assignment>();
     var call = graph.call(block);
     if (call != null && !graph.invalid.contains(call.target())) {
-      inputs(root).call(block, inputs(call.target()));
+      var overridden = inputs(root).call(block, inputs(call.target()));
       assignments.putAll(Objects.requireNonNull(supplied.get(call.target())));
-      inherited(call, assignments, inferredParent, prefix);
+      inherited(call, assignments, inferredParent, prefix, overridden);
     } else if (block.call().isPresent()) {
       inputs(root).unresolved(block);
     }
@@ -295,7 +295,8 @@ final class TemplateChecks {
       TemplateGraph.Edge call,
       Map<String, Assignment> assignments,
       @Nullable String inferredParent,
-      String prefix) {
+      String prefix,
+      Set<Origin> overridden) {
     if (inferredParent != null && assignments.containsKey(inferredParent)) {
       sources.named(
           Code.MEMBER,
@@ -303,7 +304,7 @@ final class TemplateChecks {
           inferredParent,
           List.of(call.mark(sources), assignments.get(inferredParent).site()));
     }
-    if (call.caller().definition()) inheritNames(call);
+    if (call.caller().definition()) inheritNames(call, overridden);
     for (var entry : inheritedPaths.getOrDefault(call.target(), Map.of()).entrySet()) {
       String path = prefix + entry.getKey();
       var prior = paths.putIfAbsent(path, entry.getValue());
@@ -315,8 +316,9 @@ final class TemplateChecks {
   }
 
   /// Literal definitions keep their names across calls, unlike paths introduced by row headers.
-  private void inheritNames(TemplateGraph.Edge call) {
+  private void inheritNames(TemplateGraph.Edge call, Set<Origin> overridden) {
     for (var entry : inheritedNames.getOrDefault(call.target(), Map.of()).entrySet()) {
+      if (overridden.contains(entry.getValue())) continue;
       var prior = localNames.putIfAbsent(entry.getKey(), entry.getValue());
       if (prior != null) {
         sources.named(

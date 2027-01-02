@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -787,10 +787,16 @@ public final class EditorQueries {
     String local =
         prefix.startsWith(elementPrefix()) ? prefix.substring(elementPrefix().length()) : prefix;
     if (local.contains(".")) return;
-    var lookup = names();
-    var targets = lookup.targets(rule, block.kind().spelling(), field);
+    for (String name : elementTargets(path, block, field, rule)) {
+      add(items, local, name, EditorQuery.CompletionKind.ELEMENT, names().kind(name));
+    }
+  }
+
+  /// A library's template can refer only to elements in that library.
+  List<String> elementTargets(String path, Block block, String field, EditorResult.NameRule rule) {
+    var targets = names().targets(rule, block.kind().spelling(), field);
     if (scoped(block) && library(path).isPresent()) {
-      var visibleNames = new HashSet<String>();
+      var visibleNames = new LinkedHashSet<String>();
       for (var declaration : elementHeaders()) {
         if (visible(path, declaration.path())) visibleNames.add(designName(declaration.block()));
       }
@@ -799,9 +805,7 @@ public final class EditorQueries {
     if (scoped(block) && !rule.requiresTarget()) {
       targets = targets.stream().sorted(CodePointOrder.INSTANCE).toList();
     }
-    for (String name : targets) {
-      add(items, local, name, EditorQuery.CompletionKind.ELEMENT, lookup.kind(name));
-    }
+    return targets;
   }
 
   /// Offers, inside a record of a member of type `RECORDS`, the fields the record does not hold
@@ -983,14 +987,16 @@ public final class EditorQueries {
     var schema =
         kind.isEmpty() ? nestedSchema(path, block) : Optional.<NestedQueries.Schema>empty();
     if (kind.isEmpty() && schema.isEmpty()) return List.of();
+    var values = new TemplateValues(this);
     var names =
         LocalNameQueries.written(
             templates,
+            values,
             path,
             kind.orElseGet(() -> schema.orElseThrow().kind()),
             block,
             schema.map(NestedQueries.Schema::word).orElse(null));
-    names.addAll(new TemplateValues(this).localNames(path, block));
+    names.addAll(values.localNames(path, block));
     names.sort(Comparator.comparingInt(name -> name.word().start()));
     return names;
   }
