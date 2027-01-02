@@ -10,6 +10,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.solve.WholeOwnership;
 import org.jspecify.annotations.Nullable;
 
 /// The required last change of every guarded result. A guard names the whole ordered review,
@@ -27,7 +28,8 @@ final class SolveGuard {
         || acceptance.members().containsKey("currentInputs")
         || acceptance.members().containsKey("protectionsForNewElement")
         || (acceptance.members().get("ownership") instanceof JsonObject ownership
-            && ownership.members().containsKey("originalBlocks"))
+            && (ownership.members().containsKey("originalBlocks")
+                || ownership.members().containsKey(WholeOwnership.KEY)))
         || acceptance.members().containsKey("deferred");
   }
 

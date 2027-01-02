@@ -48,6 +48,7 @@ import org.assemblyengine.engine.solve.ProposedAnswers;
 import org.assemblyengine.engine.solve.SolveInputs;
 import org.assemblyengine.engine.solve.SolveInputs.AreaObservation;
 import org.assemblyengine.engine.solve.StrandedQueries;
+import org.assemblyengine.engine.solve.WholeOwnership;
 import org.assemblyengine.engine.solve.SurfaceReads;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.Rational;
@@ -230,6 +231,11 @@ public final class SolvedData {
       return context.bound().originalBlocks();
     }
 
+    /// Empty only for a solve that never asked the whole-element question.
+    public Optional<WholeOwnership.Saved> wholeOwnership() {
+      return context.wholeOwnership();
+    }
+
     /// Compares who names the target in each member the solve asked about with the current design.
     public boolean namedByMatches(EditorResult.SolvedBinding binding, String target) {
       return context.bound().namedBy().map(saved -> saved.matches(binding, target)).orElse(true);
@@ -334,6 +340,7 @@ public final class SolvedData {
       List<SurfaceReads.Read> surfaceReads,
       Optional<AreaObservation> areas,
       Optional<PeerAreaIntersections> intersections,
+      Optional<WholeOwnership.Saved> wholeOwnership,
       SettingDefaults settingDefaults) {}
 
   /// The binding constraints share wire order with the optional builder, first block, inheritance,
@@ -526,12 +533,19 @@ public final class SolvedData {
         surfaceReads = SurfaceReads.read(input, SolvedData::validKitReference);
         tail = input.next();
       }
+      Optional<WholeOwnership.Saved> whole = Optional.empty();
+      if (tail == Token.KEY && input.string().equals(WholeOwnership.KEY)) {
+        require(input, Token.START_OBJECT);
+        whole = Optional.of(WholeOwnership.read(input.value()));
+        tail = input.next();
+      }
       return new Header(
           new Context(
               bound,
               surfaceReads,
               areas,
               intersections,
+              whole,
               new SettingDefaults(Map.copyOf(candidates), defaults)),
           blockDefaults,
           bound.loweredBlocks(),

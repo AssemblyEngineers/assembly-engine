@@ -45,6 +45,7 @@ import org.assemblyengine.engine.plan.element.SolvedData;
 import org.assemblyengine.engine.receipt.ReceiptStore;
 import org.assemblyengine.engine.solve.BuilderQueries;
 import org.assemblyengine.engine.solve.CapturedWorld;
+import org.assemblyengine.engine.solve.WholeOwnership;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.space.BlockState;
 import org.assemblyengine.extension.api.space.Position;
@@ -220,8 +221,10 @@ class SolverBuildersConformanceTest {
     }
     byte[] context = problem.context(new Name("answer"));
     var recorded = object(parse(new String(context, StandardCharsets.UTF_8)));
-    assertEquals(row.get("whole"), recorded.get("wholeOwnership"));
+    assertEquals(row.get("whole"), recorded.get(WholeOwnership.KEY));
     assertFalse(recorded.containsKey("world"));
+    var envelope = SolvedData.read(SolvedData.write(context, new byte[0])).orElseThrow();
+    assertEquals(WholeOwnership.read(row.get("whole")), envelope.wholeOwnership().orElseThrow());
   }
 
   /// Whether the row is one about a context alone, which is then checked.

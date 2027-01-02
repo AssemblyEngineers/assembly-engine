@@ -31,6 +31,7 @@ import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.solve.DesignRewrite;
+import org.assemblyengine.engine.solve.WholeOwnership;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.serve.Delivery;
 import org.assemblyengine.serve.ToolBinding;
@@ -221,20 +222,22 @@ final class WorkerResult {
     var view = problem.proposedEvidence();
     var review = problem.reviewAnswers();
     var ownership = review.members().get("ownership");
-    boolean originals =
-        ownership instanceof JsonObject answers && answers.members().containsKey("originalBlocks");
+    boolean guardedOwnership =
+        ownership instanceof JsonObject answers
+            && (answers.members().containsKey("originalBlocks")
+                || answers.members().containsKey(WholeOwnership.KEY));
     var newElementProtections = problem.newElementProtectionEvidence();
     if (current.isPresent()
         || links.isPresent()
         || view.isPresent()
-        || originals
+        || guardedOwnership
         || newElementProtections.isPresent()) {
       refuseUnreadable(name, facts, proposed);
     }
     List<Companion> staged = stage(jobs, job, proposed, companions);
 
     var accepted = new LinkedHashMap<String, JsonValue>();
-    if (originals) accepted.put("ownership", ownership);
+    if (guardedOwnership) accepted.put("ownership", ownership);
     links.ifPresent(evidence -> accepted.put("links", evidence));
     view.ifPresent(evidence -> accepted.put("proposed", evidence));
     current.ifPresent(evidence -> accepted.put("currentInputs", evidence));

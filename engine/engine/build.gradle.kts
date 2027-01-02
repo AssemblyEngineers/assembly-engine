@@ -47,6 +47,12 @@ tasks.processTestResources {
 }
 
 tasks.test {
+    if (project.hasProperty("wholeOwnershipCost")) {
+        maxHeapSize = "4g"
+        systemProperty("wholeOwnershipCost", project.property("wholeOwnershipCost"))
+    } else {
+        filter.excludeTestsMatching("org.assemblyengine.engine.ownership.OwnedTrialTest")
+    }
     inputs.file(layout.projectDirectory.file("src/conformance/resources/fixture-runs.txt"))
 }
 

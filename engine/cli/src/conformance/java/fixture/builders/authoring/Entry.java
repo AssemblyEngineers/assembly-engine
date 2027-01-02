@@ -7,6 +7,8 @@ import java.util.List;
 import org.assemblyengine.authoring.api.Authoring;
 import org.assemblyengine.authoring.api.AuthoringRegistry;
 import org.assemblyengine.authoring.api.Outcome;
+import org.assemblyengine.authoring.api.OwnBlocksComplete;
+import org.assemblyengine.authoring.api.OwnBlocksUnavailable;
 import org.assemblyengine.authoring.api.Problem;
 import org.assemblyengine.authoring.api.Solution;
 import org.assemblyengine.authoring.api.SolverDeclaration;
@@ -22,6 +24,12 @@ public final class Entry implements Authoring {
 
   @Override
   public void register(AuthoringRegistry registry) {
+    registry.solver(
+        new SolverDeclaration(
+            new Name("whole"), List.of(new Name("stamp")), (problem, _) -> whole(problem)));
+    registry.solver(
+        new SolverDeclaration(
+            new Name("points"), List.of(new Name("stamp")), (problem, _) -> ownBlocks(problem)));
     registry.solver(
         new SolverDeclaration(
             new Name("bridge"), List.of(new Name("bridge")), (problem, _) -> builders(problem)));
@@ -76,6 +84,20 @@ public final class Entry implements Authoring {
   private static Outcome ownBlocks(Problem problem) {
     var payload = new StringBuilder();
     problem.ownBlocks(deckAndRail(problem)).forEach(at -> line(payload, at).append('\n'));
+    return solution(payload);
+  }
+
+  /// The payload contains only what the whole-element question established.
+  private static Outcome whole(Problem problem) {
+    var result = problem.ownBlocks();
+    if (!result.equals(problem.ownBlocks())) throw new IllegalStateException("different answers");
+    var payload = new StringBuilder();
+    if (result instanceof OwnBlocksComplete complete) {
+      complete.positions().forEach(at -> line(payload, at).append('\n'));
+    } else if (result instanceof OwnBlocksUnavailable missing) {
+      payload.append(missing.reason());
+      missing.cell().ifPresent(at -> line(payload.append(' '), at));
+    }
     return solution(payload);
   }
 
