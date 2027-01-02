@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -494,8 +495,8 @@ class HistoryHeadsTest {
     Files.writeString(
         entries.resolve(FIRST).resolve("receipt.json"),
         fixture.get(1).replaceFirst("\"index\":\\{[^}]+\\},", ""));
-    var previous =
-        finalIndex.manifest().withHeads(finalIndex.manifest().heads().orElseThrow().subList(0, 1));
+    var pair = finalIndex.manifest().heads().orElseThrow().getFirst();
+    var previous = finalIndex.manifest().withHeads(List.of(pair), Map.of(chunk.path(), pair));
     var manifest =
         new IndexManifest(
             previous.elements(),
@@ -508,7 +509,8 @@ class HistoryHeadsTest {
                 new TreeMap<>(
                     Map.of(
                         chunk.claimsPath(), Fingerprint.of(files.get(chunk.claimsPath())).text()))),
-            previous.heads());
+            previous.heads(),
+            previous.last());
     var change = new IndexFiles.SharedChange(checked().getFirst(), manifest, files, Set.of());
     var marker = index.resolve("pending.json");
     FileDurability stop =
@@ -573,6 +575,7 @@ class HistoryHeadsTest {
     Files.delete(retained);
     assertThrows(IOException.class, this::recover);
     Files.write(retained, prior);
+    refusesStaleRetainedLinks(marker, retained, prior);
     Files.writeString(head, "{}");
     assertThrows(IOException.class, this::recover);
     Files.writeString(head, fixture.get(6));
@@ -586,6 +589,24 @@ class HistoryHeadsTest {
     assertFalse(Files.exists(marker));
     assertFalse(Files.exists(retained));
     assertEquals(2, inventory().size());
+  }
+
+  /// A retained manifest with the right prefix and a rebound receipt still needs its exact map.
+  private void refusesStaleRetainedLinks(Path marker, Path retained, byte[] prior) throws IOException {
+    var decision = Files.readString(marker);
+    var stale = fixture.get(3).replaceFirst("\"last\":\\{[^}]+\\}", "\"last\":{}");
+    var changed = Fingerprint.of(stale.getBytes(UTF_8)).text();
+    var wrong = Files.writeString(retained.resolveSibling(changed.substring(7)), stale);
+    var receipt = entries.resolve(FIRST).resolve("receipt.json");
+    var original = Fingerprint.of(prior).text();
+    Files.writeString(receipt, fixture.get(1).replace(original, changed));
+    Files.writeString(marker, decision.replace(original, changed));
+    assertThrows(IOException.class, this::recover);
+    assertTrue(Files.exists(marker));
+    assertEquals(fixture.get(7), Files.readString(marker.resolveSibling("manifest.json")));
+    Files.delete(wrong);
+    Files.writeString(receipt, fixture.get(1));
+    Files.writeString(marker, decision);
   }
 
   /// Staging left before a decision is disposable only after checking the installed projections.
@@ -644,10 +665,11 @@ class HistoryHeadsTest {
     var done = store.complete(prepared, new StoredReceipt.Status.Done(result));
     var change = SharedRollback.write(world, inventory.index(), checked(), done);
     var transition = new HistoryHeads.Transition(Optional.of(target), Optional.empty());
-    var head = heads.receipt(done.withIndexAfter(PRINT), transition).orElseThrow();
+    var head = heads.receipt(done.withIndexAfter(PRINT), transition).orElseThrow()
+        .linked(inventory.index().manifest().last().orElseThrow());
     var files = new TreeMap<>(change.chunks());
     files.put(head.path(), head.bytes());
-    var manifest = change.manifest().withHeads(List.of(apply().pair(), head.pair()));
+    var manifest = change.manifest().withHeads(List.of(apply().pair(), head.pair()), change.manifest().last().orElseThrow());
     return new IndexFiles.SharedChange(done, manifest, files, change.removed());
   }
 
@@ -674,6 +696,10 @@ class HistoryHeadsTest {
     assertFalse(Files.exists(marker));
     assertTrue(checked().getLast().indexAfter().isPresent());
     assertEquals(List.of(FIRST, SECOND), inventory().stream().map(HistoryHead::id).toList());
+    var history = inventory();
+    var path = history.getFirst().chunks().getFirst();
+    assertEquals(Optional.of(history.getFirst().pair()), history.getLast().previous().get(path));
+    assertEquals(Map.of(path, history.getLast().pair()), planning(new ArrayList<>()).index().manifest().last().orElseThrow());
   }
 
   private void refused() {
@@ -785,6 +811,43 @@ class HistoryHeadsTest {
   }
 
   @Test
+  void refusesReboundLinksEvenWhenTheChunkHasNoRemainingFiles() throws IOException {
+    var index = accepted();
+    var path = new Chunk(DIMENSION, 0, 0).path();
+    var other = new Chunk("minecraft:the_nether", 0, 0).path();
+    var head = fixture.get(6);
+    var manifest = fixture.get(7);
+    var first = "[\"" + FIRST + "\",\"" + Fingerprint.of(fixture.get(2).getBytes(UTF_8)).text() + "\"]";
+    var digest = Fingerprint.of(head.getBytes(UTF_8)).text();
+    var second = "[\"" + IndexAcceptance.id(1) + "\",\"" + digest + "\"]";
+    var previous = "\"previous\":{\"" + path + "\":" + first + "}";
+    for (var changed : List.of(
+        head.replace(previous + ",", ""),
+        head.replace(previous, "\"previous\":{}"),
+        head.replace(previous, previous.replace(first, "null")),
+        head.replace(previous, previous.replace(first, second)),
+        head.replace(previous, previous.replace(first, first.replaceFirst("sha256:[0-9a-f]{64}", PRINT))),
+        head.replace(previous, previous.replace(path, other)))) {
+      Files.writeString(index.resolve("heads/a-000000000001.json"), changed);
+      replaceManifest(index, manifest.replace(digest, Fingerprint.of(changed.getBytes(UTF_8)).text()));
+      refused();
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+    }
+    Files.writeString(index.resolve("heads/a-000000000001.json"), head);
+    var last = "\"last\":{\"" + path + "\":" + second + "}";
+    for (var changed : List.of(
+        manifest.replace(last + ",", ""),
+        manifest.replace(last, "\"last\":{}"),
+        manifest.replace(last, last.replace(second, first)),
+        manifest.replace(last, last.replace(path, other)),
+        manifest.replace(last, last.replace("{", "{\"" + other + "\":" + first + ",")))) {
+      replaceManifest(index, changed);
+      refused();
+      assertThrows(ClaimDesign.Refusal.class, () -> planning(new ArrayList<>()));
+    }
+  }
+
+  @Test
   void checksEarlierBodiesEvenWhenTheLastAcceptanceAndHeadDigestsMatch() throws IOException {
     var index = accepted();
     var receipt = entries.resolve(FIRST).resolve("receipt.json");
@@ -807,14 +870,14 @@ class HistoryHeadsTest {
     assertEquals("heads/r-000000000001.json", receipt.path());
     assertArrayEquals(fixture.get(2).getBytes(UTF_8), receipt.bytes());
     var digest =
-        new Fingerprint("sha256:2aae69816cb60931ca35cea33e3d7eff4e405f50bd4f706568a0198ad58ca0e1");
+        new Fingerprint("sha256:b90e37c1d78ebc9d52979ac0d3b8ec2e72308990644aceddac9a793449feb222");
     assertEquals(digest, receipt.fingerprint());
     receipt.verify(fixture.get(2).getBytes(UTF_8), digest);
-    var acceptance = heads.acceptance(1, acceptance());
+    var acceptance = heads.acceptance(1, acceptance()).linked(Map.of(receipt.chunks().getFirst(), receipt.pair()));
     assertEquals("heads/a-000000000001.json", acceptance.path());
     assertArrayEquals(fixture.get(6).getBytes(UTF_8), acceptance.bytes());
     assertEquals(
-        "sha256:4d24083c76f8e253e6f4c5b7acc901ded9f1fce6ab967a3f6dddae5b8e9edffd",
+        "sha256:a6a9bc5844e2e243f254512d167a270858f06d66547a1e19ffb977aa8eb53c53",
         acceptance.fingerprint().text());
   }
 
@@ -892,6 +955,15 @@ class HistoryHeadsTest {
     assertEquals(
         List.of("minecraft/overworld/r.-1.-2/c.-1.-33.own", "minecraft/overworld/r.0.0/c.0.0.own"),
         head.dependencies());
+    var paths = new LinkedHashSet<>(head.chunks());
+    paths.addAll(head.dependencies());
+    assertEquals(paths, head.previous().keySet());
+    assertTrue(head.previous().values().stream().allMatch(Optional::isEmpty));
+    var other = new Chunk("minecraft:the_nether", 0, 0).path();
+    var earlier = new IndexManifest.Head(IndexAcceptance.id(1), new Fingerprint(PRINT));
+    var next = head.linked(Map.of(other, earlier, head.dependencies().getFirst(), earlier));
+    assertEquals(Optional.of(earlier), next.previous().get(head.dependencies().getFirst()));
+    assertEquals(Optional.empty(), next.previous().get(head.dependencies().getLast()));
     var ordinary = acceptance();
     var retired =
         heads.acceptance(
@@ -933,6 +1005,7 @@ class HistoryHeadsTest {
                 true,
                 List.of(head.chunks().getFirst(), extra),
                 List.of(),
+                head.previous(),
                 head.body(),
                 head.claims(),
                 head.request()),
@@ -944,6 +1017,7 @@ class HistoryHeadsTest {
                 true,
                 head.chunks(),
                 List.of(extra),
+                head.previous(),
                 head.body(),
                 head.claims(),
                 head.request()))) {
@@ -1119,11 +1193,16 @@ class HistoryHeadsTest {
     var history = HistoryInventory.derive(world, index, receipts, Map.of());
     assertEquals(
         List.of(FIRST, IndexAcceptance.id(1), IndexAcceptance.id(2), SECOND),
-        history.stream().map(HistoryHead::id).toList());
-    assertEquals(unknown, history.getLast());
+        history.heads().stream().map(HistoryHead::id).toList());
+    var inverse = history.heads().getLast();
+    assertTrue(inverse.matchesProjection(unknown));
+    var possible = new Chunk(DIMENSION, 4, 0).path();
+    assertEquals(Optional.of(history.pairs().getFirst()), inverse.previous().get(possible));
+    assertEquals(Optional.of(history.pairs().get(1)), inverse.previous().get(inverse.chunks().getFirst()));
+    assertEquals(inverse.pair(), history.last().get(possible));
     checkUnresolvedPrefix(index, receipts, history, selected);
     var selection = Map.of(SECOND, Set.of(new Chunk(DIMENSION, 4, 0)));
-    assertEquals(selected, HistoryInventory.derive(world, index, receipts, selection).getLast());
+    assertTrue(HistoryInventory.derive(world, index, receipts, selection).heads().getLast().matchesProjection(selected));
     var reversed =
         new IndexView(
             true,
@@ -1148,20 +1227,24 @@ class HistoryHeadsTest {
   private void checkUnresolvedPrefix(
       IndexView index,
       List<StoredReceipt> receipts,
-      List<HistoryHead> history,
+      HistoryInventory.Projection history,
       HistoryHead selected)
       throws IOException {
     var directory = world.store().resolve("ownership");
     Files.createDirectories(directory.resolve("heads"));
-    for (var head : history) Files.write(directory.resolve(head.path()), head.bytes());
-    var pairs = new ArrayList<>(history.stream().map(HistoryHead::pair).toList());
+    for (var head : history.heads()) Files.write(directory.resolve(head.path()), head.bytes());
+    var pairs = new ArrayList<>(history.pairs());
     var checked =
-        new IndexView(true, index.manifest().withHeads(pairs), index.chunks(), index.acceptances());
+        new IndexView(true, index.manifest().withHeads(pairs, history.last()), index.chunks(), index.acceptances());
     HistoryInventory.verifyChecked(world, checked, receipts, null);
+    var before = new TreeMap<>(history.last());
+    history.heads().getLast().previous().forEach((path, pair) -> before.put(path, pair.orElseThrow()));
+    selected = selected.linked(before);
     pairs.set(pairs.size() - 1, selected.pair());
+    selected.advance(before, selected.pair());
     Files.write(directory.resolve(selected.path()), selected.bytes());
     var forged =
-        new IndexView(true, index.manifest().withHeads(pairs), index.chunks(), index.acceptances());
+        new IndexView(true, index.manifest().withHeads(pairs, before), index.chunks(), index.acceptances());
     assertThrows(
         ClaimDesign.Refusal.class,
         () -> HistoryInventory.verifyChecked(world, forged, receipts, null));

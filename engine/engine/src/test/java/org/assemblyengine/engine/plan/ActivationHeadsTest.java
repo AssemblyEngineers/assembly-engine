@@ -133,6 +133,10 @@ class ActivationHeadsTest {
         Fingerprint.of(Files.readAllBytes(root.resolve(SECOND))), heads.getLast().fingerprint());
     assertEquals(JsonBoolean.TRUE, object(root.resolve(FIRST)).members().get("complete"));
     assertEquals(JsonBoolean.TRUE, object(root.resolve(SECOND)).members().get("complete"));
+    var path = "minecraft/overworld/r.0.0/c.0.0.own";
+    assertEquals(Map.of(path, heads.getLast()), index.manifest().last().orElseThrow());
+    var previous = (JsonObject) object(root.resolve(SECOND)).members().get("previous");
+    assertEquals(heads.getFirst().json(), previous.members().get(path));
     assertEquals(
         object(root.resolve(FIRST)).members().get("chunks"),
         object(root.resolve(SECOND)).members().get("chunks"));
@@ -317,7 +321,7 @@ class ActivationHeadsTest {
 
   /// The manifest is already installed. Its full ordered inventory still has to match the bodies.
   @ParameterizedTest
-  @ValueSource(strings = {"reordered", "missing", "duplicate", "earlier"})
+  @ValueSource(strings = {"reordered", "missing", "duplicate", "earlier", "last"})
   void refusesAChangedManifestAfterInstallation(String change) throws IOException {
     var decision = interrupt();
     var manifest = root.resolve(ActivationDecision.MANIFEST);
@@ -334,6 +338,7 @@ class ActivationHeadsTest {
       case "duplicate" ->
           members.put("heads", new JsonArray(List.of(pairs.getFirst(), pairs.getFirst())));
       case "earlier" -> members.put("next_role", new JsonInteger(2));
+      case "last" -> members.put("last", new JsonObject(Map.of()));
       default -> throw new IllegalArgumentException(change);
     }
     Files.write(manifest, CanonicalJson.write(new JsonObject(members)));

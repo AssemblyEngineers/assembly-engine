@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -33,6 +34,7 @@ record HistoryHead(
     boolean complete,
     List<String> chunks,
     List<String> dependencies,
+    Map<String, Optional<IndexManifest.Head>> previous,
     Fingerprint body,
     Optional<Fingerprint> claims,
     Optional<Fingerprint> request) {
@@ -52,6 +54,30 @@ record HistoryHead(
   HistoryHead {
     chunks = List.copyOf(chunks);
     dependencies = List.copyOf(dependencies);
+    previous = Map.copyOf(previous);
+  }
+
+  /// The projection supplies the keys. Only the checked prefix can supply their values.
+  HistoryHead linked(Map<String, IndexManifest.Head> last) {
+    var links = new LinkedHashMap<String, Optional<IndexManifest.Head>>();
+    for (var path : previous.keySet()) links.put(path, Optional.ofNullable(last.get(path)));
+    return withPrevious(links);
+  }
+
+  /// Selection checks the whole chain first, then the projections of the selected bodies.
+  boolean matchesProjection(HistoryHead projection) {
+    return previous.keySet().equals(projection.previous.keySet())
+        && equals(projection.withPrevious(previous));
+  }
+
+  private HistoryHead withPrevious(Map<String, Optional<IndexManifest.Head>> links) {
+    return new HistoryHead(
+        world, id, kind, dimension, complete, chunks, dependencies, links, body, claims, request);
+  }
+
+  /// Advance only after capturing every predecessor and fingerprinting the complete head.
+  void advance(Map<String, IndexManifest.Head> last, IndexManifest.Head pair) {
+    for (var path : previous.keySet()) last.put(path, pair);
   }
 
   String path() {
@@ -79,6 +105,9 @@ record HistoryHead(
     fields.put("complete", complete ? JsonBoolean.TRUE : JsonBoolean.FALSE);
     fields.put("chunks", array(chunks, RecipeJson::string));
     fields.put("dependencies", array(dependencies, RecipeJson::string));
+    var links = new LinkedHashMap<String, JsonValue>();
+    previous.forEach((path, head) -> links.put(path, head.map(IndexManifest.Head::json).orElse(JsonNull.NULL)));
+    fields.put("previous", new JsonObject(links));
     fields.put("body", string(body.text()));
     fields.put(
         "claims", claims.<JsonValue>map(value -> string(value.text())).orElse(JsonNull.NULL));
@@ -113,6 +142,7 @@ record HistoryHead(
                       "complete",
                       "chunks",
                       "dependencies",
+                      "previous",
                       "body",
                       "claims",
                       "request"),
@@ -133,6 +163,7 @@ record HistoryHead(
               root.member("complete").bool(),
               paths(root.member("chunks"), dimension),
               paths(root.member("dependencies"), dimension),
+              IndexManifest.Head.previous(root.member("previous")),
               new Fingerprint(root.member("body").string()),
               optional(root.member("claims")),
               optional(root.member("request")));

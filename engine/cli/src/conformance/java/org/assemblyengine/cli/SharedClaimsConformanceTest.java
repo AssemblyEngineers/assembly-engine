@@ -81,7 +81,7 @@ class SharedClaimsConformanceTest {
 
   @Test
   void validatesHeadShapeIndependentlyOfClaimAvailability() throws IOException {
-    var schema = SolveConformanceTest.schema("index-head.schema.json", List.of());
+    var schema = SolveConformanceTest.schema("index-head.schema.json", List.of("index-manifest.schema.json"));
     var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
     var rows = Files.readAllLines(path);
     var json = new ObjectMapper();
@@ -103,6 +103,31 @@ class SharedClaimsConformanceTest {
             apply.replace("sha256:", "SHA256:"),
             apply.replace("\"world\":", "\"extra\":1,\"world\":"))) {
       assertFalse(schema.validate(json.readTree(invalid)).isEmpty(), invalid);
+    }
+  }
+
+  @Test
+  void requiresBothLinkTablesOnlyForSharedHistory() throws IOException {
+    var manifest = SolveConformanceTest.schema("index-manifest.schema.json");
+    var head = SolveConformanceTest.schema("index-head.schema.json", List.of("index-manifest.schema.json"));
+    var path = Path.of(System.getProperty("assembly.fixtureRoot"), "shared-claims", "heads.jsonl");
+    var rows = Files.readAllLines(path);
+    var json = new ObjectMapper();
+    for (var number : List.of(2, 6)) {
+      var record = (ObjectNode) json.readTree(rows.get(number));
+      assertTrue(head.validate(record).isEmpty());
+      record.remove("previous");
+      assertFalse(head.validate(record).isEmpty());
+    }
+    for (var number : List.of(3, 7)) {
+      var record = (ObjectNode) json.readTree(rows.get(number));
+      assertTrue(manifest.validate(record).isEmpty());
+      var links = record.remove("last");
+      assertFalse(manifest.validate(record).isEmpty());
+      record.remove(List.of("features", "claims", "heads"));
+      assertTrue(manifest.validate(record).isEmpty());
+      record.set("last", links);
+      assertFalse(manifest.validate(record).isEmpty());
     }
   }
 

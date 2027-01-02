@@ -292,7 +292,7 @@ class ClaimHistoryTest {
   private Map<Position, State> selected() throws IOException {
     try (var _ = IndexFiles.planningLock(world)) {
       var inventory = inventory();
-      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts());
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
       return selected(inventory, heads, Set.of(CHUNK));
     }
   }
@@ -308,7 +308,7 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world);
         var _ = StoreLocks.sharedPlan(world)) {
       var inventory = inventory();
-      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts());
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
       var reads = new ArrayList<Path>();
       var request = entries.resolve(THIRD).resolve("request.json");
       var claims = entries.resolve(THIRD).resolve("claims.json");
@@ -428,7 +428,7 @@ class ClaimHistoryTest {
     try (var _ = IndexFiles.planningLock(world)) {
       var inventory = inventory();
       var heads =
-          new ArrayList<>(HistoryInventory.project(world, inventory.index(), inventory.receipts()));
+          new ArrayList<>(HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads());
       var head = heads.getFirst();
       heads.set(
           0,
@@ -440,6 +440,7 @@ class ClaimHistoryTest {
               head.complete(),
               head.chunks(),
               List.of(),
+              head.previous(),
               head.body(),
               head.claims(),
               head.request()));
@@ -455,7 +456,7 @@ class ClaimHistoryTest {
     receipt(THIRD, "amber", "failed", new HistoryRow(P, Optional.of(hidden), Optional.of(visible)));
     try (var _ = IndexFiles.planningLock(world)) {
       var inventory = inventory();
-      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts());
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
       var seeds = ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts());
       assertEquals(Set.of(CHUNK), seeds);
       assertEquals(Map.of(P, hidden), selected(inventory, heads, seeds));
@@ -1704,7 +1705,7 @@ class ClaimHistoryTest {
     assertTrue(full.getMessage().contains(reason), full.getMessage());
     try (var _ = IndexFiles.planningLock(world)) {
       var inventory = inventory();
-      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts());
+      var heads = HistoryInventory.project(world, inventory.index(), inventory.receipts()).heads();
       var seeds = ClaimHistory.failedChunks(world, inventory.index(), inventory.receipts());
       var failure =
           assertThrows(ClaimDesign.Refusal.class, () -> selected(inventory, heads, seeds));

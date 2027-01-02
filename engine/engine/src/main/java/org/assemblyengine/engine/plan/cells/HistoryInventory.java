@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.conversion.evidence.HistoryReads;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
@@ -63,6 +64,7 @@ public final class HistoryInventory {
     var codec = new HistoryHeads(world, ClaimHistory.roles(index));
     var heads = new LinkedHashMap<String, HistoryHead>();
     var pairs = listed(index);
+    var last = new LinkedHashMap<String, IndexManifest.Head>();
     int accepted = 0;
     boolean sharedAcceptance = false;
     for (var receipt : receipts) {
@@ -80,6 +82,7 @@ public final class HistoryInventory {
               : HistoryHead.Kind.ROLLBACK;
       var head = readHead(world, pairs, heads.size(), receipt.id(), kind);
       codec.check(head, receipt, heads);
+      checkLinks(head, pairs.get(heads.size()), last);
       heads.put(receipt.id(), head);
       while (accepted < index.acceptances().size()) {
         var acceptance = index.acceptances().get(accepted);
@@ -91,16 +94,35 @@ public final class HistoryInventory {
         sharedAcceptance |= acceptance.claims().isPresent();
         var expected = codec.acceptance(++accepted, acceptance);
         var actual = readHead(world, pairs, heads.size(), expected.id(), expected.kind());
-        if (!expected.equals(actual))
+        if (!actual.matchesProjection(expected))
           throw ClaimHistory.refusal(actual.path(), "history head differs from acceptance");
+        checkLinks(actual, pairs.get(heads.size()), last);
         heads.put(actual.id(), actual);
       }
     }
     if (heads.size() != pairs.size() || accepted != index.acceptances().size())
       throw ClaimHistory.refusal(directory + "/manifest.json", "unmatched history transition");
     checkSpans(index, heads, receipts);
+    checkLast(directory, index, last);
     return new Planning(
         index, receipts, List.copyOf(heads.values()), prefix, claims.checkedStates());
+  }
+
+  /// The ordered, fingerprinted inventory supplies the only possible predecessor on each path.
+  private static void checkLinks(
+      HistoryHead head, IndexManifest.Head pair, Map<String, IndexManifest.Head> last)
+      throws Refusal {
+    for (var link : head.previous().entrySet()) {
+      if (!link.getValue().equals(Optional.ofNullable(last.get(link.getKey()))))
+        throw ClaimHistory.refusal(head.path(), "wrong previous history head");
+    }
+    head.advance(last, pair);
+  }
+
+  private static void checkLast(String directory, IndexView index, Map<String, IndexManifest.Head> last)
+      throws Refusal {
+    if (!last.equals(index.manifest().last().orElseGet(Map::of)))
+      throw ClaimHistory.refusal(directory + "/manifest.json", "wrong last history heads");
   }
 
   /// Match the next pair before reading the file named by the checked record.
@@ -164,7 +186,7 @@ public final class HistoryInventory {
     var index = inventory.index();
     var history = derive(world, index, inventory.receipts(), checkedInverseSpans);
     verify(world, index, history, null);
-    return history;
+    return history.heads();
   }
 
   /// Compare the checked bodies with the inventory under the same lock as claim replay. Only a
@@ -179,24 +201,31 @@ public final class HistoryInventory {
   static IndexManifest append(
       IndexView index, IndexManifest manifest, HistoryHead head, Map<String, byte[]> files) {
     var pairs = new ArrayList<>(listed(index));
-    pairs.add(head.pair());
-    files.put(head.path(), head.bytes());
-    return manifest.withHeads(pairs);
+    var last = new LinkedHashMap<String, IndexManifest.Head>();
+    index.manifest().last().ifPresent(last::putAll);
+    var linked = head.linked(last);
+    var bytes = linked.bytes();
+    var pair = new IndexManifest.Head(linked.id(), Fingerprint.of(bytes));
+    linked.advance(last, pair);
+    pairs.add(pair);
+    files.put(linked.path(), bytes);
+    return manifest.withHeads(pairs, last);
   }
 
   /// Check the ordered pairs before matching each file against its canonical projection.
   private static void verify(
-      OpenedWorld world, IndexView index, List<HistoryHead> history, byte @Nullable [] appended)
+      OpenedWorld world, IndexView index, Projection history, byte @Nullable [] appended)
       throws IOException {
     String directory = IndexReader.directory(world);
     var listed = listed(index);
-    if (!listed.equals(history.stream().map(HistoryHead::pair).toList())) {
+    if (!listed.equals(history.pairs())) {
       throw ClaimHistory.refusal(directory + "/manifest.json", "history heads differ from replay");
     }
-    for (int i = 0; i < history.size(); i++) {
-      var head = history.get(i);
+    checkLast(directory, index, history.last());
+    for (int i = 0; i < history.heads().size(); i++) {
+      var head = history.heads().get(i);
       var file = world.root().resolve(directory).resolve(head.path());
-      var bytes = i == history.size() - 1 && appended != null ? appended : HistoryReads.read(file);
+      var bytes = i == history.heads().size() - 1 && appended != null ? appended : HistoryReads.read(file);
       head.verify(bytes, listed.get(i).fingerprint());
     }
   }
@@ -217,7 +246,7 @@ public final class HistoryInventory {
 
   /// Both activation and replay use the same order. The checked index supplies acceptance numbers,
   /// but only the corresponding receipt pointer determines their place in the history.
-  static List<HistoryHead> derive(
+  static Projection derive(
       OpenedWorld world,
       IndexView index,
       List<StoredReceipt> receipts,
@@ -236,20 +265,20 @@ public final class HistoryInventory {
   /// Activation and settlement have the same surviving evidence. An ordinary unmerge erases starts
   /// and reopens retirements, so its target and skipped units alone do not establish the affected
   /// spans. No head can supply that missing selection.
-  static List<HistoryHead> project(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
+  static Projection project(OpenedWorld world, IndexView index, List<StoredReceipt> receipts)
       throws IOException {
     return project(world, index, receipts, Map.of());
   }
 
   /// Project the validated sequence without rereading companions that are still staged.
-  private static List<HistoryHead> project(
+  private static Projection project(
       OpenedWorld world,
       IndexView index,
       List<StoredReceipt> receipts,
       Map<String, Set<Chunk>> checkedInverseSpans)
       throws IOException {
     var codec = new HistoryHeads(world, ClaimHistory.roles(index));
-    var history = new ArrayList<HistoryHead>();
+    var history = new Projection(new ArrayList<>(), new ArrayList<>(), new LinkedHashMap<>());
     var earlier = new LinkedHashMap<String, StoredReceipt>();
     var selections = new LinkedHashMap<>(checkedInverseSpans);
     int accepted = 0;
@@ -268,7 +297,19 @@ public final class HistoryInventory {
     if (accepted != index.acceptances().size() || !selections.isEmpty()) {
       throw ClaimHistory.refusal(IndexReader.directory(world), "unmatched history transition");
     }
-    return List.copyOf(history);
+    return history;
+  }
+
+  /// Derive each pair once in history order. No installed head or manifest link seeds replay.
+  record Projection(
+      List<HistoryHead> heads, List<IndexManifest.Head> pairs, Map<String, IndexManifest.Head> last) {
+    private void add(HistoryHead projection) {
+      var head = projection.linked(last);
+      var pair = head.pair();
+      head.advance(last, pair);
+      heads.add(head);
+      pairs.add(pair);
+    }
   }
 
   /// Only a committed inverse can consume a selection. A failed proposal has no head.

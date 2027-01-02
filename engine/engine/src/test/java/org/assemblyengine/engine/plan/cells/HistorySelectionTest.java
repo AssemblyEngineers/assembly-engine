@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.assemblyengine.canonical.json.Fingerprint;
@@ -142,6 +143,7 @@ class HistorySelectionTest {
         true,
         List.of(chunk.path()),
         List.of(dependencies).stream().map(Chunk::path).toList(),
+        Map.of(),
         BODY,
         Optional.of(BODY),
         Optional.empty());
@@ -161,6 +163,7 @@ class HistorySelectionTest {
         complete,
         chunks,
         dependencies,
+        Map.of(),
         BODY,
         Optional.empty(),
         Optional.empty());
