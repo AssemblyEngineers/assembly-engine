@@ -22,6 +22,7 @@ import org.assemblyengine.engine.language.syntax.Syntax.NumberValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Parameter;
 import org.assemblyengine.engine.language.syntax.Syntax.Parameters;
 import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.StringValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
 import org.assemblyengine.engine.language.syntax.Syntax.WordValue;
@@ -183,6 +184,8 @@ final class TemplateInputs {
           value(owner.source(), placeholder, "Use"));
     } else if (value instanceof ListValue list) {
       list.items().forEach(this::used);
+    } else if (value instanceof RecordValue record) {
+      for (var member : Shapes.members(record)) used(member.value());
     }
   }
 
@@ -194,6 +197,7 @@ final class TemplateInputs {
       var previous = given.putIfAbsent(name, parameter.name());
       var mark = sources.mark(owner.source(), parameter.name(), "Argument");
       var input = target.inputs.get(name);
+      if (previous != null || input == null) used(parameter.value().orElseThrow());
       if (previous != null) {
         sources.finding(Code.TEMPLATE_ARGUMENT, Cause.DUPLICATE, "This call gives `" + name + "` twice.",
             mark, sources.mark(owner.source(), previous, "First argument"));

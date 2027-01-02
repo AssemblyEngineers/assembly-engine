@@ -53,9 +53,10 @@ final class TemplateChecks {
   private final Map<Written, TemplateInputs> inputs = new IdentityHashMap<>();
   private final Map<Written, Map<String, Assignment>> supplied = new IdentityHashMap<>();
   private final Map<String, Shape> nested = new LinkedHashMap<>();
-  private final Set<Local> localNames = new LinkedHashSet<>();
+  private final Map<Local, Origin> localNames = new LinkedHashMap<>();
   private final Map<WordValue, Local> references = new LinkedHashMap<>();
-  private final Set<String> paths = new LinkedHashSet<>();
+  private final Map<Written, Set<String>> inheritedPaths = new IdentityHashMap<>();
+  private Set<String> paths = new LinkedHashSet<>();
 
   TemplateChecks(TemplateGraph graph, Binder binder) {
     this.graph = graph;
@@ -87,10 +88,10 @@ final class TemplateChecks {
 
   void check() {
     for (var root : graph.ordered) {
-      if (!graph.usesTemplates(root)) continue;
+      if (!graph.usesTemplates(root) || graph.namedRows.contains(root)) continue;
       int before = sources.findings.size();
-      var input = new TemplateInputs(graph, binder, root, this::local);
-      paths.clear();
+      var input = new TemplateInputs(graph, binder, root, (field, word) -> local(root, field, word));
+      paths = new LinkedHashSet<>();
       localNames.clear();
       references.clear();
       inputs.put(root, input);
@@ -106,10 +107,11 @@ final class TemplateChecks {
             List.of(sources.mark(root.source(), root.block().type(), "Kind")));
       }
       var fields = word.isPresent() ? shape.row(word.orElseThrow()) : shape.fields();
-      supplied.put(root, body(root, root.block(), shape, fields, word.orElse(null), ""));
+      supplied.put(root, body(root, root.block(), shape, fields, word.orElse(null), null, ""));
+      if (root.definition() && !paths.isEmpty()) inheritedPaths.put(root, paths);
       input.finish();
       for (var reference : references.entrySet()) {
-        if (!localNames.contains(reference.getValue())) {
+        if (!localNames.containsKey(reference.getValue())) {
           var token = reference.getKey();
           sources.named(Code.LOCAL_NAME, Cause.UNDEFINED_NAME, token.text(),
               List.of(new Origin("Local name", sources.range(root.source(), token.offset()))));
@@ -120,18 +122,20 @@ final class TemplateChecks {
   }
 
   private Map<String, Assignment> body(Written root, Block block, Shape shape,
-      List<Field> fields, @Nullable NestedBlock parent, String prefix) {
+      List<Field> fields, @Nullable NestedBlock parent, @Nullable String inferredParent, String prefix) {
     var assignments = new LinkedHashMap<String, Assignment>();
     var call = graph.calls.get(block);
     if (call != null && !graph.invalid.contains(call.target())) {
       inputs.get(root).call(block, inputs.get(call.target()));
       assignments.putAll(supplied.get(call.target()));
+      for (String path : inheritedPaths.getOrDefault(call.target(), Set.of())) paths.add(prefix + path);
     } else if (block.call().isPresent()) {
       inputs.get(root).unresolved(block);
     }
     for (var entry : block.body().entries()) {
       if (entry instanceof Member member) {
-        if (parent != null && inferred(parent, member.name().text(), !prefix.isEmpty())) {
+        if (parent != null && (parent.nameField().text().equals(member.name().text())
+            || member.name().text().equals(inferredParent))) {
           sources.named(Code.MEMBER, Cause.DUPLICATE, member.name().text(),
               List.of(sources.mark(root.source(), member.name(), "Inferred field")));
           continue;
@@ -152,15 +156,11 @@ final class TemplateChecks {
               List.of(sources.mark(root.source(), child.name(), "Nested name")));
           continue;
         }
-        body(root, child, shape, shape.row(word), word, path + "_");
+        var parentField = parent == null ? null : word.parents().get(parent.word());
+        body(root, child, shape, shape.row(word), word, parentField == null ? null : parentField.text(), path + "_");
       }
     }
     return assignments;
-  }
-
-  private static boolean inferred(NestedBlock word, String name, boolean nested) {
-    return word.nameField().text().equals(name)
-        || nested && word.parents().values().stream().anyMatch(field -> field.text().equals(name));
   }
 
   private void assign(Written root, Block block, Map<String, Assignment> assigned,
@@ -211,7 +211,7 @@ final class TemplateChecks {
 
   private void literal(Written root, Field field, Member member) {
     if (root.definition() && field.names().isPresent() && member.value() instanceof WordValue word) {
-      local(field, word);
+      local(root, field, word);
     }
     if (field.kind() == Kind.ELEMENT && root.definition() && member.value() instanceof WordValue word) {
       inputs.get(root).element(word);
@@ -220,10 +220,16 @@ final class TemplateChecks {
     }
   }
 
-  private void local(Field field, WordValue word) {
+  private void local(Written root, Field field, WordValue word) {
     var names = field.names().orElseThrow();
     var local = new Local(names.scope().text(), word.text());
-    if (names.use() == LocalNames.Use.DEFINES) localNames.add(local);
+    if (names.use() == LocalNames.Use.DEFINES) {
+      var mark = new Origin("Local name", sources.range(root.source(), word.offset()));
+      var previous = localNames.putIfAbsent(local, mark);
+      if (previous != null) {
+        sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, word.text(), List.of(mark, previous));
+      }
+    }
     if (names.use() == LocalNames.Use.REFERS) references.put(word, local);
   }
 

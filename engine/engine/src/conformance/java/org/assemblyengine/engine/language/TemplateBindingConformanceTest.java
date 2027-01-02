@@ -107,6 +107,45 @@ class TemplateBindingConformanceTest {
   }
 
   @Test
+  void onlyNestedChildrenInferAParent() {
+    check("template pulse note { count = 1 } "
+        + "chime dawn { pulse high = note pulse low { parent = dawn_high count = 2 } }", List.of());
+    check("template chime band { pulse high { count = 1 pulse low { parent = high count = 2 } } }",
+        List.of("AE2003 duplicate | 1 parent"));
+  }
+
+  @Test
+  void inheritedPathsAndLiteralNamesAreCheckedOnceAtTheDefinition() {
+    for (String calls : List.of("", "\nchime dawn = band2 chime dusk = band2")) {
+      check("template chime band { pulse high { count = 1 } }\n"
+              + "template chime band2 = band { pulse high { count = 2 } }" + calls,
+          List.of("AE2520 duplicate_name | 2 high"));
+      check("template chime band2 { beats = [{ key = high count = 1 }, { key = high count = 2 }] }"
+              + calls,
+          List.of("AE2520 duplicate_name | 1 2 high | 1 1 high"));
+    }
+  }
+
+  @Test
+  void namedRowsInInputsAreRejectedAtEach() {
+    check("template template ink(n = { each first {} }) { each = $n }",
+        List.of("AE2709 not_accepted | 1 1 each"));
+    check("template template ink(n) { each = $n }\ntemplate pale = ink(n = { each first {} })",
+        List.of("AE2709 not_accepted | 2 each"));
+  }
+
+  @Test
+  void rejectedArgumentsStillUseTheirWrittenInputs() {
+    String ink = "template template ink(n) { each = $n }\n";
+    check(ink + "template template wash(n) = ink(n = 1, n = $n)",
+        List.of("AE2704 duplicate | 2 3 n | 2 2 n"));
+    check(ink + "template template wash(n) = ink(n = 1, other = $n)",
+        List.of("AE2704 unknown_input | 2 other"));
+    check(ink + "template template wash(n) = ink(n = 1, other = { count = $n })",
+        List.of("AE2704 unknown_input | 2 other"));
+  }
+
+  @Test
   void failedCallsReserveNamesAndConsumeWrittenInputs() {
     check("template template ink(n) = missing(n = $n)",
         List.of("AE2703 unknown_template | 1 missing"));
