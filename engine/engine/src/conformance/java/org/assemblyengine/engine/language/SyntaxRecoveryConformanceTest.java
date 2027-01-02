@@ -12,11 +12,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery.Range;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -292,6 +294,90 @@ class SyntaxRecoveryConformanceTest {
       assertEquals(
           List.of("End of file"),
           explanation.related().stream().map(mark -> mark.message()).toList());
+    }
+  }
+
+  @Test
+  void aPossibleExternalReferencePreventsChoosingTheOtherReading() throws IOException {
+    var source = braceSource("unverified");
+    var ambiguous = frameAdvice(source);
+    assertTrue(ambiguous.steps().getFirst().text().contains("`frame f` is still open"));
+    assertEquals(
+        List.of("End of file"), ambiguous.related().stream().map(mark -> mark.message()).toList());
+
+    // With no reference, only the closing brace before count can supply the required integer.
+    var unique = frameAdvice(source.replace("target = bob ", ""));
+    int offset = range(source, "r {").end();
+    assertEquals(new Range(A, offset, offset), unique.related().getFirst().range());
+    assertTrue(unique.fixes().isEmpty());
+  }
+
+  /// The same word can be an optional element reference or a choice in a declared child.
+  private static Explanation frameAdvice(String source) throws IOException {
+    var row =
+        new NestedBlock(
+            new Name("frame"), new Name("rows"), new Name("row"), new Name("key"), true, Map.of());
+    var fields =
+        List.of(
+            new EditorResult.Field("key", "NAME", List.of()),
+            new EditorResult.Field("target", "CHOICE", true, List.of("bob")));
+    var kind =
+        new EditorResult.Kind(
+            COMPONENT,
+            "frame",
+            Map.of("rows", "RECORDS", "count", "INTEGER", "target", "ELEMENT"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of("target"),
+            Map.of(),
+            Map.of("rows", fields),
+            Optional.of(Set.of()),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of(),
+            Optional.empty(),
+            Optional.empty(),
+            List.of(row));
+    var files = Map.of(A, source.getBytes(UTF_8));
+    var captured =
+        FindingContext.sources(
+            Map.of(
+                A,
+                files.get(A),
+                "world.ae",
+                TemplateFixtures.read("world").getBytes(UTF_8),
+                "main/assembly.ae",
+                TemplateFixtures.read("assembly").getBytes(UTF_8)));
+    var result =
+        new EditorResult(
+            List.of(),
+            captured.sources(),
+            List.of(),
+            Optional.empty(),
+            Optional.of(new EditorResult.Metadata(List.of(kind), Map.of(), List.of())),
+            Optional.empty(),
+            captured.status());
+    var findings = refused(files);
+    assertEquals(List.of("AE1001 unexpected_end main/a.ae 1:9"), points(findings));
+    return new FindingContext(result).explain(findings.getFirst());
+  }
+
+  @Test
+  void scopedPropertiesAndDowngradeReasonsRequireMoreThanMemberTypes() throws IOException {
+    var property =
+        braceSource("outer").replace("  block", "  properties = { mode = bay.part }\n  block");
+    var downgrade = "downgrade lost { code = \"AE5009\" reason = \"\"";
+    for (String source : List.of(property, downgrade)) {
+      var files = Map.of(A, source.getBytes(UTF_8));
+      var findings = refused(files);
+      assertEquals(1, findings.size());
+      var explanation =
+          new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
+      assertTrue(explanation.steps().getFirst().text().contains("is still open"), source);
+      assertEquals("End of file", explanation.related().getFirst().message());
+      assertTrue(explanation.fixes().isEmpty());
     }
   }
 

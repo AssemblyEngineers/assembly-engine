@@ -1,0 +1,1 @@
+frame f { row r { target = bob count = 2 }
