@@ -40,13 +40,18 @@ class WorldFoldersTest {
   void prepare() throws IOException {
     world = temp.toRealPath().resolve("world");
     outside = temp.toRealPath().resolve("outside");
-    for (Path folder : List.of(world.resolve(JOB), outside, outside.resolve(JOB))) {
+    // Whichever folder is swapped, a command that followed the link would find files to replace.
+    for (Path folder :
+        List.of(
+            world.resolve(JOB),
+            outside,
+            outside.resolve("job"),
+            outside.resolve("jobs/job"),
+            outside.resolve(JOB))) {
       Files.createDirectories(folder);
       Files.writeString(folder.resolve(OLD), "old");
       Files.writeString(folder.resolve(NEXT), "next");
     }
-    Files.createDirectories(outside.resolve("jobs/job"));
-    Files.createDirectories(outside.resolve("job"));
   }
 
   @ParameterizedTest
