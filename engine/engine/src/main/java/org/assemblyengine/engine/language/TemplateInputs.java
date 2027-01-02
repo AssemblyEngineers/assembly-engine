@@ -86,9 +86,13 @@ final class TemplateInputs {
   /// One written constraint and its source, including constraints reached through calls.
   record Use(Field field, Type type, Origin origin, Extent extent) {
     String requirement() {
-      return field.choices().isEmpty()
-          ? type.description
-          : "one of " + String.join(", ", field.choices());
+      if (!field.choices().isEmpty()) return "one of " + String.join(", ", field.choices());
+      if (field.kind() == Kind.RESOURCE_ID) {
+        return "a quoted resource ID with a lowercase namespace, a colon and a lowercase path";
+      }
+      if (field.kind() == Kind.DATA_FILE) return "a quoted path to an existing data file";
+      if (field.kind() == Kind.KIT_DATA_FILE) return "a quoted path to an existing kit";
+      return type.description;
     }
   }
 
@@ -124,17 +128,35 @@ final class TemplateInputs {
     }
 
     String requirement() {
-      return choices.isEmpty() ? type.description : "one of " + String.join(", ", choices);
+      if (!choices.isEmpty()) return "one of " + String.join(", ", choices);
+      if (type == Type.STRING) {
+        for (var use : uses) {
+          if (use.field().kind() != Kind.STRING) return use.requirement();
+        }
+      }
+      return type.description;
     }
 
-    /// Point to the use that narrowed the type or introduced the conflicting choices.
-    Origin conflictingUse(Use next) {
-      boolean choicesConflict = type == next.type();
-      for (var earlier : uses) {
-        if (choicesConflict && !earlier.field().choices().isEmpty()) return earlier.origin();
-        if (!choicesConflict && earlier.type() == type) return earlier.origin();
+    /// Link the earlier constraints that rule out the new choices, in written order.
+    Origin[] conflictingUses(Use next) {
+      if (type != next.type()) {
+        for (var earlier : uses) {
+          if (earlier.type() == type) return new Origin[] {earlier.origin()};
+        }
+        throw new IllegalStateException("No use of the inferred type");
       }
-      return uses.getFirst().origin();
+      var remaining = new ArrayList<>(next.field().choices());
+      var conflicts = new ArrayList<Origin>();
+      for (var earlier : uses) {
+        var allowed = earlier.field().choices();
+        if (allowed.isEmpty()) continue;
+        if (next.field().choices().stream().noneMatch(allowed::contains)) {
+          return new Origin[] {earlier.origin()};
+        }
+        if (remaining.retainAll(allowed)) conflicts.add(earlier.origin());
+        if (remaining.isEmpty()) break;
+      }
+      return conflicts.toArray(Origin[]::new);
     }
   }
 
@@ -226,7 +248,7 @@ final class TemplateInputs {
                 + use.requirement()
                 + ".",
             mark,
-            input.conflictingUse(use));
+            input.conflictingUses(use));
       }
     }
   }
@@ -431,8 +453,8 @@ final class TemplateInputs {
   private void bad(
       Input input, Value value, String instance, String template, Supply supply, Use use) {
     String name = input.declaration.name().text();
-    String expected = use.requirement();
-    String literal = use.type() == Type.POSITION ? "three integers in brackets" : expected;
+    String expected = input.requirement();
+    String literal = input.type == Type.POSITION ? "three integers in brackets" : expected;
     if (supply == Supply.DEFAULT) {
       sources.finding(
           Code.TEMPLATE_TYPE,
