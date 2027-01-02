@@ -91,7 +91,9 @@ class DistributionConformanceTest {
       write(work, site, Map.of());
       Map<String, String> placeholders = new TreeMap<>();
       placeholders.put("{closed}", Integer.toString(closed.port()));
-      placeholders.put("{config}", config.toString());
+      // The command prints this path as it was typed, in plain text and in JSON. Windows accepts
+      // forward slashes, and they read the same in both.
+      placeholders.put("{config}", config.toString().replace('\\', '/'));
 
       Map<String, byte[]> configFiles = layered(directory, "config");
       Map<String, byte[]> served = layered(directory, "served");
