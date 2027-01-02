@@ -12,7 +12,7 @@ import org.assemblyengine.engine.core.EngineFault;
 import org.jspecify.annotations.Nullable;
 
 /// What `ae` says when a command that runs once fills its Java heap: how much it had, and the way
-/// out. `contracts/command-line.md` fixes the text.
+/// out. The text is part of the command line's contract.
 ///
 /// All of it is built as soon as the command line has been read, since building it with a full heap
 /// can fail.
