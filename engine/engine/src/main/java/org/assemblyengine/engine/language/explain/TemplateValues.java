@@ -255,8 +255,8 @@ final class TemplateValues {
     return fields;
   }
 
-  /// Row additions use the call's kind. Read each written member once, even when several rows
-  /// share the common body.
+  /// Row additions use the call's kind. Read each written member once, even when several rows share
+  /// the common body.
   private static List<Member> writtenMembers(Block block) {
     if (!block.hasRows()) return block.members();
     var members = new ArrayList<>(block.members());
