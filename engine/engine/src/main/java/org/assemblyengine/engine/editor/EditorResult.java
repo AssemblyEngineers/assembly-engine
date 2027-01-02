@@ -1120,6 +1120,7 @@ public record EditorResult(
       this(kinds, warn, List.of());
     }
 
+    /// Preserve declaration order and reject conflicting or duplicated requirements.
     public NameRule {
       kinds = kinds.map(List::copyOf);
       aspects = List.copyOf(aspects);
