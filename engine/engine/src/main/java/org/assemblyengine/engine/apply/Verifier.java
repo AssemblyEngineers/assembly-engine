@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -147,9 +148,9 @@ public final class Verifier {
         return new Verifier(selected).shared(selected, applied, snapshot);
       }
     } catch (ClaimDesign.Refusal invalid) {
-      return damaged(invalid.path().orElse(directory), invalid.reason());
+      return damaged(invalid, directory);
     } catch (WorldView.Invalid invalid) {
-      return damaged(invalid.path(), invalid.getMessage());
+      return damaged(invalid.path(), Objects.requireNonNull(invalid.getMessage()));
     } catch (EngineIoException failure) {
       throw failure;
     } catch (IOException failure) {
@@ -157,11 +158,17 @@ public final class Verifier {
     }
   }
 
+  /// Check receipt eligibility before using its assembly to select the design directory.
   private Outcome<Usable> lookup(String receiptId) throws EngineIoException {
     return switch (history.receipts().checked()) {
       case Outcome.Refused<List<StoredReceipt>> refused -> refused.refusedAs();
       case Outcome.Done<List<StoredReceipt>> read -> lookup(read.value(), receiptId);
     };
+  }
+
+  /// A refusal without a file diagnosis belongs to the ownership directory.
+  private static BuildCheck damaged(ClaimDesign.Refusal invalid, String directory) {
+    return damaged(invalid.path().orElse(directory), invalid.reason());
   }
 
   private static BuildCheck damaged(String path, String reason) {

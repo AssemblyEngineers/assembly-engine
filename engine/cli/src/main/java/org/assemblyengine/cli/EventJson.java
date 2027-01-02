@@ -683,6 +683,7 @@ final class EventJson {
     return object(members);
   }
 
+  /// Keep the verdict fields common to ordinary and shared checks.
   private static JsonObject checkVerdict(Event.Checked checked) {
     JsonValue receipt = text(checked.receiptId());
     return switch (checked.verdict()) {

@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.assemblyengine.canonical.json.CodePointOrder;
 import org.assemblyengine.engine.command.BuildCheck.ForeignCell;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.ownership.ReceiptPlan;
+import org.assemblyengine.engine.plan.cells.ClaimEvidence.HistoryRow;
 import org.assemblyengine.engine.plan.cells.ClaimEvidence.State;
 import org.assemblyengine.engine.plan.cells.ClaimHistory.Verified;
 import org.assemblyengine.engine.plan.directory.PlanReader;
@@ -25,6 +27,14 @@ import org.assemblyengine.world.Coordinates;
 public record SharedBuildEvidence(
     PlanReading.Accepted plan, ReceiptPlan matched, List<ForeignCell> foreignCells,
     Set<org.assemblyengine.sync.protocol.Position> claimed) {
+
+  public SharedBuildEvidence {
+    foreignCells = List.copyOf(foreignCells);
+    claimed = Set.copyOf(claimed);
+  }
+
+  /// Only the selected receipt's stage can contribute changes to the owner report.
+  private record HistoricalPlan(PlanReading.Accepted plan, List<HistoryRow> changes) {}
 
   /// The caller holds the read locks. Prove every head and every transition before using the
   /// surviving owners in the selected dimension.
@@ -41,23 +51,25 @@ public record SharedBuildEvidence(
     HistoryInventory.verifyChecked(world, index, receipts, null);
     var history = ClaimHistory.verify(world, index, receipts, receipt.planId());
     var store = new ReceiptStore(world);
-    var plan = readPlan(world, store, receipt, history);
+    var historical = readPlan(world, store, receipt, history);
+    var plan = historical.plan();
     var matched = ReceiptPlan.match(store, receipt, plan)
         .orElseThrow(() -> ClaimHistory.refusal(receipt.id(), "Request differs from the plan."));
     var request = matched.request();
     return new SharedBuildEvidence(
-        plan, matched, owners(world, request, history.current()),
+        plan, matched, owners(world, request, historical.changes(), history.current()),
         retained(receipt, request, history.current()));
   }
 
   /// Only the checked prefix before activation can use a plan without a claim companion.
-  private static PlanReading.Accepted readPlan(
+  private static HistoricalPlan readPlan(
       OpenedWorld world, ReceiptStore store, StoredReceipt receipt, Verified history)
       throws IOException {
     var id = receipt.planId();
     if (receipt.claimEntry().orElseThrow().fingerprint().isEmpty()) {
       return switch (store.readPlan(id)) {
-        case Reading.Accepted<PlanReading.Accepted> accepted -> accepted.value();
+        case Reading.Accepted<PlanReading.Accepted> accepted ->
+            new HistoricalPlan(accepted.value(), List.of());
         case Reading.Refused<PlanReading.Accepted> refused ->
             throw ClaimHistory.refusal(id, refused.refusal().reason());
       };
@@ -72,14 +84,18 @@ public record SharedBuildEvidence(
         || !ClaimPreflight.resolve(changes, receipt.id()).equals(commit.claims().rows())) {
       throw ClaimHistory.refusal(receipt.id(), "Evidence differs from the checked stage.");
     }
-    return checked.plan();
+    return new HistoricalPlan(checked.plan(), commit.claims().rows());
   }
 
-  /// A later assembly can own a written cell or a confirmation. Report each position once, in
-  /// coordinate order, even if several of its owners belong to the same assembly.
+  /// A hidden contribution can change without a write or confirmation. Report each affected
+  /// position once, in coordinate order, even if several owners belong to the same assembly.
   private static List<ForeignCell> owners(
-      OpenedWorld world, PlanReading.Request request, Map<Position, State> states) {
+      OpenedWorld world,
+      PlanReading.Request request,
+      List<HistoryRow> changes,
+      Map<Position, State> states) {
     var positions = new TreeSet<Position>();
+    changes.forEach(row -> positions.add(row.at()));
     request.cells().units().forEach(unit ->
         unit.forEach(cell -> positions.add(Coordinates.fromSync(cell.at()))));
     request.cells().confirms().forEach(cell -> positions.add(Coordinates.fromSync(cell.at())));
@@ -87,7 +103,7 @@ public record SharedBuildEvidence(
     for (var at : positions) {
       var state = states.get(at);
       if (state == null) continue;
-      var names = new TreeSet<String>();
+      var names = new TreeSet<String>(CodePointOrder.INSTANCE);
       state.result().owner().ifPresent(owner -> names.add(assembly(owner.element())));
       state.result().coOwners().forEach(name -> names.add(assembly(name)));
       names.remove(world.assembly());
@@ -118,7 +134,7 @@ public record SharedBuildEvidence(
                 && claim.source().filter(receipt.id()::equals).isPresent());
         boolean later = state.claims().stream().anyMatch(claim ->
             claim.setter().owner().equals(current)
-                && claim.source().orElseThrow().compareTo(receipt.id()) > 0);
+                && CodePointOrder.INSTANCE.compare(claim.source().orElseThrow(), receipt.id()) > 0);
         if (survives && later) claimed.add(cell.at());
       }
     }

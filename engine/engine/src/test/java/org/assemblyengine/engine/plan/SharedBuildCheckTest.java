@@ -15,8 +15,10 @@ import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.Verification;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.index.IndexReader;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.directory.PlanPaths;
 import org.assemblyengine.engine.receipt.ReceiptStore;
+import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.store.SnapshotCache;
@@ -81,15 +83,41 @@ class SharedBuildCheckTest {
         "world hall { format = 2 language = 1 } yields amber { to = [blue] }");
     Files.writeString(root.resolve("blue/dabs.ae"),
         "cells blue.b { box = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:stone\" }");
-    var blue = WorldLayout.discoverAssembly(root, "blue");
-    var planner = new Planner(blue, EngineBuild.current(), new ComponentRegistry.Session(),
-        new SnapshotCache());
-    var registry = new DigestPrefix(StoreReader.digest(PlanData.supported().toBytes()));
-    var plan = planner.publishShared(snapshot, registry, FileDurability.SYSTEM);
-    Planner.refreshShared(blue, plan, "sandbox", FileDurability.SYSTEM).orElseThrow();
+    refreshBlue(snapshot);
     var result = check(applied.id(), snapshot);
     assertEquals(List.of(new BuildCheck.ForeignCell(new Position(1, 1, 1), List.of("blue"))),
         result.shared().orElseThrow().foreignCells());
+  }
+
+  /// The losing claim changes only the index, so the visible stone needs no confirmation.
+  @Test
+  void namesTheVisibleOwnerOfAnIndexOnlyLosingContribution() throws IOException {
+    fixture.sent();
+    var snapshot = stone(3);
+    Files.writeString(
+        root.resolve("world.ae"),
+        "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    Files.writeString(
+        root.resolve("blue/dabs.ae"),
+        "cells blue.b { box = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:dirt\" }");
+    var hidden = refreshBlue(snapshot);
+    assertTrue(hidden.indexOnly());
+    var apply = assertInstanceOf(StoredReceipt.Kind.Apply.class, hidden.kind());
+    assertTrue(apply.confirmChunks().isEmpty());
+    var result = check(hidden.id(), snapshot);
+    assertEquals(new Verification.Landed(hidden.planId(), List.of()), result.verdict());
+    assertEquals(
+        List.of(new BuildCheck.ForeignCell(new Position(1, 1, 1), List.of("amber"))),
+        result.shared().orElseThrow().foreignCells());
+  }
+
+  private StoredReceipt refreshBlue(DigestPrefix snapshot) throws IOException {
+    var blue = OpenedWorld.readAssembly(root, "blue");
+    var planner =
+        new Planner(blue, EngineBuild.current(), new ComponentRegistry.Session(), new SnapshotCache());
+    var registry = new DigestPrefix(StoreReader.digest(PlanData.supported().toBytes()));
+    var plan = planner.publishShared(snapshot, registry, FileDurability.SYSTEM);
+    return Planner.refreshShared(blue, plan, "sandbox", FileDurability.SYSTEM).orElseThrow();
   }
 
   @ParameterizedTest
