@@ -107,7 +107,8 @@ class BoxFormsConformanceTest {
   @Test
   void checksEachSizeAtItsSupplier() {
     String definition =
-        "template glint pin(span = [1, 1, 0]) { box = { at = [0, 0, 0] size = $span } }";
+        "template glint pin(span = [1, 1, 0]) { box = { at = [0, 0, 0] size = $span }"
+            + " shade = \"minecraft:stone\" }";
     checkFindings(definition, fixtures.bind(definition), List.of("AE2004 wrong_type | 1 0"));
     String forwarded =
         definition.replace("span = [1, 1, 0]", "span")
@@ -129,7 +130,7 @@ class BoxFormsConformanceTest {
   void checksKnownSumsOnceInDefinitions() {
     String definition =
         "template glint pin(n = 2) { box = { at = [9223372036854775807, 0, 0]"
-            + " size = [$n, 1, 1] } }";
+            + " size = [$n, 1, 1] } shade = \"minecraft:stone\" }";
     for (String source :
         List.of(definition, definition + "\nglint amber = pin\nglint blue = pin")) {
       checkFindings(source, fixtures.bind(source), List.of("AE2004 wrong_type | 1 2"));
