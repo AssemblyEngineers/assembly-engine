@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -609,13 +610,13 @@ class CommandLogProcessTest {
         process.exitValue(), Files.readString(out), Files.readString(err), files(site));
   }
 
-  /// The content of every file below the folder, by path.
+  /// The content of every file below the folder, by its path with `/` on every system.
   static Map<String, String> files(Path folder) throws IOException {
     var files = new TreeMap<String, String>();
     try (var walk = Files.walk(folder)) {
       for (Path file : walk.filter(Files::isRegularFile).toList()) {
-        files.put(
-            folder.relativize(file).toString(), HexFormat.of().formatHex(Files.readAllBytes(file)));
+        String path = folder.relativize(file).toString().replace(File.separatorChar, '/');
+        files.put(path, HexFormat.of().formatHex(Files.readAllBytes(file)));
       }
     }
     return files;
