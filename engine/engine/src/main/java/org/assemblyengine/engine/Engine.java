@@ -570,9 +570,12 @@ public final class Engine {
   }
 
   /// Why a name in the retained binding is unavailable to a scratch tool.
-  public static Optional<MemberEdit.Template> refusedName(
-      EditorResult.Metadata metadata, List<EditorResult.Element> elements, String name) {
-    return DesignPrinter.refusedName(metadata, elements, name);
+  public Optional<MemberEdit.Template> refusedName(
+      Map<String, EditorResult.Source> sources,
+      EditorResult.Metadata metadata,
+      List<EditorResult.Element> elements,
+      String name) {
+    return DesignPrinter.refusedName(sources, layout, metadata, elements, name);
   }
 
   /// Why new blocks cannot go to a design file, or nothing: it has to be a captured design file

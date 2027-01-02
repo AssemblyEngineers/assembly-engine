@@ -129,8 +129,8 @@ final class TemplateSources {
     var paths = new LinkedHashMap<String, SourceChain>();
     paths.put("", root);
     String name = block.name().text();
-    index.name(root, name);
-    index.name(Objects.requireNonNull(chain(block.name())), name);
+    index.name(root, name, namespace);
+    index.name(Objects.requireNonNull(chain(block.name())), name, namespace);
     collect(paths, "", block.body());
     index.add(name, paths, namespace);
   }
@@ -151,7 +151,7 @@ final class TemplateSources {
   }
 
   void name(SourceChain written, String name) {
-    index.name(written, name);
+    index.name(written, name, ExpansionIndex.Namespace.ELEMENT);
   }
 
   ExpansionIndex build() {
