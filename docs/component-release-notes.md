@@ -2,6 +2,11 @@
 
 ## After Assembly Engine 0.7.0
 
+Libraries that use named `each` rows require the first release of `ae` carrying extension
+API 0.5.37. Set `"api": "0.5.37"` in `component.json` and rebuild before publishing.
+Older engines refuse the component with `AE8006` before loading it. The new engine also
+refuses a library with named rows that declares a lower level, including during repair.
+
 Libraries that use templates require the first release of `ae` carrying extension API
 0.5.36. Set `"api": "0.5.36"` in `component.json` before publishing. Older engines
 refuse the component with `AE8006`. The new engine also refuses a template library
