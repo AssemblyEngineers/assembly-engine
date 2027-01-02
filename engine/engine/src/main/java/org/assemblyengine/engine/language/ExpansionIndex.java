@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.SourceChain;
 import org.assemblyengine.engine.core.SourceRange;
@@ -57,6 +59,10 @@ public final class ExpansionIndex {
 
   /// Collect both directions in binding order before publishing immutable lookups.
   static final class Builder {
+    /// Only generated rows can turn an otherwise local path into a conflict.
+    private record Reservation(List<Origin> marks, String parent, String row, boolean generated) {}
+
+    private final Map<String, Reservation> reservations = new LinkedHashMap<>();
     private final Map<String, Map<String, SourceChain>> elements = new LinkedHashMap<>();
     private final Map<SourceRange, List<String>> instances = new LinkedHashMap<>();
     private final Map<SourceRange, Map<String, SourceChain>> blocks = new LinkedHashMap<>();
@@ -67,6 +73,47 @@ public final class ExpansionIndex {
       var immutable = Collections.unmodifiableMap(new LinkedHashMap<>(paths));
       blocks.put(Objects.requireNonNull(paths.get("")).token(), immutable);
       if (namespace == Namespace.ELEMENT) elements.put(element, immutable);
+    }
+
+    void reserve(String name, Origin origin) {
+      reservations.putIfAbsent(name, new Reservation(List.of(origin), "", "", false));
+    }
+
+    boolean hasDeclarations() {
+      return !reservations.isEmpty();
+    }
+
+    /// Keep the first origin for each path. Ordinary paths can repeat across different elements.
+    void row(
+        String path,
+        String parent,
+        String row,
+        List<Origin> marks,
+        boolean generated,
+        TemplateSources sources) {
+      var current = new Reservation(marks, parent, row, generated);
+      var prior = reservations.putIfAbsent(path, current);
+      if (prior == null) return;
+      if (current.generated()) collision(path, current, prior, sources);
+      else if (prior.generated()) collision(path, prior, current, sources);
+    }
+
+    private static void collision(
+        String path, Reservation generated, Reservation other, TemplateSources sources) {
+      var related = new ArrayList<>(generated.marks().subList(1, generated.marks().size()));
+      related.addAll(other.marks());
+      sources.finding(
+          Code.TEMPLATE_ROW,
+          Cause.DUPLICATE_ELEMENT,
+          "Row `"
+              + generated.row()
+              + "` of `"
+              + generated.parent()
+              + "` would make another `"
+              + path
+              + "`.",
+          generated.marks().getFirst(),
+          related.toArray(Origin[]::new));
     }
 
     /// Keep both namespaces searchable by written range, but reserve only generated element names.

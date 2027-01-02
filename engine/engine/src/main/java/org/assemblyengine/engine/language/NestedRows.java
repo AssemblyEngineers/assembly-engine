@@ -35,6 +35,7 @@ final class NestedRows {
   private record Row(RecordValue value, RowSource source) {}
 
   private final SourceText source;
+  private final Name instance;
   private final List<NestedBlock> words;
   private final List<Field> members;
   private final List<Finding> findings;
@@ -46,11 +47,13 @@ final class NestedRows {
   /// Collect rows for one element, retaining the order of its first block for each list.
   private NestedRows(
       SourceText source,
+      Name instance,
       List<NestedBlock> words,
       List<Field> members,
       List<Finding> findings,
       TemplateSources sources) {
     this.source = source;
+    this.instance = instance;
     this.words = words;
     this.members = members;
     this.findings = findings;
@@ -78,7 +81,7 @@ final class NestedRows {
     if (block.body().entries().stream().noneMatch(Block.class::isInstance)) {
       return new Expansion(block, Map.of());
     }
-    return new NestedRows(source, words, fields, findings, sources).expand(block);
+    return new NestedRows(source, block.name(), words, fields, findings, sources).expand(block);
   }
 
   /// A written list and blocks for the same member conflict at the later spelling.
@@ -183,12 +186,11 @@ final class NestedRows {
     }
     var value = sources.copy(child, new RecordValue(child.type().offset(), List.copyOf(ordered)));
     var chain = sources.chain(child);
+    sources.row(source, instance, child, prefix, path);
     if (chain == null) {
       return new Row(
           value, new RowSource(position(child.type().offset()), position(child.end()), origins));
     }
-    sources.name(chain, path);
-    sources.name(java.util.Objects.requireNonNull(sources.chain(child.name())), path);
     return new Row(value, new RowSource(chain.token().start(), chain.token().end(), origins));
   }
 
