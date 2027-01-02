@@ -5087,6 +5087,297 @@ class SharedPlanningTest {
     assertTrue(refusal.getMessage().contains("AE4407"), refusal.getMessage());
   }
 
+  /// Send one write through the normal receipt and index publishers.
+  private String applyDab(String name, int x, ScriptedMod mod) throws IOException {
+    selectAssembly(name);
+    int chunk = Math.floorDiv(x, 16);
+    if (chunk != 0) {
+      var air =
+          new Snapshot(
+              acting.dimension(),
+              0,
+              0,
+              16,
+              new Snapshot.Area(chunk, 0, 1, 1),
+              List.of(PlanData.air(chunk, 0, 16)));
+      snapshot = store(StoredKind.SNAPSHOT, air.toBytes());
+    }
+    var id = publish();
+    var key = id + ":" + ReceiptStore.idOf(receipts().size() + 1);
+    mod.on("POST /v1/transactions", writeResult(key, 202, new Progress.Done(3)));
+    var result = send(id, FileDurability.SYSTEM);
+    assertTrue(result instanceof Outcome.Done<StoredReceipt>, result.toString());
+    var receipt = ((Outcome.Done<StoredReceipt>) result).value();
+    assertTrue(receipt.indexAfter().isPresent());
+    return receipt.id();
+  }
+
+  private String applyFar(ScriptedMod mod) throws IOException {
+    header("far", 256, 0);
+    dab("far", 256, 1, "stone");
+    return applyDab("far", 256, mod);
+  }
+
+  /// Capture stone at local [1,1,1] and air everywhere else in the chunk.
+  private static SnapshotChunk capturedDab(int chunk) {
+    return new SnapshotChunk.Ok(
+        new ChunkPos(chunk, 0),
+        List.of(PlanData.AIR, PlanData.STONE),
+        List.of(
+            new SnapshotChunk.Run(0, 273),
+            new SnapshotChunk.Run(1, 1),
+            new SnapshotChunk.Run(0, 4096 - 274)));
+  }
+
+  /// Keep the old block and the empty destination visible in the same fixed snapshot.
+  private void moveAmber() throws IOException {
+    selectAssembly("amber");
+    dab("amber", 2, 1, "stone");
+    var captured =
+        new Snapshot(
+            acting.dimension(), 0, 0, 16, new Snapshot.Area(0, 0, 1, 1), List.of(capturedDab(0)));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
+  }
+
+  /// Count every physical read, including duplicates across settlement and compilation.
+  private <T> T selectedReads(
+      Set<String> selected, ScopedValue.CallableOp<T, IOException> operation) throws IOException {
+    var entries = root.resolve(ReceiptStore.directory(acting));
+    var ownership = root.resolve(IndexReader.directory(acting));
+    var expected = new ArrayList<Path>();
+    try (var files = Files.walk(ownership)) {
+      expected.addAll(files.filter(Files::isRegularFile).toList());
+    }
+    try (var files = Files.walk(entries)) {
+      expected.addAll(
+          files
+              .filter(Files::isRegularFile)
+              .filter(
+                  file ->
+                      file.endsWith("receipt.json")
+                          || selected.contains(file.getParent().getFileName().toString()))
+              .toList());
+    }
+    var reads = new ArrayList<Path>();
+    var result = PhysicalHistoryReads.observe(reads, operation);
+    assertEquals(
+        expected.stream().sorted().toList(),
+        reads.stream()
+            .filter(file -> file.startsWith(entries) || file.startsWith(ownership))
+            .sorted()
+            .toList());
+    return result;
+  }
+
+  private SharedPlanning.Response preview(Planner source) throws IOException {
+    return SharedPlanning.preview(source, snapshot, registry, OptionalInt.empty());
+  }
+
+  private SharedPlanning.Response publish(Planner source) throws IOException {
+    return SharedPlanning.publish(source, snapshot, registry, OptionalInt.empty(), () -> {});
+  }
+
+  /// Compare the prospective bytes and proof, then the actual published files and review.
+  private void compareHistorySelection(Set<String> selected, boolean fullFirst) throws IOException {
+    var full = planner.fullHistoryForTest();
+    var expected = full.previewShared(snapshot, registry, OptionalInt.empty());
+    var actual =
+        selectedReads(
+            selected, () -> planner.previewShared(snapshot, registry, OptionalInt.empty()));
+    sameBytes(expected, actual);
+    assertEquals(expected.claims().rows(), actual.claims().rows());
+    assertEquals(expected.claims().findings(), actual.claims().findings());
+    assertEquals(expected.files().findings(), actual.files().findings());
+    var files = expected.files();
+    var proof = CoverageProof.build(PlanFiles.manifest(files.files()), expected.coverage());
+    assertArrayEquals(
+        proof, CoverageProof.build(PlanFiles.manifest(actual.files().files()), actual.coverage()));
+    var review = assertInstanceOf(SharedPlanning.Preview.class, preview(full));
+    assertEquals(review, selectedReads(selected, () -> preview(planner)));
+    if (fullFirst) {
+      var installed = assertInstanceOf(SharedPlanning.Published.class, publish(full));
+      assertPublishedBytes(files, proof, installed);
+    }
+    var published =
+        assertInstanceOf(
+            SharedPlanning.Published.class, selectedReads(selected, () -> publish(planner)));
+    assertEquals(review.planId(), published.plan().planId());
+    assertEquals(review.findings(), published.plan().findings());
+    assertPublishedBytes(files, proof, published);
+    assertEquals(published, publish(full));
+    assertEquals(published, selectedReads(selected, () -> publish(planner)));
+    assertPublishedBytes(files, proof, published);
+  }
+
+  private void assertPublishedBytes(
+      PlanFiles.Built files, byte[] proof, SharedPlanning.Published published) throws IOException {
+    var directory = root.resolve(published.plan().path());
+    for (var file : files.files().entrySet()) {
+      assertArrayEquals(file.getValue(), Files.readAllBytes(directory.resolve(file.getKey())));
+    }
+    assertArrayEquals(proof, Files.readAllBytes(coverage(files.planId())));
+  }
+
+  /// A chunk selects evidence, while only the exact footprint admits a design.
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void readsTheSharedChunkWithoutAdmittingItsOtherDesign(boolean fullFirst) throws IOException {
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      var amber = applyDab("amber", 1, mod);
+      moveAmber();
+      var baseline = plan();
+      var fixed = snapshot;
+      applyFar(mod);
+      selectAssembly("amber");
+      snapshot = fixed;
+      write("far/dabs.ae", "invalid");
+      var inputs = new ArrayList<String>();
+      var distant = PhysicalReads.observe(inputs, () -> selectedReads(Set.of(amber), this::plan));
+      assertEquals(
+          List.of("far/assembly.ae"),
+          inputs.stream().filter(path -> path.startsWith("far/")).toList());
+      sameBytes(baseline, distant);
+      assertEquals(
+          Optional.of(ReceiptStore.idOf(1)),
+          distant.claims().rows().getFirst().before().orElseThrow().claims().getFirst().source());
+      compareHistorySelection(Set.of(amber), fullFirst);
+      write(
+          "edge/assembly.ae",
+          "assembly edge { dimension = \"minecraft:overworld\" "
+              + "bounds = { min = [15,1,1] max = [15,1,1] } }");
+      dab("edge", 15, 1, "stone");
+      var edge = applyDab("edge", 15, mod);
+      selectAssembly("amber");
+      var neighbor = selectedReads(Set.of(amber, edge), this::plan);
+      sameBytes(baseline, neighbor);
+      assertEquals(baseline.coverage().footprint(), neighbor.coverage().footprint());
+      assertEquals(Set.of("amber"), neighbor.coverage().candidates().keySet());
+      assertEquals(baseline.coverage().candidates(), neighbor.coverage().candidates());
+      compareHistorySelection(Set.of(amber, edge), fullFirst);
+    }
+  }
+
+  /// A foreign dependent discovered at x = 16 brings the next chunk into the comparison.
+  @Test
+  void readsTheNextChunkAfterAdmittingAForeignDependent() throws IOException {
+    var base = PlanData.supported();
+    var blocks = new TreeMap<>(base.blocks());
+    var support = new Registry.Rule(Registry.Direction.WEST, Map.of());
+    var traits = new Registry.Traits(false, List.of(support), List.of(), List.of(), false, false);
+    blocks.put(
+        "minecraft:grass",
+        new Registry.Family("minecraft", new Registry.States(Map.of(), Map.of()), traits));
+    registry = store(StoredKind.REGISTRY, new Registry(base.game(), base.mods(), blocks).toBytes());
+    header("cyan", 17, 0);
+    dab("cyan", 17, 1, "stone");
+    String cyan;
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      cyan = applyDab("cyan", 17, mod);
+      applyFar(mod);
+    }
+    header("blue", 16, 0);
+    dab("blue", 16, 1, "grass");
+    dab("amber", 15, 1, "stone");
+    selectAssembly("amber");
+    var captured =
+        new Snapshot(
+            acting.dimension(),
+            0,
+            0,
+            16,
+            new Snapshot.Area(0, 0, 2, 1),
+            List.of(PlanData.air(0, 0, 16), capturedDab(1)));
+    snapshot = store(StoredKind.SNAPSHOT, captured.toBytes());
+    var comparison = selectedReads(Set.of(cyan), this::plan);
+    assertEquals(
+        List.of(new Position(15, 1, 1), new Position(16, 1, 1)), comparison.coverage().footprint());
+    assertEquals(Set.of("amber", "blue", "cyan"), comparison.coverage().candidates().keySet());
+    compareHistorySelection(Set.of(cyan), true);
+  }
+
+  /// Keep the damaged file present with its original size and modification time.
+  private static void damageByte(Path file) throws IOException {
+    var modified = Files.getLastModifiedTime(file);
+    var bytes = Files.readAllBytes(file);
+    bytes[0] ^= 1;
+    Files.write(file, bytes);
+    Files.setLastModifiedTime(file, modified);
+  }
+
+  private static void assertHistoryRefusal(SharedPlanning.Response result, Path file) {
+    var refusal = assertInstanceOf(SharedPlanning.Refused.class, result);
+    assertTrue(refusal.message().contains("AE4407"), refusal.message());
+    assertTrue(refusal.message().contains(file.getFileName().toString()), refusal.message());
+  }
+
+  /// The disconnected body can be skipped only until a comparison needs its chunk.
+  @ParameterizedTest
+  @ValueSource(strings = {"request.json", "claims.json"})
+  void skipsOnlyDisconnectedBodyBytes(String name) throws IOException {
+    var amberSnapshot = snapshot;
+    String far;
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      far = applyFar(mod);
+    }
+    var farSnapshot = snapshot;
+    selectAssembly("amber");
+    snapshot = amberSnapshot;
+    var baseline = planner.previewShared(snapshot, registry, OptionalInt.empty());
+    var published = assertInstanceOf(SharedPlanning.Published.class, publish(planner));
+    var proof = Files.readAllBytes(coverage(published.plan().planId()));
+    var file = root.resolve(ReceiptStore.directory(acting)).resolve(far).resolve(name);
+    damageByte(file);
+    var preview =
+        selectedReads(
+            Set.of(), () -> planner.previewShared(snapshot, registry, OptionalInt.empty()));
+    sameBytes(baseline, preview);
+    assertEquals(published, selectedReads(Set.of(), () -> publish(planner)));
+    assertArrayEquals(proof, Files.readAllBytes(coverage(published.plan().planId())));
+    assertHistoryRefusal(preview(planner.fullHistoryForTest()), file);
+    selectAssembly("far");
+    snapshot = farSnapshot;
+    assertHistoryRefusal(preview(planner), file);
+    assertHistoryRefusal(publish(planner), file);
+    assertFalse(Files.exists(root.resolve(SharedPublication.PENDING)));
+  }
+
+  /// Inventory checks still cover the whole world, including a distant head and its files.
+  @ParameterizedTest
+  @ValueSource(strings = {"missing request", "receipt", "head", "chunk", "companion"})
+  void refusesDistantInventoryDamageOnRenewal(String damage) throws IOException {
+    var amberSnapshot = snapshot;
+    String far;
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      far = applyFar(mod);
+    }
+    selectAssembly("amber");
+    snapshot = amberSnapshot;
+    var id = publish();
+    var proof = Files.readAllBytes(coverage(id));
+    var entry = root.resolve(ReceiptStore.directory(acting)).resolve(far);
+    var ownership = root.resolve(IndexReader.directory(acting));
+    var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(new Position(256, 1, 1)));
+    var file =
+        switch (damage) {
+          case "missing request" -> entry.resolve("request.json");
+          case "receipt" -> entry.resolve("receipt.json");
+          case "head" -> ownership.resolve("heads/" + far + ".json");
+          case "chunk" -> ownership.resolve(chunk.path());
+          case "companion" -> ownership.resolve(chunk.claimsPath());
+          default -> throw new IllegalArgumentException(damage);
+        };
+    if (damage.equals("missing request")) Files.delete(file);
+    else damageByte(file);
+    assertInstanceOf(SharedPlanning.Refused.class, preview(planner));
+    assertInstanceOf(SharedPlanning.Refused.class, publish(planner));
+    assertArrayEquals(proof, Files.readAllBytes(coverage(id)));
+    assertFalse(Files.exists(root.resolve(SharedPublication.PENDING)));
+  }
+
   /// Head projection and claim replay both need the checked receipt's companion.
   @Test
   void sharesTheAppliedClaimFileWithHeadVerification() throws IOException {
