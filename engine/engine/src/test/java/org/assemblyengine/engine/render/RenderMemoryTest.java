@@ -75,8 +75,14 @@ class RenderMemoryTest {
     return new RenderInputs(plan, snapshot, DIGEST, new CellDrawings(Map.of()));
   }
 
+  /// What a program prints for an engine fault: its invariant, if the fault keeps the full heap as
+  /// its cause, which tells the command line to add the limit and the way out.
+  private static String ending(EngineFault fault) {
+    return fault.getCause() instanceof OutOfMemoryError ? fault.invariant() : fault.toString();
+  }
+
   /// The program of a drawing JVM: draws the top after view of the plan of [#inputs] for the size
-  /// the arguments give, and prints `drawn` or the invariant of the engine fault.
+  /// the arguments give, and prints `drawn` or [#ending] of the engine fault.
   static final class Draw {
     private Draw() {}
 
@@ -95,15 +101,15 @@ class RenderMemoryTest {
                 inputs, frame, View.TOP.text(), View.TOP, ImageKind.AFTER, RenderCamera.DEFAULT));
         System.out.println(DRAWN);
       } catch (EngineFault fault) {
-        System.out.println(fault.invariant());
+        System.out.println(ending(fault));
       }
     }
   }
 
   /// The program of a rendering JVM: one run of the renderer's steps over a `renders/` that the
   /// earlier runs left, which are checking it, drawing the view and writing the image and the
-  /// record. It prints `drawn` once the files are written, or the invariant of the engine fault
-  /// with no file written.
+  /// record. It prints `drawn` once the files are written, or [#ending] of the engine fault with no
+  /// file written.
   static final class Render {
     private Render() {}
 
@@ -143,7 +149,7 @@ class RenderMemoryTest {
             RendersFile.write(new RendersFile.Manifest(inputs.plan().planId(), entries)));
         System.out.println(DRAWN);
       } catch (EngineFault fault) {
-        System.out.println(fault.invariant());
+        System.out.println(ending(fault));
       }
     }
   }
