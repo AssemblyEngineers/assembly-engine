@@ -182,13 +182,31 @@ public record Kinds(
         boolean solved,
         Optional<org.assemblyengine.extension.api.Member.LocalNames> names,
         boolean kit) {
-      this(type, optional, choices, fields, solved, names, kit, Optional.empty());
+      this(
+          type,
+          optional,
+          choices,
+          fields,
+          solved,
+          names,
+          kit,
+          Optional.empty(),
+          org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     /// A member that holds no local name and names no kit.
     public Declared(
         Type type, boolean optional, List<String> choices, List<Field> fields, boolean solved) {
-      this(type, optional, choices, fields, solved, Optional.empty(), false, Optional.empty());
+      this(
+          type,
+          optional,
+          choices,
+          fields,
+          solved,
+          Optional.empty(),
+          false,
+          Optional.empty(),
+          org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     /// A member a block must give, whose type has no choices and no fields.
@@ -237,7 +255,13 @@ public record Kinds(
 
     /// A field that holds no local name.
     public Field(String name, Type type, boolean optional, List<String> choices) {
-      this(name, type, optional, choices, Optional.empty());
+      this(
+          name,
+          type,
+          optional,
+          choices,
+          Optional.empty(),
+          org.assemblyengine.engine.editor.EditorResult.NameRule.NONE);
     }
 
     /// A field every record must hold.

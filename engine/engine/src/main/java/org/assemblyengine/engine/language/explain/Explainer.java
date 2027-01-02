@@ -747,8 +747,8 @@ public final class Explainer {
                 .findFirst());
   }
 
-  /// What a value of a name member or field is called. An open name may name
-  /// a thing no element holds, so only a name is asked for there.
+  /// What a value of a name member or field is called. An open name may name a thing no element
+  /// holds, so only a name is asked for there.
   static String nameText(EditorResult.@Nullable LocalNames names) {
     boolean open = names != null && names.use() == EditorResult.NameUse.OPEN;
     return open ? "a name" : "a name of this element";

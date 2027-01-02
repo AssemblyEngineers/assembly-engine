@@ -687,7 +687,8 @@ public record EditorResult(
           kits,
           peerPlace,
           referencePlace,
-          List.of());
+          List.of(),
+          Map.of());
     }
 
     /// A kind without a reference place.
@@ -724,7 +725,8 @@ public record EditorResult(
           kits,
           peerPlace,
           Optional.empty(),
-          List.of());
+          List.of(),
+          Map.of());
     }
 
     /// A kind with no declared peer place.
@@ -760,7 +762,8 @@ public record EditorResult(
           kits,
           Optional.empty(),
           Optional.empty(),
-          List.of());
+          List.of(),
+          Map.of());
     }
 
     /// A kind with no member that names a kit.
@@ -795,7 +798,8 @@ public record EditorResult(
           Set.of(),
           Optional.empty(),
           Optional.empty(),
-          List.of());
+          List.of(),
+          Map.of());
     }
 
     /// A kind with no member of type `NAME` and none that names a kit.
@@ -829,7 +833,8 @@ public record EditorResult(
           Set.of(),
           Optional.empty(),
           Optional.empty(),
-          List.of());
+          List.of(),
+          Map.of());
     }
 
     /// A kind with no member presentation.
@@ -862,7 +867,8 @@ public record EditorResult(
           Set.of(),
           Optional.empty(),
           Optional.empty(),
-          List.of());
+          List.of(),
+          Map.of());
     }
 
     /// The element's name or the library's file string that an element or data file member stands
@@ -922,7 +928,8 @@ public record EditorResult(
           Set.of(),
           Optional.empty(),
           Optional.empty(),
-          List.of());
+          List.of(),
+          Map.of());
     }
 
     /// A kind whose solved-data declarations were not captured.
@@ -953,7 +960,8 @@ public record EditorResult(
           Set.of(),
           Optional.empty(),
           Optional.empty(),
-          List.of());
+          List.of(),
+          Map.of());
     }
   }
 
@@ -1079,7 +1087,7 @@ public record EditorResult(
 
     /// A field that holds no local name.
     public Field(String name, String type, boolean optional, List<String> choices) {
-      this(name, type, optional, choices, Optional.empty());
+      this(name, type, optional, choices, Optional.empty(), NameRule.NONE);
     }
 
     /// A field every record must hold, which holds no local name.

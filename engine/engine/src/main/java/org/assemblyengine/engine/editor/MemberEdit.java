@@ -66,7 +66,8 @@ public sealed interface MemberEdit {
     /// A member with only its ordinary spelling.
     public Declaration(
         String type, boolean optional, List<String> choices, List<EditorResult.Field> fields) {
-      this(type, optional, choices, fields, List.of(), Optional.empty());
+      this(
+          type, optional, choices, fields, List.of(), Optional.empty(), EditorResult.NameRule.NONE);
     }
 
     /// A member with alternate record spellings and no local name of its own.
@@ -76,7 +77,14 @@ public sealed interface MemberEdit {
         List<String> choices,
         List<EditorResult.Field> fields,
         List<NestedBlock> nestedBlocks) {
-      this(type, optional, choices, fields, nestedBlocks, Optional.empty());
+      this(
+          type,
+          optional,
+          choices,
+          fields,
+          nestedBlocks,
+          Optional.empty(),
+          EditorResult.NameRule.NONE);
     }
 
     public Declaration {
