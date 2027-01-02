@@ -78,7 +78,9 @@ The new object has these members. Arrays preserve explanation order and are empt
 | `root` | The underlying finding in the existing finding format, or null |
 | `references` | Repository-relative documentation references |
 
-Each edit has `path`, `start`, `end` and `text`. Positions are one-based `[line, column]` in Unicode code points, with an inclusive start and exclusive end. Convert the editor's offsets against the exact original text, including its line endings. Equal endpoints insert, empty text deletes. Preserve replacement text exactly, including newlines. All edits in a fix refer to the same original set of files. Keep the editor's preferred flag and never turn it into permission to apply an edit. A future confidence field can be added independently.
+Each edit has `path`, `start`, `end` and `text`. Positions are one-based `[line, column]` in Unicode code points, with an inclusive start and exclusive end. Convert the editor's offsets against the exact original text, including its line endings. Equal endpoints insert, empty text deletes. Preserve replacement text exactly, including newlines. All edits in a fix refer to the same original set of files. Keep the editor's preferred flag and never turn it into permission to apply an edit.
+
+Use `ae --json --fix-confidence` before the command to request a `sure` member on each tested syntax fix. It is `certain` or `likely` as defined in [Syntax recovery](syntax-recovery.md). Omit it for other fixes and in all default JSON. This option requires `--json`.
 
 For example, the edit that changes the separator in `  rate: 4` on line 2 is
 

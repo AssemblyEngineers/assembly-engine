@@ -161,9 +161,11 @@ both endpoints against the original text in the negotiated editor encoding.
 Keep related places ordered and clear obsolete diagnostics on the next check.
 Studio 0.7.0 rejects a terminal refusal containing an unexpected key in a fix.
 Keep default JSON unchanged. Include `sure` in `explanation.fixes` only when the
-caller explicitly requests fix confidence. Advertise support in the editor
-protocol and include `sure` in LSP diagnostic and matching code action data only
-when the client requests that capability. Keep edit objects unchanged. Test both
+caller supplies `--json --fix-confidence` before the command. The option requires
+JSON and is global. Advertise `experimental.ae.fixConfidence: true` in the LSP
+server capabilities. Include `sure` in diagnostic fixes and the corresponding
+code action data only when the client's initialization capabilities request
+the same flag. Keep edit objects unchanged. Test both
 forms, including a second unrelated finding in the same refusal. Update the
 independent `LspFixtures` checker and recorded serve and
 LSP replays to the same rules.
