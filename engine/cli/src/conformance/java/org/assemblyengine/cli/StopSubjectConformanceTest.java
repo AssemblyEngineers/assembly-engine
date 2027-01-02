@@ -80,7 +80,7 @@ class StopSubjectConformanceTest {
     evidence.path("related").forEach(places::add);
     assertEquals(JSON.readTree(Files.readString(fixture.resolve("places.json"))), places);
     var links = live.path("stopPlaces");
-    int[] marked = {0, 11, 20, 26, 31, 37};
+    int[] marked = {0, 11, 20, 26, 31, 37, 38, 44};
     assertEquals(marked.length, links.size());
     for (int i = 0; i < marked.length; i++) {
       var link = links.get(i);
