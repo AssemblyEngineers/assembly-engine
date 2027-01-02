@@ -23,9 +23,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/// Pins the part of `contracts/world-folders.md` that [StoreDirectory] is responsible for: no swap
-/// while it opens folders or works in one leads to a folder it did not open. A system may refuse
-/// the swap or keep working in the moved folder, even outside the world, so the tests accept both.
+/// Pins the part of the protection of a world's folders that [StoreDirectory] is responsible for:
+/// no swap while it opens folders or works in one leads to a folder it did not open. A system may
+/// refuse the swap or keep working in the moved folder, even outside the world, so the tests accept
+/// both.
 class WorldFoldersTest {
   private static final Path JOBS = Path.of(".ae-world/jobs");
   private static final Path JOB = JOBS.resolve("job");
