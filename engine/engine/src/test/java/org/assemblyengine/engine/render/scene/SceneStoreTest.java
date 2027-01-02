@@ -39,7 +39,8 @@ class SceneStoreTest {
     return text.getBytes(StandardCharsets.UTF_8);
   }
 
-  /// The names of the files and folders under `.ae/scene`, not following a link.
+  /// The names of the files and folders under `.ae/scene`, written with slashes, not following a
+  /// link.
   private List<String> listing() throws IOException {
     Path scene = site.resolve(".ae/scene");
     if (!Files.exists(scene, LinkOption.NOFOLLOW_LINKS)) {
@@ -47,7 +48,10 @@ class SceneStoreTest {
     }
 
     try (Stream<Path> walk = Files.walk(scene)) {
-      return walk.skip(1).map(path -> scene.relativize(path).toString()).sorted().toList();
+      return walk.skip(1)
+          .map(path -> scene.relativize(path).toString().replace('\\', '/'))
+          .sorted()
+          .toList();
     }
   }
 

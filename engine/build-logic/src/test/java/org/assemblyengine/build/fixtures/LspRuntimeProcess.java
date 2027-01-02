@@ -68,7 +68,7 @@ public final class LspRuntimeProcess implements AutoCloseable {
                 directory,
                 timeout,
                 descendants,
-                observation == Observation.ISOLATED,
+                observation == Observation.ISOLATED && SessionEffects.observable(),
                 observation == Observation.ISOLATED,
                 holdCompileChild)
             : null;

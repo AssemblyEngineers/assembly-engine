@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":lsp"))
     implementation(project(":serve"))
     implementation(libs.picocli)
+    testImplementation(testFixtures(project(":engine")))
     testImplementation(testFixtures(project(":serve")))
     add("conformanceImplementation", testFixtures(project(":engine")))
     add("conformanceImplementation", testFixtures(project(":authoring")))
@@ -44,6 +45,9 @@ val hostClient = tasks.register<Exec>("hostClient") {
     val program = layout.buildDirectory.file("host-client/ae-host-client").get().asFile
     inputs.file(source).withPropertyName("source")
     outputs.file(program).withPropertyName("program")
+    // The client is written for Unix sockets and threads, and the other tests run without it.
+    val windows = System.getProperty("os.name").startsWith("Windows")
+    onlyIf { !windows }
     commandLine("cc", "-std=c11", "-pthread", "-D_DEFAULT_SOURCE", "-D_DARWIN_C_SOURCE", "-O2", "-Wall",
         "-Wextra", "-Werror", "-o", program, source)
 }
@@ -58,6 +62,18 @@ val testHost = tasks.register<Sync>("testHost") {
 dependencies {
     testImplementation(host.output)
 }
+
+// The replays in the build logic and the tests here tell the children of `ae` apart in the same way.
+// The build logic cannot depend on this build and the class uses the JDK alone, so its source is
+// compiled into the tests as it is.
+val copyProcessCommandLine =
+    tasks.register<Sync>("copyProcessCommandLine") {
+        from(rootProject.layout.projectDirectory.dir("build-logic/src/test/java")) {
+            include("org/assemblyengine/build/fixtures/ProcessCommandLine.java")
+        }
+        into(layout.buildDirectory.dir("generated/sources/processCommandLine/java"))
+    }
+sourceSets.named("test") { java.srcDir(copyProcessCommandLine) }
 
 // The distribution grants native access to org.assemblyengine.cli. Tests exercise the same
 // descriptor-relative store operations from the classpath, where the module has no name.

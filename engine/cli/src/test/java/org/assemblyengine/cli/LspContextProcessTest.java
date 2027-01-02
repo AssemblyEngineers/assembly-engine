@@ -165,7 +165,9 @@ class LspContextProcessTest {
       this.process = process;
       this.input = process.getOutputStream();
       this.site = site;
-      this.reader = Thread.ofVirtual().start(this::read);
+      // Reading a pipe holds a virtual thread's carrier on Windows, so a few sessions left open
+      // would keep every later reader from starting.
+      this.reader = Thread.ofPlatform().daemon().start(this::read);
     }
 
     /// Starts a fresh JVM running `ae lsp` with the given options in the site directory.

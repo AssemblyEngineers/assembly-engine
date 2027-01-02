@@ -3,7 +3,6 @@ package org.assemblyengine.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,8 +15,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.assemblyengine.lsp.LspProtocol;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -28,20 +25,6 @@ final class PendingSolveSession implements AutoCloseable {
   static final ObjectMapper JSON = new ObjectMapper();
   private static final int TIMEOUT_SECONDS = 120;
   private static final Path ENGINE = Path.of(System.getProperty("assembly.engineDir"));
-  private static final List<String> MODULES =
-      List.of(
-          "cli",
-          "engine",
-          "lsp",
-          "serve",
-          "workspace",
-          "canonical-json",
-          "extension-api",
-          "authoring",
-          "authoring-api",
-          "logging",
-          "sync-protocol",
-          "world");
 
   /// What one published compile reported: the diagnostics of the design and its status.
   record Published(JsonNode diagnostics, JsonNode status) {}
@@ -123,22 +106,13 @@ final class PendingSolveSession implements AutoCloseable {
   static PendingSolveSession start(String server, Path root, List<String> stored, Path error)
       throws Exception {
     root = root.toRealPath();
-    String modules =
-        Stream.concat(
-                MODULES.stream().map(name -> ENGINE.resolve(name + "/build/libs/" + name + ".jar")),
-                Stream.of(ENGINE.resolve("cli/build/library-jars")))
-            .map(Path::toString)
-            .collect(Collectors.joining(File.pathSeparator));
-    var command =
-        new ArrayList<>(
-            List.of(
-                ENGINE.resolve("../bin/ae-java").toString(),
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                modules,
-                server));
-    command.addAll(stored);
+    var arguments = new ArrayList<>(List.of(server));
+    arguments.addAll(stored);
     Process process =
-        new ProcessBuilder(command).directory(root.toFile()).redirectError(error.toFile()).start();
+        new ProcessBuilder(SourceLauncher.command(ENGINE, arguments))
+            .directory(root.toFile())
+            .redirectError(error.toFile())
+            .start();
 
     return initialize(root, new PendingSolveSession(process, error));
   }

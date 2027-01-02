@@ -215,9 +215,11 @@ class PlanTimeLimitTest {
       for (Path path : walk.toList()) {
         String name = site.relativize(path).toString();
         boolean directory = Files.isDirectory(path);
+        // The run holds its lock files, which are empty, and Windows refuses to read a held one.
+        boolean empty = directory || Files.size(path) == 0;
         files.put(
             name + (directory ? "/" : ""),
-            directory ? "" : new String(Files.readAllBytes(path), StandardCharsets.ISO_8859_1));
+            empty ? "" : new String(Files.readAllBytes(path), StandardCharsets.ISO_8859_1));
       }
     } catch (IOException e) {
       throw new UncheckedIOException(e);

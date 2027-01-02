@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -197,7 +198,7 @@ class WorkerBindingTest {
                 new JsonObject(
                     Map.of(
                         "rootUri",
-                        new JsonString("file:///site"),
+                        new JsonString(Path.of("/site").toUri().toString()),
                         "capabilities",
                         new JsonObject(Map.of()))))
             .orElseThrow();

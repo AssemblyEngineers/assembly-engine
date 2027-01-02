@@ -150,8 +150,7 @@ class RouterJobTest {
             .registerJob(new JsonInteger(REGISTERED_JOB_NUMBER), "b".repeat(JOB_ID_LENGTH));
         return null;
       });
-      assertEquals(
-          "b".repeat(JOB_ID_LENGTH) + "\n", Files.readString(site.resolve(".ae/jobs/serve-1")));
+      HeldLedger.assertRecords("b".repeat(JOB_ID_LENGTH) + "\n", site.resolve(".ae/jobs/serve-1"));
       front.router.finish();
     }
   }
@@ -203,7 +202,7 @@ class RouterJobTest {
       org.junit.jupiter.api.Assertions.assertThrows(
           ExecutionException.class,
           () -> acknowledged.get(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-      assertEquals(job + "\n", Files.readString(site.resolve(".ae/jobs/serve-1")));
+      HeldLedger.assertRecords(job + "\n", site.resolve(".ae/jobs/serve-1"));
       assertFalse(Files.exists(site.resolve(".ae/jobs").resolve(job)));
     } finally {
       release.countDown();
@@ -237,7 +236,7 @@ class RouterJobTest {
           .finishAsync()
           .handle((_, _) -> null)
           .get(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-      assertEquals("", Files.readString(site.resolve(".ae/jobs/serve-1")));
+      HeldLedger.assertRecords("", site.resolve(".ae/jobs/serve-1"));
     }
   }
 
@@ -471,7 +470,7 @@ class RouterJobTest {
           () -> acknowledged.get(OPERATION_TIMEOUT_SECONDS, TimeUnit.SECONDS));
       assertTrue(front.read().contains("Worker stopped"));
       assertTrue(front.read().contains("\"jobs\":[]"));
-      assertEquals(job + "\n", Files.readString(site.resolve(".ae/jobs/serve-1")));
+      HeldLedger.assertRecords(job + "\n", site.resolve(".ae/jobs/serve-1"));
       front.router.finish();
     } finally {
       release.countDown();
@@ -538,7 +537,7 @@ class RouterJobTest {
         return null;
       });
       Path jobs = site.resolve(".ae/jobs");
-      assertEquals(job + "\n", Files.readString(jobs.resolve("serve-1")));
+      HeldLedger.assertRecords(job + "\n", jobs.resolve("serve-1"));
       Files.createDirectory(jobs.resolve(job));
       front.reply(worker, result("1", "{\"job\":\"" + job + "\"}"));
       front.read();

@@ -13,11 +13,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /// Pins what `ae` prints with nothing after it: always on standard error with status 2, and in a
 /// world the one step that comes next.
 class StartScreenTest {
+  private static final String NEEDS_PERMISSIONS =
+      "The test makes a path unreadable with Unix file permissions.";
   private static final String STORED = "0".repeat(64) + ".json";
   private static final String GENERAL =
       """
@@ -92,6 +96,7 @@ class StartScreenTest {
   }
 
   @Test
+  @DisabledOnOs(value = OS.WINDOWS, disabledReason = NEEDS_PERMISSIONS)
   void aWorldWhoseHeaderCannotBeReadSaysItCannotBeOpened() throws IOException {
     world();
     assertEquals(
@@ -100,6 +105,7 @@ class StartScreenTest {
   }
 
   @Test
+  @DisabledOnOs(value = OS.WINDOWS, disabledReason = NEEDS_PERMISSIONS)
   void whatCannotBeReadInAnOpenedWorldCountsAsMissing() throws IOException {
     world();
     store("snapshots");

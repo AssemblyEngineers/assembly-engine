@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.assemblyengine.build.fixtures.ProcessCommandLine;
 import org.assemblyengine.engine.editor.EditorInputs;
 import org.assemblyengine.serve.Launcher;
 import org.junit.jupiter.api.AfterEach;
@@ -140,12 +141,7 @@ class ServeProcessTest {
     return process
         .children()
         .filter(ProcessHandle::isAlive)
-        .filter(child ->
-            child
-                .info()
-                .arguments()
-                .map(arguments -> List.of(arguments).contains(role))
-                .orElse(false))
+        .filter(child -> ProcessCommandLine.of(child).contains(role))
         .findFirst();
   }
 

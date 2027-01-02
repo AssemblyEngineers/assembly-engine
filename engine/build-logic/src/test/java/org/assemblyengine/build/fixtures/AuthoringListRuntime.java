@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -647,8 +646,7 @@ public final class AuthoringListRuntime {
           .handle()
           .descendants()
           .filter(ProcessHandle::isAlive)
-          .filter(child ->
-              child.info().arguments().stream().flatMap(Arrays::stream).anyMatch("worker"::equals))
+          .filter(child -> ProcessCommandLine.of(child).contains("worker"))
           .toList();
     }
 

@@ -18,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.CodePointOrder;
@@ -592,9 +591,7 @@ class SurveyJobsConformanceTest {
 
   /// The files a person's design lives in, by path and content.
   private static Map<String, String> authored(Path site) throws IOException {
-    var files = new TreeMap<String, String>(SolveStaleConformanceTest.entries(site));
-    files.keySet().removeIf(path -> path.startsWith(".ae"));
-    return files;
+    return SolveStaleConformanceTest.entries(site, path -> !path.startsWith(".ae"));
   }
 
   private static void await(Path file) throws InterruptedException {

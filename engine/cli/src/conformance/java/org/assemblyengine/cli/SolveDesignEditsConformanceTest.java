@@ -423,9 +423,8 @@ class SolveDesignEditsConformanceTest {
 
   /// The files a person's design and solves live in, by path and content.
   private static Map<String, String> authored(Path site) throws IOException {
-    var files = new TreeMap<String, String>(SolveStaleConformanceTest.entries(site));
-    files.keySet().removeIf(path -> path.startsWith(".ae") && !path.equals(StaleBindings.TABLE));
-    return files;
+    return SolveStaleConformanceTest.entries(
+        site, path -> !path.startsWith(".ae") || path.equals(StaleBindings.TABLE));
   }
 
   private List<String> command(Path site, String... arguments) throws IOException {
