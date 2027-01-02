@@ -343,12 +343,7 @@ public final class CapturedPhysics {
       return snapshot.map(view ->
           new StoreCells(
               new ElementWrites(
-                  layout,
-                  ownership(layout),
-                  view.dimension(),
-                  cells::at,
-                  elements,
-                  _ -> true),
+                  layout, ownership(layout), view.dimension(), cells::at, elements, _ -> true),
               () -> originalHistory(layout, view.dimension())));
     }
 
