@@ -9,12 +9,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.function.Predicate;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.Finding.SyntaxBlock;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.language.Binder.Trial;
 import org.assemblyengine.engine.language.Parsed;
 import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
@@ -132,17 +133,23 @@ final class SyntaxTrials {
 
     /// A recovered outer record can only close at the last token. Earlier positions must close a
     /// nested record and leave another entry or a written closer to follow it.
-    OptionalInt closingBrace(Interval slip, Predicate<Parsed> accepts) {
+    OptionalInt closingBrace(Interval slip, Function<Parsed, Trial> check) {
       if (!slip.proven()) return OptionalInt.empty();
-      return braces.computeIfAbsent(slip.start(), _ -> tryBraces(slip, accepts));
+      return braces.computeIfAbsent(slip.start(), _ -> tryBraces(slip, check));
     }
 
     /// Charge each gap once, ignoring layout and comments between the two significant tokens.
-    private OptionalInt tryBraces(Interval slip, Predicate<Parsed> accepts) {
+    private OptionalInt tryBraces(Interval slip, Function<Parsed, Trial> check) {
       int bytes = document.source().utf8Length(slip.start(), slip.end(), BLOCK_BYTES);
       if (bytes >= BLOCK_BYTES) return OptionalInt.empty();
       var significant =
           tokens(slip).stream().filter(token -> token.kind() != Tokens.Kind.COMMENT).toList();
+      // A dotted word can require localization or be forbidden in a local position. This trial
+      // has no assembly scope, so it cannot establish the validity of such a spelling.
+      if (significant.stream()
+          .anyMatch(token -> token.kind() == Tokens.Kind.NAME && token.spelling().contains("."))) {
+        return OptionalInt.empty();
+      }
       int depth = 0;
       OptionalInt found = OptionalInt.empty();
       for (int i = 0; i < significant.size(); i++) {
@@ -158,8 +165,9 @@ final class SyntaxTrials {
         if (!budget.charge(slip.start(), bytes + 1)) return OptionalInt.empty();
         int at = token.end();
         var change = new Change(at, at, "}", "", "", false);
-        if (read(slip, change, Grammar.DESIGN).filter(accepts).isEmpty()) continue;
-        if (found.isPresent()) return OptionalInt.empty();
+        var result = read(slip, change, Grammar.DESIGN).map(check).orElse(Trial.INVALID);
+        if (result == Trial.INVALID) continue;
+        if (result == Trial.UNVERIFIED || found.isPresent()) return OptionalInt.empty();
         found = OptionalInt.of(at);
       }
       return found;

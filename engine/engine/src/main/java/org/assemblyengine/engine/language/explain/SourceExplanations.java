@@ -117,7 +117,7 @@ final class SourceExplanations {
       return;
     }
     var kind = explainer.kind(at.path(), block.get()).orElse(null);
-    var place = trials.closingBrace(interval.get(), parsed -> Binder.acceptsTrial(parsed, kind));
+    var place = trials.closingBrace(interval.get(), parsed -> Binder.trial(parsed, kind));
     if (place.isEmpty()) {
       draft.step(uncertain);
       return;
