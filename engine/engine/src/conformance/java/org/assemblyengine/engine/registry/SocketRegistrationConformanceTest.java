@@ -3,10 +3,12 @@ package org.assemblyengine.engine.registry;
 import static org.assemblyengine.engine.registry.SocketSite.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import fixture.sockets.cases.Cases;
 import fixture.sockets.duplicate.Duplicate;
+import fixture.sockets.failure.Failure;
 import fixture.sockets.first.First;
 import fixture.sockets.music.Music;
 import fixture.sockets.music.Music.OtherTone;
@@ -17,6 +19,7 @@ import fixture.sockets.third.Third;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import org.assemblyengine.engine.core.EngineFault;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.store.RegistryFiles;
@@ -36,6 +39,20 @@ class SocketRegistrationConformanceTest {
     assertEquals(List.of("a2 at 0", "a_1 at 1"), notes(load()));
     site().trio("sample.zulu", "sample.alpha");
     assertEquals(List.of("a2 at 0", "a_1 at 1"), notes(load()));
+  }
+
+  @Test
+  void aProviderFailureIdentifiesTheWordAndPreservesTheCause() throws IOException {
+    var site = site();
+    site.music();
+    site.add("sample.voices", Failure.class, DIRECT, List.of());
+    site.lock();
+    var loaded = load();
+    var fault = assertThrows(EngineFault.class, () -> notes(loaded));
+    for (String term : List.of("sample.voices", OWNER, "tone", "sharp")) {
+      assertTrue(fault.getMessage().contains(term), fault.getMessage());
+    }
+    assertInstanceOf(IllegalArgumentException.class, fault.getCause());
   }
 
   @Test
