@@ -778,7 +778,7 @@ public final class Planner {
     } catch (NoSuchFileException missing) {
       var path = Path.of(Objects.requireNonNull(missing.getFile()));
       throw new ClaimDesign.Refusal(
-          views.getFirst().root().relativize(path).toString(), "Missing history evidence.");
+          SiteDirectory.relative(views.getFirst().root(), path), "Missing history evidence.");
     }
     if (pending.isPresent()) {
       throw new ClaimDesign.Refusal(
