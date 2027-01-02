@@ -89,6 +89,8 @@ public final class Binder {
   public static Map<String, String> editorBoxMembers() {
     var members = new LinkedHashMap<String, String>();
     BOX_FIELDS.forEach(field -> members.put(field.name(), field.kind().name()));
+    members.put("at", Kind.POINT.name());
+    members.put("size", Kind.POINT.name());
     return Collections.unmodifiableMap(members);
   }
 
@@ -875,14 +877,16 @@ public final class Binder {
     return Optional.of(new Site.MemberValue.RecordsValue(held));
   }
 
-  /// Checks that a value is a box whose `min` and `max` members are right, and that it is not
-  /// inverted. Gives the box when no finding was raised.
+  /// Normalize a box at the typed field, before the form and projection stages read it.
   private Optional<Site.MemberValue> checkBox(SourceText source, Member member) {
     if (!(member.value() instanceof RecordValue box)) {
       findings.add(MemberChecks.wrongType(source, member));
       return Optional.empty();
     }
 
+    if (SizedBox.used(box)) {
+      return SizedBox.check(box, source, sources).map(Site.MemberValue.BoxValue::new);
+    }
     checkMembers(source, box, BOX_FIELDS, member.name().offset());
     MemberChecks.invertedBox(source, member, box).ifPresent(findings::add);
 

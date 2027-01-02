@@ -10,6 +10,7 @@ import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.language.BuiltIn.Field;
 import org.assemblyengine.engine.language.BuiltIn.Kind;
+import org.assemblyengine.engine.language.SizedBox.Extent;
 import org.assemblyengine.engine.language.TemplateGraph.Written;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
@@ -83,7 +84,7 @@ final class TemplateInputs {
   }
 
   /// One written constraint and its source, including constraints reached through calls.
-  record Use(Field field, Type type, Origin origin) {}
+  record Use(Field field, Type type, Origin origin, Extent extent) {}
 
   /// A declaration accumulates the intersection of all accepted values.
   static final class Input {
@@ -161,7 +162,12 @@ final class TemplateInputs {
   }
 
   void require(Placeholder placeholder, Field field, Type type) {
-    require(placeholder, new Use(field, type, value(owner.source(), placeholder, "Use")));
+    require(placeholder, field, type, Extent.NONE);
+  }
+
+  /// Preserve the axis of a scalar size when an input passes through another template.
+  void require(Placeholder placeholder, Field field, Type type, Extent extent) {
+    require(placeholder, new Use(field, type, value(owner.source(), placeholder, "Use"), extent));
   }
 
   /// Report incompatible uses at the later placeholder.
@@ -229,7 +235,7 @@ final class TemplateInputs {
   }
 
   /// Even a rejected argument can contain references to the caller's inputs.
-  private void used(Value value) {
+  void used(Value value) {
     if (value instanceof Placeholder placeholder) {
       var input = inputs.get(placeholder.text());
       if (input != null) input.used = true;
@@ -300,9 +306,13 @@ final class TemplateInputs {
         && input.type == Type.POSITION
         && list.items().size() == 3
         && list.items().stream().anyMatch(Placeholder.class::isInstance)) {
-      for (var item : list.items()) {
+      var items = list.items();
+      boolean size = input.uses.stream().anyMatch(use -> use.extent() == Extent.ALL);
+      for (int i = 0; i < items.size(); i++) {
+        var item = items.get(i);
         if (item instanceof Placeholder placeholder) {
-          require(placeholder, new Field("coordinate", Kind.INTEGER), Type.INTEGER);
+          var extent = size ? SizedBox.AXES.get(i) : Extent.NONE;
+          require(placeholder, new Field("coordinate", Kind.INTEGER), Type.INTEGER, extent);
         } else if (!(item instanceof IntegerValue)) {
           bad(
               input,
@@ -314,6 +324,7 @@ final class TemplateInputs {
           return;
         }
       }
+      if (size) SizedBox.positive(list, Extent.ALL, owner.source(), sources);
     } else {
       check(input, value, block.name().text(), target.owner.name(), Supply.ARGUMENT);
     }
@@ -333,6 +344,7 @@ final class TemplateInputs {
         bad(input, value, instance, template, supply, use);
         return;
       }
+      if (!SizedBox.positive(value, use.extent(), owner.source(), sources)) return;
       if (value instanceof WordValue word) {
         if (!checkedElement && use.field().kind() == Kind.ELEMENT) {
           element(word);

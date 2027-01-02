@@ -338,13 +338,50 @@ final class TemplateChecks {
 
   /// Both box spellings accept coordinate placeholders.
   private void box(Written root, RecordValue record) {
+    if (SizedBox.used(record)) {
+      int before = sources.findings.size();
+      SizedBox.check(record, root.source(), sources);
+      if (sources.findings.size() != before) {
+        inputs(root).used(record);
+        return;
+      }
+    }
     var fields =
         List.of(
             new Field("min", Kind.POINT),
             new Field("max", Kind.POINT),
-            new Field("at", Kind.POINT),
-            new Field("size", Kind.POINT));
-    for (var member : Shapes.members(record)) member(root, fields, member);
+            new Field("at", Kind.POINT));
+    for (var member : Shapes.members(record)) {
+      if (member.name().text().equals("size")) {
+        sizes(root, member.value());
+      } else {
+        member(root, fields, member);
+      }
+    }
+  }
+
+  /// Keep positivity attached to size inputs through forwarding and default checks.
+  private void sizes(Written root, Value value) {
+    if (value instanceof Placeholder placeholder) {
+      inputs(root)
+          .require(
+              placeholder,
+              new Field("size", Kind.POINT),
+              TemplateInputs.Type.POSITION,
+              SizedBox.Extent.ALL);
+    } else if (value instanceof ListValue list) {
+      var items = list.items();
+      for (int i = 0; i < items.size(); i++) {
+        if (items.get(i) instanceof Placeholder placeholder) {
+          inputs(root)
+              .require(
+                  placeholder,
+                  new Field("size", Kind.INTEGER),
+                  TemplateInputs.Type.INTEGER,
+                  SizedBox.AXES.get(i));
+        }
+      }
+    }
   }
 
   /// Check each list item against its scalar or row shape.

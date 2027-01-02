@@ -57,7 +57,11 @@ final class KernelDocs {
           "The lowest corner, `[x, y, z]`. Each coordinate is at or below `max`'s.",
           "max",
           "The highest corner, `[x, y, z]`. The box holds every cell between the two"
-              + " corners, both included.");
+              + " corners, both included.",
+          "at",
+          "The lowest corner, `[x, y, z]`, when the box gives its extent with `size`.",
+          "size",
+          "The positive number of cells on each axis, `[x, y, z]`, starting at `at`.");
 
   private static final Map<String, String> PART =
       members(

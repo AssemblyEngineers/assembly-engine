@@ -70,7 +70,11 @@ public final class MemberPrinter {
               declared(declaration), fragment, fields.getFirst(), kinds, data::contains)) {
         return new MemberEdit.InvalidValue();
       }
-      values.put(edit.getKey(), fields.getFirst().value());
+      var replacement =
+          BoxEdits.retain(
+              original.body(), edit.getKey(), declared(declaration), fields.getFirst().value());
+      if (replacement.isEmpty()) return new MemberEdit.InvalidValue();
+      values.put(edit.getKey(), replacement.orElseThrow());
     }
     if (NestedEdits.nested(original)) {
       var replacements = new java.util.LinkedHashMap<String, NestedEdits.Replacement>();
@@ -218,7 +222,12 @@ public final class MemberPrinter {
       var checked = SourceReader.read(path, fragment.getBytes(StandardCharsets.UTF_8));
       Parsed fragmentFile = ((Outcome.Done<Parsed>) checked).value();
       replacement =
-          Optional.of(Shapes.members(fragmentFile.blocks().getFirst().body()).getFirst().value());
+          BoxEdits.retain(
+              block.orElseThrow().body(),
+              name,
+              declared(declaration),
+              Shapes.members(fragmentFile.blocks().getFirst().body()).getFirst().value());
+      if (replacement.isEmpty()) return new MemberEdit.InvalidValue();
     }
     Syntax.Block target = block.orElseThrow();
     if (NestedEdits.nested(target)) {

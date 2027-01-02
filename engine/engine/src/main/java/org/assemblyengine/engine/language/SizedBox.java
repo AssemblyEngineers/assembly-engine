@@ -1,0 +1,205 @@
+package org.assemblyengine.engine.language;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
+import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.FindingCells;
+import org.assemblyengine.engine.core.Origin;
+import org.assemblyengine.engine.language.syntax.SourceText;
+import org.assemblyengine.engine.language.syntax.Syntax.Block;
+import org.assemblyengine.engine.language.syntax.Syntax.IntegerValue;
+import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.Name;
+import org.assemblyengine.engine.language.syntax.Syntax.Placeholder;
+import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
+import org.assemblyengine.engine.language.syntax.Syntax.Value;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
+
+/// Validate literal axes while checking definitions and finish the calculation after substitution.
+final class SizedBox {
+  /// A position input constrains all three sizes, a scalar input just one.
+  enum Extent {
+    NONE,
+    ALL,
+    X,
+    Y,
+    Z
+  }
+
+  static final List<Extent> AXES = List.of(Extent.X, Extent.Y, Extent.Z);
+  private static final String FORM =
+      "Supply exactly two corners (`min` and `max`) or a corner (`at`) and positive sizes"
+          + " (`size`).";
+
+  private SizedBox() {}
+
+  static boolean used(RecordValue record) {
+    return Shapes.members(record).stream().anyMatch(member -> sized(member.name().text()));
+  }
+
+  private static boolean sized(String name) {
+    return name.equals("at") || name.equals("size");
+  }
+
+  /// Use the original supplying value for a substituted axis.
+  static Optional<Box> check(RecordValue record, SourceText source, TemplateSources sources) {
+    return read(record, error -> report(error, source, sources));
+  }
+
+  /// Ordinary fields have a local range. Expanded fields carry the range from their supplier.
+  private static void report(Problem error, SourceText source, TemplateSources sources) {
+    var chain = sources.chain(error.node());
+    var range = chain == null ? sources.range(source, error.offset()) : chain.token();
+    var mark = new Origin("Box " + error.field(), range);
+    sources.findings.add(
+        new Finding.Named(
+            Code.VALUE,
+            Cause.WRONG_TYPE,
+            range.start(),
+            error.field(),
+            FindingCells.NONE,
+            error.guidance(),
+            Finding.Propagation.NONE,
+            "",
+            List.of(mark)));
+  }
+
+  /// Check supplied sizes even when their definition has no instance.
+  static boolean positive(Value value, Extent extent, SourceText source, TemplateSources sources) {
+    if (extent == Extent.NONE) return true;
+    if (extent == Extent.ALL) {
+      var items = ((ListValue) value).items();
+      for (int i = 0; i < AXES.size(); i++) {
+        if (!positive(items.get(i), AXES.get(i), source, sources)) return false;
+      }
+      return true;
+    }
+    if (!(value instanceof IntegerValue integer) || Long.parseLong(integer.text()) > 0) return true;
+    report(nonPositive(integer, extent), source, sources);
+    return false;
+  }
+
+  private static Problem nonPositive(IntegerValue length, Extent extent) {
+    return Problem.value("size", length, "The size on the " + axis(extent) + " must be positive.");
+  }
+
+  private static String axis(Extent extent) {
+    return extent.name().toLowerCase(java.util.Locale.ROOT) + " axis";
+  }
+
+  /// The written field or value that first violates the box shape.
+  private record Problem(String field, Object node, int offset, String guidance) {
+    static Problem field(Name name, String message) {
+      return new Problem(name.text(), name, name.offset(), message + " " + FORM);
+    }
+
+    static Problem value(String field, Value value, String message) {
+      return new Problem(field, value, value.offset(), message + " " + FORM);
+    }
+  }
+
+  /// Read a box already checked by the binder or a retained editor value.
+  static Optional<Box> read(RecordValue record) {
+    return read(record, ignored -> {});
+  }
+
+  /// Match the form selected by the first field and identify the first conflicting assignment.
+  private static Optional<Box> read(RecordValue record, Consumer<Problem> report) {
+    Value at = null;
+    Value size = null;
+    Name first = null;
+    for (var entry : record.entries()) {
+      if (entry instanceof Block child) {
+        report.accept(Problem.field(child.type(), "A box takes fields only."));
+        return Optional.empty();
+      }
+      if (!(entry instanceof Member member)) continue;
+      Name name = member.name();
+      String field = name.text();
+      if (first == null) first = name;
+      if (!sized(field) || !sized(first.text())) {
+        if (!sized(first.text()) && (field.equals("min") || field.equals("max"))) continue;
+        report.accept(Problem.field(name, "Unexpected box field `" + field + "`."));
+        return Optional.empty();
+      }
+      if (field.equals("at") ? at != null : size != null) {
+        report.accept(Problem.field(name, "The box gives `" + field + "` twice."));
+        return Optional.empty();
+      }
+      if (field.equals("at")) at = member.value();
+      else size = member.value();
+    }
+    if (at == null || size == null) {
+      if (first != null) {
+        report.accept(
+            Problem.field(first, "The box is missing `" + (at == null ? "at" : "size") + "`."));
+      }
+      return Optional.empty();
+    }
+    var low = axes("at", at, report);
+    if (low.isEmpty()) return Optional.empty();
+    var lengths = axes("size", size, report);
+    if (lengths.isEmpty()) return Optional.empty();
+    return corners(low, lengths, report);
+  }
+
+  /// A placeholder leaves just its own axis unknown. Other literal axes still need checking.
+  private static List<Value> axes(String field, Value value, Consumer<Problem> report) {
+    if (value instanceof Placeholder) return List.of(value, value, value);
+    if (value instanceof ListValue list) {
+      var items = list.items();
+      if (items.size() == 3
+          && items.stream()
+              .allMatch(item -> item instanceof IntegerValue || item instanceof Placeholder))
+        return items;
+    }
+    report.accept(Problem.value(field, value, "`" + field + "` needs three integers in brackets."));
+    return List.of();
+  }
+
+  /// Subtract one before adding so the last representable coordinate can hold a single cell.
+  private static Optional<Box> corners(
+      List<Value> low, List<Value> lengths, Consumer<Problem> report) {
+    long[] min = new long[3];
+    long[] max = new long[3];
+    boolean complete = true;
+    for (int i = 0; i < AXES.size(); i++) {
+      if (!(lengths.get(i) instanceof IntegerValue length)) {
+        complete = false;
+        continue;
+      }
+      long count = Long.parseLong(length.text());
+      var extent = AXES.get(i);
+      if (count <= 0) {
+        report.accept(nonPositive(length, extent));
+        return Optional.empty();
+      }
+      if (!(low.get(i) instanceof IntegerValue start)) {
+        complete = false;
+        continue;
+      }
+      min[i] = Long.parseLong(start.text());
+      try {
+        max[i] = Math.addExact(min[i], count - 1);
+      } catch (ArithmeticException overflow) {
+        report.accept(
+            Problem.value(
+                "size",
+                length,
+                "The high corner overflows on the "
+                    + axis(extent)
+                    + ". Use a smaller size or a different corner."));
+        return Optional.empty();
+      }
+    }
+    return complete
+        ? Optional.of(
+            new Box(new Position(min[0], min[1], min[2]), new Position(max[0], max[1], max[2])))
+        : Optional.empty();
+  }
+}

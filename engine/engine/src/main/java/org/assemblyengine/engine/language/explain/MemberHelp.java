@@ -276,7 +276,9 @@ final class MemberHelp {
   /// Describes the spelling only. Numeric and geometry examples could violate the kind's rules.
   private static String syntax(String type, @Nullable LocalNames names) {
     return switch (type) {
-      case "BOX" -> "Write { min = [x, y, z] max = [x, y, z] }.";
+      case "BOX" ->
+          "Write { min = [x, y, z] max = [x, y, z] } or { at = [x, y, z] size = [dx, dy, dz] } with"
+              + " positive sizes.";
       case "INTEGER" -> "Write an integer.";
       case "WORLD_FORMAT" -> "Write 2.";
       case "COMPONENT_IDS" -> "Write a list of component ids in quotes, in brackets.";

@@ -48,6 +48,7 @@ import org.assemblyengine.sync.protocol.SnapshotChunk;
 import org.assemblyengine.world.snapshot.StoredSnapshot;
 import org.junit.jupiter.api.Test;
 
+/// Compare the two written forms through the retained editor, binder and cell planner.
 class BoxFormsConformanceTest {
   private static final String PATH = "main/design.ae";
   private static final Map<String, MemberEdit.Declaration> MEMBERS =
@@ -56,6 +57,7 @@ class BoxFormsConformanceTest {
 
   BoxFormsConformanceTest() throws IOException {}
 
+  /// The syntax stage owns the decimal point. Binding owns the remaining fixture cases.
   @Test
   void boxErrorsSelectTheWrittenFieldOrAxis() throws IOException {
     var lines = read("boxes/written").lines().toList();
@@ -66,8 +68,10 @@ class BoxFormsConformanceTest {
       if (expected.get(i).startsWith("AE1001")) {
         var result = SourceReader.readDesign(PATH, source.getBytes(UTF_8));
         var finding = refused(result).findings().getFirst();
-        assertEquals("AE1001 unexpected_character", finding.code().text() + " " + finding.cause().text());
-        assertEquals(new Place.Position(PATH, i + 1, lines.get(i).indexOf('.') + 1), finding.place());
+        assertEquals(
+            "AE1001 unexpected_character", finding.code().text() + " " + finding.cause().text());
+        assertEquals(
+            new Place.Position(PATH, i + 1, lines.get(i).indexOf('.') + 1), finding.place());
         continue;
       }
       var result = fixtures.bind(source);
@@ -81,10 +85,12 @@ class BoxFormsConformanceTest {
     }
   }
 
+  /// A failed literal is reported once, even if two instances use its definition.
   @Test
   void suppliedSizesPointToTheCallerAndBadDefinitionsAreCheckedOnce() {
     String definition =
-        "template glint pin(h) { box = { at = [0, 0, 0] size = [1, $h, 1] } shade = \"minecraft:stone\" }\n";
+        "template glint pin(h) { box = { at = [0, 0, 0] size = [1, $h, 1] } shade ="
+            + " \"minecraft:stone\" }\n";
     String calls = "glint amber = pin(h = 0)\nglint blue = pin(h = 1)";
     var bad = refused(fixtures.bind(definition + calls));
     assertEquals(1, bad.findings().size());
@@ -97,34 +103,82 @@ class BoxFormsConformanceTest {
     checkFindings(source, fixtures.bind(source), List.of("AE2004 wrong_type | 1 -1"));
   }
 
+  /// An unused default and a forwarded coordinate both carry the size constraint.
+  @Test
+  void checksEachSizeAtItsSupplier() {
+    String definition =
+        "template glint pin(span = [1, 1, 0]) { box = { at = [0, 0, 0] size = $span } }";
+    checkFindings(definition, fixtures.bind(definition), List.of("AE2004 wrong_type | 1 0"));
+    String forwarded =
+        definition.replace("span = [1, 1, 0]", "span")
+            + "\ntemplate glint stem(height = -1) = pin(span = [1, $height, 1])";
+    checkFindings(forwarded, fixtures.bind(forwarded), List.of("AE2004 wrong_type | 2 -1"));
+    String overflow =
+        definition.replace("span = [1, 1, 0]", "span").replace("[0, 0, 0]", "[2, 0, 0]")
+            + "\nglint amber = pin(span = [9223372036854775807, 1, 1])";
+    checkFindings(
+        overflow, fixtures.bind(overflow), List.of("AE2004 wrong_type | 2 9223372036854775807"));
+  }
+
+  /// A one-cell extent at the upper limit needs no intermediate addition of one.
   @Test
   void inclusiveArithmeticAllowsTheLastCoordinateAndRejectsOverflow() {
     String source =
-        "glint amber { box = { at = [9223372036854775807, 0, 0] size = [1, 1, 1] } shade = \"minecraft:stone\" }";
+        "glint amber { box = { at = [9223372036854775807, 0, 0] size = [1, 1, 1] } shade ="
+            + " \"minecraft:stone\" }";
     assertInstanceOf(Outcome.Done.class, fixtures.bind(source));
     String overflow = source.replace("size = [1, 1, 1]", "size = [2, 1, 1]");
     checkFindings(overflow, fixtures.bind(overflow), List.of("AE2004 wrong_type | 1 2"));
   }
 
+  /// Both the single-member and proposal paths receive two corners from the tool.
   @Test
   void editsKeepBothSpellingAndOrder() throws IOException {
     for (String form : List.of("written", "ordinary")) {
       String source = read("positions/" + form);
       var start = new Place.Position(PATH, source.lines().toList().indexOf("glint clear {") + 1, 1);
       var value = new JsonObject(Map.of("min", point(-1), "max", point(1)));
-      var edit = MemberPrinter.edit(PATH, source.getBytes(UTF_8), start, MEMBERS, "box", value,
-          List.of(), Map.of(), Map.of());
-      String expected = form.equals("written")
-          ? "box = { size = [3, 1, 1] at = [-1, 0, 0] }"
-          : "box = { min = [-1, 0, 0] max = [1, 0, 0] }";
+      var edit =
+          MemberPrinter.edit(
+              PATH,
+              source.getBytes(UTF_8),
+              start,
+              MEMBERS,
+              "box",
+              value,
+              List.of(),
+              Map.of(),
+              Map.of());
+      String expected =
+          form.equals("written")
+              ? "box = { size = [3, 1, 1] at = [-1, 0, 0] }"
+              : "box = { min = [-1, 0, 0] max = [1, 0, 0] }";
       assertTrue(assertInstanceOf(MemberEdit.Edited.class, edit).block().contains(expected));
-      var proposal = MemberPrinter.proposal(PATH, source.getBytes(UTF_8), start, MEMBERS,
-          Map.of("box", "{ min = [-1, 0, 0] max = [1, 0, 0] }"), List.of(), Map.of(), Map.of());
+      var proposal =
+          MemberPrinter.proposal(
+              PATH,
+              source.getBytes(UTF_8),
+              start,
+              MEMBERS,
+              Map.of("box", "{ min = [-1, 0, 0] max = [1, 0, 0] }"),
+              List.of(),
+              Map.of(),
+              Map.of());
       assertTrue(assertInstanceOf(MemberEdit.Edited.class, proposal).block().contains(expected));
       if (form.equals("written")) {
         var large = new JsonObject(Map.of("min", point(-1), "max", point(Long.MAX_VALUE)));
-        assertInstanceOf(MemberEdit.InvalidValue.class, MemberPrinter.edit(PATH, source.getBytes(UTF_8),
-            start, MEMBERS, "box", large, List.of(), Map.of(), Map.of()));
+        assertInstanceOf(
+            MemberEdit.InvalidValue.class,
+            MemberPrinter.edit(
+                PATH,
+                source.getBytes(UTF_8),
+                start,
+                MEMBERS,
+                "box",
+                large,
+                List.of(),
+                Map.of(),
+                Map.of()));
       }
     }
   }
@@ -133,25 +187,34 @@ class BoxFormsConformanceTest {
     return new JsonArray(List.of(new JsonInteger(x), new JsonInteger(0), new JsonInteger(0)));
   }
 
+  /// Reordering definitions leaves all inputs fresh. Changing the height affects just amber.
   @Test
   void bothFormsGiveTheSameSolverValuesAndPlannedCells() throws IOException {
     var written = read("positions/written");
     compare(written, read("positions/ordinary"), 12);
     var inputs = inputs(written);
-    assertEquals(inputs, inputs(written.substring(written.indexOf("glint amber ="))
-        + written.substring(0, written.indexOf("glint amber ="))));
+    assertEquals(
+        inputs,
+        inputs(
+            written.substring(written.indexOf("glint amber ="))
+                + written.substring(0, written.indexOf("glint amber ="))));
     var changed = inputs(written.replace("height = 4", "height = 3"));
     assertEquals(inputs.subList(1, 4), changed.subList(1, 4));
     assertNotEquals(inputs.getFirst(), changed.getFirst());
     for (String form : List.of("written", "reversed")) {
       String ordinary = form.equals("written") ? "ordinary" : "reversed-ordinary";
       var cells = compare(read("overlap/" + form), read("overlap/" + ordinary), 3);
-      var middle = cells.stream().filter(cell -> cell.at().equals(new Position(-1, 4, 6)))
-          .findFirst().orElseThrow();
-      assertEquals(form.equals("written") ? "blue" : "amber", middle.owner().orElseThrow().element());
+      var middle =
+          cells.stream()
+              .filter(cell -> cell.at().equals(new Position(-1, 4, 6)))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(
+          form.equals("written") ? "blue" : "amber", middle.owner().orElseThrow().element());
     }
   }
 
+  /// Compare every planned cell, including its owner, role and block.
   private List<WriteCell> compare(String written, String ordinary, int count) {
     assertEquals(inputs(ordinary), inputs(written));
     var cells = plan(written);
@@ -160,18 +223,25 @@ class BoxFormsConformanceTest {
     return cells;
   }
 
+  /// Project the values a solver sees without the corresponding source ranges.
   private List<JsonObject> inputs(String source) {
     var inspection = fixtures.inspect(source, "", "");
-    return inspection.elements().orElseThrow().stream().map(element -> {
-      var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
-      element.members().forEach((name, value) -> members.put(name, value.value()));
-      return new JsonObject(members);
-    }).toList();
+    return inspection.elements().orElseThrow().stream()
+        .map(element -> {
+          var members = new TreeMap<String, JsonValue>(CodePointOrder.INSTANCE);
+          element.members().forEach((name, value) -> members.put(name, value.value()));
+          return new JsonObject(members);
+        })
+        .toList();
   }
 
+  /// A synthetic snapshot of air covers the fixture assembly, including negative coordinates.
   private List<WriteCell> plan(String source) {
-    var site = Sites.of(assertInstanceOf(BoundSite.class,
-        assertInstanceOf(Outcome.Done.class, fixtures.bind(source)).value()));
+    var site =
+        Sites.of(
+            assertInstanceOf(
+                BoundSite.class,
+                assertInstanceOf(Outcome.Done.class, fixtures.bind(source)).value()));
     var blocks = new TreeMap<String, Registry.Family>();
     var none = new Registry.States(Map.of(), Map.of());
     for (String name : List.of("minecraft:air", "minecraft:stone", "minecraft:glass")) {
@@ -181,37 +251,58 @@ class BoxFormsConformanceTest {
     var chunks = new ArrayList<SnapshotChunk>();
     for (int z = -1; z <= 1; z++) {
       for (int x = -1; x <= 1; x++) {
-        chunks.add(new SnapshotChunk.Ok(new ChunkPos(x, z), List.of(WriteCell.AIR),
-            List.of(new SnapshotChunk.Run(0, 16L * 48 * 16))));
+        chunks.add(
+            new SnapshotChunk.Ok(
+                new ChunkPos(x, z),
+                List.of(WriteCell.AIR),
+                List.of(new SnapshotChunk.Run(0, 16L * 48 * 16))));
       }
     }
-    var snapshot = new StoredSnapshot("minecraft:overworld", 0, -16, 48,
-        new Snapshot.Area(-1, -1, 3, 3), chunks);
-    var lowered = Lowering.lower(List.of(glint()),
-        new Lowering.Inputs(site, snapshot, registry, Map.of(), Map.of(), Map.of()));
-    return CellPlanner.plan(new CellPlanner.SiteInput(site, lowered),
-        new CellPlanner.Stored(snapshot, registry), FamilyDeclarations.NONE,
-        new CellPlanner.Declared(Conditions.NONE, Rules.NONE, Reports.NONE)).cells();
+    var snapshot =
+        new StoredSnapshot(
+            "minecraft:overworld", 0, -16, 48, new Snapshot.Area(-1, -1, 3, 3), chunks);
+    var lowered =
+        Lowering.lower(
+            List.of(glint()),
+            new Lowering.Inputs(site, snapshot, registry, Map.of(), Map.of(), Map.of()));
+    return CellPlanner.plan(
+            new CellPlanner.SiteInput(site, lowered),
+            new CellPlanner.Stored(snapshot, registry),
+            FamilyDeclarations.NONE,
+            new CellPlanner.Declared(Conditions.NONE, Rules.NONE, Reports.NONE))
+        .cells();
   }
 
   private static Outcome.Refused<?> refused(Outcome<?> result) {
     return assertInstanceOf(Outcome.Refused.class, result);
   }
 
+  /// Every glint uses the same role and fills its box with its shade.
   private static Registration glint() {
     var role = new Role(new RoleName("glint:body"), SpatialClass.BODY, Scope.UNSCOPED);
     var roles = new TreeMap<String, Role>(CodePointOrder.INSTANCE);
     roles.put(role.name().text(), role);
     var box = new Name("box");
     var shade = new Name("shade");
-    var members = List.of(Member.required(box, Member.Type.BOX),
-        Member.required(shade, Member.Type.RESOURCE_ID),
-        Member.optional(new Name("points"), Member.Type.POSITIONS),
-        Member.optional(Member.number(new Name("weight"))),
-        Member.optional(Member.choice(new Name("tone"), "soft", "sharp")),
-        Member.optional(new Name("echo"), Member.Type.ELEMENT));
-    return new Registration("glint", "fixture.glint", members, List.of(), List.of(),
-        new Lowers.Forms(element -> List.of(new Form.Solid(element.box(box),
-            Part.of(role, "a", new BlockState(element.resourceId(shade), Map.of()))))), roles);
+    var members =
+        List.of(
+            Member.required(box, Member.Type.BOX),
+            Member.required(shade, Member.Type.RESOURCE_ID),
+            Member.optional(new Name("points"), Member.Type.POSITIONS),
+            Member.optional(Member.number(new Name("weight"))),
+            Member.optional(Member.choice(new Name("tone"), "soft", "sharp")),
+            Member.optional(new Name("echo"), Member.Type.ELEMENT));
+    return new Registration(
+        "glint",
+        "fixture.glint",
+        members,
+        List.of(),
+        List.of(),
+        new Lowers.Forms(element ->
+            List.of(
+                new Form.Solid(
+                    element.box(box),
+                    Part.of(role, "a", new BlockState(element.resourceId(shade), Map.of()))))),
+        roles);
   }
 }

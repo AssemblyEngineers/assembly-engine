@@ -162,6 +162,12 @@ final class NestedEdits {
         var next = Objects.requireNonNull(proposed.get(field.getKey()));
         if (current.name().offset() == current.value().offset()) {
           if (!Canonical.memberText(current).equals(Canonical.memberText(next))) return false;
+        } else if (current.value() instanceof RecordValue box && SizedBox.used(box)) {
+          var retained = BoxEdits.box(box, next.value());
+          if (retained.isEmpty()
+              || !value(current, new Member(next.name(), retained.orElseThrow()))) {
+            return false;
+          }
         } else if (!value(current, next)) return false;
       }
     }
