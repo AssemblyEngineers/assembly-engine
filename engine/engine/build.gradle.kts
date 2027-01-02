@@ -54,6 +54,10 @@ tasks.test {
         filter.excludeTestsMatching("org.assemblyengine.engine.ownership.OwnedTrialTest")
     }
     inputs.file(layout.projectDirectory.file("src/conformance/resources/fixture-runs.txt"))
+    // FindingPairsTest checks source-level constant pairs, including calls in the CLI.
+    inputs.files(fileTree("src/main/java"), fileTree("../cli/src/main/java"))
+        .withPropertyName("findingSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 val presentationReplay = sourceSets.named("conformance")
