@@ -1,6 +1,6 @@
 # Templates and named rows
 
-A template supplies one block of one kind. An instance fills its inputs and can add fields. Expansion substitutes values before classification. The existing checks, lowering and solvers receive ordinary blocks and rows. Named rows use the same expansion and follow in a separate change.
+A template supplies one block of one kind. An instance fills its inputs and can add fields. Expansion substitutes values before classification. The existing checks, lowering and solvers receive ordinary blocks and rows. Named rows use the same expansion.
 
 ## Spelling
 
@@ -117,7 +117,9 @@ Give checkpoints containing the origin chain an explicit format version independ
 
 A design using none of the new forms keeps its text, canonical bytes, plan and payload hashes and freshness. A template and its written-out form give the same ordered values and solver inputs, including the inclusive box. A change to the expanded values affects only the instances that use them and their existing dependents. Spelling, location, unused definitions and the origin chain do not enter solver inputs. Removing a named row preserves other instances' freshness unless their recorded reads change. Keep the existing rules for written design identity.
 
-With a template in a design, ae and Studio 0.6.0 refuse it at the line of the new syntax and leave the design unchanged. Test both on a copy of a design. Studio may still create its usual session files when it opens the world. A component shipping a library that uses templates must declare in `component.json` the extension API level of the first ae that reads them. Raise that level with this change. An older ae refuses the component with AE8006 before loading it. The new ae also refuses a library that uses templates under a lower declared level, with AE8006 naming the component, the required level and the remedy. Check the library before publishing or installing it. State the minimum ae release in the release notes. The `minimumVersions` map concerns direct component requirements only. A plain design needs no component declaration.
+With a template in a design, ae and Studio 0.6.0 refuse it at the line of the new syntax and leave the design unchanged. Test both on a copy of a design. Studio may still create its usual session files when it opens the world. A plain design needs no component declaration.
+
+A component shipping a library with templates declares extension API 0.5.36 or later in `component.json`. A library with named `each` rows, including nested rows, requires 0.5.37 or later. A member written as `each = value` does not raise the level. An older ae refuses the component with AE8006 before loading it. The new ae also refuses a library that uses either form under a lower declared level, with AE8006 naming the component, the required level and the remedy. Check the library before publishing or installing it, including during repair. State the minimum ae release in the release notes. The `minimumVersions` map concerns direct component requirements only.
 
 ## Fixtures
 
