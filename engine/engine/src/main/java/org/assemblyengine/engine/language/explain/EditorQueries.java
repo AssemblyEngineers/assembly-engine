@@ -249,7 +249,7 @@ public final class EditorQueries {
               block.start() <= offset
                   && (offset < block.end()
                       || (offset == block.end()
-                          && (block.header().call().isPresent() && block.open() == block.end()
+                          && ((block.header().call().isPresent() && block.open() == block.end())
                               || (!block.complete() && atEnd())))))
           .findFirst();
     }
@@ -412,7 +412,7 @@ public final class EditorQueries {
     if (!cursor.acceptsName()) return;
     String prefix = prefix(cursor.document(), cursor.offset(), Tokens.Kind.NAME);
     var supplied = literalFields(path, block);
-    var rootFields = root == block ? supplied : literalFields(path, root);
+    var rootFields = root.equals(block) ? supplied : literalFields(path, root);
     for (var field : fields) {
       String name = field.name();
       if (row.inferred(name) || !name.startsWith(prefix) || supplied.contains(name)) {
