@@ -93,7 +93,8 @@ class CommandLogProcessTest {
     var site = temp.resolve("site");
     SharedPlanCommandTest.sharedWorld(site);
     var header = site.resolve("world.ae");
-    Files.writeString(header, Files.readString(header) + "\nyields bay { to = [" + PRIVATE + "] }\n");
+    Files.writeString(
+        header, Files.readString(header) + "\nyields bay { to = [" + PRIVATE + "] }\n");
     var refusal = runIn(site, logs(), EARLY, ("--json " + PLAN).split(" ", -1));
     assertEquals(1, refusal.status(), refusal.err());
     assertTrue(refusal.out().contains(PRIVATE), refusal.out());

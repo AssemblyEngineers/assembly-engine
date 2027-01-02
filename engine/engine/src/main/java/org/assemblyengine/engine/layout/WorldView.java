@@ -107,7 +107,8 @@ public abstract class WorldView {
   public record LegacyPlan(Optional<String> manifest) {}
 
   /// Refuses with the offending world-relative path before a caller opens any store for writing.
-  public static sealed class Invalid extends IOException permits NoWorld, UnknownAssembly, InvalidYield {
+  public static sealed class Invalid extends IOException
+      permits NoWorld, UnknownAssembly, InvalidYield {
     private static final long serialVersionUID = 1L;
     private final String path;
     private final transient @Nullable Finding finding;
