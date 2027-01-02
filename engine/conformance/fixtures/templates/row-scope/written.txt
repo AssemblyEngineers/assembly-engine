@@ -1,0 +1,1 @@
+chime dawn { pulse high = std_note }
