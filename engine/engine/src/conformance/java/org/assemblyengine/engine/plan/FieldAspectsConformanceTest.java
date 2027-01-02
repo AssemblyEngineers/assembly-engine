@@ -14,11 +14,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.assemblyengine.engine.core.Finding;
+import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.editor.EditorResult;
+import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.TestSites;
 import org.assemblyengine.engine.language.explain.EditorQueries;
 import org.assemblyengine.engine.language.explain.Explainer;
+import org.assemblyengine.engine.layout.WorldFormat;
+import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.Conditions;
 import org.assemblyengine.engine.registry.Loaded;
 import org.assemblyengine.engine.registry.Lowers;
@@ -28,6 +32,8 @@ import org.assemblyengine.extension.api.Member;
 import org.assemblyengine.extension.api.MemberPresentation;
 import org.assemblyengine.extension.api.Name;
 import org.assemblyengine.extension.api.ValueDeclarations;
+import org.assemblyengine.extension.api.space.Box;
+import org.assemblyengine.extension.api.space.Position;
 import org.junit.jupiter.api.Test;
 
 /// The reader's alternatives overlap. All targets have the same writable members.
@@ -158,8 +164,12 @@ class FieldAspectsConformanceTest {
     }
 
     EditorResult editor() {
+      return editor(files());
+    }
+
+    EditorResult editor(Map<String, byte[]> files) {
       var captured = new TreeMap<String, EditorResult.Source>();
-      files().forEach((path, bytes) -> captured.put(path, new EditorResult.Source(bytes)));
+      files.forEach((path, bytes) -> captured.put(path, new EditorResult.Source(bytes)));
       return new EditorResult(
           List.of(),
           captured,
@@ -242,6 +252,91 @@ class FieldAspectsConformanceTest {
     assertEquals(
         List.of("dawn", "dusk", "peal", "peak", "stone", "other"),
         design.complete(design.text.indexOf("absent")));
+  }
+
+  /// Only the world format accepts template syntax.
+  private static List<Finding> worldFindings(Design design) {
+    var world =
+        new WorldView(
+            Path.of("."),
+            "hall",
+            List.of(MUSIC),
+            "main",
+            "minecraft:overworld",
+            new Box(new Position(0, 0, 0), new Position(9, 9, 9)),
+            new WorldFormat(Optional.empty(), Map.of())) {};
+    return SiteCheck.inspect(world, worldFiles(design), LOADED.kinds(), path -> false, List.of())
+        .findings();
+  }
+
+  private static Map<String, byte[]> worldFiles(Design design) {
+    var files = new TreeMap<>(design.sources());
+    files.put("main/a.ae", design.text().getBytes(StandardCharsets.UTF_8));
+    files.put(
+        "world.ae",
+        "world hall { format = 2 language = 1 uses = [\"sample.music\"] }"
+            .getBytes(StandardCharsets.UTF_8));
+    files.put(
+        "main/assembly.ae",
+        ("assembly main { dimension = \"minecraft:overworld\" "
+                + "bounds = { min = [0, 0, 0] max = [9, 9, 9] } }")
+            .getBytes(StandardCharsets.UTF_8));
+    return files;
+  }
+
+  @Test
+  void templateInputsKeepTheQualifiedRuleAndTheSupplyingFile() {
+    var design =
+        new Design(
+            "song dawn = theme(note = other)\nbell peal {}",
+            Map.of(
+                "main/b.ae",
+                "template song theme(note) { source = $note }".getBytes(StandardCharsets.UTF_8),
+                LIBRARY + "/saved.ae",
+                "bell other {}".getBytes(StandardCharsets.UTF_8)));
+    var error = worldFindings(design).getFirst();
+    assertEquals("AE2530", error.code().text());
+    assertEquals("main/a.ae", ((Place.Position) error.place()).path());
+    var editor = design.editor(worldFiles(design));
+    var explanation = new Explainer(editor).explain(error);
+    int start = design.text.indexOf("other");
+    assertEquals(
+        new EditorQuery.Range("main/a.ae", start, start + "other".length()),
+        explanation.primary().orElseThrow().range());
+    assertTrue(explanation.summary().contains("`other` has neither."), explanation.summary());
+    assertEquals(
+        List.of("peal"),
+        new EditorQueries(editor)
+            .completion("main/a.ae", start).stream().map(EditorQuery.Completion::label).toList());
+  }
+
+  @Test
+  void everyForwardedUseIsCheckedOnceAtTheSupplyingWord() {
+    var design =
+        new Design(
+            """
+            template song base(note) { plain = $note voices = [$note] }
+            template song theme(word = other) = base(note = $word)
+            song dawn = theme
+            song dusk = theme
+            muted other {}
+            """);
+    var findings = worldFindings(design);
+    assertEquals(List.of("AE2530"), findings.stream().map(f -> f.code().text()).toList());
+    var editor = design.editor(worldFiles(design));
+    var explanation = new Explainer(editor).explain(findings.getFirst());
+    int start = design.text.indexOf("other");
+    assertEquals(
+        new EditorQuery.Range("main/a.ae", start, start + "other".length()),
+        explanation.primary().orElseThrow().range());
+    assertTrue(explanation.summary().contains("`voices` needs"), explanation.summary());
+  }
+
+  @Test
+  void aTemplateChecksAnUnusedDefaultAgainstItsFields() {
+    var design = new Design("template song theme(note = other) { source = $note }\nmuted other {}");
+    assertEquals(
+        List.of("AE2530"), worldFindings(design).stream().map(f -> f.code().text()).toList());
   }
 
   @Test

@@ -603,7 +603,9 @@ public final class Binder {
           String scope = local.scope().text();
           if (local.use() == LocalNames.Use.DEFINES) names.define(scope, word.text());
           if (field.rule().warn()) {
-            open.add(new FieldNames.Open(scope, word.text(), Positions.at(source, word.offset())));
+            open.add(
+                new FieldNames.Open(
+                    scope, word.text(), sources.position(source, word, word.offset())));
           }
         }
       }
@@ -613,7 +615,7 @@ public final class Binder {
   private void reference(SourceText source, NameRule rule, WordValue word) {
     // ScopedDesign already refused any qualifier that was not the selected assembly.
     if (word.text().contains(".")) return;
-    references.add(new Reference(rule, word.text(), Positions.at(source, word.offset())));
+    references.add(new Reference(rule, word.text(), sources.position(source, word, word.offset())));
   }
 
   /// A valid reference is independent of refusals elsewhere in the same element or assembly.

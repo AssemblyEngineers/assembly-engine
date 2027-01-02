@@ -97,7 +97,13 @@ final class FieldAdvice {
     var kind = queries.registered(at.path(), block);
     if (kind.isEmpty()) return;
     var declared = kind.orElseThrow();
-    var field = field(explainer, at, declared, finding);
+    var field =
+        new TemplateValues(queries)
+            .elementFields(at.path(), block, at.offset()).stream()
+                .filter(use -> queries.names().refusal(use.rule(), word).isPresent())
+                .map(use -> new Reference(use.name(), use.rule()))
+                .findFirst()
+                .or(() -> field(explainer, at, declared, finding));
     if (field.isEmpty()) return;
     var reference = field.orElseThrow();
     var lookup = queries.names();

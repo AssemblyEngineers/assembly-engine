@@ -440,7 +440,7 @@ final class Jar {
             root.member("entry").string(JAVA_NAME, "must be a binary name"),
             root.optional("authoring").map(Jar::authoring),
             root.optional("studio").map(Jar::studio),
-            level.patch());
+            level.number().patch());
 
     Compatibility compatibility = Compatibility.read(root, descriptor.requires(), archive);
     if (!named.equals(id)) {
