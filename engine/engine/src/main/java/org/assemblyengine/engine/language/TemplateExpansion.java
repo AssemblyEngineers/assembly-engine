@@ -134,10 +134,10 @@ final class TemplateExpansion {
     }
     var entries = new ArrayList<Entry>();
     for (var part : frames.reversed()) {
-      append(part, path, graph.rows(part.block()).common(), entries);
+      append(part, path, graph.rows(part.block()).common(), entries, frame.chain());
       var row = part.instance().row();
       if (row != null) {
-        append(part, path, row.body().entries(), entries);
+        append(part, path, row.body().entries(), entries, frame.chain());
       }
     }
     Frame first = frames.getFirst();
@@ -152,19 +152,21 @@ final class TemplateExpansion {
             sources.range(source, token.offset()),
             first.chain());
     var body = new RecordValue(written.body().offset(), entries);
-    if (row != null) sources.namedRow(name, source, written.name(), row.name());
     var result = new Block(type, name, body, written.end());
+    if (row != null) sources.namedRow(result, source, written.name(), row.name(), path);
     return sources.keep(result, TemplateSources.block(source, written), frame.chain());
   }
 
   /// Apply shared entries and row additions in the same environment.
-  private void append(Frame part, String path, List<Entry> body, List<Entry> entries) {
+  private void append(
+      Frame part, String path, List<Entry> body, List<Entry> entries, List<Origin> enclosing) {
     for (var entry : body) {
       if (entry instanceof Member member) {
         entries.add(member(part, member, part.chain()));
       } else if (entry instanceof Block child) {
         for (var instance : graph.rows(child).instances(child, path + "_")) {
-          var chain = new ArrayList<>(part.chain());
+          // Even a literal child added by the caller belongs to the completed instance.
+          var chain = new ArrayList<>(enclosing);
           chain.addFirst(sources.mark(part.owner().source(), child.name(), "Row"));
           addRow(part.owner(), instance, chain);
           entries.add(

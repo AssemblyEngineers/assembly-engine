@@ -14,6 +14,7 @@ import org.assemblyengine.engine.core.Origin;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.core.RowSource;
 import org.assemblyengine.engine.language.BuiltIn.Field;
+import org.assemblyengine.engine.language.TemplateSources.NamedRow;
 import org.assemblyengine.engine.language.syntax.SourceText;
 import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Entry;
@@ -89,7 +90,7 @@ final class NestedRows {
     var entries = new ArrayList<Entry>();
     for (Entry entry : block.body().entries()) {
       if (entry instanceof Block child) {
-        visit(child, null, block.name().text());
+        visit(child, null, block.name().text(), sources.namedRow(instance));
       } else if (entry instanceof Member member) {
         String name = member.name().text();
         if (rows.containsKey(name)) {
@@ -118,7 +119,8 @@ final class NestedRows {
 
   /// Visit a parent before its children. Comparing the complete path also catches collisions where
   /// the same underscores could be read as different segment boundaries.
-  private void visit(Block child, @Nullable NestedBlock parent, String prefix) {
+  private void visit(
+      Block child, @Nullable NestedBlock parent, String prefix, @Nullable NamedRow ancestor) {
     var word =
         words.stream()
             .filter(candidate -> candidate.word().text().equals(child.type().text()))
@@ -149,10 +151,14 @@ final class NestedRows {
       }
       return;
     }
+    sources.row(source, instance, child, prefix, path, ancestor);
+    var named = sources.namedRow(child.name());
     rows.computeIfAbsent(member, _ -> new ArrayList<>())
         .add(row(child, declaration, parent, prefix, path));
     for (Entry entry : child.body().entries()) {
-      if (entry instanceof Block nested) visit(nested, declaration, path);
+      if (entry instanceof Block nested) {
+        visit(nested, declaration, path, named == null ? ancestor : named);
+      }
     }
   }
 
@@ -186,7 +192,6 @@ final class NestedRows {
     }
     var value = sources.copy(child, new RecordValue(child.type().offset(), List.copyOf(ordered)));
     var chain = sources.chain(child);
-    sources.row(source, instance, child, prefix, path);
     if (chain == null) {
       return new Row(
           value, new RowSource(position(child.type().offset()), position(child.end()), origins));
