@@ -25,6 +25,8 @@ import org.assemblyengine.extension.api.Component;
 import org.assemblyengine.extension.api.Registry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /// The API promise belongs to the archive, even when its library is absent from the lock.
 class TemplateLibraryTest {
@@ -57,13 +59,22 @@ class TemplateLibraryTest {
     assertTemplateRefusal(ComponentRegistry.load(site));
   }
 
-  @Test
-  void aSharedSegmentCannotHideTheLevelDuringRepair() throws IOException {
-    byte[] jar = archive("0.5.32", "tune.ae", DEFINITION);
+  @ParameterizedTest
+  @ValueSource(strings = {"0.0.0", "0.4.0", "0.4.999999999", "0.5.32", "0.5.33"})
+  void aSharedSegmentCannotHideTheLevelDuringRepair(String api) throws IOException {
+    byte[] jar = archive(api, "tune.ae", DEFINITION);
     byte[] before = pinWithSharedSegment(jar);
     assertTemplateRefusal(add(jar));
     assertArrayEquals(before, Files.readAllBytes(site.resolve("ae.lock")));
     assertFalse(Files.exists(site.resolve(".ae/libraries")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"0.5.34", "0.5.35", "0.6.0", "1.0.0"})
+  void sufficientLevelsPreserveTheExistingSegmentException(String api) throws IOException {
+    byte[] jar = archive(api, "tune.ae", DEFINITION);
+    pinWithSharedSegment(jar);
+    assertInstanceOf(Outcome.Done.class, add(jar));
   }
 
   @Test
