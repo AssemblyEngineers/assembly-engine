@@ -46,7 +46,7 @@ final class EventSink {
           + " one with `ae world create`.\n";
 
   private final Rendering rendering;
-  private final FixConfidence fixConfidence;
+  private final EventForm form;
   private final PrintStream out;
   private final PrintStream err;
   private final InputStream in;
@@ -62,7 +62,7 @@ final class EventSink {
 
   /// Has the findings of this command explained, all with one context for its operation.
   void explainFindings() {
-    explanations = new TerminalFindings(fixConfidence);
+    explanations = new TerminalFindings(form);
   }
 
   void capture(EditorResult result) {
@@ -76,30 +76,20 @@ final class EventSink {
   /// Holds the streams and rendering selected for a command invocation, a protocol session writing
   /// to `out` itself.
   EventSink(Rendering rendering, InputStream in, PrintStream out, PrintStream err) {
-    this(rendering, in, out, err, out);
+    this(rendering, EventForm.FIRST, in, out, err, out);
   }
 
-  /// Holds the streams and rendering selected for a command invocation, and the stream a protocol
-  /// session that writes on a thread of its own writes to.
+  /// Holds the streams, the rendering and the form of the JSON events selected for a command
+  /// invocation, and the stream a protocol session that writes on a thread of its own writes to.
   EventSink(
       Rendering rendering,
+      EventForm form,
       InputStream in,
       PrintStream out,
       PrintStream err,
       OutputStream protocol) {
-    this(rendering, in, out, err, protocol, FixConfidence.OMIT);
-  }
-
-  /// Keep the confidence request with this invocation across all its findings and captures.
-  EventSink(
-      Rendering rendering,
-      InputStream in,
-      PrintStream out,
-      PrintStream err,
-      OutputStream protocol,
-      FixConfidence fixConfidence) {
     this.rendering = rendering;
-    this.fixConfidence = fixConfidence;
+    this.form = form;
     this.in = in;
     this.out = out;
     this.err = err;
@@ -110,7 +100,7 @@ final class EventSink {
   EventSink asJson() {
     return rendering == Rendering.JSON
         ? this
-        : new EventSink(Rendering.JSON, in, out, err, protocol);
+        : new EventSink(Rendering.JSON, form, in, out, err, protocol);
   }
 
   Rendering rendering() {
@@ -215,8 +205,12 @@ final class EventSink {
 
   /// Writes an event as the bytes of its canonical JSON and a line feed.
   private void json(Event event) {
-    var encoded = EventJson.of(event);
-    if (explanations != null) encoded = explanations.addTo(event, encoded);
+    Event shown =
+        form == EventForm.SECOND && event instanceof Event.Planned planned
+            ? planned.counted()
+            : event;
+    var encoded = EventJson.of(shown, form);
+    if (explanations != null) encoded = explanations.addTo(shown, encoded);
     out.writeBytes(CanonicalJson.write(encoded));
     out.print("\n");
   }
@@ -265,7 +259,7 @@ final class EventSink {
       case Event.Stored stored -> stored(stored);
       case Event.SnapshotsPruned pruned -> pruned(pruned.pruned());
       case Event.SceneFilesPruned pruned -> scenePruned(pruned.pruned());
-      case Event.Planned planned -> planned(planned);
+      case Event.Planned planned -> planned(planned.counted());
       case Event.Settled _ -> out.print("World settled.\n");
       case Event.WorldConversion conversion -> ConversionText.write(out, conversion);
       case Event.Warned warned -> findings(warned.findings());
@@ -323,9 +317,14 @@ final class EventSink {
             + "\n");
   }
 
-  /// The plan's findings precede the path that announces the completed plan.
+  /// The plan's findings precede the path that announces the completed plan, and the finished
+  /// elements are one line between them.
   private void planned(Event.Planned planned) {
     findings(planned.findings());
+    int unchanged = planned.unchanged().size();
+    if (unchanged > 0) {
+      out.print("unchanged: " + unchanged + (unchanged == 1 ? " element\n" : " elements\n"));
+    }
     planned
         .retainedSnapshot()
         .ifPresent(snapshot ->

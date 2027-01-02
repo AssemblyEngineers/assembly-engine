@@ -1,8 +1,12 @@
 package org.assemblyengine.cli;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.ListIterator;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assemblyengine.engine.Engine;
@@ -23,7 +27,7 @@ final class UsageText {
   // command.
   private static final Pattern PLAIN_WORD = Pattern.compile("(?!=)[A-Za-z0-9_./:,=@%+-]+");
 
-  /// The commands that explain findings and take `--short`.
+  /// The commands that take `--short`.
   static final List<String> SHORT_COMMANDS = List.of("fmt", "fix", "plan", "solve");
 
   private static final String USAGE = "Usage: ";
@@ -55,7 +59,8 @@ final class UsageText {
             : Optional.empty();
     flag.ifPresent(line::add);
     List<String> words = written.toList();
-    line.addAll(flag.map(name -> without(command, name, words)).orElse(words));
+    line.addAll(
+        flag.map(name -> without(command, name, words, new LinkedHashSet<>())).orElse(words));
     return String.join(" ", line);
   }
 
@@ -124,12 +129,6 @@ final class UsageText {
     return of(code(Ae.SHORT) + " does not go with " + code(what) + ".", shortOnly());
   }
 
-  static Text confidenceNeedsJson() {
-    return of(
-        code(Ae.FIX_CONFIDENCE) + " requires " + code(Ae.JSON) + ".",
-        "Give both options before the command.");
-  }
-
   /// `--json` before or after `ae update`, which has no events for a program.
   static Text updateWithoutJson() {
     return of(
@@ -147,11 +146,13 @@ final class UsageText {
     if (word.equals(Ae.JSON) && command.userObject() instanceof UpdateCommand) {
       return updateWithoutJson();
     }
-    boolean shortElsewhere = word.equals(Ae.SHORT) && !SHORT_COMMANDS.contains(command.name());
-    if (word.equals(Ae.FIX_CONFIDENCE)) {
-      return of(
-          code(word) + " goes before the command.", "Give it there with " + code(Ae.JSON) + ".");
+    if (word.equals(Ae.EVENTS) && !(command.userObject() instanceof UpdateCommand)) {
+      if (command.parent() == null) return twice(word);
+      return shortChosen(command) || words.contains(Ae.SHORT)
+          ? eventsNeedJson()
+          : beforeCommand(command, word, words);
     }
+    boolean shortElsewhere = word.equals(Ae.SHORT) && !SHORT_COMMANDS.contains(command.name());
     if (word.equals(Ae.JSON) || (word.equals(Ae.SHORT) && !shortElsewhere)) {
       return beforeCommand(command, word, words);
     }
@@ -188,8 +189,7 @@ final class UsageText {
   /// The flag of the line that does not go with `--json`, when the word is that flag or is `--json`
   /// beside it. Moving `--json` before the command would give a line that is refused too.
   private static Optional<String> besideJson(CommandSpec command, String word, List<String> words) {
-    boolean shortBefore =
-        command.root().userObject() instanceof Ae ae && ae.rendering() == Rendering.SHORT;
+    boolean shortBefore = shortChosen(command);
     boolean json = word.equals(Ae.JSON);
     boolean jsonBesideShort = json && (shortBefore || words.contains(Ae.SHORT));
     boolean shortBesideJson = word.equals(Ae.SHORT) && words.contains(Ae.JSON);
@@ -199,6 +199,16 @@ final class UsageText {
     boolean helpBesideJson = word.equals(Ae.HELP_LETTER) && words.contains(Ae.JSON);
     boolean jsonBesideHelp = json && words.contains(Ae.HELP_LETTER);
     return helpBesideJson || jsonBesideHelp ? Optional.of(Ae.HELP_LETTER) : Optional.empty();
+  }
+
+  /// Whether `--short` stood before the command.
+  private static boolean shortChosen(CommandSpec command) {
+    return command.root().userObject() instanceof Ae ae && ae.rendering() == Rendering.SHORT;
+  }
+
+  /// `--events` on a line that has no JSON events.
+  static Text eventsNeedJson() {
+    return of(code(Ae.EVENTS) + " needs " + code(Ae.JSON) + ".", "Give both before the command.");
   }
 
   /// An option among the words after `ae help`, with the line that asks for the help without it.
@@ -338,29 +348,41 @@ final class UsageText {
   /// with nothing after it still needs one of its commands.
   private static Text beforeCommand(CommandSpec command, String flag, List<String> words) {
     String root = command.root().name();
+    var before = new LinkedHashSet<String>();
+    List<String> kept = without(command, flag, words, before);
     String rest =
-        line(command, without(command, flag, words).stream().map(UsageText::shell))
-            .substring(root.length())
-            .strip();
-    String missing =
-        !command.subcommands().isEmpty() && words.stream().allMatch(flag::equals)
-            ? "<command>"
-            : "";
+        line(command, kept.stream().map(UsageText::shell)).substring(root.length()).strip();
+    String missing = !command.subcommands().isEmpty() && kept.isEmpty() ? "<command>" : "";
     String line =
         String.join(
-            " ", Stream.of(root, flag, rest, missing).filter(part -> !part.isEmpty()).toList());
+            " ",
+            Stream.of(List.of(root), before, List.of(rest, missing))
+                .flatMap(Collection::stream)
+                .filter(part -> !part.isEmpty())
+                .toList());
     return of(code(flag) + " goes before the command.", "Write " + code(line) + ".");
   }
 
   /// The words without `flag` where it stands as itself. As the value of an option it stays. After
-  /// a group, the words can name one of its commands, whose options then count.
-  private static List<String> without(CommandSpec command, String flag, List<String> words) {
+  /// a group, the words can name one of its commands, whose options then count. `--events` needs
+  /// `--json`, so a line with one of them loses both here.
+  ///
+  /// @param before collects what the line needs before the command instead, in order
+  private static List<String> without(
+      CommandSpec command, String flag, List<String> words, Set<String> before) {
+    before.add(flag.equals(Ae.EVENTS) ? Ae.JSON : flag);
     var kept = new ArrayList<String>();
     CommandSpec named = command;
     boolean value = false;
-    for (String word : words) {
+    ListIterator<String> rest = words.listIterator();
+    while (rest.hasNext()) {
+      String word = rest.next();
       if (!canBeValue(named, word)) value = false;
-      if (!value && word.equals(flag)) continue;
+      if (!value && before.contains(word)) continue;
+      if (!value && word.equals(Ae.EVENTS) && before.contains(Ae.JSON)) {
+        before.add(Ae.EVENTS + " " + form(rest));
+        continue;
+      }
       OptionSpec option = named.findOption(word);
       CommandLine below = value ? null : named.subcommands().get(word);
       value = !value && option != null && option.arity().max() > 0;
@@ -368,6 +390,17 @@ final class UsageText {
       kept.add(word);
     }
     return kept;
+  }
+
+  /// The form that follows `--events`, taken from the words. Where none follows, the next word
+  /// stays and a placeholder stands for the form.
+  private static String form(ListIterator<String> rest) {
+    if (rest.hasNext()) {
+      String next = rest.next();
+      if (!next.startsWith("-")) return shell(next);
+      rest.previous();
+    }
+    return "<form>";
   }
 
   /// Whether the command reads the word as a value after an option that takes one. No value of a

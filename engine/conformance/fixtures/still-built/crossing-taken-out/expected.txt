@@ -1,4 +1,5 @@
 plan
 AE5007 nothing_written at design.ae:1:6: east wrote nothing: nothing_written.
+unchanged: 1 element
 blocking false
 releases north

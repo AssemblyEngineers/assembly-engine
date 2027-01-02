@@ -16,7 +16,8 @@ import picocli.CommandLine.Option;
     description = {
       "Lists the dimensions of a server, with the game, mod and protocol it reports.",
       "It sends one request, and writes nothing.",
-      "Before creation, run it in the final world folder. The server must list it.",
+      "Before you create a world, make an empty folder for it, add the folder's full path to"
+          + " `sites` in the server's entry in your servers.json, and run the command there.",
       ServerSetup.HELP
     },
     customSynopsis = "ae info --servers <file> --server <name> [--help]",

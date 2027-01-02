@@ -201,7 +201,7 @@ class TerminalFindingsConformanceTest {
     assertEquals("beams.txt", explanation.at("/facts/1/value").asString());
     assertTrue(explanation.at("/fixes/0/preferred").asBoolean());
     assertEquals("\"beams.txt\"", explanation.at("/fixes/0/edits/0/text").asString());
-    assertEquals(item, finding(run(command, "--json", "--fix-confidence")));
+    assertEquals(item, finding(run(command, "--json", "--events", "2")));
     for (var mode : List.of("", "--short")) {
       var output = run(command, mode).out();
       assertTrue(output.contains("Did you mean `beams.txt`"), output);
@@ -480,13 +480,14 @@ class TerminalFindingsConformanceTest {
   }
 
   @Test
-  void confidenceIsOptionalAndBelongsToEachTestedEdit() throws IOException {
+  void confidenceIsInTheSecondFormAndBelongsToEachTestedEdit() throws IOException {
     Files.writeString(root.resolve("bay/other.ae"), "pulse other { rates = [1 2, 3] }\n");
     for (var command : COMMANDS) {
       var plain = run(command, "--json").out().lines().toList();
-      var optedIn = run(command, "--json", "--fix-confidence").out().lines().toList();
-      assertEquals(plain.size(), optedIn.size());
-      assertEquals(plain.subList(0, plain.size() - 1), optedIn.subList(0, optedIn.size() - 1));
+      assertEquals(plain, run(command, "--json", "--events", "1").out().lines().toList());
+      var second = run(command, "--json", "--events", "2").out().lines().toList();
+      assertEquals(plain.size(), second.size());
+      assertEquals(plain.subList(0, plain.size() - 1), second.subList(0, second.size() - 1));
       var expected = JSON.readTree(plain.getLast());
       var findings = expected.path("findings");
       assertEquals(2, findings.size(), command.toString());
@@ -497,7 +498,7 @@ class TerminalFindingsConformanceTest {
         assertEquals(colon, fix.path("preferred").asBoolean());
         fix.put("sure", colon ? "certain" : "likely");
       }
-      assertEquals(expected, JSON.readTree(optedIn.getLast()), command.toString());
+      assertEquals(expected, JSON.readTree(second.getLast()), command.toString());
       String full = run(command, "").out();
       assertTrue(full.contains("= help: Certain fix."), full);
       assertTrue(full.contains("= help: Likely fix. Check before applying."), full);
@@ -512,12 +513,12 @@ class TerminalFindingsConformanceTest {
     Files.writeString(root.resolve("bay/second.ae"), "pulse second { rate = }\n");
     var command = COMMANDS.get(2);
     var plain = JSON.readTree(run(command, "--json").out().lines().toList().getLast());
-    var optedIn =
-        JSON.readTree(run(command, "--json", "--fix-confidence").out().lines().toList().getLast());
+    var second =
+        JSON.readTree(run(command, "--json", "--events", "2").out().lines().toList().getLast());
     assertEquals(2, plain.path("findings").size());
-    assertEquals("certain", optedIn.at("/findings/0/explanation/fixes/0/sure").asString());
+    assertEquals("certain", second.at("/findings/0/explanation/fixes/0/sure").asString());
     assertTrue(plain.at("/findings/1/explanation/fixes").isEmpty());
-    assertEquals(plain.at("/findings/1"), optedIn.at("/findings/1"));
+    assertEquals(plain.at("/findings/1"), second.at("/findings/1"));
   }
 
   @Test
@@ -593,8 +594,6 @@ class TerminalFindingsConformanceTest {
       String word = command.getFirst();
       String help = CaseFiles.run(List.of(word, "--help"), root).out();
       assertTrue(help.contains("--short"));
-      assertTrue(help.contains("--json --fix-confidence"));
-      assertTrue(help.contains("certain or likely"));
       for (var invalid :
           List.of(
               List.of("--short", "--short", word),
@@ -602,11 +601,12 @@ class TerminalFindingsConformanceTest {
               List.of("--short", "--json", word),
               List.of("--short=true", word),
               List.of(word, "--short"),
-              List.of("--fix-confidence", word),
-              List.of("--short", "--fix-confidence", word),
-              List.of("--json", "--fix-confidence", "--fix-confidence", word),
-              List.of("--json", "--fix-confidence=true", word),
-              List.of("--json", word, "--fix-confidence"))) {
+              List.of("--events", "2", word),
+              List.of("--short", "--events", "2", word),
+              List.of("--json", "--events", "2", "--events", "2", word),
+              List.of("--json", "--events=2", word),
+              List.of("--json", "--events", "3", word),
+              List.of("--json", word, "--events", "2"))) {
         var run = CaseFiles.run(invalid, root);
         assertEquals(ExitCode.USAGE.status(), run.status(), invalid.toString());
         assertTrue(run.out().isEmpty());

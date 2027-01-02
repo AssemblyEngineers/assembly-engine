@@ -55,19 +55,21 @@ class AeInvocationTest {
   }
 
   @Test
-  void confidenceIsPerInvocationAndKeepsTheCommandWordVisibleToBatch() {
+  void theFormOfTheEventsIsPerInvocationAndKeepsTheCommandWordVisibleToBatch() {
     for (var args :
         List.of(
-            List.of("--json", "--fix-confidence", "solve", "--assembly", "bay", "--stale"),
-            List.of("--fix-confidence", "--json", "solve", "--assembly", "bay", "--stale"))) {
+            List.of("--json", "--events", "2", "solve", "--assembly", "bay", "--stale"),
+            List.of("--events", "2", "--json", "solve", "--assembly", "bay", "--stale"))) {
       var request = new BatchLine.Request("job", java.nio.file.Path.of("site"), args);
       assertEquals("solve", request.command());
       var run = assertInstanceOf(Invocation.Run.class, Invocation.parse(args));
       assertEquals(Rendering.JSON, run.rendering());
-      assertEquals(FixConfidence.INCLUDE, run.fixConfidence());
+      assertEquals(EventForm.SECOND, run.events());
     }
-    var plain = assertInstanceOf(Invocation.Run.class, Invocation.parse(List.of("--json", "fmt")));
-    assertEquals(FixConfidence.OMIT, plain.fixConfidence());
+    for (var args : List.of(List.of("--json", "fmt"), List.of("--json", "--events", "1", "fmt"))) {
+      var plain = assertInstanceOf(Invocation.Run.class, Invocation.parse(args));
+      assertEquals(EventForm.FIRST, plain.events());
+    }
   }
 
   @Test

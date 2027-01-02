@@ -842,6 +842,66 @@ class RefusalTest {
         "Write `ae --json solve --assembly`.");
   }
 
+  @Test
+  void theFormOfTheEventsNeedsJsonAndAValue() {
+    String needsJson = "`--events` needs `--json`.";
+    for (String line : List.of("--events 2 plan", "--events 2 --help", "--events 2 --version")) {
+      assertEquals(
+          new Result(
+              2, "", "error[AE1003]: " + needsJson + "\n  = help: Give both before the command.\n"),
+          run(words(line)),
+          line);
+    }
+    for (String line : List.of("--json --events", "--json --events --events 2 plan")) {
+      assertEquals(
+          new Result(2, "", "AE1003 " + adds("add <form> after --events") + ".\n"),
+          run(words(line)),
+          line);
+    }
+    assertEquals(
+        new Result(2, "", "AE1003 " + cause("invalid_value") + ".\n"),
+        run(words("--json --events 3 plan")));
+    assertEquals(
+        new Result(2, "", "AE1003 " + cause("unknown_option") + ".\n"),
+        run(words("--json --events 2 --events 2 plan")));
+  }
+
+  // A reader copies the suggested line, so it must hold both options and each word once.
+  @Test
+  void theFormOfTheEventsMovesBeforeTheCommandWithJson() {
+    Map<String, String> written =
+        Map.of(
+            "plan --events 2", "ae --json --events 2 plan",
+            "plan --events 2 --json", "ae --json --events 2 plan",
+            "plan --events", "ae --json --events <form> plan",
+            "component --events 2 list", "ae --json --events 2 component list",
+            "world --events 2", "ae --json --events 2 world <command>");
+    written.forEach((line, moved) -> {
+      assertEquals(
+          new Result(
+              2,
+              "",
+              "error[AE1003]: `--events` goes before the command.\n  = help: Write `"
+                  + moved
+                  + "`.\n"),
+          run(words(line)),
+          line);
+      assertEquals(
+          new Result(2, "", "AE1003 " + cause("unknown_option") + ".\n"),
+          run(before("--json", words(line))),
+          line);
+    });
+    assertEquals(
+        new Result(
+            2,
+            "",
+            """
+            error[AE1003]: `--json` goes before the command.
+              = help: Write `ae --json --events 2 plan`.
+            """),
+        run(words("plan --json --events 2")));
+  }
+
   static Stream<Named> commands() {
     var root = (Invocation.Help) Invocation.parse(List.of("--help"));
     return commands(List.of(), root.command());

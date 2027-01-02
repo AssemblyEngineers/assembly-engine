@@ -3,11 +3,13 @@ AE5009 blocks_stand: band is gone from the design, but blocks it built still sta
 AE5009 blocks_stand: bridge is gone from the design, but blocks it built still stand: to take it out, put it back, set remove = yes, solve, apply the plan, then delete it.
 AE5009 blocks_stand: pier is gone from the design, but blocks it built still stand.
 AE5007 nothing_written at design.ae:1:6: stripe wrote nothing: nothing_written.
+unchanged: 1 element
 blocking true
 releases band bridge coat pier quay
 plan
 AE5009 blocks_stand: band is gone from the design, but blocks it built still stand: to take it out, put it back, set remove = yes, solve, apply the plan, then delete it.
 AE5009 blocks_stand: pier is gone from the design, but blocks it built still stand.
 AE5007 nothing_written at design.ae:1:6: stripe wrote nothing: nothing_written.
+unchanged: 1 element
 blocking true
 releases band bridge coat pier quay
