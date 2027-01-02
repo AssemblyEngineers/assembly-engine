@@ -92,11 +92,11 @@ final class AddAssembly {
     }
   }
 
-  /// A declaration can change between the preflight and the writer's access check. Only that check
-  /// wraps an invalid declaration in an IOException before reporting a file error.
+  /// The index lock wraps the access check it repeats after waiting for the previous writer.
   private Report declarationFailure(EngineIoException failure) throws EngineIoException {
-    if (ActivationDecision.FORMAT.equals(failure.path())
-        && failure.getCause() instanceof IOException access
+    var check = failure.getCause() instanceof EngineIoException nested ? nested : failure;
+    if (ActivationDecision.FORMAT.equals(check.path())
+        && check.getCause() instanceof IOException access
         && (access.getCause() instanceof WorldView.Invalid
             || access.getCause() instanceof IllegalArgumentException)) {
       return refused("The world declaration changed. Reopen the world and preview again.");

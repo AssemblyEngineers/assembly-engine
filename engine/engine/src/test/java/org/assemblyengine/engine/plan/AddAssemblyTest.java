@@ -13,13 +13,19 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
 import org.assemblyengine.canonical.json.JsonBoolean;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
+import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.language.Headers;
 import org.assemblyengine.engine.language.OpenedWorld;
+import org.assemblyengine.engine.layout.WorldFormat;
+import org.assemblyengine.engine.store.LockHolder;
 import org.assemblyengine.engine.world.WorldCreation;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
@@ -149,6 +155,39 @@ class AddAssemblyTest {
     refused(AddAssembly.confirm(world, LOFT, guarded));
     assertFalse(Files.exists(root.resolve("loft")));
     assertFalse(Files.exists(root.resolve(ActivationDecision.SHARES)));
+  }
+
+  @Test
+  void refusesADeclarationChangedWhileConfirmationWaitsForTheWorldLock() throws Exception {
+    var print = fingerprint(AddAssembly.preview(world, LOFT));
+    var lock = root.resolve(ActivationDecision.INDEX + "lock");
+    Files.createDirectories(lock.getParent());
+    Files.createFile(lock);
+    var waiting = new FutureTask<>(() -> AddAssembly.confirm(world, LOFT, print));
+    try (var holder = LockHolder.exclusive(lock)) {
+      var worker = Thread.ofPlatform().start(waiting);
+      for (int attempts = 0; attempts < 500 && !acquiringLock(worker); attempts++) {
+        Thread.sleep(10);
+      }
+      assertTrue(acquiringLock(worker), "Confirmation did not reach the index lock.");
+      var format = root.resolve(ActivationDecision.FORMAT);
+      Files.write(
+          format, WorldFormat.withFeatures(Files.readAllBytes(format), List.of("shared_claims")));
+      holder.release();
+    }
+    var report = waiting.get(10, TimeUnit.SECONDS);
+    refused(report);
+    assertTrue(report.text().contains("The world declaration changed"));
+    assertFalse(Files.exists(root.resolve("loft")));
+    assertFalse(Files.exists(root.resolve(OpenedWorld.ACTIVATION)));
+  }
+
+  /// The first declaration check precedes acquisition. The second runs after the lock is granted.
+  private static boolean acquiringLock(Thread worker) {
+    return Stream.of(worker.getStackTrace())
+        .anyMatch(frame ->
+            frame.getClassName().equals(IndexFiles.class.getName())
+                && frame.getMethodName().equals("acquire"));
   }
 
   @Test
