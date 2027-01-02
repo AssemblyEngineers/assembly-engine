@@ -31,6 +31,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.extension.api.Name;
+import org.assemblyengine.logging.Logging;
 import org.assemblyengine.serve.Delivery;
 
 /// Runs captured standalone jobs in order, with a new binding and new part loaders for each.
@@ -126,11 +127,11 @@ final class StandaloneWorker {
     System.setProperty("user.dir", site.toString());
     var captured = captures.read(site, request);
     if (captured.isEmpty()) {
-      send(output, Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text())));
+      answer(output, Map.of("refused", new JsonString(Cause.INCOMPLETE_CAPTURE.text())));
       return false;
     }
     if (request.members().containsKey("list")) {
-      send(
+      answer(
           output,
           StaleSchedule.Listing.of(WorkerSolve.loadCatalog(captured.orElseThrow())).message());
       return true;
@@ -159,7 +160,7 @@ final class StandaloneWorker {
             new Name(text(request, "solver")),
             element);
     if (selection instanceof WorkerSolve.Selection.Refused refused) {
-      send(output, Map.of("refused", new JsonString(refused.cause().text())));
+      answer(output, Map.of("refused", new JsonString(refused.cause().text())));
       return false;
     }
     var selected = ((WorkerSolve.Selection.Ready) selection).solve();
@@ -181,6 +182,9 @@ final class StandaloneWorker {
       reader.end();
     }
     if (end instanceof JobEnd.Ended) {
+      // After a cancel the command waits for this process to exit, which writes the log. Waiting
+      // for
+      // the log here as well would only take time from the limit for a cancel.
       send(output, Map.of("cancelled", JsonNull.NULL));
       return false;
     }
@@ -201,7 +205,7 @@ final class StandaloneWorker {
     }
     var reply = reply(reported, earlier);
     StopPlaces.add(reply, end, selected.binding(), StopPlaces.Destination.STANDALONE);
-    send(output, reply);
+    answer(output, reply);
     return done && (stale || JsonBoolean.TRUE.equals(request.members().get("reuse")));
   }
 
@@ -415,6 +419,14 @@ final class StandaloneWorker {
 
   private static String text(JsonObject value, String member) {
     return ((JsonString) Objects.requireNonNull(value.members().get(member))).value();
+  }
+
+  /// Sends the answer that ends a request. The command may kill this process as soon as it has the
+  /// answer, so the log lines that say what went wrong are written first.
+  private static void answer(OutputStream output, Map<String, JsonValue> members)
+      throws IOException {
+    Logging.writeOut();
+    send(output, members);
   }
 
   /// Writes one whole canonical message even when progress arrives on another thread.

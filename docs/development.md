@@ -18,6 +18,12 @@ when set, selects the Java runtime.
 larger workload, run `AE_PLAN_MAX_HEAP=8g ae plan ...`, using Java's heap size syntax.
 The override also applies to `ae batch`. The process also uses memory outside the Java heap.
 
+Each run writes a log file that says which command ran, how it ended and why it failed.
+The files are in `~/Library/Logs/Assembly Engine` on macOS, in
+`%LOCALAPPDATA%\Assembly Engine\Logs` on Windows and in
+`~/.local/state/assembly-engine/logs` on Linux. They are kept for 14 days and take at most
+50 MB. Set `AE_LOG=off` to write none. The tests of this repository run with it off.
+
 Tools that run several commands can keep `ae batch` open with two pipes. Send a UTF-8
 JSON line on standard input and read its reply on standard output. For example, send
 this line for the assembly `bay` in `/work/world` and keep the input open until the reply

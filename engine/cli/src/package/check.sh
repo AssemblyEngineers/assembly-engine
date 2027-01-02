@@ -24,9 +24,10 @@ fail() {
 }
 
 # Every program gets only the system's own folders and variables that would break a Java it is not
-# meant for.
+# meant for. The log is off, since on a Mac it goes to the home folder of the account, whatever HOME
+# says.
 clean() {
-  env -i HOME="$work/a home" PATH="$work/a home/.local/bin:/usr/bin:/bin" \
+  env -i HOME="$work/a home" PATH="$work/a home/.local/bin:/usr/bin:/bin" AE_LOG=off \
     AE_DOWNLOADS="file://$work/release" JAVA_HOME=/nonexistent JAVA_TOOL_OPTIONS=-broken "$@"
 }
 
