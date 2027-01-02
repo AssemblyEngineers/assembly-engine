@@ -74,7 +74,8 @@ class UpdateConformanceTest {
             () -> COPIES.get(name),
             ReleaseNumber.parse("0.6.1").orElseThrow(),
             Optional.empty(),
-            true));
+            true,
+            Optional.empty()));
     var out = new ByteArrayOutputStream();
     var err = new ByteArrayOutputStream();
 

@@ -1,6 +1,6 @@
 # New versions of `ae`
 
-This contract covers how `ae` learns that a newer version is out and what `ae update` does. `ae` never installs anything by itself, and only `ae update` asks for a newer version.
+This contract covers how `ae` learns that a newer version is out, when it says so, and what `ae update` does. `ae` never installs anything by itself.
 
 ## The releases file
 
@@ -13,7 +13,7 @@ One static JSON file names the newest version of each product:
 - The address is `https://assemblyengine.org/releases.json`. The variable `AE_RELEASES` names another one, for a mirror or a test. Only an https address is accepted, or an http address whose host is `localhost`, `127.0.0.1` or `[::1]`. Any other value, an empty one included, gives no answer, and `ae` contacts nobody.
 - `ae` reads the entry `ae` and ignores every other entry and field. The whole file still has to be JSON that the engine reads: UTF-8 without a byte order mark, no key twice in an object, and only whole numbers that fit in 64 bits. A file that breaks this gives no answer to any installed version, so the check of a release reads the public file with `ae` itself.
 - A version is three numbers separated by periods, such as `0.7.0`. Each number has one to six digits and no leading zero. Versions are compared number by number.
-- The file changes as the last step of a release, when the downloads are public. While the file is behind, `ae update` finds nothing newer.
+- The file changes as the last step of a release, when the downloads are public. A file that is behind costs people a notice and breaks nothing.
 
 The request is one `GET` with the headers `Host` and `User-Agent: ae`. `ae` adds no query to the address and sends no cookie, and nothing about the version, the system, the person or the world. The host sees the network address, as with any request.
 
@@ -21,9 +21,49 @@ Only status 200 with at most 4,096 bytes of JSON in this format and a valid `ae`
 
 The answer is not trusted. `ae` takes only the checked number from it, and prints only its own text.
 
+## The notice
+
+After a command, `ae` can write one line on standard error:
+
+```text
+ae 0.7.0 is out. Run `ae update` to install it, or `ae update --notice off` to hide this.
+```
+
+A copy from Homebrew says `brew upgrade ae` in place of `ae update`.
+
+`ae` makes the request for a notice only when all of these hold:
+
+- Standard input, standard output and standard error are each a terminal, and the variable `CI` is unset or empty.
+- The line has no `--json`, and its command is not `update`.
+- The command finished with status 0. Its output is already written.
+- The copy was installed by the install script or by Homebrew. Any other copy belongs to the program or person that put it there, so it stays silent.
+- The notice is not turned off.
+- No request was made yet on this day, in UTC. `ae` records the day before it makes the request, and makes none when it cannot record it.
+
+The request has one second. It can hold the prompt back for that long, once a day. Without an answer, or when the version is not newer, `ae` prints nothing. The exit status never changes. Two commands that end at the same moment can both ask.
+
+## The files
+
+| File | macOS | Linux |
+| --- | --- | --- |
+| `settings.json` | `~/Library/Application Support/Assembly Engine` | `$XDG_CONFIG_HOME/assembly-engine`, by default `~/.config/assembly-engine` |
+| `update-check.json` | `~/Library/Caches/Assembly Engine` | `$XDG_CACHE_HOME/assembly-engine`, by default `~/.cache/assembly-engine` |
+
+`settings.json` holds the setting. Any program may read it:
+
+```json
+{"format": "engine-settings-1", "updateNotice": false}
+```
+
+`ae update --notice off` and `ae update --notice on` write it. Without the file the notice is on. With a file that `ae` cannot read, the notice is off, since the file may be there to turn it off.
+
+`update-check.json` holds the day of the last request, as `{"format": "update-check-1", "day": "2027-01-01"}`. It can be deleted at any time. A file that cannot be read counts as missing.
+
+The day decides only whether the notice is due. No clock reaches a plan, a finding or any other output.
+
 ## `ae update`
 
-`ae update` asks the releases file, with a time limit of ten seconds. When there is nothing newer it says so and exits with status 0. Otherwise it shows what would happen and asks:
+`ae update` asks the releases file at once, whatever the day and the setting, with a time limit of ten seconds. When there is nothing newer it says so and exits with status 0. Otherwise it shows what would happen and asks:
 
 ```text
 ae 0.6.1 -> 0.7.0

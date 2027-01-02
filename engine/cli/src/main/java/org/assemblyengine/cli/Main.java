@@ -30,16 +30,23 @@ public final class Main {
     int status = RunLog.record(() -> Ae.run(List.of(arguments), site, System.in, output));
     out.flush();
     err.flush();
+    UpdateNotice.ofProcess(List.of(arguments), status).ifPresent(err::print);
+    err.flush();
     System.exit(status);
   }
 
+  /// Whether both standard input and standard output are on a terminal. Java tells nothing about
+  /// standard error.
+  static boolean atTerminal() {
+    return Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false);
+  }
+
   /// Help is styled with ANSI color only on a terminal and only when `NO_COLOR` is unset or empty,
-  /// and plain otherwise. The console is a terminal only with both standard input and standard
-  /// output on one, so help piped elsewhere is always plain.
+  /// and plain otherwise, so help piped elsewhere is always plain.
   private static Ansi helpColor() {
-    boolean terminal = Optional.ofNullable(System.console()).map(Console::isTerminal).orElse(false);
     return helpColor(
-        terminal ? OutputDestination.TERMINAL : OutputDestination.OTHER, System.getenv("NO_COLOR"));
+        atTerminal() ? OutputDestination.TERMINAL : OutputDestination.OTHER,
+        System.getenv("NO_COLOR"));
   }
 
   /// The styling of help for a process whose output is a terminal or not, and whose `NO_COLOR`

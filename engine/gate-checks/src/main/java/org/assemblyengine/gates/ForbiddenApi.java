@@ -61,7 +61,11 @@ public final class ForbiddenApi extends BugChecker
           new ClockPlace(
               "org.assemblyengine.cli.RunLog",
               "systemClock",
-              "each line of the log file says when it was written; no command is given the time"));
+              "each line of the log file says when it was written; no command is given the time"),
+          new ClockPlace(
+              "org.assemblyengine.cli.UpdateNotice",
+              "today",
+              "the notice of a newer version is due once a day; the command is over by then"));
 
   private static final String CLOCK_ADVICE = "wall clock: take the time as an input instead";
   private static final String STRING = "java.lang.String";

@@ -150,6 +150,25 @@ class UpdateCommandTest {
   }
 
   @Test
+  void anyCopyTurnsTheNoticeOffAndOnWithoutARequest() throws IOException {
+    for (var copy : List.of(new InstalledCopy.FromHomebrew(), new InstalledCopy.Other())) {
+      for (var setting : List.of(UpdateNotice.Setting.OFF, UpdateNotice.Setting.ON)) {
+        var command = new UpdateCommand();
+        command.notice = setting;
+        boolean on = setting == UpdateNotice.Setting.ON;
+
+        Result result = run(command, () -> copy, "0.7.0", false, "");
+
+        assertEquals(ExitCode.FINISHED, result.status());
+        assertEquals(0, result.requests());
+        assertEquals(
+            "{\"format\":\"engine-settings-1\",\"updateNotice\":" + on + "}",
+            Files.readString(root.resolve("settings/settings.json")));
+      }
+    }
+  }
+
+  @Test
   void theCopyInACellarIsOfHomebrew() throws IOException {
     Path cellar = root.resolve("Cellar/ae/0.6.1/libexec");
     Files.createDirectories(cellar.resolve("jdk"));
@@ -264,7 +283,11 @@ class UpdateCommandTest {
       Optional<ReleasesFile> releases = ReleasesFile.in(Map.of(ReleasesFile.VARIABLE, address));
       command.in(
           new UpdateCommand.Surroundings(
-              copy, ReleaseNumber.parse(RUNNING).orElseThrow(), releases, terminal));
+              copy,
+              ReleaseNumber.parse(RUNNING).orElseThrow(),
+              releases,
+              terminal,
+              Optional.of(new UserFolders(root.resolve("settings"), root.resolve("cache")))));
       var out = new ByteArrayOutputStream();
       var err = new ByteArrayOutputStream();
       var events =

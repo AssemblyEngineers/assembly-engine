@@ -614,6 +614,28 @@ interface Form<T> extends ITypeConverter<T> {
     }
   }
 
+  /// The value of `ae update --notice`.
+  final class Notice implements Form<UpdateNotice.Setting> {
+    @Override
+    public Optional<UpdateNotice.Setting> read(String text) {
+      return switch (text) {
+        case "on" -> Optional.of(UpdateNotice.Setting.ON);
+        case "off" -> Optional.of(UpdateNotice.Setting.OFF);
+        default -> Optional.empty();
+      };
+    }
+
+    @Override
+    public String accepts() {
+      return "The notice is `on` or `off`.";
+    }
+
+    @Override
+    public String example() {
+      return "off";
+    }
+  }
+
   /// A whole number as picocli reads an `int` option that has no form of its own.
   final class WholeNumber implements Form<Integer> {
     @Override

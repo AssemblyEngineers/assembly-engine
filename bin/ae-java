@@ -17,4 +17,8 @@ fi
 if [ "$command" = plan ] || [ "$command" = batch ]; then
   set -- "-Xmx${AE_PLAN_MAX_HEAP:-6g}" "$@"
 fi
+# Java cannot ask this itself. Without a terminal there, ae prints no notice of a newer version.
+if [ -t 2 ]; then
+  set -- -Dae.stderr.terminal=true "$@"
+fi
 exec "$java" "$@"
