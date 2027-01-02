@@ -2,9 +2,8 @@ package org.assemblyengine.engine.language;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
-import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,13 +15,15 @@ import org.assemblyengine.engine.language.syntax.Syntax.Block;
 import org.assemblyengine.engine.language.syntax.Syntax.Each;
 import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Member;
+import org.assemblyengine.engine.language.syntax.Syntax.Name;
 import org.assemblyengine.engine.language.syntax.Syntax.Parameter;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
-import org.assemblyengine.engine.language.syntax.Syntax.Name;
+import org.jspecify.annotations.Nullable;
 
 /// Resolve all calls before expanding. The graph itself contains only written nodes.
 final class TemplateGraph {
+  /// A block and the file that determines its visibility.
   record Written(SourceText source, Block block) {
     String name() {
       return block.name().text();
@@ -37,26 +38,37 @@ final class TemplateGraph {
     }
   }
 
+  /// A resolved call, retaining its written target token.
   record Edge(Written caller, Written target, Name name) {
     Origin mark(TemplateSources sources) {
       return sources.mark(caller.source(), name, "Call");
     }
   }
 
-  private record Visit(Written written, List<Edge> edges, int next) {}
+  /// A suspended visit resumes at the next outgoing call.
+  private record Visit(Written written, List<Edge> edges, int next) {
+    Visit {
+      edges = List.copyOf(edges);
+    }
+  }
 
   final List<Written> roots = new ArrayList<>();
   final List<Written> ordered = new ArrayList<>();
-  final Map<Block, Edge> calls = new IdentityHashMap<>();
-  final Set<Written> invalid = Collections.newSetFromMap(new IdentityHashMap<>());
+  private final Map<TemplateSources.Node, Edge> calls = new LinkedHashMap<>();
+  final Set<Written> invalid = new LinkedHashSet<>();
   final TemplateSources sources;
   private final Kinds kinds;
   private final Map<String, Written> definitions = new LinkedHashMap<>();
-  private final Map<Written, List<Edge>> edges = new IdentityHashMap<>();
+  private final Map<Written, List<Edge>> edges = new LinkedHashMap<>();
   private final Map<String, List<Written>> declarations = new LinkedHashMap<>();
-  private final Set<Written> finished = Collections.newSetFromMap(new IdentityHashMap<>());
-  final Set<Written> namedRows = Collections.newSetFromMap(new IdentityHashMap<>());
+  private final Set<Written> finished = new LinkedHashSet<>();
+  final Set<Written> namedRows = new LinkedHashSet<>();
 
+  @Nullable Edge call(Block block) {
+    return calls.get(new TemplateSources.Node(block));
+  }
+
+  /// Collect all declarations before resolving forward references.
   TemplateGraph(List<Parsed> files, Binder binder) {
     this.sources = binder.sources();
     this.kinds = binder.kinds();
@@ -69,30 +81,46 @@ final class TemplateGraph {
         declarations.computeIfAbsent(local, _ -> new ArrayList<>()).add(written);
       }
     }
-    for (var entry : declarations.entrySet()) {
-      var group = entry.getValue();
-      if (!definitions.containsKey(entry.getKey())) {
-        group.removeIf(w -> BuiltIn.of(w.block().type().text())
-            .filter(k -> k == BuiltIn.OWNS || k == BuiltIn.DOWNGRADE || k == BuiltIn.SETTINGS)
-            .isPresent());
-      }
-      if (group.size() > 1 && group.stream().anyMatch(w -> TemplateExpansion.needed(w.block()))) {
-        sources.named(Code.DUPLICATE_ELEMENT, Cause.DUPLICATE_NAME, binder.localElement(group.getFirst().name()),
-            group.stream().map(w -> w.mark(sources)).toList());
-        invalid.addAll(group);
-      }
-    }
+    collisions(binder);
     for (Written root : roots) collect(root, root.block());
+    edges.replaceAll((_, calls) -> List.copyOf(calls));
     for (Written root : roots) if (!finished.contains(root)) order(root);
     for (Written root : ordered) if (failedDependency(root)) invalid.add(root);
   }
 
+  /// Ancillary names share a namespace only with template definitions.
+  private void collisions(Binder binder) {
+    for (var entry : declarations.entrySet()) {
+      var group = entry.getValue();
+      if (!definitions.containsKey(entry.getKey())) {
+        group.removeIf(w ->
+            BuiltIn.of(w.block().type().text())
+                .filter(k -> k == BuiltIn.OWNS || k == BuiltIn.DOWNGRADE || k == BuiltIn.SETTINGS)
+                .isPresent());
+      }
+      if (group.size() > 1 && group.stream().anyMatch(w -> TemplateExpansion.needed(w.block()))) {
+        sources.named(
+            Code.DUPLICATE_ELEMENT,
+            Cause.DUPLICATE_NAME,
+            binder.localElement(group.getFirst().name()),
+            group.stream().map(w -> w.mark(sources)).toList());
+        invalid.addAll(group);
+      }
+    }
+  }
+
+  /// Include calls and named rows inside arguments as well as bodies.
   private void collect(Written root, Block block) {
-    block.declaration().ifPresent(declaration -> collectInputs(root, TemplateInputs.parameters(declaration.parameters())));
-    block.call().ifPresent(call -> {
-      resolve(root, block, call.name());
-      collectInputs(root, TemplateInputs.parameters(call.parameters()));
-    });
+    block
+        .declaration()
+        .flatMap(declaration -> declaration.parameters())
+        .ifPresent(p -> collectInputs(root, p.items()));
+    block
+        .call()
+        .ifPresent(call -> {
+          resolve(root, block, call.name());
+          call.parameters().ifPresent(p -> collectInputs(root, p.items()));
+        });
     collect(root, block.body());
   }
 
@@ -100,6 +128,7 @@ final class TemplateGraph {
     for (var parameter : parameters) parameter.value().ifPresent(value -> collect(root, value));
   }
 
+  /// Reject the first named row in each written block before input inference.
   private void collect(Written root, Value value) {
     if (value instanceof ListValue list) {
       for (var item : list.items()) collect(root, item);
@@ -110,7 +139,10 @@ final class TemplateGraph {
       if (entry instanceof Block child) collect(root, child);
       if (entry instanceof Each each) {
         if (!namedRows.add(root)) return;
-        sources.finding(Code.TEMPLATE_EACH, Cause.NOT_ACCEPTED, Code.TEMPLATE_EACH.template(),
+        sources.finding(
+            Code.TEMPLATE_EACH,
+            Cause.NOT_ACCEPTED,
+            Code.TEMPLATE_EACH.template(),
             sources.mark(root.source(), each.keyword(), "Named row"));
         invalid.add(root);
         return;
@@ -118,22 +150,34 @@ final class TemplateGraph {
     }
   }
 
+  /// Only visible definitions of the required kind can contribute edges.
   private void resolve(Written root, Block block, Name name) {
     var target = definitions.get(name.text());
     var mark = sources.mark(root.source(), name, "Call");
     if (target == null || name.text().contains(".") || !visible(root.source(), target)) {
-      sources.finding(Code.TEMPLATE_CALL, Cause.UNKNOWN_TEMPLATE,
-          "There is no template named `" + name.text() + "` here.", mark);
+      sources.finding(
+          Code.TEMPLATE_CALL,
+          Cause.UNKNOWN_TEMPLATE,
+          "There is no template named `" + name.text() + "` here.",
+          mark);
       invalid.add(root);
     } else if (!target.block().type().text().equals(block.type().text())) {
-      sources.finding(Code.TEMPLATE_CALL, Cause.WRONG_TYPE,
-          "`" + name.text() + "` makes `" + target.block().type().text()
-              + "`, but this instance needs `" + block.type().text() + "`.",
-          mark, target.mark(sources));
+      sources.finding(
+          Code.TEMPLATE_CALL,
+          Cause.WRONG_TYPE,
+          "`"
+              + name.text()
+              + "` makes `"
+              + target.block().type().text()
+              + "`, but this instance needs `"
+              + block.type().text()
+              + "`.",
+          mark,
+          target.mark(sources));
       invalid.add(root);
     } else {
       var edge = new Edge(root, target, name);
-      calls.put(block, edge);
+      calls.put(new TemplateSources.Node(block), edge);
       edges.computeIfAbsent(root, _ -> new ArrayList<>()).add(edge);
     }
   }
@@ -142,7 +186,7 @@ final class TemplateGraph {
   private void order(Written root) {
     var stack = new ArrayDeque<Visit>();
     var path = new ArrayList<Edge>();
-    var active = new IdentityHashMap<Written, Integer>();
+    var active = new LinkedHashMap<Written, Integer>();
     stack.push(new Visit(root, edges.getOrDefault(root, List.of()), 0));
     active.put(root, 0);
     while (!stack.isEmpty()) {
@@ -167,11 +211,16 @@ final class TemplateGraph {
     }
   }
 
+  /// Mark the closing call and retain the path back to its target.
   private void cycle(Edge edge, List<Edge> chain) {
     String name = edge.target().name();
     String via = chain.isEmpty() ? "" : " through `" + chain.getFirst().target().name() + "`";
-    sources.finding(Code.TEMPLATE_CYCLE, Cause.CYCLE, "`" + name + "` uses itself" + via + ".",
-        edge.mark(sources), chain.stream().map(call -> call.mark(sources)).toArray(Origin[]::new));
+    sources.finding(
+        Code.TEMPLATE_CYCLE,
+        Cause.CYCLE,
+        "`" + name + "` uses itself" + via + ".",
+        edge.mark(sources),
+        chain.stream().map(call -> call.mark(sources)).toArray(Origin[]::new));
     invalid.add(edge.caller());
     chain.forEach(call -> invalid.add(call.caller()));
   }
@@ -181,7 +230,8 @@ final class TemplateGraph {
   }
 
   boolean failedDependency(Written written) {
-    return edges.getOrDefault(written, List.of()).stream().anyMatch(e -> invalid.contains(e.target()));
+    return edges.getOrDefault(written, List.of()).stream()
+        .anyMatch(e -> invalid.contains(e.target()));
   }
 
   private boolean visible(SourceText source, Written target) {
@@ -189,16 +239,21 @@ final class TemplateGraph {
     return library.isEmpty() || kinds.library(target.source().path()).equals(library);
   }
 
+  /// A failed expansion still reserves its instance name.
   boolean failedElement(String name) {
     return declarations.getOrDefault(name, List.of()).stream()
         .anyMatch(w -> element(w) && usesTemplates(w));
   }
 
+  /// Ancillary blocks and definitions do not introduce element references.
   private static boolean element(Written declaration) {
-    return !declaration.definition() && BuiltIn.of(declaration.block().type().text())
-        .filter(kind -> kind != BuiltIn.CELLS).isEmpty();
+    return !declaration.definition()
+        && BuiltIn.of(declaration.block().type().text())
+            .filter(kind -> kind != BuiltIn.CELLS)
+            .isEmpty();
   }
 
+  /// Resolve literal references without consulting generated instances.
   boolean visibleElement(SourceText source, String name) {
     for (var declaration : declarations.getOrDefault(name, List.of())) {
       if (element(declaration) && visible(source, declaration)) return true;

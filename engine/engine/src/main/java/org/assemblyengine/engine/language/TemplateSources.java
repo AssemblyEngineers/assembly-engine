@@ -1,10 +1,10 @@
 package org.assemblyengine.engine.language;
 
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -19,12 +19,27 @@ import org.assemblyengine.engine.language.syntax.Syntax.ListValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Name;
 import org.assemblyengine.engine.language.syntax.Syntax.RecordValue;
 import org.assemblyengine.engine.language.syntax.Syntax.Value;
+import org.jspecify.annotations.Nullable;
 
 /// Keep syntax-node identity through substitution. Two files or two instances may share offsets.
 final class TemplateSources {
-  private final Map<SourceText, Map<Integer, Integer>> ends = new IdentityHashMap<>();
+  /// Separate copies can have identical syntax but distinct suppliers and call sites.
+  record Node(Object syntax) {
+    @SuppressWarnings("ReferenceEquality")
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof Node key && syntax == key.syntax;
+    }
+
+    @Override
+    public int hashCode() {
+      return syntax instanceof Block block ? block.name().hashCode() : syntax.hashCode();
+    }
+  }
+
+  private final Map<SourceText, Map<Integer, Integer>> ends = new LinkedHashMap<>();
   private final Map<String, SourceText> files = new LinkedHashMap<>();
-  private final Map<Object, SourceChain> chains = new IdentityHashMap<>();
+  private final Map<Node, SourceChain> chains = new LinkedHashMap<>();
   private final ExpansionIndex.Builder index = new ExpansionIndex.Builder();
   final List<Finding> findings;
 
@@ -39,13 +54,15 @@ final class TemplateSources {
   }
 
   static SourceRange block(SourceText source, Block block) {
-    return new SourceRange(Positions.at(source, block.type().offset()), Positions.at(source, block.end()));
+    return new SourceRange(
+        Positions.at(source, block.type().offset()), Positions.at(source, block.end()));
   }
 
   Origin mark(SourceText source, Name name, String label) {
     return new Origin(label, range(source, name.offset()));
   }
 
+  /// Keep the primary token first, followed by related sites in explanation order.
   void finding(Code code, Cause cause, String message, Origin primary, Origin... related) {
     var marks = new ArrayList<Origin>();
     marks.add(primary);
@@ -53,49 +70,65 @@ final class TemplateSources {
     findings.add(new Finding.Plain(code, cause, primary.range().start(), message, "", marks));
   }
 
+  /// Use the first written site as the finding's primary position.
   void named(Code code, Cause cause, String name, List<Origin> marks) {
-    findings.add(new Finding.Named(code, cause, marks.getFirst().range().start(), name, FindingCells.NONE,
-        "", Finding.Propagation.NONE, "", marks));
+    findings.add(
+        new Finding.Named(
+            code,
+            cause,
+            marks.getFirst().range().start(),
+            name,
+            FindingCells.NONE,
+            "",
+            Finding.Propagation.NONE,
+            "",
+            marks));
   }
 
   <T> T keep(T node, SourceRange token, List<Origin> origins) {
-    chains.put(node, new SourceChain(token, origins));
+    chains.put(new Node(node), new SourceChain(token, origins));
     return node;
   }
 
   <T> T copy(Object original, T node) {
-    if (chains.containsKey(original)) chains.put(node, chains.get(original));
+    var chain = chain(original);
+    if (chain != null) chains.put(new Node(node), chain);
     return node;
   }
 
   Place.Position position(SourceText source, Object node, int offset) {
-    var chain = chains.get(node);
+    var chain = chain(node);
     return chain == null ? Positions.at(source, offset) : chain.token().start();
   }
 
-  SourceChain chain(Object node) {
-    return chains.get(node);
+  @Nullable SourceChain chain(Object node) {
+    return chains.get(new Node(node));
   }
 
+  /// File-relative values resolve against the file containing the original literal.
   SourceText supplying(SourceText fallback, Value value) {
-    var chain = chains.get(value);
-    return chain == null ? fallback : files.get(chain.token().start().path());
+    var chain = chain(value);
+    return chain == null
+        ? fallback
+        : Objects.requireNonNull(files.get(chain.token().start().path()));
   }
 
-  void index(Block block, boolean unique) {
-    var root = chains.get(block);
+  /// Index bound paths only for blocks that were materialized from written contributions.
+  void index(Block block, ExpansionIndex.Namespace namespace) {
+    var root = chain(block);
     if (root == null) return;
     var paths = new LinkedHashMap<String, SourceChain>();
     paths.put("", root);
     String name = block.name().text();
     index.name(root.token(), name);
-    index.name(chains.get(block.name()).token(), name);
+    index.name(Objects.requireNonNull(chain(block.name())).token(), name);
     collect(paths, "", block.body());
-    index.add(name, paths, unique);
+    index.add(name, paths, namespace);
   }
 
+  /// Preserve the solver's list order, including the rows inferred from nested blocks.
   private void collect(Map<String, SourceChain> paths, String path, Value value) {
-    var chain = chains.get(value);
+    var chain = chain(value);
     if (chain != null && !path.isEmpty()) paths.put(path, chain);
     if (value instanceof RecordValue record) {
       for (var member : Shapes.members(record)) {

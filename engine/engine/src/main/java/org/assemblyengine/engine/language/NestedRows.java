@@ -45,7 +45,10 @@ final class NestedRows {
 
   /// Collect rows for one element, retaining the order of its first block for each list.
   private NestedRows(
-      SourceText source, List<NestedBlock> words, List<Field> members, List<Finding> findings,
+      SourceText source,
+      List<NestedBlock> words,
+      List<Field> members,
+      List<Finding> findings,
       TemplateSources sources) {
     this.source = source;
     this.words = words;
@@ -64,9 +67,14 @@ final class NestedRows {
     return expand(source, block, words, fields, findings, new TemplateSources(findings));
   }
 
+  /// Preserve written origins when a nested block comes from a template.
   static Expansion expand(
-      SourceText source, Block block, List<NestedBlock> words, List<Field> fields,
-      List<Finding> findings, TemplateSources sources) {
+      SourceText source,
+      Block block,
+      List<NestedBlock> words,
+      List<Field> fields,
+      List<Finding> findings,
+      TemplateSources sources) {
     if (block.body().entries().stream().noneMatch(Block.class::isInstance)) {
       return new Expansion(block, Map.of());
     }
@@ -101,7 +109,8 @@ final class NestedRows {
     });
     var body = new RecordValue(block.body().offset(), entries);
     return new Expansion(
-        sources.copy(block, new Block(block.type(), block.name(), body, block.end())), Map.copyOf(origins));
+        sources.copy(block, new Block(block.type(), block.name(), body, block.end())),
+        Map.copyOf(origins));
   }
 
   /// Visit a parent before its children. Comparing the complete path also catches collisions where
@@ -125,9 +134,14 @@ final class NestedRows {
     if (!paths.add(path)) {
       var chain = sources.chain(child.name());
       if (chain == null) {
-        findings.add(new Finding.Named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, position(child.name().offset()), path));
+        findings.add(
+            new Finding.Named(
+                Code.LOCAL_NAME, Cause.DUPLICATE_NAME, position(child.name().offset()), path));
       } else {
-        sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path,
+        sources.named(
+            Code.LOCAL_NAME,
+            Cause.DUPLICATE_NAME,
+            path,
             List.of(new Origin("Nested name", chain.token())));
       }
       return;
@@ -164,15 +178,17 @@ final class NestedRows {
     var ordered = ordered(word, fields);
     var origins = new LinkedHashMap<String, Place.Position>();
     for (var field : ordered) {
-      origins.put(field.name().text(), sources.position(source, field.value(), field.value().offset()));
+      origins.put(
+          field.name().text(), sources.position(source, field.value(), field.value().offset()));
     }
     var value = sources.copy(child, new RecordValue(child.type().offset(), List.copyOf(ordered)));
     var chain = sources.chain(child);
     if (chain == null) {
-      return new Row(value, new RowSource(position(child.type().offset()), position(child.end()), origins));
+      return new Row(
+          value, new RowSource(position(child.type().offset()), position(child.end()), origins));
     }
     sources.name(chain.token(), path);
-    sources.name(sources.chain(child.name()).token(), path);
+    sources.name(java.util.Objects.requireNonNull(sources.chain(child.name())).token(), path);
     return new Row(value, new RowSource(chain.token().start(), chain.token().end(), origins));
   }
 
