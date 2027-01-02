@@ -120,7 +120,7 @@ A command that needs a world and finds none says that there is no world in this 
 
 `ae world inspect` without `--json` says in plain lines what the world is and whether it can be opened. With `--json`, before or after the command words, it prints the object that `worlds.md` describes, with the same bytes as before. Both exit with status 0 whatever they find, since the answer is the result. Both only read.
 
-The plain form looks for the world from the folder it is in, as other commands do. `--json` reads exactly the folder it is given.
+The plain form also finds a world above the folder it is in. It then ends with the folder of the world and says to go there, since the paths start at that folder and `ae world recover` and `ae world convert` work only in it. `--json` reads exactly the folder it is given.
 
 ```text
 This is the world `hall`.
@@ -137,7 +137,7 @@ Every assembly has a line, in the order of the object. What follows depends on t
 | It is a site from before worlds | The name of the site and the message every command gives for it |
 | A conversion or its undo was interrupted | Which of them, the path, and `ae world recover` |
 | It cannot be opened | `` There is a world here that `ae` cannot open. ``, then the path and the reason |
-| Its world format or one of its features is unknown | The same, and that the world may need a newer `ae` |
+| Its world format or its list of features is not one this `ae` reads | The same, and that either the world needs a newer `ae` or the file is damaged |
 | There is none here or above | The text other commands give, which names `ae world create` |
 
 Names and paths are escaped as in every other text.

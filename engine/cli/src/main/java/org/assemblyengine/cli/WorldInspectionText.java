@@ -9,6 +9,7 @@ import org.assemblyengine.canonical.json.JsonInteger;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.JsonString;
 import org.assemblyengine.canonical.json.JsonValue;
+import org.assemblyengine.engine.WorldInspection;
 import org.assemblyengine.engine.layout.WorldFormat;
 import org.jspecify.annotations.Nullable;
 
@@ -19,8 +20,19 @@ final class WorldInspectionText {
 
   private WorldInspectionText() {}
 
-  /// Draws the object of the Studio handshake.
-  static String of(JsonObject verdict) {
+  /// Draws the verdict. Every path in it starts at the world, and some of the commands it names do
+  /// not look above the current folder, so a world further up is given with its folder.
+  static String of(WorldInspection.Enclosing world) {
+    return of(world.verdict())
+        + world
+            .above()
+            .map(folder -> "\nIts folder is " + Lines.printable(folder.toString()))
+            .map(line -> line + "\nGo there to work on it.\n")
+            .orElse("");
+  }
+
+  /// Draws the object of the Studio handshake, which does not say where the world is.
+  private static String of(JsonObject verdict) {
     var fields = verdict.members();
     return switch (text(fields.get("kind"))) {
       case "world" -> world(fields);
@@ -75,8 +87,8 @@ final class WorldInspectionText {
         + " to go on.\n";
   }
 
-  /// Only a format or feature this `ae` does not know suggests a newer one. Any other reason is a
-  /// fault in the files.
+  /// The reasons about the format and the features cover both a world from a newer `ae` and a
+  /// damaged file, so the text leaves both open. Any other reason is a fault in the files.
   private static String closed(Map<String, JsonValue> fields) {
     String reason = text(fields.get("reason"));
     boolean newer = List.of(WorldFormat.OTHER_FORMAT, WorldFormat.OTHER_FEATURES).contains(reason);
@@ -85,7 +97,7 @@ final class WorldInspectionText {
         + ": "
         + reason
         + "\n"
-        + (newer ? "This world may need a newer `ae`.\n" : "");
+        + (newer ? "Either this world needs a newer `ae`, or the file is damaged.\n" : "");
   }
 
   private static String position(@Nullable JsonValue corner) {

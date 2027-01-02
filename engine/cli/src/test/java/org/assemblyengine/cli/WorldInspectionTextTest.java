@@ -11,9 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.JsonObject;
 import org.assemblyengine.canonical.json.ReadResult;
+import org.assemblyengine.engine.WorldInspection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,7 +49,7 @@ class WorldInspectionTextTest {
     createWorld();
 
     assertEquals(HALL, inspect(root));
-    assertEquals(HALL, inspect(root.resolve("bay")));
+    assertEquals(HALL + goThere(), inspect(root.resolve("bay")));
     assertTrue(run(root.resolve("bay"), "world", "inspect", "--json").contains("\"invalid\""));
   }
 
@@ -68,7 +70,8 @@ class WorldInspectionTextTest {
 
             Unfinished work: index, in .ae-world/ownership/pending.json
             Planning, applying, rolling back and converting have to wait. Run `ae world settle` to settle it.
-            """,
+            """
+            + goThere(),
         inspect(root.resolve("bay")));
   }
 
@@ -79,15 +82,16 @@ class WorldInspectionTextTest {
         "site hall { language = 1 dimension = \"minecraft:overworld\" "
             + "bounds = { min = [0,0,0] max = [1,1,1] } }");
 
-    assertEquals(
+    String site =
         """
         This is the site `hall`.
 
         This folder is a site from ae 0.5. This version works with worlds. Run ae world convert \
         --assembly <name> --preview to see what would change; <name> is a name you choose for the \
         design.
-        """,
-        inspect(root));
+        """;
+    assertEquals(site, inspect(root));
+    assertEquals(site + goThere(), inspect(Files.createDirectory(root.resolve("notes"))));
   }
 
   @ParameterizedTest
@@ -103,11 +107,12 @@ class WorldInspectionTextTest {
     write(".ae-conversion", ".hall.ae-conversion");
     write("../.hall.ae-conversion/journal.json", journal);
 
-    assertEquals(
+    String interrupted =
         "There is a world here that `ae` cannot open.\n"
             + operation
-            + " was interrupted: .ae-conversion\nRun `ae world recover` to go on.\n",
-        inspect(root));
+            + " was interrupted: .ae-conversion\nRun `ae world recover` to go on.\n";
+    assertEquals(interrupted, inspect(root));
+    assertEquals(interrupted + goThere(), inspect(Files.createDirectory(root.resolve("notes"))));
   }
 
   @Test
@@ -125,9 +130,10 @@ class WorldInspectionTextTest {
           world.ae              | world hall { language = 1 format = 3 }         | Expected format 2.
           .ae-world/format.json | {"features":[],"format":3,"world":"hall"}      | Expected format 2.
           .ae-world/format.json | {"features":["tall"],"format":2,"world":"hall"} | Expected an empty list of supported features.
+          .ae-world/format.json | {}                                             | Expected format 2.
           """)
-  void suggestsANewerVersionForAnUnknownFormatOrFeature(String path, String text, String reason)
-      throws IOException {
+  void leavesOpenWhetherAnUnknownFormatOrFeatureIsNewerOrDamaged(
+      String path, String text, String reason) throws IOException {
     createWorld();
     write(path, text);
 
@@ -136,7 +142,7 @@ class WorldInspectionTextTest {
             + path
             + ": "
             + reason
-            + "\nThis world may need a newer `ae`.\n",
+            + "\nEither this world needs a newer `ae`, or the file is damaged.\n",
         inspect(root));
   }
 
@@ -164,7 +170,7 @@ class WorldInspectionTextTest {
 
         Only for reading.
         """,
-        WorldInspectionText.of(
+        draw(
             object(
                 """
                 {"kind":"world","world":"hall","reason":"Only for reading.","assemblies":[
@@ -178,7 +184,7 @@ class WorldInspectionTextTest {
   @Test
   void escapesControlCharactersFromFiles() {
     String text =
-        WorldInspectionText.of(
+        draw(
             object(
                 """
                 {"kind":"invalid","path":"bay/\\u001b[2J","reason":"Unexpected \\u0007."}
@@ -200,6 +206,14 @@ class WorldInspectionTextTest {
     Path target = root.resolve(path).normalize();
     Files.createDirectories(target.getParent());
     Files.writeString(target, text);
+  }
+
+  private String goThere() {
+    return "\nIts folder is " + root + "\nGo there to work on it.\n";
+  }
+
+  private static String draw(JsonObject verdict) {
+    return WorldInspectionText.of(new WorldInspection.Enclosing(verdict, Optional.empty()));
   }
 
   private static JsonObject object(String json) {
