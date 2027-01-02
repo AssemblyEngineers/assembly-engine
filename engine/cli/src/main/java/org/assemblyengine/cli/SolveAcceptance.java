@@ -76,7 +76,8 @@ final class SolveAcceptance {
   private static EditorResult replay(
       JobPaths jobs, SolveChanges changes, List<SolveReview.Entry> entries) throws IOException {
     var layout = jobs.layout();
-    if (layout != null && !layout.reopenForSolve(jobs.root()).features().equals(layout.features())) {
+    if (layout != null
+        && !layout.reopenForSolve(jobs.root()).features().equals(layout.features())) {
       throw new IllegalArgumentException("The required world features changed during review");
     }
     var current = changes.compile();
