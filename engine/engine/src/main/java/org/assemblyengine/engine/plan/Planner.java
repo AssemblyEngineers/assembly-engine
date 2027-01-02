@@ -984,7 +984,7 @@ public final class Planner {
             compiling.stored().registry(),
             declarationsOf(compiling.components().families()),
             layout);
-    if (editor && !kits.kits().isEmpty()) {
+    if (!kits.kits().isEmpty()) {
       metadata = metadata.withKitNames(FieldNames.kitNames(kits.kits().values()));
     }
     return new InspectedSources(kits.inspection(), kits.data(), kits.kits(), inputs, metadata);

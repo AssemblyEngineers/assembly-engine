@@ -67,6 +67,7 @@ class FieldNamesConformanceTest {
             Member.definesName(new Name("key"), PART),
             Member.optional(Member.refersToName(new Name("parent"), PART)),
             Member.optional(SOURCE.acceptingKinds(BELL, CHIME)),
+            Member.optional(Member.choice(new Name("mode"), CHOICES.toArray(String[]::new))),
             open("tune", TONE));
     var nested =
         new NestedBlock(
@@ -148,6 +149,24 @@ class FieldNamesConformanceTest {
         new MemberPresentation.Kind(List.of(shown), List.of()));
   }
 
+  private static Registration sharedDefaults() {
+    var first =
+        Member.optional(new Member(new Name("first"), Member.Type.ELEMENT).acceptingKinds(CHIME));
+    var second =
+        Member.optional(new Member(new Name("second"), Member.Type.ELEMENT).acceptingKinds(BELL));
+    var facts = MemberPresentation.builder().defaultElement(new Name("peal")).build();
+    return new Registration(
+        "pair",
+        COMPONENT,
+        List.of(first, second),
+        List.of(),
+        List.of(),
+        new Lowers.Forms(_ -> List.of()),
+        new TreeMap<>(),
+        new MemberPresentation.Kind(
+            List.of(first.withPresentation(facts), second.withPresentation(facts)), List.of()));
+  }
+
   private static Loaded loaded() {
     var source = Member.optional(SOURCE.acceptingKinds(BELL));
     var facts = MemberPresentation.builder().defaultElement(new Name("peal")).build();
@@ -165,6 +184,7 @@ class FieldNamesConformanceTest {
         List.of(
             song(),
             fallback,
+            sharedDefaults(),
             phrases(),
             kind(
                 "scale",
@@ -352,6 +372,24 @@ class FieldNamesConformanceTest {
   }
 
   @Test
+  void independentLocalAndElementRefusalsBothPointToTheirWords() {
+    var design = new Design("song dawn { source = pealx back = missing }\nbell peal {}");
+    var errors = design.findings();
+    assertEquals(List.of("AE2530", "AE2520"), errors.stream().map(f -> f.code().text()).toList());
+    design.advice(errors.getLast(), design.text.indexOf("missing"), "missing");
+    var advice = design.advice(errors.getFirst(), design.text.indexOf("pealx"), "pealx");
+    assertTrue(advice.contains("Write `peal`"), advice);
+    assertEquals(List.of("dawn", "peal"), design.at("source = "));
+    assertEquals(List.of(), design.at("back = "));
+  }
+
+  @Test
+  void completionContinuesAfterWhitespaceInAnUnfinishedElementList() {
+    var design = new Design("bell peal {}\nchime echo {}\nsong dawn { voices = [peal, ");
+    assertEquals(VOICES, design.at("voices = [peal, "));
+  }
+
+  @Test
   void aDefaultMustHaveTheRightKindAndAnExplicitValueOverridesIt() {
     var wrong = new Design("fallback dawn {}\nchime peal {}\nbell echo {}");
     var finding = wrong.findings().getFirst();
@@ -364,6 +402,23 @@ class FieldNamesConformanceTest {
     assertEquals(
         List.of("AE2344"),
         new Design("fallback dawn {}").findings().stream().map(f -> f.code().text()).toList());
+  }
+
+  @Test
+  void sharedDefaultsGiveAdviceForTheFieldThatActuallyRefused() {
+    var design = new Design("pair dawn {}\nchime peal {}\nbell echo {}");
+    var finding = design.findings().getFirst();
+    assertEquals("AE2530", finding.code().text());
+    var advice = design.advice(finding, design.text.indexOf("dawn"), "dawn");
+    assertTrue(advice.contains("field `second`"), advice);
+    assertTrue(advice.contains("Choose one of `echo`"), advice);
+    assertFalse(advice.contains("Write `peal`"), advice);
+    var override = new Design(design.text.replace("dawn {}", "dawn { second = echo }"));
+    assertEquals(List.of(), override.findings());
+    assertEquals(List.of("echo"), override.at("second = "));
+    var duplicate = new Design(design.text.replace("dawn {}", "dawn {}\nsong dawn {}"));
+    assertFalse(duplicate.findings().isEmpty());
+    assertTrue(duplicate.findings().stream().noneMatch(f -> f.code().text().equals("AE2530")));
   }
 
   @Test
@@ -495,6 +550,44 @@ class FieldNamesConformanceTest {
   }
 
   @Test
+  void ambiguousLocalDefinitionsCannotSupplyASpellingCorrection() {
+    var design = new Design("song dawn { tag = peal steps = [{ key = peal }] back = pealx }");
+    var error =
+        design.findings().stream()
+            .filter(f -> f instanceof Finding.Named named && named.name().equals("pealx"))
+            .findFirst()
+            .orElseThrow();
+    var advice = design.advice(error, design.text.indexOf("pealx"), "pealx");
+    assertFalse(advice.contains("Write `peal`"), advice);
+    assertEquals(List.of(), design.at("back = "));
+  }
+
+  @Test
+  void unknownFieldsOfferOnlyUnassignedNamesAndKeepChoiceAdvice() {
+    var top = new Design("scale test { mod = bright }");
+    var advice = top.advice(top.findings().getFirst(), top.text.indexOf("mod"), "mod");
+    assertTrue(advice.contains("Write `mode`."), advice);
+    var row = new Design("song dawn { steps = [{ key = root mod = brght }] }");
+    advice = row.advice(row.findings().getFirst(), row.text.indexOf("mod"), "mod");
+    assertTrue(advice.contains("Write `mode` and choose"), advice);
+    assertTrue(advice.contains("`bright`"), advice);
+    var distant = new Design(row.text.replace("mod", "unrelated"));
+    advice =
+        distant.advice(
+            distant.findings().getFirst(), distant.text.indexOf("unrelated"), "unrelated");
+    assertFalse(advice.contains("`key`"), advice);
+    var full = new Design("scale test { mode = low mote = 1 shade = one mod = dark }");
+    advice = full.advice(full.findings().getFirst(), full.text.lastIndexOf("mod"), "mod");
+    assertTrue(advice.contains("all its members are supplied"), advice);
+    var box =
+        new Design(
+            "cells floor { box = { min = [0,0,0] mi = [0,0,0] max = [0,0,0] } block ="
+                + " \"minecraft:stone\" }");
+    advice = box.advice(box.findings().getFirst(), box.text.indexOf("mi ="), "mi");
+    assertFalse(advice.contains("Did you mean `min`"), advice);
+  }
+
+  @Test
   void anUnknownFieldAndItsValueCanBothNeedCorrections() {
     var design = new Design("scale test { mod = brght }");
     var advice = design.advice(design.findings().getFirst(), design.text.indexOf("mod"), "mod");
@@ -538,13 +631,19 @@ class FieldNamesConformanceTest {
     assertTrue(advice.contains("`seven`"), advice);
     assertFalse(advice.contains("`one`"), advice);
     assertFalse(advice.contains("`ten`"), advice);
+    var details = new Explainer(design.editor()).explain(design.findings().getFirst()).details();
+    assertTrue(
+        details.stream()
+            .anyMatch(
+                detail -> detail.contains("`one`, `two`") && detail.contains("`nine`, `ten`")),
+        details::toString);
   }
 
   @Test
   void aFieldSpellingCannotSuggestAnAssignedFieldOrAFieldSuppliedByNesting() {
     for (var miss : List.of("sourc", "unrelated")) {
       var design = new Design("song dawn { source = dawn " + miss + " = dawn }");
-      var advice = design.advice(design.findings().getFirst(), design.text.indexOf(miss), miss);
+      var advice = design.advice(design.findings().getFirst(), design.text.lastIndexOf(miss), miss);
       assertFalse(design.at("source = dawn ").contains("source"));
       assertFalse(advice.contains("Did you mean `source`"), advice);
     }
@@ -572,8 +671,9 @@ class FieldNamesConformanceTest {
       var design = new Design("phrase dawn { " + field + " = [{ value = bad }] }");
       var advice = design.advice(design.findings().getFirst(), design.text.indexOf("bad"), "bad");
       assertTrue(advice.toLowerCase(Locale.ROOT).contains(phrase), advice);
+      var empty = new Design("phrase dawn { " + field);
       var offered =
-          design.complete(design.text.indexOf(field)).stream()
+          empty.complete(empty.text.length()).stream()
               .filter(item -> item.label().equals(field))
               .findFirst()
               .orElseThrow();

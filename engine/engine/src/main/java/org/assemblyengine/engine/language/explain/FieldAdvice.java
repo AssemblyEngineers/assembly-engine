@@ -1,8 +1,11 @@
 package org.assemblyengine.engine.language.explain;
 
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.core.Cause;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
@@ -13,47 +16,95 @@ import org.assemblyengine.engine.language.explain.Explainer.Located;
 
 /// Spellings are advice. The author decides whether to change the word or add a declaration.
 final class FieldAdvice {
-  private FieldAdvice() {}
+  private final Map<Block, Words> blocks = new IdentityHashMap<>();
+  private final Map<String, Candidates> open = new LinkedHashMap<>();
+  private final Map<Target, Candidates> targets = new LinkedHashMap<>();
+
+  /// A block's written names by position, and the local choices each scope permits.
+  private record Words(Map<Integer, EditorResult.LocalNames> at, Map<String, Candidates> local) {}
+
+  /// The same candidates are shared by every finding for this field of this kind.
+  private record Target(String owner, Reference field) {}
+
+  /// Keep the declaration order for display and prepare the spelling index once for all typos.
+  private record Candidates(List<String> words, Near.Names near) {
+    Candidates(List<String> words) {
+      this(words, new Near.Names(words));
+    }
+
+    String values(String written) {
+      if (words.size() <= 8) return "one of " + quoted(words);
+      var close = near.closest(written, Set.of(), 3);
+      return (close.isEmpty() ? "an accepted value" : "one of " + quoted(close))
+          + ". Use completion to see all "
+          + words.size()
+          + " values";
+    }
+  }
 
   /// Use the same candidates as completion, with the full written word.
-  static void name(Explainer explainer, Draft draft, Located at) {
+  void name(Explainer explainer, Draft draft, Located at) {
     if (at.block().isEmpty()) return;
     var queries = explainer.queries();
     var block = at.block().orElseThrow();
-    String word = ((Finding.Named) draft.finding()).name();
+    var finding = (Finding.Named) draft.finding();
+    String word = finding.name();
     if (draft.finding().code() == Code.ELEMENT_REFERENCE) {
-      element(explainer, draft, at, block, word);
+      element(explainer, draft, at, block, finding);
       return;
     }
     if (draft.finding().cause() != Cause.UNDEFINED_NAME) return;
-    LocalNameQueries.selected(queries, at.path(), at.offset())
-        .ifPresent(selected -> {
-          var scope = selected.value().names();
-          var candidates = queries.candidates(scope, selected.element());
-          if (scope.use() == EditorResult.NameUse.OPEN) {
-            draft.summary("Nothing in the scope `" + scope.scope() + "` defines `" + word + "`.");
-          }
-          if (!candidates.isEmpty()) {
-            draft.step(step(word, candidates, "Choose " + values(word, candidates) + "."));
-            if (Near.single(word, candidates).isPresent()) {
-              draft.detail("The scope offers " + values(word, candidates) + ".");
-            }
-          }
-        });
+    var index = blocks.computeIfAbsent(block, _ -> words(queries, at.path(), block));
+    var scope = index.at().get(at.offset());
+    if (scope == null) return;
+    var candidates = index.local().get(scope.scope());
+    if (scope.use() == EditorResult.NameUse.OPEN) {
+      draft.summary("Nothing in the scope `" + scope.scope() + "` defines `" + word + "`.");
+      candidates =
+          open.computeIfAbsent(
+              scope.scope(), _ -> new Candidates(queries.names().open(scope.scope())));
+    }
+    if (candidates == null || candidates.words().isEmpty()) return;
+    var near = candidates.near().single(word);
+    String available = candidates.values(word);
+    draft.step(near.map(FieldAdvice::write).orElse("Choose " + available + "."));
+    if (near.isPresent()) draft.detail("The scope offers " + available + ".");
+  }
+
+  /// Read only the located block, including words supplied by its nested rows.
+  private static Words words(EditorQueries queries, String path, Block block) {
+    var written = queries.localNames(path, block);
+    var at = new LinkedHashMap<Integer, EditorResult.LocalNames>();
+    var local = new LinkedHashMap<String, Candidates>();
+    for (var value : written) {
+      var scope = value.names();
+      at.put(value.word().start(), scope);
+      if (scope.use() == EditorResult.NameUse.REFERS) {
+        local.computeIfAbsent(
+            scope.scope(), _ -> new Candidates(queries.candidates(scope, written)));
+      }
+    }
+    return new Words(at, local);
   }
 
   /// A wrong kind identifies both the actual kind and the kinds that fit.
-  private static void element(
-      Explainer explainer, Draft draft, Located at, Block block, String word) {
+  private void element(
+      Explainer explainer, Draft draft, Located at, Block block, Finding.Named finding) {
+    String word = finding.name();
     var queries = explainer.queries();
     var kind = queries.registered(at.path(), block);
     if (kind.isEmpty()) return;
     var declared = kind.orElseThrow();
-    var field = field(explainer, at, declared, word);
+    var field = field(explainer, at, declared, finding);
     if (field.isEmpty()) return;
     var reference = field.orElseThrow();
     var lookup = queries.names();
-    var candidates = lookup.targets(reference.rule(), declared.name(), reference.name());
+    var candidates =
+        targets.computeIfAbsent(
+            new Target(declared.name(), reference),
+            _ ->
+                new Candidates(
+                    lookup.targets(reference.rule(), declared.name(), reference.name())));
     var allowed = reference.rule().kinds().orElse(List.of());
     String expected =
         allowed.isEmpty() ? "an existing element" : "an element of kind " + quoted(allowed);
@@ -64,13 +115,12 @@ final class FieldAdvice {
     draft.summary(
         "The field `" + reference.name() + "` requires " + expected + ", but " + reason + ".");
     String available =
-        candidates.isEmpty()
+        candidates.words().isEmpty()
             ? "Declare " + expected + " or choose another field value."
-            : "Choose " + values(word, candidates) + ".";
-    draft.step(step(word, candidates, available));
-    if (!candidates.isEmpty() && Near.single(word, candidates).isPresent()) {
-      draft.step(available);
-    }
+            : "Choose " + candidates.values(word) + ".";
+    var near = candidates.near().single(word);
+    draft.step(near.map(FieldAdvice::write).orElse(available));
+    if (near.isPresent()) draft.step(available);
   }
 
   /// The field that supplied this particular reference.
@@ -78,14 +128,10 @@ final class FieldAdvice {
 
   /// A default has no written field, so its finding points at the element's name.
   private static Optional<Reference> field(
-      Explainer explainer, Located at, EditorResult.Kind kind, String word) {
+      Explainer explainer, Located at, EditorResult.Kind kind, Finding.Named finding) {
     if (at.member().isEmpty()) {
-      return kind.members().keySet().stream()
-          .filter(kind.rules()::containsKey)
-          .filter(
-              name -> kind.presentation().member(name).text("default").equals(Optional.of(word)))
-          .map(name -> new Reference(name, Objects.requireNonNull(kind.rules().get(name))))
-          .findFirst();
+      String name = finding.reason();
+      return Optional.ofNullable(kind.rules().get(name)).map(rule -> new Reference(name, rule));
     }
     Member member = at.member().orElseThrow();
     String name = member.name().spelling();
@@ -104,17 +150,17 @@ final class FieldAdvice {
   }
 
   static String step(String written, List<String> words, String otherwise) {
-    return Near.single(written, words).map(word -> "Write `" + word + "`.").orElse(otherwise);
+    return Near.single(written, words).map(FieldAdvice::write).orElse(otherwise);
+  }
+
+  private static String write(String word) {
+    return "Write `" + word + "`.";
   }
 
   /// Keep short lists in declaration order and point to completion for longer lists.
   static String values(String written, List<String> words) {
     if (words.size() <= 8) return "one of " + quoted(words);
-    var near = new Near.Names(words).closest(written, java.util.Set.of(), 3);
-    return (near.isEmpty() ? "an accepted value" : "one of " + quoted(near))
-        + ". Use completion to see all "
-        + words.size()
-        + " values";
+    return new Candidates(words).values(written);
   }
 
   private static String quoted(List<String> words) {

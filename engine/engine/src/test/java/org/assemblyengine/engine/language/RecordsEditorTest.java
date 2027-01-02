@@ -221,9 +221,14 @@ class RecordsEditorTest {
         explain(DESIGN, at(Code.MEMBER, Cause.UNKNOWN, DESIGN, DESIGN.indexOf("speed"), "speed"));
 
     assertEquals(
-        "A lot of `plot p` has no field `speed`; it takes only `area` (BOX),"
-            + " `floors` (INTEGER), `use` (CHOICE).",
+        "A lot of `plot p` has no field `speed`; the available fields are `area` (BOX).",
         explanation.summary());
+    assertTrue(
+        explanation
+            .facts()
+            .contains(
+                new Explanation.Fact(
+                    "declared_fields", "`area` (BOX), `floors` (INTEGER), `use` (CHOICE)")));
   }
 
   @Test

@@ -72,6 +72,16 @@ public final class Language {
     return libraries.stream().anyMatch(library -> isLibraryFile(library, path));
   }
 
+  /// A recovered path can supply elements only from this assembly or a locked library.
+  public static boolean editorDesign(String assembly, Collection<String> libraries, String path) {
+    if (libraries.stream().anyMatch(library -> isLibraryFile(library, path))) return true;
+    if (assembly.isEmpty()) return isDesignFile(path) && !path.equals("world.ae");
+    String prefix = assembly + "/";
+    return path.startsWith(prefix)
+        && isDesignFile(path.substring(prefix.length()))
+        && !path.equals(prefix + "assembly.ae");
+  }
+
   /// The files a site reads out of every file path in it: `site.ae` and the design files, in code
   /// point order.
   static List<String> files(Collection<String> paths) {

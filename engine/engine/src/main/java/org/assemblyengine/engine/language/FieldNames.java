@@ -28,6 +28,15 @@ public final class FieldNames {
     if (elements.putIfAbsent(name, kind) != null) ambiguous.add(name);
   }
 
+  /// A duplicate or unresolved declaration cannot establish a missing name or a wrong kind.
+  void uncertain(String name) {
+    ambiguous.add(name);
+  }
+
+  boolean ambiguous(String name) {
+    return ambiguous.contains(name);
+  }
+
   /// Add a definition, retaining the first occurrence in each scope.
   public void define(String scope, String word) {
     definitions.computeIfAbsent(scope, _ -> new LinkedHashSet<>()).add(word);
