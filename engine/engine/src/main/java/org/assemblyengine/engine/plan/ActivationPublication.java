@@ -65,6 +65,13 @@ final class ActivationPublication {
   /// The checked arguments and both lists are bound by the decision's before and after digests.
   record Preview(
       Headers.Assembly addition, ProtectionChanges protections, ActivationDecision decision) {
+    /// Activation changes deletion in every assembly, even at cells with only one claimant.
+    String deletionNotice() {
+      return "Deleting an element used to leave its blocks standing, but from now on in every"
+          + " assembly of this world it takes them out and brings back what stood there or what"
+          + " another element still claims.";
+    }
+
     Fingerprint fingerprint() {
       return Fingerprint.of(decision.bytes());
     }

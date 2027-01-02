@@ -1,10 +1,12 @@
 package org.assemblyengine.engine.plan.cells;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -39,6 +41,7 @@ public final class ClaimPlan {
   private final List<PlanCell> cells;
   private final List<String> selected;
   private final List<String> releases;
+  private final Deletions deletions;
   private final Map<String, Role> roles;
   private final List<Finding> findings;
 
@@ -58,6 +61,7 @@ public final class ClaimPlan {
     cells = comparisons.values().stream().flatMap(c -> SharedCells.cell(c).stream()).toList();
     this.selected = selected;
     this.releases = releases;
+    deletions = deletions(comparisons, releases);
     this.roles = Map.copyOf(roles);
     this.findings =
         findings.stream()
@@ -75,6 +79,7 @@ public final class ClaimPlan {
     cells = source.cells;
     selected = source.selected;
     releases = source.releases;
+    deletions = source.deletions;
     roles = source.roles;
     findings = source.findings;
   }
@@ -127,6 +132,51 @@ public final class ClaimPlan {
   /// Full names whose elements have disappeared, including hidden and ownerless claims.
   public List<String> releases() {
     return releases;
+  }
+
+  /// Count a position once per deleted visible element, before staging can repeat a read.
+  public SortedMap<String, Integer> takeOuts() {
+    return deletions.counts();
+  }
+
+  /// The local finding pass needs the checked result, including an equal original.
+  public Set<Position> restored() {
+    return deletions.restored();
+  }
+
+  /// Review counts cover block changes. The finding pass also needs equal originals.
+  private record Deletions(SortedMap<String, Integer> counts, Set<Position> restored) {}
+
+  /// Only the applied visible result can establish a removal. A new design can also replace a
+  /// block, but the review treats that as an ordinary write.
+  private static Deletions deletions(
+      SortedMap<Position, Comparison> comparisons, List<String> releases) {
+    var counts = new TreeMap<String, Integer>(CodePointOrder.INSTANCE);
+    var restored = new TreeSet<Position>();
+    var deleted = new TreeSet<String>(CodePointOrder.INSTANCE);
+    deleted.addAll(releases);
+    for (var comparison : comparisons.values()) {
+      var row = comparison.row();
+      if (row.before().equals(row.after()) || row.before().isEmpty()) continue;
+      var before = row.before().orElseThrow();
+      if (!before.result().content().equals(comparison.snapshot())) continue;
+      boolean original = row.after().isEmpty() || row.after().orElseThrow().claims().isEmpty();
+      // A new placement can replace the block without restoring the earlier claimant.
+      boolean placement =
+          row.after().stream()
+              .anyMatch(state ->
+                  state.claims().stream()
+                      .anyMatch(claim -> state.visible(claim) && claim.source().isEmpty()));
+      // An earlier apply can record the visible result without a complete contribution list.
+      var visible = new ArrayList<>(before.result().coOwners());
+      before.result().owner().ifPresent(owner -> visible.add(owner.element()));
+      for (var name : visible) {
+        if (!deleted.contains(name)) continue;
+        if (original || comparison.writes()) restored.add(row.at());
+        if (comparison.writes() && !placement) counts.merge(name, 1, Integer::sum);
+      }
+    }
+    return new Deletions(Collections.unmodifiableSortedMap(counts), Set.copyOf(restored));
   }
 
   /// Declarations referenced anywhere in the comparison.

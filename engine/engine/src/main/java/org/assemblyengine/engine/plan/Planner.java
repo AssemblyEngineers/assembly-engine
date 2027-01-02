@@ -772,7 +772,7 @@ public final class Planner {
               .map(cell -> Coordinates.toSync(cell.at()))
               .collect(Collectors.toCollection(LinkedHashSet::new));
       published.checkWrites(acting, claims.rows(), writes, candidates);
-      var placement = placeDesign(compiling, compiled, prepared, design);
+      var placement = placeDesign(compiling, compiled, prepared, design, claims.restored());
       var result = planOutcome(compiling, prepared.source(), placement);
       if (result instanceof Outcome.Refused<CompiledPlan> refused) throw unproved(acting, refused);
       var units = sharedOrder(stored, families, claims);
@@ -2081,12 +2081,16 @@ public final class Planner {
 
     FamilyDeclarations families = declarationsOf(compiling.components().families());
     var design = lower(compiling, compiled, checked, families, declared.rules().settings());
-    return placeDesign(compiling, compiled, prepared, design);
+    return placeDesign(compiling, compiled, prepared, design, Set.of());
   }
 
   /// Reuse the lowered setters that supplied the footprint through placement and ownership.
   private Placement placeDesign(
-      Compiling compiling, Site compiled, PreparedCells prepared, ClaimDesign design)
+      Compiling compiling,
+      Site compiled,
+      PreparedCells prepared,
+      ClaimDesign design,
+      Set<Position> restored)
       throws EngineIoException {
     var stored = compiling.stored();
     var components = compiling.components();
@@ -2113,7 +2117,7 @@ public final class Planner {
             first.withClaims(ownership.claimed()).withBuilt(ownership.built());
         CellPlanner.Designed finalPass = held.evaluate(declared.rules(), declared.reports());
         CellPlanner.Planned planned =
-            withFindings(finalPass.planned(), ownership.stillBuilt().findings(held));
+            withFindings(finalPass.planned(), ownership.stillBuilt().findings(held, restored));
 
         Outcome<Placed> ordered =
             ordered(stored, families, finalPass, planned, ownership, ruleMargin);

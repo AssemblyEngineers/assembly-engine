@@ -8,17 +8,23 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.assemblyengine.canonical.json.CanonicalJson;
 import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.canonical.json.JsonArray;
@@ -250,6 +256,11 @@ class SharedPlanningTest {
     var publication = new ActivationPublication(root, FileDurability.SYSTEM);
     var before = SiteInventory.converted(existing).entries();
     var preview = publication.preview(existing, addition());
+    assertEquals(
+        "Deleting an element used to leave its blocks standing, but from now on in every assembly"
+            + " of this world it takes them out and brings back what stood there or what another"
+            + " element still claims.",
+        preview.deletionNotice());
     assertEquals(before, SiteInventory.converted(existing).entries());
     assertEquals(preview.fingerprint(), publication.preview(existing, addition()).fingerprint());
     publication.confirm(existing, preview);
@@ -2136,7 +2147,8 @@ class SharedPlanningTest {
     captureStone();
     write(
         "amber/dabs.ae",
-        "piece amber.cut { at = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:air\" role = 4 }");
+        "piece amber.cut { at = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:air\" role = 4"
+            + " }");
     var id = publish();
     var key = id + ":" + ReceiptStore.idOf(1);
     try (var mod = new ScriptedMod()) {
@@ -2215,6 +2227,158 @@ class SharedPlanningTest {
     var state = checked(plan()).rows().getFirst().before().orElseThrow();
     assertEquals(receipt.id(), state.claims().getFirst().source().orElseThrow());
     assertEquals("amber.b", state.result().owner().orElseThrow().element());
+  }
+
+  /// A sole claimant can restore its original even when its component declares a take-out.
+  @Test
+  void restoresDeletedTilesAndCountsDistinctCells() throws IOException {
+    installTiles();
+    write(
+        "amber/dabs.ae", "tiles amber.floor { box = { min = [1,1,1] max = [1,2,1] } remove = no }");
+    var id = publish();
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(id + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3), 2));
+      assertInstanceOf(Outcome.Done.class, send(id, FileDurability.SYSTEM));
+    }
+    captureStone();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var deletion = plan();
+    assertEquals(Map.of("amber.floor", 2), deletion.claims().takeOuts());
+    assertTrue(
+        deletion.local().findings().stream().noneMatch(f -> f.code().text().equals("AE5009")));
+    assertFalse(checked(deletion).plan().blocking());
+    assertEquals(
+        List.of(
+            new Cell(Coordinates.toSync(P), PlanData.STONE, PlanData.AIR),
+            new Cell(Coordinates.toSync(R), PlanData.STONE, PlanData.AIR)),
+        checked(deletion).plan().request(OptionalInt.empty()).orElseThrow().cells().units().stream()
+            .flatMap(List::stream)
+            .toList());
+    assertEquals(
+        deletion.claims().takeOuts(),
+        planner.planShared(snapshot, registry, 1).claims().takeOuts());
+  }
+
+  /// Equal content can be the saved original. Releasing it still ends the claim.
+  @Test
+  void releasesAnEqualOriginalWithoutAWarningOrRemoval() throws IOException {
+    installTiles();
+    captureStone();
+    write(
+        "amber/dabs.ae", "tiles amber.floor { box = { min = [1,1,1] max = [1,1,1] } remove = no }");
+    applyOffline();
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var deletion = plan();
+    assertEquals(List.of("amber.floor"), deletion.claims().releases());
+    assertTrue(deletion.claims().takeOuts().isEmpty());
+    assertTrue(deletion.units().isEmpty());
+    assertFalse(checked(deletion).plan().blocking());
+  }
+
+  /// The applied hidden claim, rather than the original air, supplies the replacement.
+  @Test
+  void countsTheVisibleDeletionThatExposesASurvivingClaim() throws IOException {
+    captureStone();
+    applyOffline();
+    header("blue", 0, 0);
+    dab("blue", 1, 1, "dirt");
+    write("world.ae", "world hall { format = 2 language = 1 } yields blue { to = [amber] }");
+    selectAssembly("blue");
+    applyOffline();
+    selectAssembly("amber");
+    Files.delete(root.resolve("amber/dabs.ae"));
+    var deletion = plan();
+    assertEquals(Map.of("amber.b", 1), deletion.claims().takeOuts());
+    var restored = deletion.units().getFirst().getFirst();
+    assertEquals(PlanData.DIRT, restored.to());
+    assertEquals("blue.b", restored.owner().orElseThrow().element());
+  }
+
+  /// A new placement is an ordinary edit even when it replaces a deleted element.
+  @Test
+  void separatesNewPlacementsFromRestorations() throws IOException {
+    captureStone();
+    applyOffline();
+    write(
+        "amber/dabs.ae",
+        "cells amber.c { box = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:dirt\" }");
+    var replacement = plan();
+    assertEquals(List.of("amber.b"), replacement.claims().releases());
+    assertTrue(replacement.claims().takeOuts().isEmpty());
+    assertEquals(PlanData.DIRT, replacement.units().getFirst().getFirst().to());
+  }
+
+  /// Package the single test class so the normal loader registers the role and removal member.
+  private void installTiles() throws IOException {
+    var archive = new ByteArrayOutputStream();
+    try (var zip = new ZipOutputStream(archive);
+        var entry = getClass().getResourceAsStream("/fixture/tiles/Entry.class")) {
+      var descriptor =
+          "{\"id\":\"fixture.tiles\",\"api\":\"0.5.26\",\"requires\":[],\"exports\":[],"
+              + "\"entry\":\"fixture.tiles.Entry\"}";
+      stored(zip, "component.json", descriptor.getBytes(StandardCharsets.UTF_8));
+      stored(zip, "fixture/tiles/Entry.class", Objects.requireNonNull(entry).readAllBytes());
+    }
+    var hash = Fingerprint.of(archive.toByteArray());
+    var components = Files.createDirectories(root.resolve(".ae-world/components"));
+    Files.write(components.resolve(hash.digits() + ".jar"), archive.toByteArray());
+    write(
+        "world.lock",
+        "{\"components\":{\"fixture.tiles\":\"" + hash.text() + "\"},\"libraries\":{}}");
+    write("world.ae", "world hall { format = 2 language = 1 uses = [\"fixture.tiles\"] }");
+  }
+
+  /// The component loader requires uncompressed files with checked size and checksum.
+  private static void stored(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
+    var crc = new CRC32();
+    crc.update(bytes);
+    var entry = new ZipEntry(path);
+    entry.setMethod(ZipEntry.STORED);
+    entry.setSize(bytes.length);
+    entry.setCrc(crc.getValue());
+    zip.putNextEntry(entry);
+    zip.write(bytes);
+    zip.closeEntry();
+  }
+
+  /// The server checks the recorded block before restoring the saved original.
+  @Test
+  void leavesTheHandEditAndPreviousOwnershipOnFailedRestoration() throws IOException {
+    var first = publish();
+    try (var mod = new ScriptedMod()) {
+      configure(mod);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(first + ":" + ReceiptStore.idOf(1), 202, new Progress.Done(3)));
+      assertInstanceOf(Outcome.Done.class, send(first, FileDurability.SYSTEM));
+      Files.delete(root.resolve("amber/dabs.ae"));
+      var stale = assertThrows(ClaimDesign.Refusal.class, this::publish);
+      assertTrue(stale.getMessage().contains("Inconsistent shared comparison"));
+      assertEquals(1, receipts().size());
+      captureStone();
+      var deletion = plan();
+      assertEquals(Map.of("amber.b", 1), deletion.claims().takeOuts());
+      var id = publish();
+      var failure = new Failure(FailureCode.EXPECTATION_FAILED, "A cell changed.", List.of(), 0);
+      mod.on(
+          "POST /v1/transactions",
+          writeResult(
+              id + ":" + ReceiptStore.idOf(2), 202, new Progress.Failed(failure, 4, List.of())));
+      assertInstanceOf(Outcome.Refused.class, send(id, FileDurability.SYSTEM));
+      var failed = receipts().getLast();
+      assertInstanceOf(StoredReceipt.Status.Failed.class, failed.status());
+      assertEquals(
+          List.of(List.of(new Cell(Coordinates.toSync(P), PlanData.STONE, PlanData.AIR))),
+          new ReceiptStore(acting).request(failed).units());
+      assertEquals(deletion.claims().rows(), Planner.preflightShared(acting, id, 0).rows());
+      var index = ((Reading.Accepted<IndexView>) IndexReader.whole(acting, receipts())).value();
+      var at = Coordinates.toSync(P);
+      assertEquals(
+          List.of(IndexRecord.live(at, 1, 1, 1)), index.records(Chunk.of(acting.dimension(), at)));
+    }
   }
 
   /// A failed write retains its proposal but contributes neither a claim nor a numerical span.
@@ -3393,6 +3557,7 @@ class SharedPlanningTest {
     var first = plan();
     assertEquals(List.of(P, R, UPPER, ABOVE), first.coverage().footprint());
     assertEquals(List.of("amber.b", "amber.c"), first.claims().releases());
+    assertEquals(Map.of("amber.b", 1, "amber.c", 1), first.claims().takeOuts());
     assertEquals(first.claims().releases(), checked(first).plan().releases().names());
     assertFalse(
         PlanFiles.withoutInfo(first.files().files().get("manifest.json"))
@@ -3706,6 +3871,7 @@ class SharedPlanningTest {
     assertEquals(2, both.claims().size());
     selectAssembly("amber");
     Files.delete(root.resolve("amber/dabs.ae"));
+    assertTrue(plan().claims().takeOuts().isEmpty());
     var released = applyOffline();
     var apply = (StoredReceipt.Kind.Apply) released.kind();
     var chunk = new StoredReceipt.ConfirmChunk(0, 0);
@@ -3786,6 +3952,7 @@ class SharedPlanningTest {
     assertEquals(Optional.of(visible.id()), state.claims().getFirst().source());
     assertEquals(Optional.of(hidden.id()), state.claims().getLast().source());
     Files.delete(root.resolve("blue/dabs.ae"));
+    assertTrue(plan().claims().takeOuts().isEmpty());
     var removed = applyOffline();
     assertTrue(((StoredReceipt.Kind.Apply) removed.kind()).releaseChunks().isEmpty());
     assertArrayEquals(before, Files.readAllBytes(path));
@@ -3982,7 +4149,8 @@ class SharedPlanningTest {
         "fixture.shapes");
     write(
         "amber/dabs.ae",
-        "piece amber.cut { at = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:air\" role = 4 }");
+        "piece amber.cut { at = { min = [1,1,1] max = [1,1,1] } block = \"minecraft:air\" role = 4"
+            + " }");
     var directory = root.resolve(IndexReader.directory(acting));
     var chunk = Chunk.of(acting.dimension(), Coordinates.toSync(P));
     var companion = directory.resolve(chunk.claimsPath());
@@ -4031,7 +4199,8 @@ class SharedPlanningTest {
         "fixture.shapes");
     write(
         "amber/clear.ae",
-        "piece amber.cut { at = { min = [15,15,15] max = [15,15,15] } block = \"minecraft:air\" role = 4 }");
+        "piece amber.cut { at = { min = [15,15,15] max = [15,15,15] } block = \"minecraft:air\""
+            + " role = 4 }");
     var chunk =
         new SnapshotChunk.Ok(
             new ChunkPos(0, 0),
