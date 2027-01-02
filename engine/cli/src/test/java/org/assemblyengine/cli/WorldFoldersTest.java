@@ -17,8 +17,10 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /// Pins `contracts/world-folders.md`: a swapped folder never leads a command outside the world. A
@@ -79,6 +81,33 @@ class WorldFoldersTest {
     assertEquals(before, below(outside));
   }
 
+  /// The folders down to `.ae-world` are open when the swap happens. The two below are not.
+  @ParameterizedTest
+  @CsvSource({"'',true", ".ae-world,true", ".ae-world/jobs,false", ".ae-world/jobs/job,false"})
+  void aSwapOnTheWayDownChangesNothingOutside(String swapped, boolean open) throws IOException {
+    List<String> before = below(outside);
+    Path moved = temp.toRealPath().resolve("moved");
+    Path folder = world.resolve(swapped);
+    boolean swap;
+    try (var root = StoreDirectory.open(world);
+        var store = root.child(JOBS.getName(0))) {
+      swap = swap(folder, moved);
+      if (open) replaceBelow(store);
+      else assertThrows(IOException.class, () -> replaceBelow(store));
+    }
+
+    Path job = swap ? moved.resolve(folder.relativize(world.resolve(JOB))) : world.resolve(JOB);
+    assertEquals(open ? List.of("old=next") : List.of("next=next", "old=old"), below(job));
+    assertEquals(before, below(outside));
+  }
+
+  private static void replaceBelow(StoreDirectory store) throws IOException {
+    try (var jobs = store.child(JOBS.getName(1));
+        var held = jobs.child(JOB.getFileName())) {
+      held.replace(NEXT, OLD);
+    }
+  }
+
   @Test
   void twoCommandsWorkInOneFolder() throws IOException {
     try (var first = jobs();
@@ -107,11 +136,13 @@ class WorldFoldersTest {
     }
   }
 
-  /// Returns false when the system refuses to move the folder, which keeps its path true.
+  /// Returns false when the system refuses to move the folder, which keeps its path true. Only
+  /// Windows may refuse. Elsewhere a failed move would leave the test without a swap.
   private boolean swap(Path folder, Path moved) throws IOException {
     try {
       Files.move(folder, moved);
-    } catch (IOException _) {
+    } catch (IOException refused) {
+      if (!OS.WINDOWS.isCurrentOs()) throw refused;
       assertTrue(Files.isDirectory(folder, NOFOLLOW_LINKS));
       return false;
     }
