@@ -1115,6 +1115,7 @@ public record EditorResult(
   public record NameRule(Optional<List<String>> kinds, boolean warn, List<Aspect.Id> aspects) {
     public static final NameRule NONE = new NameRule(Optional.empty(), false);
 
+    /// Keep the original constructor for rules without aspect alternatives.
     public NameRule(Optional<List<String>> kinds, boolean warn) {
       this(kinds, warn, List.of());
     }
