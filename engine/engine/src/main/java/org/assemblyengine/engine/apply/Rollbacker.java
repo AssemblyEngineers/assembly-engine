@@ -31,6 +31,7 @@ import org.assemblyengine.engine.index.IndexChange;
 import org.assemblyengine.engine.index.IndexFiles;
 import org.assemblyengine.engine.index.IndexReader;
 import org.assemblyengine.engine.index.IndexView;
+import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.ownership.RestoredWater;
 import org.assemblyengine.engine.plan.Planner;
@@ -42,6 +43,7 @@ import org.assemblyengine.engine.receipt.RequestMasks;
 import org.assemblyengine.engine.receipt.StoredReceipt;
 import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Families;
+import org.assemblyengine.engine.store.FileDurability;
 import org.assemblyengine.engine.sync.Servers;
 import org.assemblyengine.engine.sync.ServersFile;
 import org.assemblyengine.sync.protocol.Cell;
@@ -201,6 +203,33 @@ public final class Rollbacker {
       Set<String> released,
       Set<Position> eligible,
       boolean hasWater) {}
+
+  /// Route a single shared inverse under one lock. The recorded apply supplies the identity even
+  /// when a sibling opens the world. An index-only inverse needs no server configuration.
+  RollbackOutcome sharedRollback(
+      String receiptId, String serversFile, String serverName, FileDurability durability)
+      throws IOException {
+    if (!(history.layout() instanceof OpenedWorld opened)) {
+      throw new IllegalArgumentException("Expected a shared world.");
+    }
+    try (var lock = IndexFiles.sharedLock(opened, durability)) {
+      var selection = SharedRollback.select(lock, receiptId);
+      var target = selection.target();
+      if (target.indexOnly()) {
+        var inverse = selection.offline();
+        return new RollbackOutcome.RolledBack(
+            inverse.id(), target.id(), history.receipts().directory() + "/" + inverse.id(), 0);
+      }
+      if (!target.server().equals(serverName)) {
+        return declined(target.id(), RollbackOutcome.Reason.OTHER_SERVER);
+      }
+      return shared(lock, selection.sent(), serversFile);
+    } catch (EngineIoException failure) {
+      // A mixed live selection can fail the support proof before any receipt is allocated.
+      if (failure.getCause() instanceof Refusal refusal) throw refusal;
+      throw failure;
+    }
+  }
 
   /// The caller checked the whole world under this lock. Use the same live gate, selection, water
   /// proof, retries and submission as an ordinary rollback.
@@ -993,8 +1022,8 @@ public final class Rollbacker {
   private Step publishShared(Held held, Undo undo, Journal.Shared shared, StoredReceipt receipt)
       throws EngineIoException {
     try {
-      Planner.publishSharedWrite(shared.lock(), receipt);
-      return finished(held, undo, receipt, held.store().checked());
+      var committed = Planner.publishSharedWrite(shared.lock(), receipt);
+      return finished(held, undo, committed, held.store().checked());
     } catch (EngineIoException e) {
       throw e;
     } catch (IOException e) {
