@@ -36,8 +36,8 @@ import org.assemblyengine.engine.language.syntax.Syntax;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.engine.plan.core.FamilyDeclarations;
 import org.assemblyengine.engine.plan.element.SolvedData;
+import org.assemblyengine.engine.registry.ComponentRegistry;
 import org.assemblyengine.engine.registry.Loaded;
-import org.assemblyengine.engine.solve.CapturedSolverInputs;
 import org.assemblyengine.engine.solve.CapturedWorld;
 import org.assemblyengine.engine.solve.DesignLinks;
 import org.assemblyengine.engine.solve.DesignRewrite;
@@ -55,23 +55,33 @@ public final class DesignCheck {
   private final DesignRewrite.Request request;
   private final Kinds kinds;
   private final Loaded components;
+  private final ComponentRegistry.CapturedGeneration generation;
   private final FamilyDeclarations families;
   private final @Nullable Registry registry;
+  private final Map<String, byte[]> designs = new LinkedHashMap<>();
+  private final Map<String, byte[]> data = new LinkedHashMap<>();
+  private final SiteCheck.Inspection original;
 
   /// Holds what binding the site under the captured components reads.
   private DesignCheck(
       Path site,
       DesignRewrite.Request request,
-      Loaded components,
+      ComponentRegistry.CapturedGeneration generation,
       @Nullable Registry registry,
-      @Nullable WorldView layout) {
+      @Nullable WorldView layout)
+      throws EngineIoException {
     this.site = site;
     this.layout = layout;
     this.request = request;
-    this.components = components;
+    this.generation = generation;
+    this.components = generation.loaded();
     this.kinds = components.kinds();
     this.families = Planner.declarationsOf(components.families());
     this.registry = registry;
+    request.sources().forEach((path, source) -> designs.put(path, source.bytes()));
+    request.authoring().data().forEach((path, source) -> data.put(local(path), source.bytes()));
+    addOpenKits(data);
+    this.original = inspect(designs, data);
   }
 
   /// The files the changes rewrite, or why the changes are refused: a change that cannot be made, a
@@ -164,14 +174,11 @@ public final class DesignCheck {
       throw new IllegalArgumentException("a proposed view needs exactly one member edit");
     }
     var layout = layout(site, request);
-    var printed = DesignPrinter.print(site, request, layout);
-    if (printed instanceof DesignRewrite.Refused refused)
+    var prepared = prepare(site, request, layout);
+    if (prepared.printed() instanceof DesignRewrite.Refused refused)
       throw new IllegalArgumentException(refused.reason());
-    var files = ((DesignRewrite.Written) printed).files();
-    var generation =
-        CapturedRegistration.generation(request.load(), request.metadata())
-            .orElseThrow(() -> new IllegalArgumentException(NOT_LOADED));
-    var check = of(site, request, generation.loaded(), layout);
+    var check = prepared.check().orElseThrow(() -> new IllegalArgumentException(NOT_LOADED));
+    var files = ((DesignRewrite.Written) prepared.printed()).files();
     var inspected = check.inspectChanges(files);
     String refusal = check.refusal(inspected, files);
     if (!refusal.isEmpty()) throw new IllegalArgumentException(refusal);
@@ -180,23 +187,40 @@ public final class DesignCheck {
     return check.binding(inspected.edited(), sources);
   }
 
-  /// Both checks use the registry from the original capture.
-  private static DesignCheck of(
-      Path site, DesignRewrite.Request request, Loaded loaded, @Nullable WorldView layout) {
+  /// A refusal can be established from written syntax alone, even without a retained registration.
+  private record Prepared(Optional<DesignCheck> check, DesignRewrite printed) {}
+
+  private static Prepared prepare(
+      Path site, DesignRewrite.Request request, @Nullable WorldView layout)
+      throws EngineIoException {
+    var generation = CapturedRegistration.generation(request.load(), request.metadata());
+    if (generation.isEmpty()) {
+      return new Prepared(Optional.empty(), DesignPrinter.print(site, request, layout));
+    }
     var constraints = request.authoring().constraints().orElseThrow();
-    return new DesignCheck(
-        site,
-        request,
-        loaded,
-        CapturedPhysics.capturedRegistry(constraints.registry().orElse(null)),
-        layout);
+    var check =
+        new DesignCheck(
+            site,
+            request,
+            generation.orElseThrow(),
+            CapturedPhysics.capturedRegistry(constraints.registry().orElse(null)),
+            layout);
+    var generated =
+        check.original.boundSite().map(bound -> bound.expansion().generated()).orElse(Map.of());
+    return new Prepared(Optional.of(check), DesignPrinter.print(site, request, layout, generated));
   }
 
   /// Prints the changes into the captured design files and judges the site they leave.
   private static DesignRewrite printed(
       Path site, DesignRewrite.Request request, @Nullable WorldView layout)
       throws EngineIoException {
-    DesignRewrite printed = DesignPrinter.print(site, request, layout);
+    if (request.changes().isEmpty()
+        && !(request.origin() instanceof DesignRewrite.Origin.Solved solve
+            && solve.links().isPresent())) {
+      return DesignPrinter.print(site, request, layout);
+    }
+    var prepared = prepare(site, request, layout);
+    var printed = prepared.printed();
     if (!(printed instanceof DesignRewrite.Written written)) {
       return printed;
     }
@@ -205,14 +229,11 @@ public final class DesignCheck {
             && solve.links().isPresent())) {
       return printed;
     }
-    var constraints = request.authoring().constraints().orElseThrow();
-    var generation = CapturedRegistration.generation(request.load(), request.metadata());
+    if (prepared.check().isEmpty()) return new DesignRewrite.Refused(NOT_LOADED);
+    var check = prepared.check().orElseThrow();
     var inputs =
-        generation.isEmpty()
-            ? Optional.<CapturedSolverInputs>empty()
-            : CapturedPhysics.prepare(generation.orElseThrow(), constraints);
+        CapturedPhysics.prepare(check.generation, request.authoring().constraints().orElseThrow());
     if (inputs.isEmpty()) return new DesignRewrite.Refused(NOT_LOADED);
-    var check = of(site, request, generation.orElseThrow().loaded(), layout);
     return check.judge(written.files(), inputs.orElseThrow().world());
   }
 
@@ -222,13 +243,6 @@ public final class DesignCheck {
 
   /// Both the proposed view and the finished solution must bind against the captured design.
   private Inspected inspectChanges(List<DesignRewrite.File> files) throws EngineIoException {
-    var designs = new LinkedHashMap<String, byte[]>();
-    request.sources().forEach((path, source) -> designs.put(path, source.bytes()));
-    var data = new LinkedHashMap<String, byte[]>();
-    request.authoring().data().forEach((path, source) -> data.put(local(path), source.bytes()));
-    addOpenKits(data);
-    var captured = inspect(designs, data);
-
     files.forEach(file -> designs.put(file.path(), file.after().bytes()));
     switch (request.origin()) {
       case DesignRewrite.Origin.Solved solve ->
@@ -236,7 +250,7 @@ public final class DesignCheck {
       case DesignRewrite.Origin.Surveyed survey ->
           survey.data().forEach(file -> data.put("data/" + file.path(), file.bytes().bytes()));
     }
-    return new Inspected(captured, inspect(designs, data), data);
+    return new Inspected(original, inspect(designs, data), data);
   }
 
   /// Only a new finding or an unbound design prevents a proposal.
@@ -322,7 +336,8 @@ public final class DesignCheck {
             bound.settings(),
             bound.ownDigests(),
             bound.requires(),
-            DesignPrinter.names(sources, layout, libraries()))
+            DesignPrinter.names(
+                sources, layout, libraries(), inspection.boundSite().orElseThrow().expansion()))
         .withCalculations(bound.calculations());
   }
 

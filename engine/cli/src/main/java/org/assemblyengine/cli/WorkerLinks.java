@@ -99,7 +99,8 @@ final class WorkerLinks {
                   binding.settings(),
                   binding.ownDigests(),
                   DesignLinks.requirements(parts),
-                  Engine.blockNames(sources))
+                  Engine.reservations(
+                      Engine.blockNames(sources), binding.metadata(), binding.elements()))
               .withCalculations(binding.calculations());
       questions = new DesignLinks(captured, solver, target);
     }

@@ -1,0 +1,4 @@
+The first two instances share a count token and have distinct generated paths.
+A write to either instance, a generated name, or the mixed block's enclosing
+list is refused before any edit of the ordinary block. The ordinary block
+remains editable on its own.

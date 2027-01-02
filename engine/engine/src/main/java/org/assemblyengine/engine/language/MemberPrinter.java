@@ -19,6 +19,13 @@ import org.assemblyengine.engine.language.syntax.Syntax;
 public final class MemberPrinter {
   private MemberPrinter() {}
 
+  /// Before opening an interactive session, reject the same targets as both edit paths.
+  public static Optional<MemberEdit.Template> refusal(byte[] source, Place.Position start) {
+    var parsed = SourceReader.readDesign(start.path(), source);
+    if (!(parsed instanceof Outcome.Done<Parsed> done)) return Optional.empty();
+    return TemplateWrites.refusal(done.value(), start);
+  }
+
   /// Validates a proposal's values before producing one canonical replacement for its block.
   public static MemberEdit proposal(
       String path,
@@ -32,6 +39,8 @@ public final class MemberPrinter {
     var parsed = SourceReader.readDesign(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
     Parsed file = done.value();
+    var refused = TemplateWrites.refusal(file, start);
+    if (refused.isPresent()) return refused.orElseThrow();
     var found =
         file.blocks().stream()
             .filter(block -> Positions.at(file.source(), block.type().offset()).equals(start))
@@ -105,6 +114,11 @@ public final class MemberPrinter {
       Map<String, String> libraryIds) {
     var parsed = SourceReader.readDesign(path, source);
     if (!(parsed instanceof Outcome.Done<Parsed> done)) return new MemberEdit.UnknownBlock();
+    for (var held : done.value().blocks()) {
+      if (!held.name().text().equals(name)) continue;
+      var refused = TemplateWrites.refusal(done.value(), held);
+      if (refused.isPresent()) return refused.orElseThrow();
+    }
     String initial = kind + " " + name + " {}";
     byte[] block = initial.getBytes(StandardCharsets.UTF_8);
     var checked = SourceReader.read(path, block);
@@ -190,6 +204,8 @@ public final class MemberPrinter {
       return new MemberEdit.UnknownBlock();
     }
     Parsed file = done.value();
+    var refused = TemplateWrites.refusal(file, start);
+    if (refused.isPresent()) return refused.orElseThrow();
     var block =
         file.blocks().stream()
             .filter(
@@ -257,9 +273,11 @@ public final class MemberPrinter {
       List<EditorResult.Input> inputs,
       Map<String, List<String>> libraries,
       Map<String, String> libraryIds) {
+    if (TemplateExpansion.needed(held)) return false;
     var read =
         SourceReader.read(existing.source().path(), proposal.getBytes(StandardCharsets.UTF_8));
     if (!(read instanceof Outcome.Done<Parsed> parsed)) return false;
+    if (TemplateExpansion.needed(parsed.value().blocks().getFirst())) return false;
     var declarations = new java.util.LinkedHashMap<String, Kinds.Declared>();
     members.forEach((name, member) -> declarations.put(name, declared(member)));
     var kinds = kinds(libraries, libraryIds);

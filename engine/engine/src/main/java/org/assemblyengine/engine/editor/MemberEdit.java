@@ -27,6 +27,9 @@ public sealed interface MemberEdit {
   /// The source does not contain a valid block at the requested position.
   record UnknownBlock() implements MemberEdit {}
 
+  /// The requested block or a nested row has a written template origin.
+  record Template(String reason) implements MemberEdit {}
+
   /// The form of a new settings block request.
   enum SettingsForm {
     SINGLE,

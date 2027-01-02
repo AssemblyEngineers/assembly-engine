@@ -91,9 +91,12 @@ record JobPaths(Path root, String store, @Nullable WorldLayout layout) {
   /// The selected assembly binds its own designs and the locked library designs.
   Set<String> blockNames(ToolBinding binding) {
     var layout = this.layout;
-    if (layout == null) return Engine.blockNames(binding.sources());
-    return Engine.blockNames(
-        layout, binding.metadata().orElseThrow().libraries().keySet(), binding.sources());
+    var metadata = binding.metadata().orElseThrow();
+    var written =
+        layout == null
+            ? Engine.blockNames(binding.sources())
+            : Engine.blockNames(layout, metadata.libraries().keySet(), binding.sources());
+    return Engine.reservations(written, metadata, binding.facts().elements());
   }
 
   /// For an extension's local path check, include only open paths beneath this assembly.

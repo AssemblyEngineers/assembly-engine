@@ -323,6 +323,7 @@ final class SnapshotRequests {
               java.util.Objects.requireNonNull(declarations.get(query.member())).type());
       case MemberEdit.UnknownBlock _, MemberEdit.InvalidSettingValue _ ->
           throw new IllegalStateException("retained block missing");
+      case MemberEdit.Template refused -> failure(-32803, refused.reason(), "path", path);
       case MemberEdit.Edited changed -> printed(workspace, view, snapshot, changed);
     };
   }
