@@ -1,7 +1,7 @@
 completion 3:9 | boom/6/mast jib/6/mast
 completion 5:18 | boom/6/mast jib/6/mast
 completion 11:18 | boom/6/mast
-completion 5:30 | -
+completion 5:30 | boom/6/mast jib/6/mast
 completion 2:11 | -
 definition 3:9 | 4:21
 definition 5:18 | 2:11

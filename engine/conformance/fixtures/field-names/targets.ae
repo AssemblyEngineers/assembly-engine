@@ -1,0 +1,8 @@
+song dawn {
+  source = dawn
+  voices = [peal, echo, peal]
+  steps = [{ key = first source = echo }]
+}
+song dusk { voices = [] }
+bell peal {}
+chime echo {}
