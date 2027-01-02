@@ -98,7 +98,8 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
       SharedCells.Checked checked,
       IndexView index,
       List<StoredReceipt> history,
-      String server)
+      String server,
+      ReceiptStore.Review review)
       throws IOException {
     var plan = checked.plan();
     var verified = SharedCells.current(world, checked, index, history, 0);
@@ -122,6 +123,7 @@ public final class SharedRefresh implements IndexFiles.SharedHistory {
         new ReceiptStore(world)
             .prepareShared(
                 inputs,
+                review,
                 id -> {
                   var bytes = ClaimPreflight.evidence(world, checked, changes, id);
                   used.putAll(

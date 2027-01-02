@@ -138,6 +138,7 @@ public final class IndexFiles {
   private enum Access {
     WRITE,
     PLAN,
+    READ,
     RECOVER
   }
 
@@ -241,12 +242,12 @@ public final class IndexFiles {
     }
   }
 
-  /// The shared writer has no authority to commit ordinary merges or acceptances.
-  public static final class SharedLock implements AutoCloseable {
+  /// A rehearsal pins the existing world lock without acquiring journal authority.
+  public static sealed class SharedReadLock implements AutoCloseable permits SharedLock {
     private final Lock held;
     private final OpenedWorld world;
 
-    private SharedLock(Lock held, OpenedWorld world) {
+    private SharedReadLock(Lock held, OpenedWorld world) {
       this.held = held;
       this.world = world;
     }
@@ -256,16 +257,27 @@ public final class IndexFiles {
       OpenedWorld.requireSharedPublication(world);
     }
 
-    /// The caller can prepare work only for the world protected by this lock.
+    /// Read only the world protected by this lock.
     public OpenedWorld world() throws EngineIoException {
       check();
       return world;
     }
 
+    @Override
+    public void close() throws EngineIoException {
+      held.close();
+    }
+  }
+
+  /// The shared writer has no authority to commit ordinary merges or acceptances.
+  public static final class SharedLock extends SharedReadLock {
+    private SharedLock(Lock held, OpenedWorld world) {
+      super(held, world);
+    }
+
     /// The caller keeps this lock across preflight, preparation and the pending decision.
     public StoredReceipt commit(SharedChange change, SharedHistory history) throws IOException {
-      check();
-      return held.files.commitShared(world, change, history);
+      return super.held.files.commitShared(world(), change, history);
     }
 
     /// Make a receipt-free shared decision under the same lock as the snapshot judgment.
@@ -277,19 +289,27 @@ public final class IndexFiles {
         IndexAcceptance acceptance,
         SharedHistory history)
         throws IOException {
-      check();
-      held.files.acceptShared(world, manifest, chunks, removed, number, acceptance, history);
+      super.held.files.acceptShared(
+          world(), manifest, chunks, removed, number, acceptance, history);
     }
 
     /// Finish a pending decision. Without one, return a sent receipt that still needs settlement.
     public Optional<StoredReceipt> recover(SharedHistory history) throws IOException {
-      check();
-      return held.files.recoverShared(world, history);
+      return super.held.files.recoverShared(world(), history);
     }
+  }
 
-    @Override
-    public void close() throws EngineIoException {
-      held.close();
+  /// A published shared plan already has a world lock. Never replace a missing lock on a dry run.
+  public static SharedReadLock sharedReadLock(OpenedWorld world) throws EngineIoException {
+    OpenedWorld.requireSharedPublication(world);
+    WorldView.checkPublication(world.root(), world.root().resolve(IndexReader.directory(world)));
+    var locked = new SharedReadLock(worldLock(world, FileDurability.SYSTEM, Access.READ), world);
+    try {
+      locked.check();
+      return locked;
+    } catch (EngineIoException failure) {
+      locked.close();
+      throw failure;
     }
   }
 
@@ -300,7 +320,7 @@ public final class IndexFiles {
     WorldView.checkPublication(world.root(), world.root().resolve(IndexReader.directory(world)));
     var locked = new SharedLock(worldLock(world, durability, Access.PLAN), world);
     try {
-      locked.check();
+      locked.world();
       return locked;
     } catch (EngineIoException failure) {
       locked.close();
@@ -337,7 +357,9 @@ public final class IndexFiles {
       throws EngineIoException {
     Path file = site.resolve(path);
     try {
-      if (access != Access.RECOVER) Files.createDirectories(file.getParent());
+      if (access != Access.RECOVER && access != Access.READ) {
+        Files.createDirectories(file.getParent());
+      }
       var reservation = reserve(file, access);
       @Nullable Lock acquired = null;
       try {
@@ -358,7 +380,7 @@ public final class IndexFiles {
     synchronized (RESERVED) {
       if (RESERVED.contains(key)) throw new OverlappingFileLockException();
       try {
-        if (access != Access.RECOVER) Files.createFile(key);
+        if (access != Access.RECOVER && access != Access.READ) Files.createFile(key);
       } catch (FileAlreadyExistsException present) {
         if (!Files.isRegularFile(key, LinkOption.NOFOLLOW_LINKS)) throw present;
       }
@@ -383,11 +405,15 @@ public final class IndexFiles {
   private static Lock acquire(
       Path file, String path, IndexFiles files, Access access, Path reservation)
       throws IOException {
+    boolean read = access == Access.READ;
     FileChannel channel =
-        FileChannel.open(file, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+        FileChannel.open(
+            file,
+            read ? StandardOpenOption.READ : StandardOpenOption.WRITE,
+            LinkOption.NOFOLLOW_LINKS);
     @Nullable Lock acquired = null;
     try {
-      var held = channel.lock();
+      var held = channel.lock(0, Long.MAX_VALUE, read);
       if (access == Access.WRITE && files.layout != null) OpenedWorld.requireWritable(files.layout);
       acquired = new Lock(channel, held, files, path, reservation);
       return acquired;

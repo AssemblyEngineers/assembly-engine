@@ -617,40 +617,65 @@ public final class Planner {
   static SharedCells.Checked preflightShared(OpenedWorld opened, String id, int stage)
       throws IOException {
     return withSharedLocks(
-        opened,
-        (views, acting) ->
-            HistoryReads.sharing(
-                acting,
-                () -> {
-                  var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage));
-                  if (checked.plan().blocking()) {
-                    throw new ClaimDesign.Refusal("AE4407 " + id + " The plan blocks apply.");
-                  }
-                  var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
-                  var history = checkedHistory(acting, reads);
-                  var index = checkedIndex(acting, reads, history);
-                  SharedCells.checkCurrent(acting, checked, index, history, stage);
-                  return checked;
-                }));
+        opened, (views, acting) -> preflightShared(views, acting, id, stage));
+  }
+
+  /// The apply caller retains the world lock across server checks and receipt preparation.
+  public static SharedCells.Checked preflightShared(
+      IndexFiles.SharedReadLock lock, String id, int stage) throws IOException {
+    return reopenShared(
+        lock.world(),
+        (views, acting) -> {
+          try (var _ =
+              lock instanceof IndexFiles.SharedLock
+                  ? StoreLocks.sharedPlan(acting)
+                  : StoreLocks.previewPlan(acting)) {
+            return preflightShared(views, acting, id, stage);
+          }
+        });
+  }
+
+  private static SharedCells.Checked preflightShared(
+      List<OpenedWorld> views, OpenedWorld acting, String id, int stage) throws IOException {
+    return HistoryReads.sharing(
+        acting,
+        () -> {
+          var checked = readSharedLocked(views, acting, id, OptionalInt.of(stage));
+          if (checked.plan().blocking()) {
+            throw new ClaimDesign.Refusal("AE4407 " + id + " The plan blocks apply.");
+          }
+          var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+          var history = checkedHistory(acting, reads);
+          var index = checkedIndex(acting, reads, history);
+          SharedCells.checkCurrent(acting, checked, index, history, stage);
+          return checked;
+        });
   }
 
   /// Keep the same world lock across the second design read and the offline decision.
   static Optional<StoredReceipt> refreshShared(
       OpenedWorld opened, String id, String server, FileDurability durability) throws IOException {
     try (var lock = IndexFiles.sharedLock(opened, durability)) {
-      return withSharedWorld(
-          opened,
-          (views, acting) -> {
-            var checked = readSharedLocked(views, acting, id, OptionalInt.of(0));
-            var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
-            var history = checkedHistory(acting, reads);
-            var index = checkedIndex(acting, reads, history);
-            var change = SharedRefresh.prepare(acting, checked, index, history, server);
-            return change.isEmpty()
-                ? Optional.empty()
-                : Optional.of(lock.commit(change.orElseThrow(), new SharedRefresh()));
-          });
+      return refreshShared(lock, id, server, new ReceiptStore.Review(Optional.empty()));
     }
+  }
+
+  /// Recheck the offline decision under the caller's lock and retain its live inspection.
+  public static Optional<StoredReceipt> refreshShared(
+      IndexFiles.SharedLock lock, String id, String server, ReceiptStore.Review review)
+      throws IOException {
+    return withSharedWorld(
+        lock.world(),
+        (views, acting) -> {
+          var checked = readSharedLocked(views, acting, id, OptionalInt.of(0));
+          var reads = new StoreReads(acting, StoreReads.IndexMode.WHOLE);
+          var history = checkedHistory(acting, reads);
+          var index = checkedIndex(acting, reads, history);
+          var change = SharedRefresh.prepare(acting, checked, index, history, server, review);
+          return change.isEmpty()
+              ? Optional.empty()
+              : Optional.of(lock.commit(change.orElseThrow(), new SharedRefresh()));
+        });
   }
 
   /// Keep the lock from the second coverage read through publication of the prepared directory.
