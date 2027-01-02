@@ -8,8 +8,9 @@
   "dependentRequired": {
     "format": ["world"],
     "world": ["format"],
-    "features": ["format", "claims"],
-    "claims": ["format", "features"]
+    "features": ["format", "claims", "heads"],
+    "claims": ["format", "features"],
+    "heads": ["features"]
   },
   "if": {"required": ["format"]},
   "then": {"properties": {"elements": {"propertyNames": {"$ref": "#/$defs/FullName"}}}},
@@ -31,6 +32,20 @@
       "additionalProperties": {"$ref": "#/$defs/Fingerprint"}
     },
     "world": {"$ref": "#/$defs/ElementName"},
+    "heads": {
+      "description": "Each indexed change in history order, paired with the fingerprint of its canonical heads/<id>.json. Readers check exact order, unique IDs and agreement with the bodies.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {"type": "string", "pattern": "^[ra]-[0-9]{12}$"},
+          {"$ref": "#/$defs/Fingerprint"}
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
     "elements": {
       "description": "The id of each element a merge gave one, by the element's name.",
       "type": "object",

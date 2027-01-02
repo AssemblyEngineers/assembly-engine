@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Shared ownership history head",
+  "description": "One canonical heads/<id>.json under .ae-world/ownership/. Verify every field against the checked history as specified in shared-claims.md.",
+  "type": "object",
+  "required": ["format", "world", "id", "kind", "dimension", "complete", "chunks", "dependencies", "body", "claims", "request"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": 2},
+    "world": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "id": {"type": "string", "pattern": "^[ra]-[0-9]{12}$"},
+    "kind": {"enum": ["apply", "rollback", "acceptance"]},
+    "dimension": {"type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$", "maxLength": 256},
+    "complete": {"type": "boolean"},
+    "chunks": {"$ref": "#/$defs/Paths"},
+    "dependencies": {"$ref": "#/$defs/Paths"},
+    "body": {"$ref": "#/$defs/Fingerprint"},
+    "claims": {"$ref": "#/$defs/OptionalFingerprint"},
+    "request": {"$ref": "#/$defs/OptionalFingerprint"}
+  },
+  "if": {"properties": {"kind": {"const": "acceptance"}}},
+  "then": {
+    "properties": {
+      "id": {"pattern": "^a-"},
+      "claims": {"type": "null"},
+      "request": {"type": "null"},
+      "chunks": {"minItems": 1}
+    }
+  },
+  "else": {
+    "properties": {"id": {"pattern": "^r-"}},
+    "if": {"properties": {"complete": {"const": true}}},
+    "then": {"properties": {"claims": {"$ref": "#/$defs/Fingerprint"}}},
+    "else": {"properties": {"claims": {"type": "null"}}}
+  },
+  "$defs": {
+    "Paths": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_.-]+/[a-z0-9_./-]+/r\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.own$"
+      }
+    },
+    "Fingerprint": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "OptionalFingerprint": {
+      "oneOf": [{"$ref": "#/$defs/Fingerprint"}, {"type": "null"}]
+    }
+  }
+}

@@ -6,12 +6,33 @@
   "required": ["after", "files"],
   "additionalProperties": false,
   "dependentRequired": {"rolls_back": ["prepared"]},
+  "allOf": [
+    {
+      "if": {"required": ["prepared"]},
+      "then": {"required": ["before"]}
+    },
+    {
+      "if": {
+        "properties": {"files": {"propertyNames": {"not": {"pattern": "^(heads/|.+\\.claims\\.json$)"}}}}
+      },
+      "then": {"properties": {"before": false}},
+      "else": {
+        "required": ["before"],
+        "properties": {
+          "files": {
+            "not": {"propertyNames": {"not": {"pattern": "^heads/"}}},
+            "patternProperties": {"^heads/": {"$ref": "#/$defs/Fingerprint"}}
+          }
+        }
+      }
+    }
+  ],
   "if": {"required": ["prepared"]},
   "then": {
     "required": ["receipt"],
     "properties": {
       "files": {
-        "propertyNames": {"pattern": "^(manifest\\.json|.+\\.(own|claims\\.json))$"}
+        "propertyNames": {"pattern": "^(manifest\\.json|heads/r-[0-9]{12}\\.json|.+\\.(own|claims\\.json))$"}
       }
     },
     "if": {"not": {"required": ["rolls_back"]}},
@@ -21,14 +42,15 @@
   },
   "else": {
     "if": {
-      "properties": {"files": {"propertyNames": {"not": {"pattern": "\\.claims\\.json$"}}}}
+      "properties": {"files": {"propertyNames": {"not": {"pattern": "^(heads/|.+\\.claims\\.json$)"}}}}
     },
     "else": {
       "not": {"required": ["receipt"]},
       "properties": {
+        "before": {"$ref": "#/$defs/Fingerprint"},
         "files": {
-          "minProperties": 4,
-          "propertyNames": {"pattern": "^(manifest\\.json|accepted/a-[0-9]{12}\\.json|.+\\.(own|claims\\.json))$"},
+          "minProperties": 5,
+          "propertyNames": {"pattern": "^(manifest\\.json|heads/a-[0-9]{12}\\.json|accepted/a-[0-9]{12}\\.json|.+\\.(own|claims\\.json))$"},
           "patternProperties": {"^accepted/": {"$ref": "#/$defs/Fingerprint"}},
           "not": {"propertyNames": {"not": {"pattern": "^accepted/"}}}
         }
@@ -36,6 +58,10 @@
     }
   },
   "properties": {
+    "before": {
+      "description": "For a shared change, the fingerprint of the previous manifest retained in staging, or null for an unwritten index.",
+      "oneOf": [{"$ref": "#/$defs/Fingerprint"}, {"type": "null"}]
+    },
     "rolls_back": {
       "description": "Only for a shared offline inverse. The target apply receipt named by the rollback.",
       "type": "string",
@@ -50,11 +76,11 @@
       "$ref": "#/$defs/Fingerprint"
     },
     "files": {
-      "description": "Each path of the index the change writes, with the fingerprint of the bytes it writes there, and each path it removes, with null. A shared inverse or acceptance may remove an emptied numerical chunk. An offline inverse leaving all units may change only the manifest.",
+      "description": "Each path of the index the change writes, with the fingerprint of the bytes it writes there, and each path it removes, with null. A shared change writes one new head. A shared inverse or acceptance may remove an emptied numerical chunk.",
       "type": "object",
       "required": ["manifest.json"],
       "propertyNames": {
-        "pattern": "^((manifest|scope)\\.json|accepted/a-[0-9]{12}\\.json|[a-z0-9_.-]+/[a-z0-9_./-]+/r\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.(own|claims\\.json))$"
+        "pattern": "^((manifest|scope)\\.json|heads/[ra]-[0-9]{12}\\.json|accepted/a-[0-9]{12}\\.json|[a-z0-9_.-]+/[a-z0-9_./-]+/r\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)/c\\.(0|-?[1-9][0-9]*)\\.(0|-?[1-9][0-9]*)\\.(own|claims\\.json))$"
       },
       "additionalProperties": {
         "oneOf": [

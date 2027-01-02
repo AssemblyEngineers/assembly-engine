@@ -392,3 +392,53 @@ receipt entry. The design winner is B while the applied winner is A.
 Retain the same first receipt when B takes the visible cell. Check that
 the second receipt's before state equals the first receipt's after state
 and the hidden A still names the first receipt.
+
+## Ownership history heads
+
+Use [heads.jsonl](heads.jsonl) for the record codecs. Take the receipt
+claim file and companion from lines two and three of [first.jsonl](first.jsonl).
+Use the synthetic plan ID and transaction result given here. Each line
+gives the exact canonical bytes without its line ending.
+
+1. The request for the first amber apply.
+2. Its indexed receipt.
+3. `heads/r-000000000001.json`.
+4. The resulting manifest.
+5. The pending decision for that apply.
+6. `accepted/a-000000000001.json`, accepting granite at P. Use the
+   SHA-256 of the UTF-8 string `snapshot` as the snapshot fingerprint.
+7. `heads/a-000000000001.json`.
+8. The manifest after acceptance.
+9. The pending decision for acceptance.
+
+For the numerical chunk use `AEO1` followed by count 1, position
+[1,1,1], role and element IDs 1, since 1, until 0 and co-owner count 0,
+in the usual big-endian widths. Acceptance removes both chunk files.
+Recompute every fingerprint independently, including the receipt without
+`index` and the acceptance without `after`. Verify the second decision
+retains the exact fourth line in staging under its digest. Reopen with
+the eighth line installed and verify the same prefix before clearing.
+
+Repeat the support case with R at [16,2,1] and P at [15,2,1]. Require
+both chunk paths in C's dependencies, including the support alone in
+the first chunk. Repeat with a unit crossing the boundary, a hidden
+contribution and an inverse that skips the entire unit. Check the
+earlier head stays byte identical. In the B then A case check the
+index-only receipt with null request, then its inverse and the failed
+proposal with no head. Check the complete bodies on every plan.
+
+On activation compare heads for all earlier indexed changes, including
+ordinary acceptances and inverses. Require `complete:false` for earlier
+records without shared rows. Preserve their original bytes and check
+the preceding manifest with the new fields omitted. Repeat with an
+imported manifest and after an ordinary acceptance replaced it.
+
+Interrupt before and after each head installation and after manifest
+installation. Repeat for activation, apply, rollback and acceptance.
+Compare the settled tree with the uninterrupted result. Remove a head,
+add an unrelated one, substitute a link, change a body, supply a file
+where the head records absence or corrupt the retained manifest. Repeat
+with reordered pairs, a missing pair, a duplicated ID, a changed world
+or dimension and a missing dependency. Recompute the head and manifest
+fingerprints and the last record's manifest fingerprint for each
+applicable case. Require refusal before any move or marker removal.
