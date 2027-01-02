@@ -32,7 +32,8 @@ public final class OpenedWorld extends WorldView {
           + "<name> is a name you choose for the design.";
 
   public static final String READ_ONLY =
-      "For this world, use ae world inspect to see the assemblies or ae world settle to finish a pending change.";
+      "This command doesn't work yet in a world with several assemblies. "
+          + "Run ae world inspect to see the assemblies.";
 
   private static final String ASSEMBLY = "assembly.ae";
   private static final String STORE = ".ae-world";
@@ -290,7 +291,7 @@ public final class OpenedWorld extends WorldView {
               root.relativize(candidate)
                   .toString()
                   .replace(candidate.getFileSystem().getSeparator(), "/"),
-              "Existing world, site or conversion.");
+              "Existing world, site or conversion. Choose a different folder for the new world.");
         }
       }
     }

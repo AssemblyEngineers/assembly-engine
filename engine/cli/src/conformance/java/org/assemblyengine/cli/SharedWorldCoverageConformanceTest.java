@@ -52,12 +52,13 @@ class SharedWorldCoverageConformanceTest {
   private static final String SERVER = " --servers servers.json --server sandbox";
   private static final String RECEIPT = "r-000000000001";
   private static final String STARTUP =
-      ".ae-world/format.json For this world, use ae world inspect"
-          + " to see the assemblies or ae world settle to finish a pending change.";
+      ".ae-world/format.json This command doesn't work yet in a world with several assemblies. "
+          + "Run ae world inspect to see the assemblies.";
   private static final Pattern NEXT =
       Pattern.compile(
           "\\bae (?:world (?:inspect|settle|convert)|plan|solve|apply|rollback|fetch"
-              + " (?:snapshot|registry)|check|index (?:verify|accept-drift)|fmt|fix)\\b");
+              + " (?:snapshot|registry)|check|index (?:verify|accept-drift)|fmt|fix)\\b"
+              + "|Choose a different folder");
   private static final Chunk CHUNK = new Chunk("minecraft:overworld", 0, 0);
   private final Map<String, String> rows = new TreeMap<>();
   @TempDir Path temporary;

@@ -111,6 +111,11 @@ class ConversionTest {
         Conversion.convert(root, "bay", fingerprint(preview)).members().get("status"));
     assertEquals("hall", WorldLayout.open(root).world());
     assertFalse(Files.exists(root.resolve("site.ae")));
+    var repeat = Conversion.review(root, "bay");
+    var refused = repeat.refusal().orElseThrow();
+    assertEquals("world.ae", refused.path());
+    assertEquals(
+        "This folder is already a world. Run ae world inspect to see it.", refused.getMessage());
     var undo = Conversion.undoPreview(root);
     assertEquals(
         new JsonString("restored"),
@@ -282,7 +287,8 @@ class ConversionTest {
           new JsonString(
               "Cannot undo conversion with "
                   + feature
-                  + " enabled. Later work in this world depends on these features."),
+                  + " enabled. Later work in this world depends on these features. "
+                  + "Run ae world inspect to see the current world."),
           issue.members().get("reason"));
       var refusal = Conversion.undo(world, "stale").members();
       assertEquals(new JsonString("refused"), refusal.get("status"));
