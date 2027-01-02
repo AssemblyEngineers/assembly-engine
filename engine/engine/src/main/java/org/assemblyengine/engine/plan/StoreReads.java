@@ -41,6 +41,7 @@ final class StoreReads implements ElementWrites.Reads {
     WHOLE
   }
 
+  /// A single site reads only the index chunks its compile requires.
   StoreReads(Path site) {
     this.site = site;
     layout = null;
@@ -62,6 +63,7 @@ final class StoreReads implements ElementWrites.Reads {
     whole = planning.index();
   }
 
+  /// Only a locked shared compile supplies a checked inventory for selective reads.
   private StoreReads(WorldView layout, IndexMode mode, ClaimCoverage.@Nullable Planning planning) {
     this.site = layout.root();
     this.layout = layout;
@@ -80,9 +82,10 @@ final class StoreReads implements ElementWrites.Reads {
   Outcome<List<StoredReceipt>> checked() throws EngineIoException {
     var read = checked;
     if (read == null) {
-      read = planning == null
-          ? (layout == null ? new ReceiptStore(site) : new ReceiptStore(layout)).checked()
-          : fullHistory(planning);
+      read =
+          planning == null
+              ? (layout == null ? new ReceiptStore(site) : new ReceiptStore(layout)).checked()
+              : fullHistory(planning);
       checked = read;
     }
     return read;

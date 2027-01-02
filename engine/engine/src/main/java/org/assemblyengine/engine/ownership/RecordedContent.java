@@ -216,8 +216,8 @@ public final class RecordedContent {
   /// or `rolled_back` after it was. An index-only receipt sent no transaction, so it never finished
   /// at a tick a snapshot could precede.
   public static boolean finishedBy(ReceiptIdentity receipt, long snapshotTick) {
-    if (receipt instanceof StoredReceipt stored && stored.indexOnly()
-        || receipt instanceof ReceiptMetadata metadata && metadata.request().isEmpty()) {
+    if ((receipt instanceof StoredReceipt stored && stored.indexOnly())
+        || (receipt instanceof ReceiptMetadata metadata && metadata.request().isEmpty())) {
       return false;
     }
 
