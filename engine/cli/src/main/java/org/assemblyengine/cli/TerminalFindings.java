@@ -20,16 +20,16 @@ import org.jspecify.annotations.Nullable;
 /// An operation's evidence stays with the command, including when a job replaces a capture.
 final class TerminalFindings {
   private final TerminalText text = new TerminalText();
-  private final boolean fixConfidence;
+  private final FixConfidence fixConfidence;
   private EditorResult result = FindingContext.sources(Map.of());
   private @Nullable FindingContext context;
   private StopPlaces.@Nullable Captured stops;
 
   TerminalFindings() {
-    this(false);
+    this(FixConfidence.OMIT);
   }
 
-  TerminalFindings(boolean fixConfidence) {
+  TerminalFindings(FixConfidence fixConfidence) {
     this.fixConfidence = fixConfidence;
   }
 

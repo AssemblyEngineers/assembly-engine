@@ -23,7 +23,7 @@ sealed interface Invocation {
   ///
   /// @param name the words that name the command, such as `ae world create`
   /// @param fixConfidence whether this invocation requested confidence in JSON fixes
-  record Run(Rendering rendering, SiteCommand command, String name, boolean fixConfidence)
+  record Run(Rendering rendering, SiteCommand command, String name, FixConfidence fixConfidence)
       implements Invocation {}
 
   /// A command line no command accepts, with why, the rendering that is said in, and whether the

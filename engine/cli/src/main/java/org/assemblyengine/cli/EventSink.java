@@ -46,7 +46,7 @@ final class EventSink {
           + " one with `ae world create`.\n";
 
   private final Rendering rendering;
-  private final boolean fixConfidence;
+  private final FixConfidence fixConfidence;
   private final PrintStream out;
   private final PrintStream err;
   private final InputStream in;
@@ -87,16 +87,17 @@ final class EventSink {
       PrintStream out,
       PrintStream err,
       OutputStream protocol) {
-    this(rendering, in, out, err, protocol, false);
+    this(rendering, in, out, err, protocol, FixConfidence.OMIT);
   }
 
+  /// Keep the confidence request with this invocation across all its findings and captures.
   EventSink(
       Rendering rendering,
       InputStream in,
       PrintStream out,
       PrintStream err,
       OutputStream protocol,
-      boolean fixConfidence) {
+      FixConfidence fixConfidence) {
     this.rendering = rendering;
     this.fixConfidence = fixConfidence;
     this.in = in;

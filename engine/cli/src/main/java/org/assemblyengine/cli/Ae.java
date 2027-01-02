@@ -236,8 +236,9 @@ final class Ae {
     return shortFindings ? Rendering.SHORT : Rendering.TEXT;
   }
 
-  boolean fixConfidence() {
-    return fixConfidence;
+  /// The default JSON shape omits confidence for clients that check every field.
+  FixConfidence fixConfidence() {
+    return fixConfidence ? FixConfidence.INCLUDE : FixConfidence.OMIT;
   }
 
   /// The picocli command line of `ae`, which binds its arguments to this command and to new

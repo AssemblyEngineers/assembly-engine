@@ -64,10 +64,10 @@ class AeInvocationTest {
       assertEquals("solve", request.command());
       var run = assertInstanceOf(Invocation.Run.class, Invocation.parse(args));
       assertEquals(Rendering.JSON, run.rendering());
-      assertTrue(run.fixConfidence());
+      assertEquals(FixConfidence.INCLUDE, run.fixConfidence());
     }
     var plain = assertInstanceOf(Invocation.Run.class, Invocation.parse(List.of("--json", "fmt")));
-    assertFalse(plain.fixConfidence());
+    assertEquals(FixConfidence.OMIT, plain.fixConfidence());
   }
 
   @Test

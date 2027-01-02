@@ -20,11 +20,11 @@ final class TerminalJson {
   private TerminalJson() {}
 
   static JsonObject of(TerminalFindings.Explained finding) {
-    return of(finding, false);
+    return of(finding, FixConfidence.OMIT);
   }
 
   /// Keep each optional member present, including a null source or root.
-  static JsonObject of(TerminalFindings.Explained finding, boolean fixConfidence) {
+  static JsonObject of(TerminalFindings.Explained finding, FixConfidence fixConfidence) {
     var explanation = finding.explanation();
     var context = finding.context();
     var members = new LinkedHashMap<String, JsonValue>();
@@ -86,7 +86,7 @@ final class TerminalJson {
 
   /// Every edit in one fix addresses the same original files.
   private static JsonObject fix(
-      FindingContext context, Explanation.Fix fix, boolean fixConfidence) {
+      FindingContext context, Explanation.Fix fix, FixConfidence fixConfidence) {
     var edits =
         fix.edits().stream()
             .<JsonValue>map(edit -> range(context, edit.range(), "text", edit.text()))
@@ -96,7 +96,9 @@ final class TerminalJson {
     fields.put("effect", new JsonString(fix.effect()));
     fields.put("preferred", fix.preferred() ? JsonBoolean.TRUE : JsonBoolean.FALSE);
     fields.put("edits", new JsonArray(edits));
-    if (fixConfidence) fix.sure().ifPresent(sure -> fields.put("sure", new JsonString(sure)));
+    if (fixConfidence == FixConfidence.INCLUDE) {
+      fix.sure().ifPresent(sure -> fields.put("sure", new JsonString(sure)));
+    }
     return new JsonObject(fields);
   }
 
