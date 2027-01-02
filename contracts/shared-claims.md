@@ -745,6 +745,7 @@ with the `sha256:` prefix. Derive the exact members from checked evidence.
 | `body` | Fingerprint of the canonical record projection below |
 | `claims`, `request` | Exact fingerprints of the receipt's `claims.json` and `request.json`, respectively, or null for each absent file. Both are null for an acceptance |
 | `chunks`, `dependencies` | The two path lists below, including empty lists |
+| `previous` | The preceding indexed change on each affected chunk, as specified below |
 
 For a receipt retain every member except `ae_version` and `index` and set
 `state` to `done`. Include the result, when present, and the original
@@ -791,6 +792,54 @@ set `complete` to false and include all known paths. Preserve existing
 refusals for gaps. A missing shared record cannot become incomplete.
 An unwritten index has no manifest or heads. A first indexed change starts
 from an empty list. Worlds without `shared_claims` have no heads.
+
+#### Per-chunk history
+
+The head is the indexed part of a receipt or acceptance. It binds the
+record and its links together without changing the recorded request,
+result or earlier receipt bytes. Use the same dimension, region and chunk
+key as the numerical index. A chunk link covers every section of that
+chunk. A position within it uses the section containing its y coordinate
+(floor division by 16). Never join coordinates across dimensions.
+
+In each head require `previous`, an object keyed by the union of
+`chunks` and `dependencies`. For an incomplete earlier inverse include
+every possible affected path of its target as well. Use the same canonical
+paths as above and include each key exactly once. A value is null for the
+first change on that path. Otherwise it is the immediately preceding
+`[id,fingerprint]` pair from the ordered heads, using the fingerprint of
+that earlier head's complete bytes. No change on any path gives `{}`.
+
+In the shared ownership manifest require `last`, an object on the same
+keys, covering the union over the whole history. Its value for each path
+is the last such pair, even when a release, acceptance or inverse emptied
+that chunk and no numerical or companion file remains. An empty history
+has `last: {}`. These objects use canonical JSON key order. For example,
+if the first apply writes P and the next one removes it, the first head
+maps P's chunk to null. The second maps it to the first head's pair, and
+`last` maps it to the second. A write in another dimension starts its own
+chain. The links contain only paths, change IDs and fingerprints.
+
+Derive the links in checked history order, starting with an empty map.
+For each change take the previous values before replacing them with its
+own pair. Include every indexed inverse, without erasing the apply it
+reversed. An indexed acceptance advances the paths it touches. A failed
+or uncommitted apply advances none. Treat a committed change recovered
+after interruption exactly once, using the retained preceding manifest.
+Verify the exact keys, order, pairs and digests from checked evidence.
+Refuse a missing, extra, stale or substituted link with AE4407, including
+one that skips a change, points forward or refers to another chunk.
+
+An ordinary world written by ae 0.6.0 or 0.7.0 has no links. Use its full
+history and existing checks. At activation derive the links for the
+checked earlier history without rewriting those records. A missing link
+in a shared world is never a reason to try an older format. An absent
+key means no indexed change touched that chunk only after checking the
+complete inventory. For incomplete earlier evidence, read the whole
+record and its target as above. If the extent cannot be proved, use full
+replay. Planning still checks every head and the manifest. A future
+reader may follow the links to select bodies, but the links alone do not
+authorize omitting any checks here.
 
 For a full check read the entire history, including all bodies, requests,
 claim files, acceptances and ownership evidence. Independently derive the
@@ -941,7 +990,7 @@ Bind every new head, its prior absence and the manifest in the preview and
 activation decision. Recheck the retained inputs, including absent files,
 and derive the same heads before confirmation and recovery. Verify the
 original manifest fingerprint even after installation by projecting away
-`features`, `claims` and `heads` as above. Refuse a changed prefix or
+`features`, `claims`, `heads` and `last` as above. Refuse a changed prefix or
 unexpected head before moving any file.
 
 ### Pending history
@@ -977,7 +1026,11 @@ manifest at the destination.
 Check all prior heads against the preceding history and require their
 ordered pairs unchanged in the proposal. Require exactly one appended
 pair and exactly one new head put in `files`, matching the proposed
-record. Verify the staged or installed head against the checked body,
+record. For apply, rollback and acceptance, bind its `previous` and the
+resulting `last` in the same decision as the head and manifest. Keep all
+unaffected entries unchanged. Activation publishes the whole map in
+its own decision. Check both maps again during recovery, never advancing
+one without the other. Verify the staged or installed head against the checked body,
 the full proposed history and the exact chunk puts and removals. Require
 the new path absent before publication or already installed with the
 decision's exact bytes during recovery. Refuse an altered prefix, missing
