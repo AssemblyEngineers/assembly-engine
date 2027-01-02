@@ -3,15 +3,15 @@
 The guides on the website show [how to write an extension](https://assemblyengine.org/docs/latest/extensions/overview/).
 This page covers the newest calls and what each one requires.
 
-Use `org.assemblyengine:extension-api:0.5.34` to register kinds and lower elements,
+Use `org.assemblyengine:extension-api:0.5.33` to register kinds and lower elements,
 and `org.assemblyengine:authoring-api:0.2.20` for tools and solvers. Published versions
 are available from GitHub Packages. Keep the API dependencies on the compile classpath.
 The Engine supplies their classes at runtime.
 Set `api` in `component.json` to the extension API level the component requires. An engine
-that carries extension API 0.5.34 accepts components declaring 0.5.34 and earlier 0.5
+that carries extension API 0.5.33 accepts components declaring 0.5.33 and earlier 0.5
 patches. The version of `ae` is counted on its own. `ae` 0.6.0 carries extension API 0.5.30.
 
-For [field names](../contracts/field-names.md), declare `"api": "0.5.34"` in
+For [field names](../contracts/field-names.md), declare `"api": "0.5.33"` in
 `component.json`. Use `requiringElement()` on an element reference or list to
 check each supplied name before solving. Use `acceptingKinds(Name...)` to
 require one of the given kinds as well. An open name can request a warning

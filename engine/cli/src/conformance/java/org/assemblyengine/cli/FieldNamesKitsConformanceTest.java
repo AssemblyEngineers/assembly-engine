@@ -31,7 +31,7 @@ class FieldNamesKitsConformanceTest {
 
   private Path installSite() throws Exception {
     var root = temporary.toRealPath();
-    install(root, component("Checked", "0.5.34"), "kits");
+    install(root, component("Checked", "0.5.33"), "kits");
     var library = new TreeMap<String, byte[]>();
     library.put(
         "library.json", "{\"uses\":[\"fixture.presence\"]}".getBytes(StandardCharsets.UTF_8));

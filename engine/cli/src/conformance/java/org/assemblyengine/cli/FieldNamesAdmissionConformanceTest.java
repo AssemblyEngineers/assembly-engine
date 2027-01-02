@@ -34,7 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 /// Exercise the effect of opt-in field checks on real solve and plan commands.
 class FieldNamesAdmissionConformanceTest {
   private static final String DESIGN = "bay/sound.ae";
-  private static final String API = "0.5.34";
+  private static final String API = "0.5.33";
 
   @TempDir Path temporary;
 
@@ -87,7 +87,7 @@ class FieldNamesAdmissionConformanceTest {
     assertTrue(
         editor.diagnostics().stream().noneMatch(item -> item.standing() == Finding.Standing.ERROR),
         editor::toString);
-    assertEquals(List.of("ring", "peal"), completion(editor, "peal"));
+    assertEquals(List.of("peal", "ring"), completion(editor, "peal"));
   }
 
   @Test
