@@ -81,6 +81,8 @@ final class HistoryHeads {
     }
     var projection = new LinkedHashMap<>(store.prefixReceipt(receipt).members());
     projection.remove("index");
+    // An offline decision can commit while the physical receipt still says prepared.
+    projection.put("state", RecipeJson.string("done"));
     boolean complete =
         kind == HistoryHead.Kind.APPLY || claims.isPresent() || transition.spans().isPresent();
     return Optional.of(
