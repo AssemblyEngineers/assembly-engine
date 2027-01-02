@@ -15,6 +15,7 @@ import org.assemblyengine.engine.layout.WorldFormat;
 import org.assemblyengine.engine.layout.WorldView;
 import org.assemblyengine.extension.api.space.Box;
 import org.assemblyengine.extension.api.space.Position;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /// Check written and default references after binding has attempted every instance.
@@ -25,7 +26,7 @@ class TemplateFailedTargetConformanceTest {
       "assembly main { dimension = \"minecraft:overworld\" "
           + "bounds = { min = [0, 0, 0] max = [9, 9, 9] } }";
 
-  private static Kinds.Declared source(Optional<String> byDefault) {
+  private static Kinds.Declared source(@Nullable String byDefault) {
     return new Kinds.Declared(
         Kinds.Type.ELEMENT,
         true,
@@ -34,7 +35,7 @@ class TemplateFailedTargetConformanceTest {
         false,
         Optional.empty(),
         false,
-        byDefault,
+        Optional.ofNullable(byDefault),
         new NameRule(Optional.of(List.of("bell")), false));
   }
 
@@ -46,8 +47,8 @@ class TemplateFailedTargetConformanceTest {
                 Map.of(
                     "bell", Map.of(),
                     "muted", Map.of(),
-                    "song", Map.of("source", source(Optional.empty())),
-                    "fallback", Map.of("source", source(Optional.of("stone"))))),
+                    "song", Map.of("source", source(null)),
+                    "fallback", Map.of("source", source("stone")))),
             Map.of(),
             Map.of());
     var world =
