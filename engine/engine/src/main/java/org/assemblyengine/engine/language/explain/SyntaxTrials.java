@@ -8,11 +8,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.assemblyengine.engine.core.DataFingerprints;
 import org.assemblyengine.engine.core.Finding.SyntaxBlock;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.editor.Explanation;
+import org.assemblyengine.engine.language.Binder.Trial;
 import org.assemblyengine.engine.language.Parsed;
 import org.assemblyengine.engine.language.SourceReader;
 import org.assemblyengine.engine.language.explain.EditorSyntax.Document;
@@ -68,6 +71,7 @@ final class SyntaxTrials {
     private @Nullable String digest;
     private @Nullable List<Recovery.Slip> standalone;
     private final Map<Integer, Answer> answers = new LinkedHashMap<>();
+    private final Map<Integer, OptionalInt> braces = new LinkedHashMap<>();
     private final Budget budget = new Budget();
 
     private FileTrials(Document document) {
@@ -127,6 +131,48 @@ final class SyntaxTrials {
           .fix();
     }
 
+    /// A recovered outer record can only close at the last token. Earlier positions must close a
+    /// nested record and leave another entry or a written closer to follow it.
+    OptionalInt closingBrace(Interval slip, Function<Parsed, Trial> check) {
+      if (!slip.proven()) return OptionalInt.empty();
+      return braces.computeIfAbsent(slip.start(), _ -> tryBraces(slip, check));
+    }
+
+    /// Charge each gap once, ignoring layout and comments between the two significant tokens.
+    private OptionalInt tryBraces(Interval slip, Function<Parsed, Trial> check) {
+      int bytes = document.source().utf8Length(slip.start(), slip.end(), BLOCK_BYTES);
+      if (bytes >= BLOCK_BYTES) return OptionalInt.empty();
+      var significant =
+          tokens(slip).stream().filter(token -> token.kind() != Tokens.Kind.COMMENT).toList();
+      // A dotted word can require localization or be forbidden in a local position. This trial
+      // has no assembly scope, so it cannot establish the validity of such a spelling.
+      if (significant.stream()
+          .anyMatch(token -> token.kind() == Tokens.Kind.NAME && token.spelling().contains("."))) {
+        return OptionalInt.empty();
+      }
+      int depth = 0;
+      OptionalInt found = OptionalInt.empty();
+      for (int i = 0; i < significant.size(); i++) {
+        var token = significant.get(i);
+        if (token.spelling().equals("{")) depth++;
+        if (token.spelling().equals("}")) depth--;
+        if (i + 1 < significant.size()) {
+          var next = significant.get(i + 1);
+          if (depth < 2 || !(next.kind() == Tokens.Kind.NAME || next.spelling().equals("}"))) {
+            continue;
+          }
+        }
+        if (!budget.charge(slip.start(), bytes + 1)) return OptionalInt.empty();
+        int at = token.end();
+        var change = new Change(at, at, "}", "", "", false);
+        var result = read(slip, change, Grammar.DESIGN).map(check).orElse(Trial.INVALID);
+        if (result == Trial.INVALID) continue;
+        if (result == Trial.UNVERIFIED || found.isPresent()) return OptionalInt.empty();
+        found = OptionalInt.of(at);
+      }
+      return found;
+    }
+
     /// Charge every alternative before reading it. A partial set cannot prove uniqueness.
     private Optional<Explanation.Fix> tryBlock(
         Interval slip, List<Change> choices, Grammar grammar) {
@@ -141,13 +187,18 @@ final class SyntaxTrials {
                 - source.utf8Length(choice.start(), choice.end(), BLOCK_BYTES)
                 + choice.text().getBytes(UTF_8).length;
         if (!budget.charge(slip.start(), edited)) return Optional.empty();
-        if (reads(slip, choice, grammar)) reading.add(choice.fix(source.path()));
+        var parsed = read(slip, choice, grammar);
+        if (parsed.isPresent()
+            && parsed.get().blocks().getFirst().end() == parsed.get().source().length()) {
+          reading.add(choice.fix(source.path()));
+        }
       }
       return reading.size() == 1 ? Optional.of(reading.getFirst()) : Optional.empty();
     }
 
-    /// Require one complete block with the same extent and all unaffected tokens intact.
-    private boolean reads(Interval slip, Change change, Grammar grammar) {
+    /// Require one complete block and all unaffected tokens intact. A recovered missing brace
+    /// includes layout before the next header or EOF, which can follow the trial's sole block.
+    private Optional<Parsed> read(Interval slip, Change change, Grammar grammar) {
       var source = document.source();
       var edited =
           source.spelling(slip.start(), change.start())
@@ -158,16 +209,20 @@ final class SyntaxTrials {
           grammar == Grammar.LEGACY
               ? SourceReader.read(source.path(), bytes)
               : SourceReader.readDesign(source.path(), bytes);
-      if (!(result instanceof Outcome.Done<Parsed> done)) return false;
+      if (!(result instanceof Outcome.Done<Parsed> done)) return Optional.empty();
       var parsed = done.value();
       var blocks = parsed.blocks();
-      return blocks.size() == 1
-          && blocks.getFirst().end() == parsed.source().length()
-          && preserves(tokens(slip), Tokens.scan(parsed.source()), slip, change)
-          && (!change.text().strip().equals("=")
-              || memberAt(
-                  blocks.getFirst().body(),
-                  change.start() - slip.start() + change.text().indexOf('=')));
+      if (blocks.size() != 1
+          || !preserves(tokens(slip), Tokens.scan(parsed.source()), slip, change)) {
+        return Optional.empty();
+      }
+      if (change.text().strip().equals("=")
+          && !memberAt(
+              blocks.getFirst().body(),
+              change.start() - slip.start() + change.text().indexOf('='))) {
+        return Optional.empty();
+      }
+      return Optional.of(parsed);
     }
   }
 

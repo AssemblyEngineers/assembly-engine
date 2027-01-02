@@ -23,6 +23,7 @@ import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
+import org.assemblyengine.engine.editor.MemberEdit;
 import org.assemblyengine.engine.language.BoundFile.Accepted;
 import org.assemblyengine.engine.language.BoundFile.Members;
 import org.assemblyengine.engine.language.BuiltIn.Field;
@@ -168,6 +169,88 @@ public final class Binder {
       throw new Headers.Refusal(binder.findings.getFirst());
     }
     return members;
+  }
+
+  /// Only a proven refusal eliminates a reading. A missing fact leaves it in contention.
+  public enum Trial {
+    VALID,
+    INVALID,
+    UNVERIFIED
+  }
+
+  /// Check a complete syntax trial against the same declarations as binding. A block that depends
+  /// on a template, an external name or a file cannot establish its members from this trial alone.
+  public static Trial trial(Parsed file, EditorResult.@Nullable Kind registered) {
+    var block = file.blocks().getFirst();
+    if (TemplateExpansion.needed(block)) return Trial.UNVERIFIED;
+    var binder = new Binder(Kinds.NONE, _ -> false, List.of());
+    var kind = BuiltIn.of(block.type().text());
+    if (kind.isPresent()) {
+      // These declarations need the supplying group, the named element or catalog checks.
+      if (kind.get() == BuiltIn.SETTINGS
+          || kind.get() == BuiltIn.OWNS
+          || kind.get() == BuiltIn.DOWNGRADE) return Trial.UNVERIFIED;
+      var fields = kind.get().fields();
+      if (needsFacts(block, fields)) return Trial.UNVERIFIED;
+      binder.checkBlockMembers(file.source(), block, fields, new LinkedHashMap<>());
+      return binder.findings.isEmpty() ? Trial.VALID : Trial.INVALID;
+    }
+    if (registered == null || !registered.name().equals(block.type().text())) {
+      return Trial.UNVERIFIED;
+    }
+    return binder.trialExtension(file, block, registered);
+  }
+
+  /// Reuse the editor's captured declaration, including any alternate spelling of record rows.
+  private Trial trialExtension(Parsed file, Block block, EditorResult.Kind kind) {
+    if (kind.solved().isEmpty() || !kind.solved().get().isEmpty()) return Trial.UNVERIFIED;
+    var declarations = new LinkedHashMap<String, Kinds.Declared>();
+    kind.members()
+        .keySet()
+        .forEach(name ->
+            declarations.put(name, MemberPrinter.declared(MemberEdit.Declaration.of(kind, name))));
+    var fields = fields(declarations);
+    var expanded = NestedRows.expand(file.source(), block, kind.nestedBlocks(), fields, findings);
+    if (!findings.isEmpty()) return Trial.INVALID;
+    if (needsFacts(expanded.block(), fields)) return Trial.UNVERIFIED;
+    extensionMembers(file.source(), expanded.block(), fields);
+    return findings.isEmpty() ? Trial.VALID : Trial.INVALID;
+  }
+
+  /// Check written names before binding so a file unavailable to the trial cannot count as absent.
+  private static boolean needsFacts(Block block, List<Field> fields) {
+    var written = Shapes.members(block.body());
+    return fields.stream()
+        .anyMatch(field ->
+            external(field)
+                && written.stream().anyMatch(member -> member.name().text().equals(field.name())));
+  }
+
+  /// External references and files require facts beyond this block, even inside record fields.
+  private static boolean external(Field field) {
+    return switch (field.kind()) {
+      case ELEMENT, ELEMENTS, DATA_FILE, SOLVED_DATA_FILE, KIT_DATA_FILE, ROLES -> true;
+      case RECORDS -> field.fields().stream().anyMatch(Binder::external);
+      case LANGUAGE_VERSION,
+          WORLD_FORMAT,
+          COMPONENT_IDS,
+          STRING,
+          RESOURCE_ID,
+          SLOT,
+          POSITIONS,
+          CHOICE,
+          INTEGERS,
+          ADOPTION,
+          PROPERTIES,
+          LOOK,
+          USES,
+          INTEGER,
+          NUMBER,
+          BOX,
+          POINT,
+          NAME ->
+          false;
+    };
   }
 
   /// Project one block's written members through the same checks as a bound site. References need

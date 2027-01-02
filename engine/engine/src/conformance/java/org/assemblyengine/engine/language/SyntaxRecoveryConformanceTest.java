@@ -12,11 +12,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.assemblyengine.engine.FindingContext;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
 import org.assemblyengine.engine.core.Place;
 import org.assemblyengine.engine.editor.EditorQuery.Range;
+import org.assemblyengine.engine.editor.EditorResult;
 import org.assemblyengine.engine.editor.EditorResult.NameRule;
 import org.assemblyengine.engine.editor.Explanation;
 import org.assemblyengine.engine.layout.WorldFormat;
@@ -269,6 +271,159 @@ class SyntaxRecoveryConformanceTest {
   }
 
   @Test
+  void onlyOneMemberCheckedReadingCanNameTheMissingBrace() throws IOException {
+    var inner = brace("inner");
+    assertEquals("Add a closing `}` at the end of line 2.", inner.steps().getFirst().text());
+    int end = range(braceSource("inner"), "11]").end();
+    assertEquals(new Range(A, end, end), inner.related().getFirst().range());
+    assertEquals("Closing brace goes here.", inner.related().getFirst().message());
+
+    var outer = brace("outer");
+    assertEquals("Add a closing `}` at the end of line 3.", outer.steps().getFirst().text());
+    int last = range(braceSource("outer"), "\"minecraft:oak_planks\"").end();
+    assertEquals(new Range(A, last, last), outer.related().getFirst().range());
+  }
+
+  @Test
+  void twoGapsOrNoValidReadingLeaveThePositionOpen() throws IOException {
+    for (String name : List.of("ambiguous", "invalid")) {
+      var explanation = brace(name);
+      assertEquals(
+          "`cells floor` is still open. Check its closing brace and those of its nested records.",
+          explanation.steps().getFirst().text());
+      assertEquals(
+          List.of("End of file"),
+          explanation.related().stream().map(mark -> mark.message()).toList());
+    }
+  }
+
+  @Test
+  void aPossibleExternalReferencePreventsChoosingTheOtherReading() throws IOException {
+    var source = braceSource("unverified");
+    var ambiguous = frameAdvice(source);
+    assertTrue(ambiguous.steps().getFirst().text().contains("`frame f` is still open"));
+    assertEquals(
+        List.of("End of file"), ambiguous.related().stream().map(mark -> mark.message()).toList());
+
+    // With no reference, only the closing brace before count can supply the required integer.
+    var unique = frameAdvice(source.replace("target = bob ", ""));
+    int offset = range(source, "r {").end();
+    assertEquals(new Range(A, offset, offset), unique.related().getFirst().range());
+    assertTrue(unique.fixes().isEmpty());
+  }
+
+  /// The same word can be an optional element reference or a choice in a declared child.
+  private static Explanation frameAdvice(String source) throws IOException {
+    var row =
+        new NestedBlock(
+            new Name("frame"), new Name("rows"), new Name("row"), new Name("key"), true, Map.of());
+    var fields =
+        List.of(
+            new EditorResult.Field("key", "NAME", List.of()),
+            new EditorResult.Field("target", "CHOICE", true, List.of("bob")));
+    var kind =
+        new EditorResult.Kind(
+            COMPONENT,
+            "frame",
+            Map.of("rows", "RECORDS", "count", "INTEGER", "target", "ELEMENT"),
+            List.of(),
+            List.of(),
+            Optional.empty(),
+            Set.of("target"),
+            Map.of(),
+            Map.of("rows", fields),
+            Optional.of(Set.of()),
+            Map.of(),
+            EditorResult.Presentation.EMPTY,
+            Map.of(),
+            Set.of(),
+            Optional.empty(),
+            Optional.empty(),
+            List.of(row));
+    var files = Map.of(A, source.getBytes(UTF_8));
+    var captured =
+        FindingContext.sources(
+            Map.of(
+                A,
+                files.get(A),
+                "world.ae",
+                TemplateFixtures.read("world").getBytes(UTF_8),
+                "main/assembly.ae",
+                TemplateFixtures.read("assembly").getBytes(UTF_8)));
+    var result =
+        new EditorResult(
+            List.of(),
+            captured.sources(),
+            List.of(),
+            Optional.empty(),
+            Optional.of(new EditorResult.Metadata(List.of(kind), Map.of(), List.of())),
+            Optional.empty(),
+            captured.status());
+    var findings = refused(files);
+    assertEquals(List.of("AE1001 unexpected_end main/a.ae 1:9"), points(findings));
+    return new FindingContext(result).explain(findings.getFirst());
+  }
+
+  @Test
+  void scopedPropertiesAndDowngradeReasonsRequireMoreThanMemberTypes() throws IOException {
+    var property =
+        braceSource("outer").replace("  block", "  properties = { mode = bay.part }\n  block");
+    var downgrade = "downgrade lost { code = \"AE5009\" reason = \"\"";
+    for (String source : List.of(property, downgrade)) {
+      var files = Map.of(A, source.getBytes(UTF_8));
+      var findings = refused(files);
+      assertEquals(1, findings.size());
+      var explanation =
+          new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
+      assertTrue(explanation.steps().getFirst().text().contains("is still open"), source);
+      assertEquals("End of file", explanation.related().getFirst().message());
+      assertTrue(explanation.fixes().isEmpty());
+    }
+  }
+
+  @Test
+  void commentsAndTrialLimitsCannotGiveTheWrongPlace() throws IOException {
+    var text = braceSource("inner").replace("11]", "11] # } 🔔").replace("\n", "\r\n");
+    var explanation = braceAdvice(text);
+    int end = range(text, "11]").end();
+    assertEquals(new Range(A, end, end), explanation.related().getFirst().range());
+    assertEquals(
+        "Add a closing `}` after column 47 on line 2.", explanation.steps().getFirst().text());
+    var large = braceSource("inner").replace("11]", "11] #" + "x".repeat(65536));
+    assertTrue(braceAdvice(large).steps().getFirst().text().contains("is still open"));
+    var many =
+        braceSource("inner")
+            .replace(
+                "\n}",
+                """
+
+                  properties = { a = 1 b = 2 c = 3 d = 4 e = 5 f = 6 g = 7 h = 8
+                                 i = 9 j = 10 k = 11 l = 12 m = 13 n = 14 o = 15 p = 16 }
+                }\
+                """);
+    assertTrue(braceAdvice(many).steps().getFirst().text().contains("is still open"));
+  }
+
+  private static String braceSource(String name) throws IOException {
+    return Files.readString(ROOT.resolve(name + "-brace.ae"), UTF_8);
+  }
+
+  private static Explanation brace(String name) throws IOException {
+    return braceAdvice(braceSource(name));
+  }
+
+  private static Explanation braceAdvice(String text) throws IOException {
+    var files = Map.of(A, text.getBytes(UTF_8));
+    var findings = refused(files);
+    assertEquals(List.of("AE1001 unexpected_end main/a.ae 1:13"), points(findings));
+    var explanation =
+        new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
+    assertEquals(new Range(A, 12, 13), explanation.primary().orElseThrow().range());
+    assertTrue(explanation.fixes().isEmpty());
+    return explanation;
+  }
+
+  @Test
   void anUnclosedBlockCannotConsumeACompleteSibling() throws IOException {
     var text = "bell one { pitch = 1\nbell two { pitch = 2 }";
     var files = Map.of(A, text.getBytes(UTF_8));
@@ -278,6 +433,8 @@ class SyntaxRecoveryConformanceTest {
         new FindingContext(FindingContext.sources(files)).explain(findings.getFirst());
     assertEquals(new Range(A, 9, 10), explanation.primary().orElseThrow().range());
     assertEquals(range(text, "bell two").start(), explanation.related().getFirst().range().start());
+    assertTrue(explanation.steps().getFirst().text().contains("`bell one` is still open"));
+    assertTrue(explanation.fixes().isEmpty());
   }
 
   @Test

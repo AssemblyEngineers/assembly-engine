@@ -48,7 +48,7 @@ final class SourceExplanations {
     Cause cause = draft.finding().cause();
     String expectation = draft.finding() instanceof Finding.Plain plain ? plain.expectation() : "";
     if (!draft.finding().marks().isEmpty()) {
-      recovered(draft);
+      recovered(explainer, draft, at);
       return;
     }
     if (expectation.equals(Parser.CLOSING_QUOTE_EXPECTATION)) {
@@ -90,14 +90,48 @@ final class SourceExplanations {
 
   /// Recovery places the failure at its cause. The marks supply the primary label and the related
   /// boundary, which the explainer attaches after the handler returns.
-  private static void recovered(Draft draft) {
+  private static void recovered(Explainer explainer, Draft draft, Located at) {
     var marks = draft.finding().marks();
     draft.summary(marks.getFirst().label());
     if (marks.size() == 1) {
       draft.step("Write the missing value or remove the unfinished member.");
-    } else {
-      draft.step("Add a closing `}` before the place shown.");
+      return;
     }
+    var block = at.block();
+    String name = block.map(Explainer::label).orElse("This block");
+    String uncertain =
+        name + " is still open. Check its closing brace and those of its nested records.";
+    if (at.document().isEmpty()
+        || block.isEmpty()
+        || block.get().open() != at.offset()
+        || !(draft.finding() instanceof Finding.Plain plain)
+        || plain.syntaxBlock().isEmpty()) {
+      draft.step(uncertain);
+      return;
+    }
+    var document = at.document().orElseThrow();
+    var trials = explainer.trials().file(document);
+    var interval = failure(explainer, draft, at, trials);
+    if (interval.isEmpty() || interval.get().start() != block.get().start()) {
+      draft.step(uncertain);
+      return;
+    }
+    var kind = explainer.kind(at.path(), block.get()).orElse(null);
+    var place = trials.closingBrace(interval.get(), parsed -> Binder.trial(parsed, kind));
+    if (place.isEmpty()) {
+      draft.step(uncertain);
+      return;
+    }
+    int offset = place.getAsInt();
+    var source = document.source();
+    var point = source.lineColumn(offset);
+    var line = source.line(point.line()).orElseThrow();
+    String where =
+        line.codePointCount(0, line.length()) == point.column() - 1
+            ? "at the end of line " + point.line()
+            : "after column " + (point.column() - 1) + " on line " + point.line();
+    draft.step("Add a closing `}` " + where + ".");
+    draft.related(Explainer.range(at.path(), offset, offset), "Closing brace goes here.");
   }
 
   /// Use the failing block's tokens for advice when recovery established its extent.

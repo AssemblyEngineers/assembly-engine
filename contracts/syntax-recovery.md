@@ -60,6 +60,25 @@ start of the primary range agree. Link the next header or the zero-width end of
 file as evidence for the missing brace. Preserve the ordinary first failure when
 the evidence is insufficient.
 
+An unmatched opening brace identifies the block left open by the written delimiters.
+The missing brace may belong to a nested record or child. For a recovered missing
+brace, name an insertion point only when exactly one gap makes the entire affected
+block read correctly. Try the entry boundaries inside its braces, including before
+written closing braces and after the last token. Layout and comments in a gap do
+not create additional choices. Put the point after the preceding significant token,
+outside any comment.
+
+Use the same block boundaries, capture, strict reads, token checks and trial limits
+as for tested edits. Also check the block against its actual member declarations
+in the supplying scope, including required and optional members, nested records
+and values. A grammatical reading that leaves a field in the wrong record fails.
+An alternative that depends on an unverified reference, file or scope is still
+possible. Its uncertainty prevents another reading from establishing uniqueness.
+If several gaps work, none works, the declarations or other necessary facts are
+unavailable, or the trials run out, identify the open block and leave the position
+to the author. The linked boundary is evidence of where reading stopped. This
+diagnosis gives advice only and never supplies an edit.
+
 ## What can still be checked
 
 Keep the names of unread declarations as unavailable in their own scope. Use the
