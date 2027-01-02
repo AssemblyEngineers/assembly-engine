@@ -1,0 +1,5 @@
+kit colors {
+  version = 1
+  roles = { amber = "minecraft:stone" }
+  legend = {}
+}

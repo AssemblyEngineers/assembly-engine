@@ -83,9 +83,16 @@ class RecordsEditorTest {
 
   @Test
   void aRecordsMemberIsOfferedInABlockBodyWithItsTypeName() {
+    var offers = completion("plot p {\n  ");
+    var rows = offers.getFirst();
+    assertEquals("lots", rows.label());
+    assertEquals("RECORDS", rows.detail());
+    var info = (EditorQuery.FieldInfo) rows.info().orElseThrow();
+    assertEquals(false, info.required());
+    assertTrue(info.guidance().orElseThrow().contains("a lot"), info::toString);
     assertEquals(
-        List.of(member("lots", "RECORDS"), member("name", "RESOURCE_ID"), member("use", "CHOICE")),
-        completion("plot p {\n  "));
+        List.of(member("name", "RESOURCE_ID"), member("use", "CHOICE")),
+        offers.subList(1, offers.size()));
   }
 
   @Test
@@ -150,7 +157,8 @@ class RecordsEditorTest {
     assertEquals(
         List.of(member("use", "CHOICE")),
         completionAtBar(
-            "plot p { lots = [ { | area = { min = [0,0,0] max = [1,1,1] } floors = 2 }, { use = home } ] }"));
+            "plot p { lots = [ { | area = { min = [0,0,0] max = [1,1,1] } floors = 2 }, { use ="
+                + " home } ] }"));
     assertEquals(
         List.of(member("area", "BOX")),
         completionAtBar("plot p { lots = [ { area = {} }, { floors = 1 | use = home } ] }"));
@@ -213,7 +221,7 @@ class RecordsEditorTest {
         explain(DESIGN, at(Code.MEMBER, Cause.UNKNOWN, DESIGN, DESIGN.indexOf("speed"), "speed"));
 
     assertEquals(
-        "A record of `lots` of `plot p` has no field `speed`; it takes only `area` (BOX),"
+        "A lot of `plot p` has no field `speed`; it takes only `area` (BOX),"
             + " `floors` (INTEGER), `use` (CHOICE).",
         explanation.summary());
   }
@@ -226,7 +234,7 @@ class RecordsEditorTest {
             at(Code.MEMBER, Cause.MISSING, DESIGN, DESIGN.indexOf("{\n      floors"), "area"));
 
     assertEquals(
-        "A record of `lots` of `plot p` is missing `area`, a box, written"
+        "A lot of `plot p` is missing `area`, a box, written"
             + " `{ min = [x, y, z] max = [x, y, z] }`.",
         explanation.summary());
   }
@@ -276,7 +284,7 @@ class RecordsEditorTest {
             at(Code.MEMBER, Cause.DUPLICATE, DESIGN, DESIGN.indexOf("floors = 2"), "floors"));
 
     assertEquals(
-        "A record of `lots` of `plot p` gives `floors` more than once, so it does not say which"
+        "A lot of `plot p` gives `floors` more than once, so it does not say which"
             + " value applies.",
         explanation.summary());
   }
@@ -289,7 +297,7 @@ class RecordsEditorTest {
             at(Code.CHOICE, Cause.UNSUPPORTED_CHOICE, DESIGN, DESIGN.indexOf("shed"), "use"));
 
     assertEquals(
-        "`use` of a record of `lots` of `plot p` takes one of `shop`, `home`, but it"
+        "`use` of a lot of `plot p` takes one of `shop`, `home`, but it"
             + " holds the word `shed`.",
         explanation.summary());
   }

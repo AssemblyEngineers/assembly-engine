@@ -1,0 +1,6 @@
+palette local { kit = "names.aekit" }
+palette standard {}
+sample one { color = azure line = wire panel = sheet dot = pin }
+sample two { color = amber alias = azure }
+sample three { color = jade }
+sample four { color = ghost line = azure }
