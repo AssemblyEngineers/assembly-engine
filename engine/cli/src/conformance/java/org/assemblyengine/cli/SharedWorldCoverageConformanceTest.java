@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import org.assemblyengine.canonical.json.Fingerprint;
 import org.assemblyengine.engine.Engine;
 import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.apply.ScriptedMod;
@@ -99,12 +101,13 @@ class SharedWorldCoverageConformanceTest {
     drift.distinctCells();
     reset();
     drift.sharedCell();
+    checkPendingSettlement();
     var report = ENGINE.resolve("cli/build/reports/shared-world-coverage.tsv");
     Files.createDirectories(report.getParent());
     Files.writeString(
         report, "entry\tresult\tevidence\n" + String.join("\n", rows.values()) + "\n");
     assertEquals(
-        commands.size() + 10, rows.keySet().stream().filter(s -> !s.startsWith("serve ")).count());
+        commands.size() + 12, rows.keySet().stream().filter(s -> !s.startsWith("serve ")).count());
   }
 
   private void buildAndUndoLoft() throws IOException {
@@ -199,6 +202,89 @@ class SharedWorldCoverageConformanceTest {
   private void recordSuccess(String name, CaseFiles.Run result) {
     assertEquals(0, result.status(), result::printed);
     record(name, result);
+  }
+
+  private void checkPendingSettlement() throws IOException {
+    reset();
+    var site = new BuilderSite(root);
+    Files.writeString(
+        root.resolve("bay/extra.ae"),
+        "cells extra { box = { min = [1,64,0] max = [1,64,0] } block = \"minecraft:stone\" }\n");
+    var next = site.planned(snapshot);
+    try (var mod = site.mod()) {
+      mod.on(
+          "GET /v1/snapshot",
+          new ScriptedMod.Reply(
+              200, Files.readString(root.resolve(".ae-world/snapshots/" + snapshot + ".json"))));
+      mod.on("POST /v1/transactions", ScriptedMod.Reply.disconnect());
+      var lost = site.against("apply", next);
+      assertTrue(lost.status() != 0, lost::printed);
+      var receipt = site.receipt(2);
+      var prepared = JSON.readTree(Files.readString(receipt));
+      assertEquals("prepared", prepared.path("state").asString());
+      assertEquals(next, prepared.path("plan_id").asString());
+      var before = CaseFiles.read(root);
+      checkCompetingSettlement(receipt);
+
+      var done = BuilderSite.done(next, 2, prepared.path("request").asString(), 1);
+      var lookup = "GET /v1/transactions/" + JSON.readTree(done).path("id").asString();
+      mod.on(lookup, new ScriptedMod.Reply(200, done));
+      var requests = mod.requests().size();
+      var settled = execute("world settle", new byte[0], false);
+      assertEquals(new CaseFiles.Run(0, "World settled.\n", ""), settled);
+      var recovery = mod.requests().stream().skip(requests).toList();
+      assertEquals(
+          1, recovery.stream().filter(request -> request.startsWith(lookup + " ")).count());
+      assertTrue(recovery.stream().allMatch(request -> request.startsWith("GET ")));
+      var completed = JSON.readTree(Files.readString(receipt));
+      assertEquals("done", completed.path("state").asString());
+      assertEquals(JSON.readTree(done), completed.path("result"));
+      assertEquals(2, site.receipts());
+      var after = CaseFiles.read(root);
+      checkRecoveredFiles(before, after, completed);
+      row(
+          "world settle (pending apply)",
+          "works",
+          "World settled. Recovered r-000000000002 and updated ownership.");
+    }
+  }
+
+  private static void checkRecoveredFiles(
+      Map<String, byte[]> before, Map<String, byte[]> after, JsonNode completed) {
+    var ownership = ".ae-world/ownership/";
+    var manifest = ownership + "manifest.json";
+    var installed = Fingerprint.of(after.get(manifest));
+    assertEquals(installed.text(), completed.path("index").path("after").asString());
+    assertFalse(installed.equals(Fingerprint.of(before.get(manifest))));
+    assertTrue(after.containsKey(ownership + "heads/r-000000000002.json"));
+    for (var suffix : List.of(".own", ".claims.json")) {
+      assertTrue(
+          after.keySet().stream()
+              .filter(path -> path.startsWith(ownership) && path.endsWith(suffix))
+              .anyMatch(path -> !Arrays.equals(before.get(path), after.get(path))),
+          suffix);
+    }
+    for (var files : List.of(before, after)) {
+      files.remove(".ae-world/history/entries/r-000000000002/receipt.json");
+      files.keySet().removeIf(path -> path.startsWith(ownership));
+    }
+    CaseFiles.assertSameFiles(before, after);
+  }
+
+  private void checkCompetingSettlement(Path receipt) throws IOException {
+    var marker = root.resolve(".ae-world/.protection-shares-pending");
+    Files.writeString(marker, "{}");
+    var before = CaseFiles.read(root);
+    var refused = execute("world settle", new byte[0], false);
+    assertEquals(1, refused.status(), refused::printed);
+    assertTrue(refused.printed().contains("AE4407"), refused::printed);
+    assertTrue(refused.printed().contains("Another operation is pending"), refused::printed);
+    var path = root.relativize(receipt).toString().replace('\\', '/');
+    assertTrue(refused.printed().contains(path), refused::printed);
+    assertTrue(refused.printed().contains("ae world settle"), refused::printed);
+    CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+    record("world settle (competing publication)", refused);
+    Files.delete(marker);
   }
 
   private void activate() throws IOException {
@@ -383,6 +469,13 @@ class SharedWorldCoverageConformanceTest {
                   false,
                   Optional.of(new UserFolders(home, home))));
           record(name, execute(invocation, new ByteArrayInputStream(new byte[0])));
+        }
+        case "world settle" -> {
+          var before = CaseFiles.read(root);
+          var idle = execute(words, new byte[0], false);
+          assertEquals(new CaseFiles.Run(0, "Nothing to do.\n", ""), idle);
+          CaseFiles.assertSameFiles(before, CaseFiles.read(root));
+          row(name, "works", idle.out());
         }
         default -> record(name, execute(words, new byte[0], false));
       }
