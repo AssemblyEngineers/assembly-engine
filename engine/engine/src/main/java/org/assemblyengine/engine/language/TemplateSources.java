@@ -157,8 +157,28 @@ final class TemplateSources {
     }
   }
 
-  void name(SourceChain written, String name) {
-    index.name(written, name, ExpansionIndex.Namespace.ELEMENT);
+  void reserve(String name, Origin origin) {
+    index.reserve(name, origin);
+  }
+
+  /// An ordinary row can conflict with a generated path in a different instance.
+  void row(SourceText source, Name instance, Block child, String prefix, String path) {
+    if (!index.hasDeclarations()) return;
+    var written = chain(child);
+    var row = chain(child.name());
+    if (written != null) {
+      index.name(written, path, ExpansionIndex.Namespace.ELEMENT);
+      index.name(Objects.requireNonNull(row), path, ExpansionIndex.Namespace.ELEMENT);
+    }
+    var owner = chain(instance);
+    var marks =
+        List.of(
+            row == null ? mark(source, child.name(), "Row") : new Origin("Row", row.token()),
+            owner == null
+                ? mark(source, instance, "Instance")
+                : new Origin("Instance", owner.token()));
+    boolean generated = written != null && ExpansionIndex.generated(written);
+    index.row(path, prefix, child.name().text(), marks, generated, this);
   }
 
   ExpansionIndex build() {

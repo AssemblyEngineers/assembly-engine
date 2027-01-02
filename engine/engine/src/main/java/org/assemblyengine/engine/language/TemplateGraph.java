@@ -88,7 +88,7 @@ final class TemplateGraph {
     for (Written root : ordered) if (failedDependency(root)) invalid.add(root);
   }
 
-  /// Ancillary names share a namespace only with template definitions.
+  /// Reserve written names before expansion, including declarations after the instance.
   private void collisions(Binder binder) {
     for (var entry : declarations.entrySet()) {
       var group = entry.getValue();
@@ -97,6 +97,9 @@ final class TemplateGraph {
             BuiltIn.of(w.block().type().text())
                 .filter(k -> k == BuiltIn.OWNS || k == BuiltIn.DOWNGRADE || k == BuiltIn.SETTINGS)
                 .isPresent());
+      }
+      for (var declaration : group) {
+        sources.reserve(entry.getKey(), declaration.mark(sources));
       }
       if (group.size() > 1 && group.stream().anyMatch(w -> TemplateExpansion.needed(w.block()))) {
         sources.named(
