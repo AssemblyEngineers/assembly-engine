@@ -14,6 +14,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.assemblyengine.engine.core.Cause;
+import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.editor.EditorQuery;
 import org.assemblyengine.engine.language.explain.EditorQueries;
@@ -104,9 +106,14 @@ class FieldNamesKitsConformanceTest {
     Files.writeString(root.resolve(KIT), "kit broken { version = 1 }");
     var editor = planner(root).editor(StaleRun.inputs(root), Map.of());
     assertFalse(editor.blocking().findings().isEmpty(), editor::toString);
+    var findings = editor.blocking().findings();
     assertTrue(
-        editor.diagnostics().stream()
-            .anyMatch(item -> item.finding().code().text().startsWith("AE26")));
+        findings.stream().anyMatch(f -> f.code() == Code.MEMBER && f.cause() == Cause.MISSING),
+        editor::toString);
+    assertTrue(
+        findings.stream()
+            .anyMatch(f -> f.code() == Code.DATA_FILE && f.cause() == Cause.UNREADABLE_KIT),
+        editor::toString);
     assertTrue(
         editor.diagnostics().stream()
             .noneMatch(item -> item.finding().code().text().equals("AE2540")));
