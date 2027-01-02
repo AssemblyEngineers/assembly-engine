@@ -818,7 +818,8 @@ public final class ReceiptStore {
   }
 
   /// Allocate the source ID under the world lock before serializing the companion that names it.
-  public StoredReceipt prepareShared(IndexOnlyInputs inputs, Function<String, byte[]> evidence)
+  public StoredReceipt prepareShared(
+      IndexOnlyInputs inputs, Review review, Function<String, byte[]> evidence)
       throws EngineIoException {
     var world = sharedWorld(inputs.dimension());
     var id = nextId();
@@ -839,7 +840,7 @@ public final class ReceiptStore {
         receipt,
         new ReceiptFiles.RequestBytes(Optional.empty()),
         ReceiptFiles.Unkept.NONE,
-        new Review(Optional.empty()),
+        review,
         claims);
   }
 
