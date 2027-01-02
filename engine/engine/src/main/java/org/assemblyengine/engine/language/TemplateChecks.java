@@ -54,8 +54,17 @@ final class TemplateChecks {
     }
   }
 
+  /// The nearest named row supplies the suffix even for a literal descendant.
+  private record Generator(Instance instance, Origin site) {
+    /// Keep the written row but resolve its path relative to the caller.
+    Generator under(String prefix) {
+      return new Generator(
+          new Instance(instance.block(), instance.row(), prefix + instance.path()), site);
+    }
+  }
+
   /// A nested path must be unique across the element, but defines a name only in its own scope.
-  private record RowName(Origin site, Optional<LocalNames> names, @Nullable Instance generated) {
+  private record RowName(Origin site, Optional<LocalNames> names, @Nullable Generator generated) {
     /// A nested name satisfies a reference only in the scope its declaration defines.
     boolean defines(Local local) {
       return names
@@ -175,7 +184,7 @@ final class TemplateChecks {
       paths.clear();
       var row = instance.row();
       String prefix = row == null ? "" : row.name().text() + "_";
-      supplied.put(root, body(root, instance, shape, fields, parent, null, prefix));
+      supplied.put(root, body(root, instance, shape, fields, parent, null, prefix, null));
     }
     if (root.definition() && !paths.isEmpty()) inheritedPaths.put(root, paths);
     input.finish();
@@ -215,14 +224,15 @@ final class TemplateChecks {
       List<Field> fields,
       @Nullable NestedBlock parent,
       @Nullable String inferredParent,
-      String prefix) {
+      String prefix,
+      @Nullable Generator generator) {
     var assignments = new LinkedHashMap<String, Assignment>();
     var block = instance.block();
     var call = graph.call(block);
     if (call != null && !graph.invalid.contains(call.target())) {
       var overridden = inputs(root).call(instance, inputs(call.target()));
       assignments.putAll(Objects.requireNonNull(supplied.get(call.target())));
-      inherited(call, assignments, inferredParent, prefix, overridden);
+      inherited(call, assignments, inferredParent, prefix, overridden, generator);
     } else if (block.call().isPresent()) {
       inputs(root).unresolved(block);
     }
@@ -236,7 +246,8 @@ final class TemplateChecks {
         prefix,
         assignments,
         graph.rows(block).common(),
-        Body.COMMON);
+        Body.COMMON,
+        generator);
     var row = instance.row();
     if (row != null) {
       entries(
@@ -249,7 +260,8 @@ final class TemplateChecks {
           prefix,
           assignments,
           row.body().entries(),
-          Body.ADDITION);
+          Body.ADDITION,
+          generator);
     }
     return assignments;
   }
@@ -271,7 +283,8 @@ final class TemplateChecks {
       String prefix,
       Map<String, Assignment> assignments,
       List<Entry> entries,
-      Body body) {
+      Body body,
+      @Nullable Generator generator) {
     for (var entry : entries) {
       if (entry instanceof Member member) {
         if (inferredField(root, member, parent, inferredParent)) continue;
@@ -311,14 +324,15 @@ final class TemplateChecks {
           var token = named == null ? child.name() : named.name();
           var mark = sources.mark(root.source(), token, "Nested name");
           String path = nested.path();
-          var current = new RowName(mark, names, nested.row() == null ? null : nested);
+          var origin = named == null ? generator : new Generator(nested, mark);
+          var current = new RowName(mark, names, origin);
           var prior = paths.putIfAbsent(path, current);
           if (prior != null) {
             collision(root, path, current, prior, mark);
             continue;
           }
           var described = describeNested(root, nested);
-          var row = body(root, described, shape, rowFields, word, inferred, path + "_");
+          var row = body(root, described, shape, rowFields, word, inferred, path + "_", origin);
           checkNestedRow(root, nested, rowFields, row, word, inferred);
         }
       }
@@ -349,24 +363,26 @@ final class TemplateChecks {
   private void collision(Written root, String path, RowName current, RowName prior, Origin site) {
     var generated = current.generated() == null ? prior : current;
     var other = current.generated() == null ? current : prior;
-    var instance = generated.generated();
-    if (instance == null) {
+    var generator = generated.generated();
+    if (generator == null) {
       sources.named(Code.LOCAL_NAME, Cause.DUPLICATE_NAME, path, List.of(site));
       return;
     }
     String full = root.definition() ? path : root.name() + "_" + path;
+    var instance = generator.instance();
     String suffix = Objects.requireNonNull(instance.row()).name().text();
+    String base = instance.path().substring(0, instance.path().length() - suffix.length() - 1);
     sources.finding(
         Code.TEMPLATE_ROW,
         Cause.DUPLICATE_ELEMENT,
         "Row `"
             + suffix
             + "` of `"
-            + full.substring(0, full.length() - suffix.length() - 1)
+            + (root.definition() ? base : root.name() + "_" + base)
             + "` would make another `"
             + full
             + "`.",
-        generated.site(),
+        generator.site(),
         other.site());
   }
 
@@ -403,7 +419,8 @@ final class TemplateChecks {
       Map<String, Assignment> assignments,
       @Nullable String inferredParent,
       String prefix,
-      Set<Origin> overridden) {
+      Set<Origin> overridden,
+      @Nullable Generator generator) {
     if (inferredParent != null && assignments.containsKey(inferredParent)) {
       sources.named(
           Code.MEMBER,
@@ -414,10 +431,14 @@ final class TemplateChecks {
     if (call.caller().definition()) inheritNames(call, overridden);
     for (var entry : inheritedPaths.getOrDefault(call.target(), Map.of()).entrySet()) {
       String path = prefix + entry.getKey();
-      var prior = paths.putIfAbsent(path, entry.getValue());
+      var value = entry.getValue();
+      var inherited = value.generated();
+      var origin = inherited == null ? generator : inherited.under(prefix);
+      value = new RowName(value.site(), value.names(), origin);
+      var prior = paths.putIfAbsent(path, value);
       if (prior != null) {
-        if (entry.getValue().generated() != null || prior.generated() != null) {
-          collision(call.caller(), path, entry.getValue(), prior, call.mark(sources));
+        if (value.generated() != null || prior.generated() != null) {
+          collision(call.caller(), path, value, prior, call.mark(sources));
         } else {
           sources.named(
               Code.LOCAL_NAME,
