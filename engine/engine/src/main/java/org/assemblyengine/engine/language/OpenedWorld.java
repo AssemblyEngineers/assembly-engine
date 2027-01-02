@@ -325,8 +325,8 @@ public final class OpenedWorld extends WorldView {
     throw new Invalid(ASSEMBLY, "Unknown assembly " + assembly + ".");
   }
 
-  /// Only a single direct assembly header in the capture can select a live assembly. Never
-  /// resolve an untrusted source path against the filesystem.
+  /// Only a single direct assembly header in the capture can select a live assembly. Never resolve
+  /// an untrusted source path against the filesystem.
   public static OpenedWorld readCapture(Path root, Set<String> sources) throws IOException {
     var headers = sources.stream().filter(path -> path.matches("[^/]+/assembly[.]ae")).toList();
     if (!sources.contains(WORLD) || headers.size() != 1) {

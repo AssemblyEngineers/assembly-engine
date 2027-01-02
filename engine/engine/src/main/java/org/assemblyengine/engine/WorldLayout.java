@@ -78,8 +78,8 @@ public final class WorldLayout extends WorldView {
     return new WorldLayout(opened);
   }
 
-  /// Solving needs the selected editor inputs and job store. Ordinary publication still requires
-  /// an ordinary declaration, and a caller-supplied subclass cannot establish this scope.
+  /// Solving needs the selected editor inputs and job store. Ordinary publication still requires an
+  /// ordinary declaration, and a caller-supplied subclass cannot establish this scope.
   public static WorldLayout forSolve(WorldView view) {
     if (view instanceof WorldLayout ordinary) return ordinary;
     if (view instanceof OpenedWorld opened
@@ -94,8 +94,8 @@ public final class WorldLayout extends WorldView {
     return new WorldLayout(OpenedWorld.readCapture(root, sources));
   }
 
-  /// A ledger or review must reopen the same assembly at the exact root. An ordinary command
-  /// that crossed activation must still refuse the new declaration.
+  /// A ledger or review must reopen the same assembly at the exact root. An ordinary command that
+  /// crossed activation must still refuse the new declaration.
   public WorldLayout reopenForSolve(Path root) throws IOException {
     if (!features().contains(WorldFormat.SHARED_CLAIMS)) return open(root);
     var current = OpenedWorld.readAssembly(root, assembly());
