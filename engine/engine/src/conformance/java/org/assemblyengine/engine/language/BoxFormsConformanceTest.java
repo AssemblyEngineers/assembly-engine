@@ -136,7 +136,24 @@ class BoxFormsConformanceTest {
       checkFindings(source, fixtures.bind(source), List.of("AE2004 wrong_type | 1 2"));
     }
     String call = definition.replace("n = 2", "n") + "\ntemplate glint stem = pin(n = 2)";
-    checkFindings(call, fixtures.bind(call), List.of("AE2004 wrong_type | 2 2"));
+    checkFindings(call, fixtures.bind(call), List.of("AE2004 wrong_type | 2 2 | 2 pin"));
+  }
+
+  /// An explicit corner can overflow with an otherwise valid default size.
+  @Test
+  void unusedCallPointsToTheExplicitCornerBeforeTheDefault() {
+    String source =
+        """
+        template glint pin(at, n = 2) {
+          box = { at = $at size = [$n, 1, 1] }
+          shade = "minecraft:stone"
+        }
+        template glint stem = pin(at = [9223372036854775807, 0, 0])
+        """;
+    checkFindings(
+        source,
+        fixtures.bind(source),
+        List.of("AE2004 wrong_type | 5 9223372036854775807 | 5 pin"));
   }
 
   /// Only the overflowing caller supplies the offending coordinate.
