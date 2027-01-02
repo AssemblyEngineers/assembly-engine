@@ -27,6 +27,7 @@ import org.assemblyengine.canonical.json.JsonValue;
 import org.assemblyengine.canonical.json.ReadResult;
 import org.assemblyengine.engine.command.DigestPrefix;
 import org.assemblyengine.engine.command.SharedPlanReport;
+import org.assemblyengine.engine.world.WorldPlanning;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -52,9 +53,11 @@ class SharedPlanCommandTest {
                 "format", new JsonInteger(1),
                 "world", new JsonString("hall"),
                 "shares", new JsonObject(Map.of("bay", share)),
-                "published", new JsonObject(Map.of("bay", new JsonString(Fingerprint.of(share).text())))));
+                "published",
+                    new JsonObject(Map.of("bay", new JsonString(Fingerprint.of(share).text())))));
     fields.put("fingerprint", new JsonString(Fingerprint.of(new JsonObject(fields)).text()));
-    Files.write(store.resolve("protection-shares.json"), CanonicalJson.write(new JsonObject(fields)));
+    Files.write(
+        store.resolve("protection-shares.json"), CanonicalJson.write(new JsonObject(fields)));
     Files.writeString(store.resolve("protections.json"), "{\"protections\":[],\"site\":\"hall\"}");
     Files.createDirectory(root.resolve("loft"));
     Files.writeString(
@@ -69,14 +72,14 @@ class SharedPlanCommandTest {
   void publishesThePreviewedStagesForTheSelectedAssembly() throws IOException {
     sharedWorld(root);
     yieldBay();
-    var selected = SharedPlanReport.discover(root.resolve("bay"), "loft");
+    var selected = WorldPlanning.discover(root.resolve("bay"), "loft");
     var preview =
-        SharedPlanReport.run(
+        WorldPlanning.run(
             selected,
             new DigestPrefix("bda553"),
             new DigestPrefix("0fd2c7"),
             OptionalInt.of(1),
-            true,
+            SharedPlanReport.Mode.PREVIEW,
             () -> {
               throw new AssertionError("A preview cannot publish.");
             });
@@ -102,12 +105,20 @@ class SharedPlanCommandTest {
     var review = ((JsonObject) fields.get("review")).members();
     assertEquals(JsonBoolean.FALSE, review.get("blocking"));
     assertEquals(
-        Set.of("dimension", "blocking", "findings", "unplanned_assemblies", "take_outs", "cells", "proposals"),
+        Set.of(
+            "dimension",
+            "blocking",
+            "findings",
+            "unplanned_assemblies",
+            "take_outs",
+            "cells",
+            "proposals"),
         review.keySet());
     var finding = (JsonObject) ((JsonArray) review.get("findings")).elements().getFirst();
     assertEquals(new JsonString("AE4402"), finding.members().get("code"));
     assertEquals(new JsonString("bay.floor"), finding.members().get("element"));
-    assertEquals(new JsonArray(List.of(new JsonInteger(1), new JsonInteger(0), new JsonInteger(1))),
+    assertEquals(
+        new JsonArray(List.of(new JsonInteger(1), new JsonInteger(0), new JsonInteger(1))),
         finding.members().get("at"));
     assertEquals(1, ((JsonArray) review.get("cells")).elements().size());
     assertTrue(run("loft", false, 0).contains("planned: .ae-world/plans/" + id));
@@ -119,7 +130,8 @@ class SharedPlanCommandTest {
     var event = json("bay", 0);
     var review = ((JsonObject) event.members().get("review")).members();
     assertEquals(JsonBoolean.TRUE, review.get("blocking"));
-    assertEquals(new JsonArray(List.of(new JsonString("loft"))), review.get("unplanned_assemblies"));
+    assertEquals(
+        new JsonArray(List.of(new JsonString("loft"))), review.get("unplanned_assemblies"));
     assertEquals(
         new JsonString("ae plan --assembly bay --snapshot <hash> --registry <hash> --stage 1"),
         event.members().get("next"));
@@ -136,7 +148,8 @@ class SharedPlanCommandTest {
     yieldBay();
     var text = run("bay", false, 0);
     assertTrue(text.contains("warning[AE4402]"), text);
-    assertTrue(text.contains("Design loft.tile minecraft:dirt, proposed bay.floor minecraft:stone"), text);
+    assertTrue(
+        text.contains("Design loft.tile minecraft:dirt, proposed bay.floor minecraft:stone"), text);
   }
 
   @Test
@@ -173,8 +186,15 @@ class SharedPlanCommandTest {
     if (json) arguments.add("--json");
     arguments.addAll(
         List.of(
-            "plan", "--assembly", assembly, "--snapshot", "bda553", "--registry", "0fd2c7",
-            "--stage", "1"));
+            "plan",
+            "--assembly",
+            assembly,
+            "--snapshot",
+            "bda553",
+            "--registry",
+            "0fd2c7",
+            "--stage",
+            "1"));
     var bytes = new ByteArrayOutputStream();
     var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
     int actual = Ae.run(arguments, root.resolve("bay"), output, output);

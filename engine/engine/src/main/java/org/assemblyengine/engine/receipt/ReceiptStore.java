@@ -469,8 +469,8 @@ public final class ReceiptStore {
     ENTRY
   }
 
-  /// Planning reports the offending path separately. The ordinary reader includes it in the
-  /// reason because it locates the finding at the receipt store as a whole.
+  /// Planning reports the offending path separately. The ordinary reader includes it in the reason
+  /// because it locates the finding at the receipt store as a whole.
   private void checkDirectory(Path receipts, String name, int number, ReportAt reportAt) {
     var path = entriesPath + "/" + name;
     if (!Files.isDirectory(receipts.resolve(name), LinkOption.NOFOLLOW_LINKS)
@@ -484,7 +484,8 @@ public final class ReceiptStore {
   }
 
   /// Keep the directory name and its diagnosis together in the caller's expected format.
-  private static Abort directoryFailure(String path, Cause cause, String reason, ReportAt reportAt) {
+  private static Abort directoryFailure(
+      String path, Cause cause, String reason, ReportAt reportAt) {
     return new Abort(
         reportAt == ReportAt.ENTRY
             ? new Refusal(cause, reason, Optional.of(path))

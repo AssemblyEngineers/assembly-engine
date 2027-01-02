@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 import org.assemblyengine.canonical.json.CanonicalJson;
+import org.assemblyengine.engine.command.AssemblyConfirmation;
 import org.assemblyengine.engine.command.BoxQuery;
 import org.assemblyengine.engine.core.EngineIoException;
 import org.assemblyengine.engine.core.UsageCause;
@@ -48,7 +49,7 @@ abstract sealed class WorldAssemblyCommand implements SiteCommand
   private ExitCode report(Path root, EventSink output) throws EngineIoException {
     WorldAssemblyChange result;
     try {
-      result = change(root, assembly, choice.confirmation(), output);
+      result = change(root, assembly, new AssemblyConfirmation(choice.confirmation()), output);
     } catch (WorldView.Invalid invalid) {
       output.worldFailure(invalid.path(), invalid.getMessage());
       return ExitCode.REFUSED;
@@ -68,9 +69,10 @@ abstract sealed class WorldAssemblyCommand implements SiteCommand
   }
 
   abstract WorldAssemblyChange change(
-      Path root, String assembly, Optional<String> confirmation, EventSink output)
+      Path root, String assembly, AssemblyConfirmation confirmation, EventSink output)
       throws IOException;
 
+  /// Bind the new assembly's dimension and inclusive bounds before requesting its comparison.
   @Command(
       name = "add-assembly",
       description = "Add an assembly and enable shared cells on the first addition.",
@@ -117,7 +119,7 @@ abstract sealed class WorldAssemblyCommand implements SiteCommand
 
     @Override
     WorldAssemblyChange change(
-        Path root, String assembly, Optional<String> confirmation, EventSink output)
+        Path root, String assembly, AssemblyConfirmation confirmation, EventSink output)
         throws IOException {
       return WorldAssemblyChange.add(
           root,
@@ -129,6 +131,7 @@ abstract sealed class WorldAssemblyCommand implements SiteCommand
     }
   }
 
+  /// Remove only the protections left by an assembly that is no longer present.
   @Command(
       name = "drop-protections",
       description = "Remove the protections of an absent assembly.",
@@ -136,7 +139,7 @@ abstract sealed class WorldAssemblyCommand implements SiteCommand
   static final class Drop extends WorldAssemblyCommand {
     @Override
     WorldAssemblyChange change(
-        Path root, String assembly, Optional<String> confirmation, EventSink output)
+        Path root, String assembly, AssemblyConfirmation confirmation, EventSink output)
         throws IOException {
       return WorldAssemblyChange.drop(root, assembly, confirmation);
     }

@@ -2,8 +2,8 @@ package org.assemblyengine.engine.world;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Optional;
 import org.assemblyengine.canonical.json.JsonObject;
+import org.assemblyengine.engine.command.AssemblyConfirmation;
 import org.assemblyengine.engine.command.Progress;
 import org.assemblyengine.engine.language.OpenedWorld;
 import org.assemblyengine.engine.plan.AddAssembly;
@@ -24,18 +24,27 @@ public record WorldAssemblyChange(JsonObject data, String text) {
       String assembly,
       String dimension,
       Box bounds,
-      Optional<String> confirmation,
+      AssemblyConfirmation confirmation,
       Progress progress)
       throws IOException {
     OpenedWorld.checkAssembly(assembly, dimension, bounds);
-    return AddAssembly.change(
-        OpenedWorld.readAll(root).getFirst(), assembly, dimension, bounds, confirmation, progress);
+    var report =
+        AddAssembly.change(
+            OpenedWorld.readAll(root).getFirst(),
+            assembly,
+            dimension,
+            bounds,
+            confirmation,
+            progress);
+    return new WorldAssemblyChange(report.data(), report.text());
   }
 
   /// Preview or confirm removal of an absent assembly's protections.
   public static WorldAssemblyChange drop(
-      Path root, String assembly, Optional<String> confirmation) throws IOException {
+      Path root, String assembly, AssemblyConfirmation confirmation) throws IOException {
     OpenedWorld.checkAssemblyName(assembly);
-    return DropProtections.change(OpenedWorld.readAll(root).getFirst(), assembly, confirmation);
+    var report =
+        DropProtections.change(OpenedWorld.readAll(root).getFirst(), assembly, confirmation);
+    return new WorldAssemblyChange(report.data(), report.text());
   }
 }

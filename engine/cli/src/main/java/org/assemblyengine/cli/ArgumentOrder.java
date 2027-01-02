@@ -1162,7 +1162,7 @@ final class ArgumentOrder {
     // A world change also needs a mode, which no option alone requires.
     UsageText.Text text =
         (line.command().userObject() instanceof WorldConversionCommand.Convert
-                || line.command().userObject() instanceof WorldAssemblyCommand)
+                    || line.command().userObject() instanceof WorldAssemblyCommand)
                 && !WorldConversionCommand.Choice.isGiven(given)
             ? WorldConversionCommand.Choice.needed(line, wanted)
             : needsAll(line, wanted);

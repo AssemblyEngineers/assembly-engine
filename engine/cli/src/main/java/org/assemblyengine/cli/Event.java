@@ -152,10 +152,10 @@ sealed interface Event {
   /// It fires no progress, since a plan is one compile.
   record PlanStarted(DigestPrefix snapshot, DigestPrefix registry) implements Event {}
 
-  /// The same finished or refused event as ordinary planning, with a checked assembly review.
-  /// On success the review contains dimension, blocking, findings, unplanned_assemblies,
-  /// take_outs, cells and proposals. The next command is outside the review. A refusal supplies
-  /// the reason and, when available, the offending path instead of a plan ID.
+  /// The same finished or refused event as ordinary planning, with a checked assembly review. On
+  /// success the review contains dimension, blocking, findings, unplanned_assemblies, take_outs,
+  /// cells and proposals. The next command is outside the review. A refusal supplies the reason
+  /// and, when available, the offending path instead of a plan ID.
   record SharedPlan(SharedPlanReport report) implements Event {}
 
   /// `ae plan` succeeded: the plan is in the site at a path relative to it, whether the run wrote
