@@ -6,12 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.assemblyengine.engine.WorldLayout;
 import org.assemblyengine.engine.core.Code;
 import org.assemblyengine.engine.core.Finding;
 import org.assemblyengine.engine.core.Outcome;
@@ -21,6 +25,7 @@ import org.assemblyengine.engine.language.SiteCheck;
 import org.assemblyengine.engine.language.TestSites;
 import org.assemblyengine.engine.language.explain.Explainer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /// The fixing of a site's files against kinds that no component backs.
 class SiteFixesTest {
@@ -131,6 +136,93 @@ class SiteFixesTest {
   @Test
   void aSyntaxFindingRefusesAndFixesNothing() {
     assertInstanceOf(Outcome.Refused.class, fix("route r { mode = \"tunnel\" "));
+  }
+
+  @Test
+  void repairsOnlyOwnMembersBeforeMechanicalPasses(@TempDir Path root) throws IOException {
+    var layout = world(root);
+    var files = worldFiles(root, "pulse first { mode: \"steady\" }");
+    String library = ".ae-world/libraries/0123";
+    var kinds =
+        new Kinds(
+            Map.of(
+                "fixture.parts",
+                Map.of(
+                    "pulse",
+                    Map.of(
+                        "mode",
+                        new Kinds.Declared(
+                            Kinds.Type.CHOICE, false, List.of("steady"), List.of(), false)))),
+            Map.of(),
+            Map.of(library, List.of("fixture.parts")));
+    byte[] locked = "pulse other { mode: steady }".getBytes(StandardCharsets.UTF_8);
+    files.put(library + "/lib.ae", locked.clone());
+
+    var result = done(fixWorld(layout, files, kinds));
+
+    assertEquals(1, result.fixed());
+    assertTrue(text(result, "bay/a.ae").contains("mode = \"steady\""));
+    assertFalse(result.files().containsKey(library + "/lib.ae"));
+    assertArrayEquals(locked, files.get(library + "/lib.ae"));
+    files.remove(library + "/lib.ae");
+    var repaired = done(fixWorld(layout, files, kinds));
+    assertEquals(2, repaired.fixed());
+    assertTrue(text(repaired, "bay/a.ae").contains("mode = steady"));
+  }
+
+  @Test
+  void refusesTwoFindingsClaimingTheSameColon(@TempDir Path root) throws IOException {
+    var layout = world(root);
+    var files = worldFiles(root, "pulse first { size: 1 }");
+    var result =
+        SiteFixes.fix(
+            files,
+            KINDS,
+            bound -> {
+              var inspection = SiteCheck.inspect(layout, bound, KINDS, _ -> false, List.of());
+              var finding = inspection.findings().getFirst();
+              return new SiteCheck.Inspection(
+                  List.of(finding, finding),
+                  Optional.empty(),
+                  Optional.empty(),
+                  List.of(),
+                  Optional.empty());
+            },
+            layout);
+    assertInstanceOf(Outcome.Refused.class, result);
+  }
+
+  @Test
+  void refusesAColonInALegacyDesign() {
+    assertInstanceOf(Outcome.Refused.class, fix("pulse first { size: 1 }"));
+  }
+
+  private static Outcome<SiteFixes.Result> fixWorld(
+      WorldLayout layout, Map<String, byte[]> files, Kinds kinds) {
+    return SiteFixes.fix(
+        files, kinds, bound -> SiteCheck.inspect(layout, bound, kinds, _ -> false, List.of()), layout);
+  }
+
+  private static WorldLayout world(Path root) throws IOException {
+    Files.createDirectories(root.resolve("bay"));
+    Files.createDirectories(root.resolve(".ae-world"));
+    Files.writeString(
+        root.resolve("world.ae"), "world hall { format = 2 language = 1 uses = [\"fixture.parts\"] }");
+    Files.writeString(
+        root.resolve("bay/assembly.ae"),
+        "assembly bay { dimension = \"minecraft:overworld\" "
+            + "bounds = { min = [0,0,0] max = [15,15,15] } }");
+    Files.writeString(
+        root.resolve(".ae-world/format.json"), "{\"features\":[],\"format\":2,\"world\":\"hall\"}");
+    return WorldLayout.open(root);
+  }
+
+  private static Map<String, byte[]> worldFiles(Path root, String design) throws IOException {
+    var files = new LinkedHashMap<String, byte[]>();
+    files.put("world.ae", Files.readAllBytes(root.resolve("world.ae")));
+    files.put("bay/assembly.ae", Files.readAllBytes(root.resolve("bay/assembly.ae")));
+    files.put("bay/a.ae", design.getBytes(StandardCharsets.UTF_8));
+    return files;
   }
 
   @Test

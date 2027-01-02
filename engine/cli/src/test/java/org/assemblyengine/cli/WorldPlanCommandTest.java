@@ -215,6 +215,54 @@ class WorldPlanCommandTest {
   }
 
   @Test
+  void fixesOnlyMemberColonsInTheSelectedAssembly() throws IOException {
+    create();
+    var file = root.resolve("bay/part.ae");
+    Files.writeString(
+        file,
+        "# a note: 🌱\r\npulse bay.first { label : \"a:b\" }\r\npulse second { size: 2 }\r\n");
+    var outside = Files.writeString(root.resolve("other.ae"), "pulse other { size: 3 }");
+    var bytes = new ByteArrayOutputStream();
+    var output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+
+    assertEquals(
+        0, Ae.run(List.of("fix"), root, output, output), bytes.toString(StandardCharsets.UTF_8));
+    String fixed = Files.readString(file);
+    assertTrue(fixed.contains("# a note: 🌱"), fixed);
+    assertTrue(fixed.contains("label = \"a:b\""), fixed);
+    assertTrue(fixed.contains("size = 2"), fixed);
+    assertEquals("pulse other { size: 3 }", Files.readString(outside));
+    assertEquals(0, Ae.run(List.of("fix"), root, output, output));
+    assertEquals(fixed, Files.readString(file));
+  }
+
+  @Test
+  void refusesTheWholeRunWhenASecondFileStillHasBadSyntax() throws IOException {
+    create();
+    var first = Files.writeString(root.resolve("bay/a.ae"), "pulse first { size: 1 }");
+    var second = Files.writeString(root.resolve("bay/b.ae"), "pulse second { size = }");
+    var output = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+
+    assertEquals(1, Ae.run(List.of("fix"), root, output, output));
+    assertEquals("pulse first { size: 1 }", Files.readString(first));
+    assertEquals("pulse second { size = }", Files.readString(second));
+  }
+
+  @Test
+  void refusesAColonInTheAssemblyHeaderWithoutWritingTheDesign() throws IOException {
+    create();
+    var header = root.resolve("bay/assembly.ae");
+    String broken = Files.readString(header).replace("dimension =", "dimension:");
+    Files.writeString(header, broken);
+    var file = Files.writeString(root.resolve("bay/a.ae"), "pulse first { size: 1 }");
+    var output = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+
+    assertEquals(1, Ae.run(List.of("fix"), root, output, output));
+    assertEquals(broken, Files.readString(header));
+    assertEquals("pulse first { size: 1 }", Files.readString(file));
+  }
+
+  @Test
   void formatsQualifiedDesignsAndOnlyTheSelectedWorldFiles() throws IOException {
     create();
     var file = root.resolve("bay/part.ae");
